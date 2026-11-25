@@ -62,6 +62,7 @@ endif()
 set(ASURAWRATH_SOURCES
     src/main.cpp
     src/game/frame_rate.cpp
+    src/game/script_frame_scale.cpp
     src/game/skip_intro.cpp
     src/game/game_files.cpp
     src/game/graphics_effects.cpp

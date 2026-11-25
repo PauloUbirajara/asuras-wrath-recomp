@@ -94,6 +94,8 @@
     <string name="logs_none">Pas encore de journal : le jeu en écrit un à chaque lancement.</string>
     <string name="detailed_logs">Journaux détaillés</string>
     <string name="detailed_logs_hint">Pour signaler un bug : écrit aussi les messages de débogage. Les journaux deviennent bien plus gros ; désactivez-le ensuite.</string>
+    <string name="log_files">Écrire les journaux</string>
+    <string name="log_files_hint">Désactivé : rien n\'est écrit sur le stockage, les rapports de bug n\'auront donc pas de journal. S\'applique au prochain démarrage.</string>
     <string name="log_share">Partager</string>
     <string name="pad_connected">Manette : %1$s</string>
     <string name="pad_none">Aucune manette trouvée. Branchez-en une pour la tester ici.</string>

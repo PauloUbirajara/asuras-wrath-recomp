@@ -94,6 +94,8 @@
     <string name="logs_none">Noch keine Protokolle: das Spiel schreibt bei jedem Start eines.</string>
     <string name="detailed_logs">Ausführliche Logs</string>
     <string name="detailed_logs_hint">Für Fehlerberichte: schreibt auch Debug-Meldungen. Die Logs werden viel größer; danach wieder ausschalten.</string>
+    <string name="log_files">Log-Dateien schreiben</string>
+    <string name="log_files_hint">Aus: Es wird nichts gespeichert, Fehlerberichte haben dann kein Log. Gilt ab dem nächsten Start.</string>
     <string name="log_share">Teilen</string>
     <string name="pad_connected">Controller: %1$s</string>
     <string name="pad_none">Kein Controller gefunden. Schließe einen an, um ihn hier zu testen.</string>

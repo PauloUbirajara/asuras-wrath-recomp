@@ -94,6 +94,8 @@
     <string name="logs_none">ログはまだありません。ゲームは起動するたびに作成します。</string>
     <string name="detailed_logs">詳細なログ</string>
     <string name="detailed_logs_hint">不具合の報告用: デバッグ用のメッセージも書き出します。ログがかなり大きくなるので、終わったらオフにしてください。</string>
+    <string name="log_files">ログファイルを保存</string>
+    <string name="log_files_hint">オフ: ディスクには何も書き込まないため、不具合の報告にログが付きません。次回の起動から適用されます。</string>
     <string name="log_share">共有</string>
     <string name="pad_connected">コントローラー: %1$s</string>
     <string name="pad_none">コントローラーが見つかりません。接続するとここで確認できます。</string>

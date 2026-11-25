@@ -115,6 +115,8 @@
     <string name="logs_none">No logs yet: the game writes one each time it starts.</string>
     <string name="detailed_logs">Detailed logs</string>
     <string name="detailed_logs_hint">For bug reports: also writes debug messages. The logs get much larger; turn it off afterwards.</string>
+    <string name="log_files">Write log files</string>
+    <string name="log_files_hint">Off: nothing is written to disk, so bug reports have no log. Applies from the next start.</string>
     <string name="log_share">Share</string>
 
     <!-- Controls -->

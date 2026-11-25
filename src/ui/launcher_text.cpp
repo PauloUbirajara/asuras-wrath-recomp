@@ -629,6 +629,20 @@ constexpr Entry kEntries[] = {
      "mucho; desactívalo después.",
      "Per le segnalazioni di bug: scrive anche i messaggi di debug. I log diventano molto più "
      "grandi; disattivalo dopo."},
+    {"Write log files", "ログファイルを保存", "Log-Dateien schreiben", "Écrire les journaux",
+     "Guardar registros", "Scrivi i file di log"},
+    {"Off: nothing is written to disk; messages only stay in memory (the in-game console) and go "
+     "to the terminal. Applies from the next start.",
+     "オフ：ディスクには何も書き込まず、メッセージはメモリ（ゲーム内コンソール）とターミナルにだけ"
+     "残ります。次回の起動から適用されます。",
+     "Aus: Es wird nichts auf die Festplatte geschrieben; Meldungen bleiben nur im Speicher "
+     "(In-Game-Konsole) und gehen ins Terminal. Gilt ab dem nächsten Start.",
+     "Désactivé : rien n'est écrit sur le disque ; les messages restent en mémoire (console du "
+     "jeu) et vont dans le terminal. S'applique au prochain démarrage.",
+     "Desactivado: no se escribe nada en el disco; los mensajes solo quedan en memoria (consola "
+     "del juego) y van al terminal. Se aplica en el próximo inicio.",
+     "Disattivato: non viene scritto nulla sul disco; i messaggi restano solo in memoria "
+     "(console di gioco) e vanno al terminale. Vale dal prossimo avvio."},
     {"Trace the next frame", "次のフレームを記録", "Nächsten Frame tracen", "Tracer l'image suivante",
      "Trazar el siguiente fotograma", "Traccia il prossimo fotogramma"},
     {"The game traces it once you resume.", "ゲームに戻ると記録されます。",
@@ -1210,6 +1224,9 @@ constexpr std::pair<const char*, const char*> kPortugueseBrazil[] = {
     {"Detailed logs", "Logs detalhados"},
     {"For bug reports: also writes debug messages. The logs get much larger; turn it off afterwards.",
      "Para relatar bugs: grava também mensagens de depuração. Os logs ficam bem maiores; desligue depois."},
+    {"Write log files", "Gravar arquivos de log"},
+    {"Off: nothing is written to disk; messages only stay in memory (the in-game console) and go to the terminal. Applies from the next start.",
+     "Desligado: nada é gravado no disco; as mensagens ficam só na memória (console do jogo) e vão para o terminal. Vale a partir da próxima inicialização."},
     {"Trace the next frame", "Registrar o próximo quadro"},
     {"The game traces it once you resume.", "O jogo registra quando você voltar a jogar."},
     {"Waiting for the game...", "Aguardando o jogo..."},

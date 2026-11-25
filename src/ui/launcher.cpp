@@ -389,6 +389,7 @@ bool LauncherSettings::Load(const std::filesystem::path& path) {
       }
     }
     else if (key == "detailed_logs") detailed_logs = on;
+    else if (key == "log_files") log_files = on;
     else if (key == "turbo") {
       turbo = 0;
       std::stringstream names(value);
@@ -453,7 +454,7 @@ std::string LauncherSettings::Serialize() const {
       << "\ntrace_notice=" << trace_notice << "\ntrace_notice_position=" << trace_notice_position
       << "\nhide_cursor=" << hide_cursor
       << "\nmute_background=" << mute_background << "\nskip_intro=" << skip_intro
-      << "\ndetailed_logs=" << detailed_logs;
+      << "\ndetailed_logs=" << detailed_logs << "\nlog_files=" << log_files;
   for (size_t e = 0; e < game::kGraphicsEffectCount; ++e) {
     out << "\nfx_" << game::kGraphicsEffects[e].key << "=" << !(effects_off & (1u << e));
   }
@@ -4206,6 +4207,14 @@ void LauncherDialog::DrawLogs(float scale) {
   hint(T("For bug reports: also writes debug messages. The logs get much larger; turn it off "
          "afterwards."));
   ImGui::Spacing();
+  label(T("Write log files"));
+  ImGui::BeginDisabled(SetElsewhere("log_file"));
+  if (ImGui::Checkbox("##log_files", &settings_.log_files)) SaveSettings();
+  ImGui::EndDisabled();
+  LockedNote("log_file");
+  hint(T("Off: nothing is written to disk; messages only stay in memory (the in-game console) and "
+         "go to the terminal. Applies from the next start."));
+  ImGui::Spacing();
   const ImGuiTableFlags flags =
       ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_ScrollY;
   const float table_h = std::max(ImGui::GetContentRegionAvail().y - 8 * scale, 120 * scale);
@@ -4284,7 +4293,15 @@ std::filesystem::path TraceDirectory() {
   return files.empty() ? files : files / "traces";
 }
 
-void ApplyDetailedLogs(bool on) { SetLive("log_level", on ? "debug" : "info"); }
+void ApplyDetailedLogs(bool on) {
+  if (SetElsewhere("log_level")) return;  // --log_level etc. decide everything
+  SetLive("log_level", on ? "debug" : "info");
+  // After log_level, whose change callback just reset gpu to it; a level for
+  // gpu from the config TOML ([log.levels]) stays.
+  if (!rex::LoggingConfig().category_levels.count("gpu")) {
+    rex::SetCategoryLevel(rex::log::gpu(), on ? spdlog::level::debug : spdlog::level::warn);
+  }
+}
 
 std::filesystem::path TraceDoneFile() {
   const auto trigger = TraceTrigger();

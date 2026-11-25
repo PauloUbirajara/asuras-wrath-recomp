@@ -114,6 +114,8 @@
     <string name="logs_none">Nenhum log ainda: o jogo grava um a cada início.</string>
     <string name="detailed_logs">Logs detalhados</string>
     <string name="detailed_logs_hint">Para relatar bugs: grava também mensagens de depuração. Os logs ficam bem maiores; desligue depois.</string>
+    <string name="log_files">Gravar arquivos de log</string>
+    <string name="log_files_hint">Desligado: nada é gravado no armazenamento, então os relatos de bug ficam sem log. Vale a partir da próxima inicialização.</string>
     <string name="log_share">Compartilhar</string>
 
     <!-- Controls -->

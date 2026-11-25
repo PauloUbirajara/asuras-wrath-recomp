@@ -50,6 +50,7 @@
 #include "game/graphics_effects.h"
 #include "input/controller_mappings.h"
 #include "input/pad_remap.h"
+#include "ui/about_info.h"
 #include "ui/game_assets.h"
 #include "ui/game_font.h"
 #include "ui/fps_counter.h"
@@ -95,13 +96,53 @@ class AsuraWrathApp : public rex::ReXApp {
     }
     log_dir_ = config.log_dir;
     log_name_prefix_ = config.app_name + "_";
+    // Game data > Logs > Write log files off: no numbered file (an explicit
+    // --log_file still writes one); messages go to the terminal and the
+    // in-game console's memory.
+    log_files_ = launcher_settings_.log_files || rex::cvar::HasNonDefaultValue("log_file");
+    if (!log_files_) {
+      config.app_name.clear();
+      config.log_to_console = true;
+    }
   }
   // This process's log: the given --log_file, else the numbered file the SDK
   // just created (the newest <app>_NNN.log). For Graphics > Logs and the name
   // of the game's log when Play starts it.
   void OnPostInitLogging() override {
+    // Again now that the loggers exist (InitLogging rebuilt them) and the
+    // config TOML is loaded: sets the gpu category's level.
+    asura::ui::ApplyDetailedLogs(launcher_settings_.detailed_logs);
+    // Which build this is, first in every log (Settings > About's values).
+    {
+      const asura::ui::BuildInfo& build = asura::ui::GetBuildInfo();
+#if defined(__aarch64__) || defined(_M_ARM64)
+      constexpr const char* kArch = "arm64";
+#elif defined(__x86_64__) || defined(_M_X64)
+      constexpr const char* kArch = "x86_64";
+#else
+      constexpr const char* kArch = "unknown";
+#endif
+#if defined(__ANDROID__)
+      constexpr const char* kTarget = "Android";
+#elif defined(_WIN32)
+      constexpr const char* kTarget = "Windows";
+#else
+      constexpr const char* kTarget = "Linux";
+#endif
+      REXLOG_INFO("Asura's Wrath recomp {} ({} {}), commit {} on {} ({}), built {} with {}",
+                  build.version, kTarget, kArch, build.commit.empty() ? "?" : build.commit,
+                  build.branch.empty() ? "?" : build.branch, build.commit_date, build.build_date,
+                  build.compiler);
+      std::string system;
+      for (const auto& [label, value] : asura::ui::SystemInfo()) {
+        system += (system.empty() ? "" : ", ") + label + ": " + value;
+      }
+      REXLOG_INFO("System: {}", system);
+    }
     std::filesystem::path file;
-    if (rex::cvar::HasNonDefaultValue("log_file")) {
+    if (!log_files_) {
+      // No file: Play passes none, and the game skips its own as well.
+    } else if (rex::cvar::HasNonDefaultValue("log_file")) {
       file = std::filesystem::absolute(std::string(REXCVAR_GET(log_file)));
     } else {
       std::error_code ec;
@@ -750,6 +791,7 @@ class AsuraWrathApp : public rex::ReXApp {
   std::filesystem::path launcher_settings_path_;
   std::filesystem::path log_dir_;
   std::string log_name_prefix_;
+  bool log_files_ = true;  // Game data > Logs > Write log files (or an explicit --log_file)
   std::unique_ptr<asura::ui::LauncherDialog> launcher_;
   std::unique_ptr<asura::ui::FpsCounterDialog> fps_counter_;
 #ifdef __ANDROID__

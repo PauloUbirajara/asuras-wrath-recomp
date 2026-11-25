@@ -272,7 +272,11 @@ ImFont* AddGameFont(ImFontAtlas* atlas, const std::filesystem::path& path, ImFon
   config.GlyphRanges = GlyphRangesOf(check);
   std::snprintf(config.Name, sizeof(config.Name), "%s", path.stem().string().c_str());
   ImFont* font = atlas->AddFont(&config);
-  REXLOG_INFO("UI font {} {}", path.string(), font ? "loaded" : "failed to load");
+  if (font) {
+    REXLOG_DEBUG("UI font {} loaded", path.string());
+  } else {
+    REXLOG_WARN("UI font {} failed to load", path.string());
+  }
   return font;
 }
 
@@ -302,7 +306,11 @@ ImFont* AddBundledFont(ImFontAtlas* atlas, bool bold) {
   config.OversampleH = 2;
   std::snprintf(config.Name, sizeof(config.Name), "%s", path.stem().string().c_str());
   ImFont* font = atlas->AddFontFromFileTTF(path.string().c_str(), 40.0f, &config, kRanges);
-  REXLOG_INFO("UI font {} {}", path.string(), font ? "loaded" : "failed to load");
+  if (font) {
+    REXLOG_DEBUG("UI font {} loaded", path.string());
+  } else {
+    REXLOG_WARN("UI font {} failed to load", path.string());
+  }
   if (font) AddGameFont(atlas, GameUiFile("NotoSerifJP-Launcher.awf"), font);
   return font;
 }

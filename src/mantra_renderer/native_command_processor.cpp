@@ -775,7 +775,7 @@ mantra::RenderTarget* NativeCommandProcessor::GetColorTarget(
     GpuMarkHere(GpuMarkKind::kConvert, base_tiles, (uint64_t(to_32) << 32) | rect.height);
     if (FirstRoute((uint64_t(base_tiles) << 40) ^ (uint64_t(pitch_px) << 20) ^ (to_32 ? 7 : 3) ^
                    (uint64_t(0x7E3) << 52))) {
-      MANTRA_INFO("edram: 7e3 {} 32bpp at base {} pitch {} ({}x{})", to_32 ? "->" : "<-",
+      MANTRA_DEBUG("edram: 7e3 {} 32bpp at base {} pitch {} ({}x{})", to_32 ? "->" : "<-",
                   base_tiles, pitch_px, rect.width, rect.height);
     }
   }
@@ -2394,7 +2394,7 @@ void NativeCommandProcessor::EndFrameTiming() {
     // thread's CPU time over the whole frame, so other minus the busy part not
     // in draws etc. is roughly waiting for the game to submit.
     if (total > 70.0 && !TracingThisFrame()) {
-      MANTRA_INFO("hitch: swap {} took {:.1f} ms (fence waits {:.1f}, draws {:.1f}, resolves "
+      MANTRA_DEBUG("hitch: swap {} took {:.1f} ms (fence waits {:.1f}, draws {:.1f}, resolves "
                   "{:.1f}, swap {:.1f}, other {:.1f}; gpu thread busy {:.1f}); new pipelines {}, "
                   "shader modules {}, texture loads {:.1f} MB in {:.1f} ms (watch {:.1f}, hash "
                   "{:.1f}, swap {:.1f}, untile {:.1f}), buffer uploads {:.1f} MB, "
@@ -2457,7 +2457,7 @@ void NativeCommandProcessor::ReportSwapStats() {
   {
     FrameTiming& t = frame_timing_;
     const double n = std::max<double>(double(t.frames), 1.0);
-    MANTRA_INFO("frame times: avg {:.1f} ms, max {:.1f} ms, {} over 50 ms, {} over 100 ms; per "
+    MANTRA_DEBUG("frame times: avg {:.1f} ms, max {:.1f} ms, {} over 50 ms, {} over 100 ms; per "
                 "frame: fence waits {:.1f} ms, draws {:.1f} ms, resolves {:.1f} ms, swap {:.1f} "
                 "ms, other {:.1f} ms",
                 t.total_ms / n, t.max_ms, t.over_50, t.over_100, t.fence_ms / n, t.draw_ms / n,

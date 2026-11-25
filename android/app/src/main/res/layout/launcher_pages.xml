@@ -183,6 +183,11 @@
             <TextView style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:text="@string/detailed_logs_hint" />
+            <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/log_files"
+                style="@style/Widget.Paper.Switch" android:text="@string/log_files" />
+            <TextView style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/log_files_hint" />
         </LinearLayout>
         <LinearLayout android:id="@+id/logs_list"
             android:layout_width="match_parent" android:layout_height="wrap_content"

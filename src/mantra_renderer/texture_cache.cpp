@@ -652,7 +652,7 @@ TextureCache::Binding TextureCache::Get(const xenos::xe_gpu_texture_fetch_t& fet
                                (uint32_t(fetch.sign_y) << 4) | (uint32_t(fetch.sign_z) << 2) |
                                uint32_t(fetch.sign_w);
       if (logged.insert(log_key).second) {
-        MANTRA_INFO("fixed16 resolve read {:08X} fmt {} sign {}{}{}{} -> {}", base_address,
+        MANTRA_DEBUG("fixed16 resolve read {:08X} fmt {} sign {}{}{}{} -> {}", base_address,
                     uint32_t(fetch.format), uint32_t(fetch.sign_x), uint32_t(fetch.sign_y),
                     uint32_t(fetch.sign_z), uint32_t(fetch.sign_w), snorm ? "snorm" : "unorm");
       }

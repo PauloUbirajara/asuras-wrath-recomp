@@ -94,6 +94,8 @@
     <string name="logs_none">Ancora nessun log: il gioco ne scrive uno a ogni avvio.</string>
     <string name="detailed_logs">Log dettagliati</string>
     <string name="detailed_logs_hint">Per segnalare bug: scrive anche i messaggi di debug. I log diventano molto più grandi; disattivalo dopo.</string>
+    <string name="log_files">Scrivi i file di log</string>
+    <string name="log_files_hint">Disattivato: non viene scritto nulla nella memoria, quindi le segnalazioni di bug non avranno log. Vale dal prossimo avvio.</string>
     <string name="log_share">Condividi</string>
     <string name="pad_connected">Controller: %1$s</string>
     <string name="pad_none">Nessun controller trovato. Collegane uno per provarlo qui.</string>

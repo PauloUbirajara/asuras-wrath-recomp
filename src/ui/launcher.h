@@ -82,6 +82,7 @@ struct LauncherSettings {
   bool skip_intro = false;                   // skip the logos and the autosave notice at start
   uint32_t effects_off = 0;                  // bit n = game/graphics_effects.h kGraphicsEffects[n] off (fx_<key>=0)
   bool detailed_logs = false;                // Game data > Logs: log_level debug, for bug reports
+  bool log_files = true;                     // Game data > Logs: off = no log files (memory/console only)
   uint32_t turbo = 0;                        // Turbo: held controls repeat (bit = PadControl)
   bool hide_cursor = true;                   // mouse cursor hides while it isn't moving, in game
   bool mute_background = false;              // no sound while the window isn't focused
@@ -156,7 +157,8 @@ const std::filesystem::path& LogFile();
 // shell, else <Files folder>/traces.
 std::filesystem::path TraceDirectory();
 // Game data > Logs > Detailed logs: log_level debug, unless something else
-// set log_level.
+// set log_level. Off, the gpu category (Vulkan loader/driver chatter) only
+// logs warnings and errors; on, it logs debug messages too.
 void ApplyDetailedLogs(bool on);
 // Makes mantra trace the next frame into a file in TraceDirectory(): creates
 // the MANTRA_TRACE_TRIGGER file (Game data > Traces, the bind_trace key).

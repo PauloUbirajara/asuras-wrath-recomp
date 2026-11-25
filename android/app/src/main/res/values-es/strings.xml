@@ -94,6 +94,8 @@
     <string name="logs_none">Aún no hay registros: el juego escribe uno cada vez que se inicia.</string>
     <string name="detailed_logs">Registros detallados</string>
     <string name="detailed_logs_hint">Para informar de errores: también escribe mensajes de depuración. Los registros crecen mucho; desactívalo después.</string>
+    <string name="log_files">Guardar registros</string>
+    <string name="log_files_hint">Desactivado: no se escribe nada en el almacenamiento, así que los informes de errores no tendrán registro. Se aplica en el próximo inicio.</string>
     <string name="log_share">Compartir</string>
     <string name="pad_connected">Mando: %1$s</string>
     <string name="pad_none">No se encontró ningún mando. Conecta uno para probarlo aquí.</string>

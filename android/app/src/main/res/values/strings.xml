@@ -268,6 +268,12 @@
         <item quantity="other">%1$d files will be deleted. This can\'t be undone.</item>
     </plurals>
     <!-- Controls › Controller › Turbo; Settings › Display › Effects -->
+    <string name="ps_cross">Cross</string>
+    <string name="ps_circle">Circle</string>
+    <string name="ps_square">Square</string>
+    <string name="ps_triangle">Triangle</string>
+    <string name="button_prompts">Button prompts</string>
+    <string name="button_prompts_hint">The buttons shown in menus, the HUD, QTEs and on the touch controls.</string>
     <string name="turbo">Turbo</string>
     <string name="turbo_hint">Hold a ticked button instead of mashing it (controller only).</string>
     <string name="effects">Effects</string>
@@ -384,6 +390,13 @@
         <item>Right stick down</item>
         <item>Right stick left</item>
         <item>Right stick right</item>
+    </string-array>
+    <!-- setup_prompts' first four, with PlayStation 3 button prompts. -->
+    <string-array name="setup_prompts_ps">
+        <item>Press Cross (the bottom face button)</item>
+        <item>Press Circle (the right face button)</item>
+        <item>Press Square (the left face button)</item>
+        <item>Press Triangle (the top face button)</item>
     </string-array>
     <string-array name="setup_prompts">
         <item>Press A (the bottom face button)</item>

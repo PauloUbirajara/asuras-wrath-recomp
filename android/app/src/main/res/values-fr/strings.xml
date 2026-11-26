@@ -226,6 +226,12 @@
         <item quantity="other">%1$d fichiers seront supprimés. C\'est irréversible.</item>
     </plurals>
     <!-- Controls › Controller › Turbo; Settings › Display › Effects -->
+    <string name="ps_cross">Croix</string>
+    <string name="ps_circle">Rond</string>
+    <string name="ps_square">Carré</string>
+    <string name="ps_triangle">Triangle</string>
+    <string name="button_prompts">Icônes des boutons</string>
+    <string name="button_prompts_hint">Les boutons affichés dans les menus, le HUD, les QTE et les commandes tactiles.</string>
     <string name="turbo">Turbo</string>
     <string name="turbo_hint">Maintenez un bouton coché au lieu de le marteler (manette uniquement).</string>
     <string name="effects">Effets</string>
@@ -342,6 +348,13 @@
         <item>Stick droit bas</item>
         <item>Stick droit gauche</item>
         <item>Stick droit droite</item>
+    </string-array>
+    <!-- setup_prompts' first four, with PlayStation 3 button prompts. -->
+    <string-array name="setup_prompts_ps">
+        <item>Appuyez sur Croix (bouton du bas)</item>
+        <item>Appuyez sur Rond (bouton de droite)</item>
+        <item>Appuyez sur Carré (bouton de gauche)</item>
+        <item>Appuyez sur Triangle (bouton du haut)</item>
     </string-array>
     <string-array name="setup_prompts">
         <item>Appuyez sur A (bouton du bas)</item>

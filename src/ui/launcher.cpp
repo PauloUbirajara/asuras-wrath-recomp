@@ -48,6 +48,7 @@
 #include "fps_counter.h"
 #include "../input/pad_remap.h"
 #include "../mantra_renderer/render_scale.h"
+#include "../game/button_prompts.h"
 #include "../game/graphics_effects.h"
 #include "../mantra_renderer/shader_cache_format.h"
 #include "../platform/platform.h"
@@ -377,6 +378,7 @@ bool LauncherSettings::Load(const std::filesystem::path& path) {
     else if (key == "deadzone_left") deadzone_left = std::strtod(value.c_str(), nullptr);
     else if (key == "deadzone_right") deadzone_right = std::strtod(value.c_str(), nullptr);
     else if (key == "vibration") vibration = std::clamp(std::atoi(value.c_str()), 0, 200);
+    else if (key == "button_prompts") button_prompts = value == "ps3" ? 1u : 0u;
     else if (key == "show_fps") show_fps = on;
     else if (key == "fps_corner") fps_corner = std::clamp(std::atoi(value.c_str()), 0, 3);
     else if (key == "hide_cursor") hide_cursor = on;
@@ -449,6 +451,7 @@ std::string LauncherSettings::Serialize() const {
       << window_width << "x" << window_height << "\nlanguage=" << language
       << "\ngame_data=" << game_data << "\ndata_folder=" << data_folder << "\ngpu_driver=" << gpu_driver << "\ndeadzone_left=" << deadzone_left
       << "\ndeadzone_right=" << deadzone_right << "\nvibration=" << vibration
+      << "\nbutton_prompts=" << (button_prompts == 1 ? "ps3" : "xbox360")
       << "\nshow_fps=" << show_fps << "\nfps_corner=" << fps_corner << "\nfps_cap=" << fps_cap << "\nrender_scale=" << render_scale << "\ntoasts=" << toasts << "\ntoast_position=" << toast_position << "\ntoast_size=" << toast_size
       << "\ntoast_seconds=" << toast_seconds << "\ntrace_picture=" << trace_picture
       << "\ntrace_notice=" << trace_notice << "\ntrace_notice_position=" << trace_notice_position
@@ -2311,7 +2314,39 @@ constexpr const char* kPadShort[input::kPadControlCount] = {
     "Back", "Start", "LS", "RS", "Up", "Down", "Left", "Right",
 };
 
+// PlayStation 3 button prompts chosen (Controls > Controller): the buttons
+// go by their PlayStation names. Set as the Controls pages draw.
+bool g_ps_names = false;
+
+// The PlayStation name for an Xbox one (short or long), or null.
+const char* PsName(std::string_view xbox) {
+  static constexpr std::pair<std::string_view, const char*> kNames[] = {
+      {"A", "Cross"},           {"B", "Circle"},           {"X", "Square"},
+      {"Y", "Triangle"},        {"LB", "L1"},              {"RB", "R1"},
+      {"LT", "L2"},             {"RT", "R2"},              {"Back", "Select"},
+      {"LS", "L3"},             {"RS", "R3"},              {"Left shoulder", "L1"},
+      {"Right shoulder", "R1"}, {"Left trigger", "L2"},    {"Right trigger", "R2"},
+      {"Left stick press", "L3"}, {"Right stick press", "R3"},
+  };
+  if (!g_ps_names) return nullptr;
+  for (const auto& [from, to] : kNames) {
+    if (from == xbox) {
+      // Cross, Circle... are words; L1, Select... are printed on the pad.
+      return std::string_view(to).size() > 3 && std::string_view(to) != "Select" ? T(to) : to;
+    }
+  }
+  return nullptr;
+}
+
+// A button's label: its PlayStation name when those are chosen, else `xbox`
+// translated.
+const char* ButtonLabel(const char* xbox) {
+  const char* ps = PsName(xbox);
+  return ps ? ps : T(xbox);
+}
+
 const char* PadShort(int control) {
+  if (const char* ps = PsName(kPadShort[control])) return ps;
   // Back/Start/LB... are printed on the pad; the d-pad directions are words.
   return control >= input::kPadUp ? T(kPadShort[control]) : kPadShort[control];
 }
@@ -2462,6 +2497,7 @@ void LauncherDialog::DrawControls(float scale) {
       controls_tab_ = 3;
       if (!setup_) setup_ = std::make_unique<ControllerSetup>();
       ImGui::Spacing();
+      setup_->SetPlayStation(settings_.button_prompts == game::kButtonsPs3);
       if (ImGui::BeginChild("##tab_body")) setup_->Draw(scale);
       ImGui::EndChild();
       ImGui::EndTabItem();
@@ -2473,6 +2509,7 @@ void LauncherDialog::DrawControls(float scale) {
 }
 
 void LauncherDialog::DrawController(float scale, bool test) {
+  g_ps_names = settings_.button_prompts == game::kButtonsPs3;
   using rex::input::X_INPUT_GAMEPAD;
   X_INPUT_GAMEPAD raw = {};
   const bool connected = ReadPad(&raw);
@@ -2535,10 +2572,10 @@ void LauncherDialog::DrawController(float scale, bool test) {
     draw->AddText(ImVec2(x, origin.y + radius * 2 + 4 * scale), line, text);
     x += radius * 2 + gap;
   };
-  trigger(mapped.left_trigger, "LT");
+  trigger(mapped.left_trigger, g_ps_names ? "L2" : "LT");
   stick(raw.thumb_lx, raw.thumb_ly, settings_.deadzone_left, "L");
   stick(raw.thumb_rx, raw.thumb_ry, settings_.deadzone_right, "R");
-  trigger(mapped.right_trigger, "RT");
+  trigger(mapped.right_trigger, g_ps_names ? "R2" : "RT");
   // Buttons the game sees (after the remap), two rows.
   {
     const float chip_w = 58 * scale, chip_h = 26 * scale, chip_gap = 6 * scale;
@@ -2607,6 +2644,26 @@ void LauncherDialog::DrawController(float scale, bool test) {
     ImGui::SetTooltip("%s", T("Vibrates the controller at this strength."));
   }
 
+  // The game's button glyphs: Xbox 360 or PlayStation 3 (game/button_prompts.h).
+  // Read at the next game start.
+  ImGui::AlignTextToFramePadding();
+  ImGui::TextUnformatted(T("Button prompts"));
+  ImGui::SameLine(label_w);
+  ImGui::SetNextItemWidth(260 * scale);
+  {
+    const char* kPrompts[] = {"Xbox 360", "PlayStation 3"};
+    const uint32_t current = std::min<uint32_t>(settings_.button_prompts, 1);
+    if (ImGui::BeginCombo("##button_prompts", kPrompts[current])) {
+      for (uint32_t i = 0; i < 2; ++i) {
+        if (ImGui::Selectable(kPrompts[i], current == i) && current != i) {
+          settings_.button_prompts = i;
+          SaveSettings();
+        }
+      }
+      ImGui::EndCombo();
+    }
+  }
+
   // Held buttons repeat (controller, after the remap).
   ImGui::AlignTextToFramePadding();
   ImGui::TextUnformatted(T("Turbo"));
@@ -2624,7 +2681,7 @@ void LauncherDialog::DrawController(float scale, bool test) {
       if (!first) ImGui::SameLine(0, 18 * scale);
       first = false;
       bool on = settings_.turbo & (1u << b.control);
-      if (ImGui::Checkbox(b.name, &on)) {
+      if (ImGui::Checkbox(PadShort(b.control), &on)) {
         settings_.turbo = on ? settings_.turbo | (1u << b.control) : settings_.turbo & ~(1u << b.control);
         input::SetTurboControls(settings_.turbo);
         SaveSettings();
@@ -2654,7 +2711,7 @@ void LauncherDialog::DrawController(float scale, bool test) {
       ImGui::TableNextRow();
       ImGui::TableNextColumn();
       ImGui::AlignTextToFramePadding();
-      ImGui::TextUnformatted(T(kPadLabels[t]));
+      ImGui::TextUnformatted(ButtonLabel(kPadLabels[t]));
       ImGui::TableNextColumn();
       const bool capturing = pad_capture_ == t;
       std::string text = capturing ? std::string(T("Press a button...")) : PadShort(map[t]);
@@ -2700,6 +2757,7 @@ void LauncherDialog::DrawController(float scale, bool test) {
 }
 
 void LauncherDialog::DrawKeyboard(float scale) {
+  g_ps_names = settings_.button_prompts == game::kButtonsPs3;
   ImGui::BeginDisabled(SetElsewhere("mnk_mode"));
   if (ImGui::Checkbox(T("Play with the keyboard"), &settings_.keyboard)) {
     capture_flag_.clear();
@@ -2738,7 +2796,7 @@ void LauncherDialog::DrawKeyboard(float scale) {
         ImGui::TableNextRow();
         ImGui::TableNextColumn();
         ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted(T(row.label));
+        ImGui::TextUnformatted(ButtonLabel(row.label));
         const bool locked = SetElsewhere(row.flag) || !enabled;
         auto keys = SplitKeys(FlagValue(row.flag));
         keys.resize(std::max<size_t>(keys.size(), 2));

@@ -226,6 +226,12 @@
         <item quantity="other">Verranno eliminati %1$d file. Non si può annullare.</item>
     </plurals>
     <!-- Controls › Controller › Turbo; Settings › Display › Effects -->
+    <string name="ps_cross">Croce</string>
+    <string name="ps_circle">Cerchio</string>
+    <string name="ps_square">Quadrato</string>
+    <string name="ps_triangle">Triangolo</string>
+    <string name="button_prompts">Icone dei pulsanti</string>
+    <string name="button_prompts_hint">I pulsanti mostrati nei menu, nell\'HUD, nei QTE e nei comandi touch.</string>
     <string name="turbo">Turbo</string>
     <string name="turbo_hint">Tieni premuto un pulsante spuntato invece di premerlo a ripetizione (solo controller).</string>
     <string name="effects">Effetti</string>
@@ -342,6 +348,13 @@
         <item>Levetta destra giù</item>
         <item>Levetta destra sinistra</item>
         <item>Levetta destra destra</item>
+    </string-array>
+    <!-- setup_prompts' first four, with PlayStation 3 button prompts. -->
+    <string-array name="setup_prompts_ps">
+        <item>Premi Croce (il tasto in basso)</item>
+        <item>Premi Cerchio (il tasto a destra)</item>
+        <item>Premi Quadrato (il tasto a sinistra)</item>
+        <item>Premi Triangolo (il tasto in alto)</item>
     </string-array>
     <string-array name="setup_prompts">
         <item>Premi A (il tasto in basso)</item>

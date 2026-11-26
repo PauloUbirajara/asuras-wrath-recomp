@@ -15,10 +15,12 @@
 #   tools/package.sh --clean         delete earlier packages in out/package first
 #   tools/package.sh --windows       package the Windows build made on Linux
 #                                    (./build.sh --windows) as a .zip instead
+#   tools/package.sh --arm64         package the Linux ARM64 build made on Linux
+#                                    (./build.sh --arm64); --appimage works too
 #   tools/package.sh --android       the APKs from ./build.sh --android instead
 #                                    (universal, arm64-v8a, x86_64)
-#   tools/package.sh --all           all of them: Linux .tar.gz + AppImage,
-#                                    Windows .zip and the APKs (each from its
+#   tools/package.sh --all           all of them: Linux .tar.gz + AppImage (x86-64
+#                                    and ARM64), Windows .zip and the APKs (each from its
 #                                    existing build; one missing is reported and
 #                                    the others are still made)
 #
@@ -37,6 +39,7 @@ STRIP=true
 CLEAN=false
 WINDOWS=false
 ANDROID=false
+ARM64=false
 ALL=false
 PASS=()  # options handed to each package of --all
 BUILD_DIR_SET=false
@@ -48,10 +51,11 @@ while [ $# -gt 0 ]; do
     --build-dir) BUILD_DIR="$(cd "$2" && pwd)"; BUILD_DIR_SET=true; shift ;;
     --windows) WINDOWS=true ;;
     --android) ANDROID=true ;;
+    --arm64) ARM64=true ;;
     --all) ALL=true ;;
     --version) VERSION="$2"; shift ;;
     --clean) CLEAN=true ;;
-    -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,32p' "$0"; exit 0 ;;
     *) echo "[!] Unknown argument: $1" >&2; exit 1 ;;
   esac
   shift
@@ -63,8 +67,8 @@ if [ -z "$VERSION" ]; then
   VERSION="${VERSION#v}"
   [ -n "$VERSION" ] || VERSION="$(git -C "$REPO_ROOT" rev-parse --short HEAD 2>/dev/null || echo dev)"
 fi
-if $ALL && { $WINDOWS || $ANDROID || $APPIMAGE || $BUILD_DIR_SET; }; then
-  echo "[!] --all makes every package: drop --windows, --android, --appimage and --build-dir" >&2
+if $ALL && { $WINDOWS || $ANDROID || $ARM64 || $APPIMAGE || $BUILD_DIR_SET; }; then
+  echo "[!] --all makes every package: drop --windows, --android, --arm64, --appimage and --build-dir" >&2
   exit 1
 fi
 if [ -z "${ASURA_PACKAGE_ALL:-}" ] &&
@@ -74,7 +78,14 @@ fi
 OUT="$REPO_ROOT/out/package"
 WORK="$OUT/.work"  # staging, removed at the end
 STAGE="$WORK/$NAME"
-BASE="$NAME-$VERSION-linux-x86_64"
+ARCH=x86_64
+STRIP_TOOL=strip
+if $ARM64; then
+  ARCH=aarch64
+  $BUILD_DIR_SET || BUILD_DIR="$REPO_ROOT/out/build/linux-arm64-release-cross"
+  STRIP_TOOL=$(command -v llvm-strip-20 || command -v llvm-strip || echo strip)
+fi
+BASE="$NAME-$VERSION-linux-$ARCH"
 $CLEAN && rm -rf "$OUT"
 mkdir -p "$OUT"
 
@@ -82,10 +93,11 @@ mkdir -p "$OUT"
 # One run of this script per package, all with the same version.
 if $ALL; then
   failed=()
-  for kind in linux windows android; do
+  for kind in linux arm64 windows android; do
     echo "[+] --- $kind ---"
     case "$kind" in
       linux) args=(--appimage) ;;
+      arm64) args=(--arm64 --appimage) ;;
       *) args=(--$kind) ;;
     esac
     ASURA_PACKAGE_ALL=1 "$0" --version "$VERSION" "${PASS[@]}" "${args[@]}" || failed+=("$kind")
@@ -184,6 +196,10 @@ TXT
   exit 0
 fi
 
+if $ARM64; then
+  [ -x "$BUILD_DIR/asura_wrath" ] || { echo "[!] No build in $BUILD_DIR (run ./build.sh --arm64)" >&2; exit 1; }
+  check_fresh "$BUILD_DIR/asura_wrath" "./build.sh --arm64"
+fi
 [ -x "$BUILD_DIR/asura_wrath" ] || { echo "[!] No build in $BUILD_DIR (run ./build.sh)" >&2; exit 1; }
 if grep -q -- "-march=native" "$BUILD_DIR/CMakeCache.txt" 2>/dev/null; then
   echo "[!] $BUILD_DIR was built for your CPU (-march=native): the package may not"
@@ -201,8 +217,8 @@ done
 # The SDK's own renderer, for --gpu_plugin=xenos (optional).
 [ -e "$BUILD_DIR/librexgpu-xenos.so" ] && cp -L "$BUILD_DIR/librexgpu-xenos.so" "$STAGE/"
 cp -r "$REPO_ROOT/assets" "$STAGE/assets"
-cat > "$STAGE/README.txt" <<'TXT'
-Asura's Wrath Recompiled (Linux x86-64)
+cat > "$STAGE/README.txt" <<TXT
+Asura's Wrath Recompiled (Linux $ARCH)
 
 You need your own copy of the game, extracted:
     extract-xiso -x asura_wrath.iso -d extracted
@@ -227,7 +243,7 @@ fi
 if $STRIP; then
   for f in "$STAGE"/asura_wrath "$STAGE"/mantra_shadergen "$STAGE"/*.so; do
     [ "$(basename "$f")" = libdxcompiler.so ] && continue  # prebuilt
-    strip --strip-unneeded "$f"
+    "$STRIP_TOOL" --strip-unneeded "$f"
   done
 fi
 
@@ -289,10 +305,10 @@ TXT
 SVG
   fi
   APPIMAGE_FILE="$OUT/$BASE.AppImage"
-  ARCH=x86_64 "$TOOL" --no-appstream "${RUNTIME_ARGS[@]}" "$APPDIR" "$APPIMAGE_FILE"
+  ARCH=$ARCH "$TOOL" --no-appstream "${RUNTIME_ARGS[@]}" "$APPDIR" "$APPIMAGE_FILE"
   echo "[+] $APPIMAGE_FILE ($(du -h "$APPIMAGE_FILE" | cut -f1))"
 fi
 
 # --- Checksums -----------------------------------------------------------------
-(cd "$OUT" && sha256sum "$BASE".tar.gz $([ -f "$BASE.AppImage" ] && echo "$BASE.AppImage") > "SHA256SUMS-linux")
-echo "[+] $OUT/SHA256SUMS-linux"
+(cd "$OUT" && sha256sum "$BASE".tar.gz $([ -f "$BASE.AppImage" ] && echo "$BASE.AppImage") > "SHA256SUMS-linux$($ARM64 && echo -aarch64)")
+echo "[+] $OUT/SHA256SUMS-linux$($ARM64 && echo -aarch64)"

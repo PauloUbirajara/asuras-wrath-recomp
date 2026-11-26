@@ -10,6 +10,10 @@
 #   ./build.sh --windows        build for Windows x64 from Linux (clang + lld-link with
 #                               Microsoft's SDK from tools/setup_windows_cross.sh;
 #                               needs the Linux build first, for its codegen tool)
+#   ./build.sh --arm64          build for Linux ARM64 from Linux x86-64 (clang + lld
+#                               against tools/setup_linux_arm64_cross.sh's sysroot;
+#                               needs the x86-64 build first, for its codegen tool;
+#                               the first one also cross-builds DXC, ~10 min)
 #   ./build.sh --android        the Android APKs (one per ABI plus a universal one;
 #                               tools/package.sh --android; ASURA_ABIS=arm64-v8a for one;
 #                               needs the Android SDK in $ANDROID_HOME or ~/Android/Sdk;
@@ -30,6 +34,7 @@ CLEAN=false
 CPU_CHECK=true
 WINDOWS=false
 ANDROID=false
+ARM64=false
 for arg in "$@"; do
   case "$arg" in
     --debug) CONFIG=debug ;;
@@ -41,7 +46,8 @@ for arg in "$@"; do
     --skip-cpu-check) CPU_CHECK=false ;;
     --windows) WINDOWS=true ;;
     --android) ANDROID=true ;;
-    -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
+    --arm64) ARM64=true ;;
+    -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
     *) echo "[!] Unknown argument: $arg" >&2; exit 1 ;;
   esac
 done
@@ -101,13 +107,29 @@ if $WINDOWS; then
     exit 1
   fi
 fi
+if $ARM64; then
+  PRESET="linux-arm64-$CONFIG-cross"
+  if [ ! -f out/toolchain/linux-arm64-sysroot/usr/lib/aarch64-linux-gnu/crt1.o ]; then
+    echo "[!] No ARM64 sysroot yet: run tools/setup_linux_arm64_cross.sh first" >&2
+    exit 1
+  fi
+  if [ ! -x thirdparty/rexglue/out/linux-amd64/rexglue ]; then
+    echo "[!] The ARM64 build runs the x86-64 codegen tool: run ./build.sh first" >&2
+    exit 1
+  fi
+  # DXC for the shader build (mantra_shadergen).
+  tools/build_dxc_android.sh linux-arm64
+fi
 BUILD_DIR="$REPO_ROOT/out/build/$PRESET"
 CXX="${CXX:-clang++-20}"
 
 # --- CPU flags ---------------------------------------------------------------
 cpu_has() { grep -m1 '^flags' /proc/cpuinfo | grep -qw "$1"; }
 
-if ! $PORTABLE && echo | "$CXX" -march=native -x c++ -E - >/dev/null 2>&1; then
+if $ARM64; then
+  # Any ARMv8 CPU (Raspberry Pi 4 and up); NEON is part of the baseline.
+  CPU_FLAGS="-march=armv8-a"
+elif ! $PORTABLE && echo | "$CXX" -march=native -x c++ -E - >/dev/null 2>&1; then
   CPU_FLAGS="-march=native"
 else
   $PORTABLE || echo "[!] $CXX does not accept -march=native; using the portable baseline"

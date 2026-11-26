@@ -98,9 +98,11 @@ class TouchLayoutActivity : AppCompatActivity() {
         "ls" -> getString(R.string.touch_left_stick)
         "rs" -> getString(R.string.touch_right_stick)
         "hide" -> getString(R.string.touch_hide)
-        "back" -> "Back"
-        "start" -> "Start"
-        else -> c.id.uppercase()
+        else -> {
+            // PadState order: a b x y lb rb lt rt back start.
+            val i = listOf("a", "b", "x", "y", "lb", "rb", "lt", "rt", "back", "start").indexOf(c.id)
+            if (i >= 0) ButtonNames.short(this, ButtonNames.playStation(config))[i] else c.id.uppercase()
+        }
     }
 
     override fun onPause() {

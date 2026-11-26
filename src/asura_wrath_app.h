@@ -47,6 +47,7 @@
 #include "game/game_files.h"
 #include "game/skip_intro.h"
 #include "game/translation.h"
+#include "game/button_prompts.h"
 #include "game/graphics_effects.h"
 #include "input/controller_mappings.h"
 #include "input/pad_remap.h"
@@ -292,6 +293,7 @@ class AsuraWrathApp : public rex::ReXApp {
     if (launcher_settings_.skip_intro) asura::game::SkipIntroMovies(runtime());
     asura::game::ApplyGraphicsEffects(runtime(), launcher_settings_.effects_off,
                                       launcher_settings_.language);
+    asura::game::ApplyButtonPrompts(runtime(), launcher_settings_.button_prompts);
     asura::game::FixGameToc(runtime());  // after all the replacements
     UseProfileAchievements();
   }

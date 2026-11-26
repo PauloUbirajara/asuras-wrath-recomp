@@ -223,6 +223,12 @@
         <item quantity="other">%1$d 個のファイルを削除します。元に戻せません。</item>
     </plurals>
     <!-- Controls › Controller › Turbo; Settings › Display › Effects -->
+    <string name="ps_cross">バツ</string>
+    <string name="ps_circle">マル</string>
+    <string name="ps_square">シカク</string>
+    <string name="ps_triangle">サンカク</string>
+    <string name="button_prompts">ボタン表示</string>
+    <string name="button_prompts_hint">メニュー、HUD、QTE、タッチ操作に表示するボタン。</string>
     <string name="turbo">連射</string>
     <string name="turbo_hint">チェックしたボタンは、連打せずに押し続けるだけで連射されます（コントローラーのみ）。</string>
     <string name="effects">エフェクト</string>
@@ -339,6 +345,13 @@
         <item>右スティック 下</item>
         <item>右スティック 左</item>
         <item>右スティック 右</item>
+    </string-array>
+    <!-- setup_prompts' first four, with PlayStation 3 button prompts. -->
+    <string-array name="setup_prompts_ps">
+        <item>バツを押してください(下のボタン)</item>
+        <item>マルを押してください(右のボタン)</item>
+        <item>シカクを押してください(左のボタン)</item>
+        <item>サンカクを押してください(上のボタン)</item>
     </string-array>
     <string-array name="setup_prompts">
         <item>A を押してください(下のボタン)</item>

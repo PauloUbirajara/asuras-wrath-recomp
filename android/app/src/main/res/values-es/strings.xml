@@ -226,6 +226,12 @@
         <item quantity="other">Se borrarán %1$d archivos. No se puede deshacer.</item>
     </plurals>
     <!-- Controls › Controller › Turbo; Settings › Display › Effects -->
+    <string name="ps_cross">Equis</string>
+    <string name="ps_circle">Círculo</string>
+    <string name="ps_square">Cuadrado</string>
+    <string name="ps_triangle">Triángulo</string>
+    <string name="button_prompts">Iconos de botones</string>
+    <string name="button_prompts_hint">Los botones que se muestran en los menús, el HUD, los QTE y los controles táctiles.</string>
     <string name="turbo">Turbo</string>
     <string name="turbo_hint">Mantén pulsado un botón marcado en vez de machacarlo (solo mando).</string>
     <string name="effects">Efectos</string>
@@ -342,6 +348,13 @@
         <item>Stick derecho abajo</item>
         <item>Stick derecho izquierda</item>
         <item>Stick derecho derecha</item>
+    </string-array>
+    <!-- setup_prompts' first four, with PlayStation 3 button prompts. -->
+    <string-array name="setup_prompts_ps">
+        <item>Pulsa Equis (el botón de abajo)</item>
+        <item>Pulsa Círculo (el botón de la derecha)</item>
+        <item>Pulsa Cuadrado (el botón de la izquierda)</item>
+        <item>Pulsa Triángulo (el botón de arriba)</item>
     </string-array>
     <string-array name="setup_prompts">
         <item>Pulsa A (el botón de abajo)</item>

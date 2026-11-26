@@ -1154,17 +1154,20 @@ open class LauncherActivity : AppCompatActivity() {
             config.remove("touch_layout")
             save()
         }
-        findViewById<PadTestView>(R.id.pad_test).apply {
-            state = pad
-            labels = arrayOf("A", "B", "X", "Y", "LB", "RB", "LT", "RT", "Back", "Start", "LS", "RS",
-                getString(R.string.pad_up), getString(R.string.pad_down), getString(R.string.pad_left), getString(R.string.pad_right))
-        }
+        findViewById<PadTestView>(R.id.pad_test).state = pad
+        showButtonNames()
         findViewById<Slider>(R.id.vibration).addOnChangeListener { _, value, fromUser ->
             showVibration(value.toInt())
             if (fromUser && !binding) {
                 config["vibration"] = value.toInt().toString()
                 save()
             }
+        }
+        findViewById<ChipGroup>(R.id.prompts_chips).setOnCheckedStateChangeListener { _, ids ->
+            if (binding) return@setOnCheckedStateChangeListener
+            config["button_prompts"] = if (R.id.prompts_ps3 in ids) "ps3" else "xbox360"
+            save()
+            showButtonNames()
         }
         findViewById<Button>(R.id.vibration_test).setOnClickListener {
             if (!pad.vibrate(config.int("vibration", 100))) toast(getString(R.string.vibration_none))
@@ -1178,6 +1181,20 @@ open class LauncherActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    /** The buttons' names on the Controller page: Xbox 360 or PlayStation 3 (Button prompts). */
+    private fun showButtonNames() {
+        val ps = ButtonNames.playStation(config)
+        val short = ButtonNames.short(this, ps)
+        findViewById<PadTestView>(R.id.pad_test).apply {
+            labels = short
+            invalidate()
+        }
+        // Turbo chips: A B X Y LB RB, PadState's first six.
+        turboChips.forEachIndexed { i, (id, _) -> findViewById<Chip>(id).text = short[i] }
+        if (::remap.isInitialized) remap.setPlayStation(ps)
+        if (::setup.isInitialized) setup.setPlayStation(ps)
     }
 
     private fun showVibration(value: Int) {
@@ -1582,6 +1599,9 @@ open class LauncherActivity : AppCompatActivity() {
             findViewById<Slider>(R.id.render_scale).value = renderScale.toFloat()
             showRenderScale(config.int("render_scale", 100))
             findViewById<TextView>(R.id.gpu_driver_value).text = currentDriverLabel()
+            findViewById<ChipGroup>(R.id.prompts_chips).check(
+                if (config["button_prompts"] == "ps3") R.id.prompts_ps3 else R.id.prompts_xbox)
+            showButtonNames()
             val vibration = config.int("vibration", 100).coerceIn(0, 200) / 10 * 10
             findViewById<Slider>(R.id.vibration).value = vibration.toFloat()
             showVibration(vibration)

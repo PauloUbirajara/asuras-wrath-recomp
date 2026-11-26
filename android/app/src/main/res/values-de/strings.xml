@@ -226,6 +226,12 @@
         <item quantity="other">%1$d Dateien werden gelöscht. Das lässt sich nicht rückgängig machen.</item>
     </plurals>
     <!-- Controls › Controller › Turbo; Settings › Display › Effects -->
+    <string name="ps_cross">Kreuz</string>
+    <string name="ps_circle">Kreis</string>
+    <string name="ps_square">Quadrat</string>
+    <string name="ps_triangle">Dreieck</string>
+    <string name="button_prompts">Tastensymbole</string>
+    <string name="button_prompts_hint">Die Tasten in Menüs, HUD, QTEs und bei der Touch-Steuerung.</string>
     <string name="turbo">Turbo</string>
     <string name="turbo_hint">Eine angehakte Taste gedrückt halten, statt sie zu hämmern (nur Controller).</string>
     <string name="effects">Effekte</string>
@@ -342,6 +348,13 @@
         <item>Rechter Stick runter</item>
         <item>Rechter Stick links</item>
         <item>Rechter Stick rechts</item>
+    </string-array>
+    <!-- setup_prompts' first four, with PlayStation 3 button prompts. -->
+    <string-array name="setup_prompts_ps">
+        <item>Drücke Kreuz (die untere Taste)</item>
+        <item>Drücke Kreis (die rechte Taste)</item>
+        <item>Drücke Quadrat (die linke Taste)</item>
+        <item>Drücke Dreieck (die obere Taste)</item>
     </string-array>
     <string-array name="setup_prompts">
         <item>Drücke A (die untere Taste)</item>

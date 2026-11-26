@@ -228,6 +228,9 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
     std::string name;
     std::string driver;  // e.g. "NVIDIA 580.95.05", "Intel open-source Mesa driver Mesa 25.2.3"
     std::string vulkan;  // the device's Vulkan version
+    // Features the game works around (Mali): "geometry shaders, ..."; empty
+    // when it has them all.
+    std::string missing;
   };
   struct Achievement {
     uint32_t id = 0, gamerscore = 0;

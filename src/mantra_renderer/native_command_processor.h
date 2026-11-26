@@ -212,6 +212,13 @@ class NativeCommandProcessor : public CommandProcessor, private mantra::TextureC
   // cache; false if it can't be cached (the caller copies it into the ring).
   bool CachedVertexData(uint32_t buffer_address, uint32_t buffer_size, xenos::Endian endian,
                         uint32_t start, uint32_t size, VkBuffer& buffer, VkDeviceSize& offset);
+  // Rectangle lists without a geometry shader (Mali): each rectangle's three
+  // vertices are decoded on the CPU and drawn as two triangles, the fourth
+  // corner's inputs being a + b - c (exact for the affine vertex shaders
+  // rectangle draws use).
+  DrawResult UploadRectListFallback(const MantraShader& vs, uint32_t index_count,
+                                    IndexBufferInfo* index_buffer_info, mantra::PipelineKey& key,
+                                    GeometryUpload& upload, uint32_t& spec_constants);
   DrawResult UploadGeometry(const MantraShader& vs, xenos::PrimitiveType prim_type,
                             uint32_t index_count, IndexBufferInfo* index_buffer_info,
                             bool restart_allowed, mantra::PipelineKey& key,
@@ -286,11 +293,15 @@ class NativeCommandProcessor : public CommandProcessor, private mantra::TextureC
     uint64_t index_bytes = 0;
     uint64_t texture_sets = 0;
     uint64_t texture_sets_reused = 0;
+    uint64_t rect_fallback_draws = 0;  // rectangle lists expanded on the CPU (no GS)
   };
   GuestDrawStats guest_draw_stats_;
   // CPU-decoded vertex inputs are built here (cached memory), then copied
   // into upload memory at once.
   std::vector<float> expanded_scratch_;
+  // UploadRectListFallback's guest indices and expanded vertices.
+  std::vector<uint32_t> rect_indices_scratch_;
+  std::vector<float> rect_out_scratch_;
   // Whether the GPU reads `format` from vertex buffers (asked once per
   // format). The scaled formats are optional in Vulkan and missing on many
   // Android GPUs (Adreno 6xx): those inputs are decoded on the CPU instead.

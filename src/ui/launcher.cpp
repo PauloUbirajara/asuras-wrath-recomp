@@ -509,6 +509,14 @@ ToastOptions ToastOptionsFrom(const LauncherSettings& s) {
 
 void ApplyLauncherDefaults(const LauncherSettings& s) {
   SetIfUnset("vulkan_device", std::to_string(s.gpu));
+  // The renderer (mantra) works without these, which the SDK's own Vulkan
+  // renderer needs: memexport runs on the CPU (its vertex shaders only read),
+  // rectangle lists are drawn without a geometry shader and wireframe falls
+  // back to solid. Mali GPUs (e.g. G52) lack geometryShader and
+  // vertexPipelineStoresAndAtomics, and would otherwise find no device.
+  SetIfUnset("vulkan_require_vertex_pipeline_stores_and_atomics", "false");
+  SetIfUnset("vulkan_require_geometry_shader", "false");
+  SetIfUnset("vulkan_require_fill_mode_non_solid", "false");
   // Android always presents in step with the screen (FIFO): without it
   // (mailbox) the phone's driver queued frames up, and the picture fell
   // further and further behind, down to 1 fps on screen while the game ran
@@ -1163,6 +1171,12 @@ LauncherDialog::LauncherDialog(rex::ui::ImGuiDrawer* drawer,
         ifn.vkGetPhysicalDeviceProperties2(device, &properties2);
         gpu.driver = std::string(driver.driverName) + " " + driver.driverInfo;
       }
+      auto note = [&](VkBool32 have, const char* name) {
+        if (!have) gpu.missing += std::string(gpu.missing.empty() ? "" : ", ") + name;
+      };
+      note(features.geometryShader, "geometry shaders");
+      note(features.vertexPipelineStoresAndAtomics, "vertex stores");
+      note(features.fillModeNonSolid, "wireframe");
       gpus_.push_back(std::move(gpu));
     }
   }
@@ -3522,6 +3536,11 @@ void LauncherDialog::DrawAbout(float scale) {
     if (!gpu.driver.empty()) text += ", " + gpu.driver;
     if (!gpu.vulkan.empty()) text += ", Vulkan " + gpu.vulkan;
     row(T("Graphics card"), text);
+    if (!gpu.missing.empty()) {
+      ImGui::Dummy(ImVec2(0, 0));
+      ImGui::SameLine(label_w);
+      HintText("%s %s", T("Experimental support: no"), gpu.missing.c_str());
+    }
   }
 
   ImGui::Spacing();
@@ -3537,6 +3556,7 @@ void LauncherDialog::DrawAbout(float scale) {
       text += "GPU: " + gpu.name;
       if (!gpu.driver.empty()) text += ", " + gpu.driver;
       if (!gpu.vulkan.empty()) text += ", Vulkan " + gpu.vulkan;
+      if (!gpu.missing.empty()) text += " (experimental: no " + gpu.missing + ")";
       text += "\n";
     }
     // The OS clipboard directly where the platform layer has one (Windows),
@@ -3646,6 +3666,13 @@ void LauncherDialog::DrawSettings(float scale) {
   }
   ImGui::EndDisabled();
   LockedNote("vulkan_device");
+  {
+    const int shown = settings_.gpu >= 0 && size_t(settings_.gpu) < gpus_.size() ? settings_.gpu
+                                                                                 : automatic_gpu_;
+    if (shown >= 0 && size_t(shown) < gpus_.size() && !gpus_[shown].missing.empty()) {
+      HintText("%s %s", T("Experimental support: no"), gpus_[shown].missing.c_str());
+    }
+  }
 
   restart_label(T("VSync"));
   ImGui::BeginDisabled(SetElsewhere("vulkan_allow_present_mode_immediate"));

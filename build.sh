@@ -58,6 +58,26 @@ if $ANDROID; then
       > android/local.properties
   # DXC for the on-phone shader build (mantra_shadergen in the APK).
   tools/build_dxc_android.sh $(echo "${ASURA_ABIS:-arm64-v8a,x86_64}" | tr ',' ' ')
+  # Precompiled headers record the exact mtime of every NDK header they
+  # include, and clang refuses them ("has been modified since the
+  # precompiled header was built") once the NDK's headers change (an NDK
+  # update or reinstall), while Gradle/ninja see nothing to rebuild. A
+  # fingerprint of the NDK's headers is kept with the build; when it changes,
+  # every Android .pch is deleted, so ninja builds them again.
+  build_root=out/build/android-gradle
+  ndk_stamp=$build_root/.ndk_headers
+  ndk_headers=$(find "$ANDROID_HOME"/ndk/*/toolchains/llvm/prebuilt/*/sysroot/usr/include \
+      "$ANDROID_HOME"/ndk/*/toolchains/llvm/prebuilt/*/lib/clang \
+      -type f -printf '%T@ %s %p\n' 2>/dev/null | sort | md5sum | cut -d' ' -f1)
+  if [ -d "$build_root" ] && [ "$(cat "$ndk_stamp" 2>/dev/null)" != "$ndk_headers" ]; then
+    stale=$(find "$build_root" -name 'cmake_pch*.pch' | wc -l)
+    if [ "$stale" -gt 0 ]; then
+      echo "[+] The NDK's headers changed: removing $stale precompiled headers"
+      find "$build_root" -name 'cmake_pch*.pch' -delete
+    fi
+  fi
+  mkdir -p "$build_root"
+  echo "$ndk_headers" > "$ndk_stamp"
   task=assembleRelease
   [ "$CONFIG" = debug ] && task=assembleDebug
   (cd android && ./gradlew ${ASURA_ABIS:+-Pasura.abis=$ASURA_ABIS} "$task")

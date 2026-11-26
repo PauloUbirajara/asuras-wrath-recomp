@@ -266,6 +266,8 @@ constexpr Entry kEntries[] = {
      "Letti dalla cartella del gioco una volta impostata"},
 
     // Graphics
+    {"Experimental support: no", "試験的サポート: 非対応", "Experimentelle Unterstützung: kein",
+     "Prise en charge expérimentale : pas de", "Soporte experimental: sin", "Supporto sperimentale: niente"},
     {"Graphics card", "グラフィックカード", "Grafikkarte", "Carte graphique", "Tarjeta gráfica",
      "Scheda grafica"},
     {"Automatic", "自動", "Automatisch", "Automatique", "Automática", "Automatica"},
@@ -1032,6 +1034,7 @@ constexpr std::pair<const char*, const char*> kPortugueseBrazil[] = {
     {"Reading them from the game...", "Lendo-as do jogo..."},
     {"Read from the game folder once it is set",
      "Lidas da pasta do jogo assim que ela for definida"},
+    {"Experimental support: no", "Suporte experimental: sem"},
     {"Graphics card", "Placa de vídeo"},
     {"Automatic", "Automático"},
     {"VSync", "VSync"},

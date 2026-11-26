@@ -10,7 +10,8 @@ import java.io.File
  * (Android/data/org.asurawrath.recompiled/files), reachable over USB.
  *
  *   launcher.cfg          the launcher's settings (the game reads them too)
- *   extracted/            a place to copy the game to, found by default
+ *   extracted/            a place to copy the game to, found by default (a disc
+ *                         image is extracted into the Files folder instead)
  *   asura_wrath_recomp/   the default Files folder: saves, cache/ (shader cache), logs/
  *   assets/               the launcher's art and the fan translations, unpacked from the APK
  */

@@ -1,5 +1,6 @@
 package org.asurawrath.recompiled
 
+import android.util.Log
 import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -569,7 +570,10 @@ open class LauncherActivity : AppCompatActivity() {
 
     // --- Disc image ----------------------------------------------------------------
 
-    /** Extracts the picked .iso into the app's extracted/ folder (IsoExtractService). */
+    /**
+     * Extracts the picked .iso into the Files folder, in a folder named after
+     * the image (as the desktop launcher does), with IsoExtractService.
+     */
     private fun extractIso(uri: Uri) {
         if (ShaderBuildService.status.state == ShaderBuildService.State.RUNNING) {
             toast(getString(R.string.shaders_building))
@@ -580,7 +584,11 @@ open class LauncherActivity : AppCompatActivity() {
         ) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         }
-        IsoExtractService.start(this, uri, folders.defaultGame)
+        val name = runCatching {
+            contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { if (it.moveToFirst()) it.getString(0) else null }
+        }.getOrNull()?.substringBeforeLast('.')?.replace('/', '_')?.trim()?.takeIf { it.isNotEmpty() } ?: "game"
+        IsoExtractService.start(this, uri, File(folders.files(config), name))
         showIsoExtract(IsoExtractService.status)
     }
 
@@ -1075,8 +1083,16 @@ open class LauncherActivity : AppCompatActivity() {
         if (findViewById<MaterialSwitch>(R.id.report_settings).isChecked && folders.config.isFile) {
             entries += "launcher.cfg" to folders.config
         }
-        for (log in chosen(logFiles(), reportLogs, pickedLogs)) entries += "logs/${log.name}" to log
-        for (trace in chosen(traceFiles(), reportTraces, pickedTraces)) {
+        // What went in (or why a wanted part didn't) goes under the result,
+        // so a report missing its log says where it looked.
+        val notes = ArrayList<String>()
+        val logs = logFiles()
+        if (reportLogs != ReportMode.NONE && logs.isEmpty()) notes += "${logDir().absolutePath}: ${getString(R.string.logs_none)}"
+        val traces = traceFiles()
+        if (reportTraces != ReportMode.NONE && traces.isEmpty()) notes += "${traceDir().absolutePath}: ${getString(R.string.traces_none)}"
+        Log.i(AppFolders.TAG, "report: logs ${reportLogs} of ${logs.size} in ${logDir()}, traces ${reportTraces} of ${traces.size} in ${traceDir()}")
+        for (log in chosen(logs, reportLogs, pickedLogs)) entries += "logs/${log.name}" to log
+        for (trace in chosen(traces, reportTraces, pickedTraces)) {
             entries += "traces/${trace.name}" to trace
             val picture = File(trace.parentFile, trace.nameWithoutExtension + ".png")
             if (picture.isFile) entries += "traces/${picture.name}" to picture
@@ -1096,6 +1112,7 @@ open class LauncherActivity : AppCompatActivity() {
         findViewById<Button>(R.id.report_share).isVisible = false
         findViewById<Button>(R.id.report_make).isEnabled = false
         findViewById<TextView>(R.id.report_status).setText(R.string.report_writing)
+        val packed = ArrayList<String>()
         Thread {
             val error = try {
                 zip.parentFile?.mkdirs()
@@ -1103,7 +1120,10 @@ open class LauncherActivity : AppCompatActivity() {
                     for ((name, source) in entries) {
                         val entry = java.util.zip.ZipEntry(name)
                         if (source is File) {
-                            if (!source.canRead()) continue
+                            if (!source.canRead()) {
+                                notes += "${source.absolutePath}: not readable"
+                                continue
+                            }
                             entry.time = source.lastModified()
                             out.putNextEntry(entry)
                             source.inputStream().use { it.copyTo(out) }
@@ -1112,6 +1132,7 @@ open class LauncherActivity : AppCompatActivity() {
                             out.write(source.toString().toByteArray())
                         }
                         out.closeEntry()
+                        packed += name
                     }
                 }
                 null
@@ -1125,7 +1146,8 @@ open class LauncherActivity : AppCompatActivity() {
                 val status = findViewById<TextView>(R.id.report_status)
                 if (error == null) {
                     reportZip = zip
-                    status.text = getString(R.string.report_done, zip.absolutePath, Formatter.formatShortFileSize(this, zip.length()))
+                    status.text = (listOf(getString(R.string.report_done, zip.absolutePath,
+                        Formatter.formatShortFileSize(this, zip.length()))) + packed + notes).joinToString("\n")
                     findViewById<Button>(R.id.report_share).isVisible = true
                 } else {
                     status.text = getString(R.string.report_failed, error)

@@ -183,6 +183,12 @@ class AsuraWrathApp : public rex::ReXApp {
 #ifdef __ANDROID__
     // Settings > GPU driver (Android: a custom one: before the GPU is set up).
     asura::platform::LoadCustomGpuDriver(launcher_settings_.gpu_driver);
+    // Audio queued ahead of the output: the SDK's 8 frames (~43 ms) run dry
+    // at every phone hitch (a pipeline build, a load) and the gaps crackle;
+    // 32 (~170 ms) ride them out.
+    if (rex::cvar::GetFlagSource("audio_maxqframes") == rex::cvar::Source::kDefault) {
+      rex::cvar::SetFlagByName("audio_maxqframes", "32");
+    }
 #endif
     // The launcher opens in a window; Play applies the fullscreen setting.
     if (LauncherWanted()) {
@@ -202,6 +208,9 @@ class AsuraWrathApp : public rex::ReXApp {
   // void OnPostLoadXexImage() override {}
   void OnPostSetup() override {
     asura::debug::InstallFaultReport(runtime());
+#ifdef __ANDROID__
+    REXLOG_INFO("audio threads at audio priority: {}", asura::platform::RaiseAudioThreadPriority());
+#endif
     // The F3 overlay's FPS (mantra's swap count).
     SetGuestFrameStats(asura::ui::GuestFrameStats);
     // Debug: ASURA_INPUT_SCRIPT drives a scripted gamepad (debug/script_input.h).

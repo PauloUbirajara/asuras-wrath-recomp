@@ -379,4 +379,26 @@
         <item>右スティックを左に倒してください</item>
         <item>右スティックを右に倒してください</item>
     </string-array>
+    <string name="page_report">問題を報告</string>
+    <string name="section_report">報告</string>
+    <string name="report_hint">バグ報告に必要なものを共有用の .zip にまとめます。何をしたか、何が起きたかと一緒に、プロジェクトのページの報告に添付してください。</string>
+    <string name="report_system">この端末</string>
+    <string name="report_system_hint">バージョン、システム、グラフィック</string>
+    <string name="report_settings">設定</string>
+    <string name="report_save">セーブデータ</string>
+    <string name="report_save_hint">進行や読み込みの問題に</string>
+    <string name="report_last">最新</string>
+    <string name="report_all">すべて</string>
+    <string name="report_none">なし</string>
+    <string name="report_custom">選択</string>
+    <string name="report_logs_last">最後のゲームのログ</string>
+    <string name="report_traces_last">最新のもの。画面の問題に</string>
+    <string name="report_picked">%1$d 件選択（変更は「選択」をタップ）</string>
+    <string name="report_none_yet">まだありません。</string>
+    <string name="report_detailed_hint">オンにして問題をもう一度起こしてから報告を作成してください。ログが大きくなるので、後でオフにしてください。</string>
+    <string name="report_make">報告を作成</string>
+    <string name="report_writing">報告を書き込んでいます…</string>
+    <string name="report_done">%1$s（%2$s）</string>
+    <string name="report_failed">報告を書き込めませんでした: %1$s</string>
+    <string name="report_frame_trace">フレーム記録</string>
 </resources>

@@ -424,4 +424,26 @@
         <item>Push the right stick left</item>
         <item>Push the right stick right</item>
     </string-array>
+    <string name="page_report">Report an issue</string>
+    <string name="section_report">Report</string>
+    <string name="report_hint">Puts what a bug report needs into one .zip to share: attach it to your report on the project\'s page, with what you did and what went wrong.</string>
+    <string name="report_system">This device</string>
+    <string name="report_system_hint">Version, system, graphics</string>
+    <string name="report_settings">Settings</string>
+    <string name="report_save">Your save</string>
+    <string name="report_save_hint">For problems with progress or loading</string>
+    <string name="report_last">Last</string>
+    <string name="report_all">All</string>
+    <string name="report_none">None</string>
+    <string name="report_custom">Custom</string>
+    <string name="report_logs_last">The last game\'s log</string>
+    <string name="report_traces_last">The newest, for problems with the picture</string>
+    <string name="report_picked">%1$d picked (tap Custom to change)</string>
+    <string name="report_none_yet">None yet.</string>
+    <string name="report_detailed_hint">Turn on, make the problem happen again, then make the report. Turn it off afterwards: the logs get much larger.</string>
+    <string name="report_make">Make the report</string>
+    <string name="report_writing">Writing the report…</string>
+    <string name="report_done">%1$s (%2$s)</string>
+    <string name="report_failed">Could not write the report: %1$s</string>
+    <string name="report_frame_trace">Frame trace</string>
 </resources>

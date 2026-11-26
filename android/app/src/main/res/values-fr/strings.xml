@@ -382,4 +382,26 @@
         <item>Poussez le stick droit vers la gauche</item>
         <item>Poussez le stick droit vers la droite</item>
     </string-array>
+    <string name="page_report">Signaler un problème</string>
+    <string name="section_report">Rapport</string>
+    <string name="report_hint">Rassemble ce dont un rapport de bug a besoin dans un .zip à partager : joignez-le à votre rapport sur la page du projet, avec ce que vous avez fait et ce qui n\'a pas marché.</string>
+    <string name="report_system">Cet appareil</string>
+    <string name="report_system_hint">Version, système, graphismes</string>
+    <string name="report_settings">Paramètres</string>
+    <string name="report_save">Votre sauvegarde</string>
+    <string name="report_save_hint">Pour les problèmes de progression ou de chargement</string>
+    <string name="report_last">Dernier</string>
+    <string name="report_all">Tous</string>
+    <string name="report_none">Aucun</string>
+    <string name="report_custom">Choisir</string>
+    <string name="report_logs_last">Le journal de la dernière partie</string>
+    <string name="report_traces_last">La plus récente, pour les problèmes d\'image</string>
+    <string name="report_picked">%1$d choisi(s) (touchez Choisir pour modifier)</string>
+    <string name="report_none_yet">Aucun pour l\'instant.</string>
+    <string name="report_detailed_hint">Activez-les, reproduisez le problème, puis créez le rapport. Désactivez-les ensuite : les journaux deviennent bien plus gros.</string>
+    <string name="report_make">Créer le rapport</string>
+    <string name="report_writing">Écriture du rapport…</string>
+    <string name="report_done">%1$s (%2$s)</string>
+    <string name="report_failed">Impossible d\'écrire le rapport : %1$s</string>
+    <string name="report_frame_trace">Trace d\'image</string>
 </resources>

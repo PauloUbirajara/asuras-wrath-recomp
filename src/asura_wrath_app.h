@@ -42,6 +42,7 @@
 
 #include <rex/input/input_system.h>
 
+#include "debug/fault_report.h"
 #include "debug/script_input.h"
 #include "game/frame_rate.h"
 #include "game/game_files.h"
@@ -97,7 +98,7 @@ class AsuraWrathApp : public rex::ReXApp {
     }
     log_dir_ = config.log_dir;
     log_name_prefix_ = config.app_name + "_";
-    // Game data > Logs > Write log files off: no numbered file (an explicit
+    // Report an issue > Logs > Write log files off: no numbered file (an explicit
     // --log_file still writes one); messages go to the terminal and the
     // in-game console's memory.
     log_files_ = launcher_settings_.log_files || rex::cvar::HasNonDefaultValue("log_file");
@@ -200,6 +201,7 @@ class AsuraWrathApp : public rex::ReXApp {
   // void OnLoadXexImage(std::string& xex_image) override {}
   // void OnPostLoadXexImage() override {}
   void OnPostSetup() override {
+    asura::debug::InstallFaultReport(runtime());
     // The F3 overlay's FPS (mantra's swap count).
     SetGuestFrameStats(asura::ui::GuestFrameStats);
     // Debug: ASURA_INPUT_SCRIPT drives a scripted gamepad (debug/script_input.h).
@@ -384,18 +386,18 @@ class AsuraWrathApp : public rex::ReXApp {
     if (!std::filesystem::exists(paths.config_path, ec)) {
       paths.config_path = paths.user_data_root / paths.config_path.filename();
     }
-    // Game data > Traces: the file that makes mantra trace the next frame
+    // Report an issue > Traces: the file that makes mantra trace the next frame
     // (one set in the shell wins). The game Play starts inherits it.
     if (const char* trigger = std::getenv("MANTRA_TRACE_TRIGGER"); !trigger || !*trigger) {
       if (const auto dir = asura::platform::CacheDir(); !dir.empty()) {
         asura::platform::SetEnv("MANTRA_TRACE_TRIGGER", (dir / "trace.now").string().c_str());
       }
     }
-    // Each traced frame's file (Game data > Traces), not the log.
+    // Each traced frame's file (Report an issue > Traces), not the log.
     if (const auto traces = asura::ui::TraceDirectory(); !traces.empty()) {
       asura::platform::SetEnv("MANTRA_TRACE_DIR", traces.string().c_str());
     }
-    // Game data > Logs > Detailed logs (off: the default level stays).
+    // Report an issue > Logs > Detailed logs (off: the default level stays).
     if (launcher_settings_.detailed_logs) asura::ui::ApplyDetailedLogs(true);
     if (rex::cvar::GetFlagSource("game_data_root") == rex::cvar::Source::kDefault) {
       if (launcher_settings_.game_data.empty()) {
@@ -440,7 +442,7 @@ class AsuraWrathApp : public rex::ReXApp {
     // Controls › Controller setup (the app's menu, ControllerSetup.kt).
     asura::input::ApplyAndroidControllerSetup(AndroidControllerSetupFile());
 #endif
-    // F3 in game: trace the next frame (Game data > Traces). The SDK's
+    // F3 in game: trace the next frame (Report an issue > Traces). The SDK's
     // performance overlay, F3 by default, gets no key (ApplyLauncherDefaults).
     rex::ui::RegisterBind("bind_trace", "F3", "Trace the next frame (in game)", [this] {
       // In the game; or in the launcher's window while the game Play
@@ -761,7 +763,7 @@ class AsuraWrathApp : public rex::ReXApp {
   std::unique_ptr<asura::ui::GameToastDialog> launcher_toast_;  // examples before the game runs
 
   // "Frame N traced" at the top of the screen when mantra finishes a trace
-  // (F3 or Game data > Traces): <trigger>.done is rewritten with its number.
+  // (F3 or Report an issue > Traces): <trigger>.done is rewritten with its number.
   void StartTraceWatcher() {
     const std::filesystem::path done = asura::ui::TraceDoneFile();
     if (done.empty() || !imgui_drawer() || trace_watcher_.joinable()) return;
@@ -834,7 +836,7 @@ class AsuraWrathApp : public rex::ReXApp {
   std::filesystem::path launcher_settings_path_;
   std::filesystem::path log_dir_;
   std::string log_name_prefix_;
-  bool log_files_ = true;  // Game data > Logs > Write log files (or an explicit --log_file)
+  bool log_files_ = true;  // Report an issue > Logs > Write log files (or an explicit --log_file)
   std::unique_ptr<asura::ui::LauncherDialog> launcher_;
   std::unique_ptr<asura::ui::FpsCounterDialog> fps_counter_;
 #ifdef __ANDROID__

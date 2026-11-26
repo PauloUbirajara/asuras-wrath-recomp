@@ -382,4 +382,26 @@
         <item>Spingi lo stick destro a sinistra</item>
         <item>Spingi lo stick destro a destra</item>
     </string-array>
+    <string name="page_report">Segnala un problema</string>
+    <string name="section_report">Segnalazione</string>
+    <string name="report_hint">Raccoglie ciò che serve a una segnalazione in un .zip da condividere: allegalo alla tua segnalazione sulla pagina del progetto, con cosa hai fatto e cosa è andato storto.</string>
+    <string name="report_system">Questo dispositivo</string>
+    <string name="report_system_hint">Versione, sistema, grafica</string>
+    <string name="report_settings">Impostazioni</string>
+    <string name="report_save">Il tuo salvataggio</string>
+    <string name="report_save_hint">Per problemi di progressi o caricamento</string>
+    <string name="report_last">Ultimo</string>
+    <string name="report_all">Tutti</string>
+    <string name="report_none">Nessuno</string>
+    <string name="report_custom">Scegli</string>
+    <string name="report_logs_last">Il log dell\'ultima partita</string>
+    <string name="report_traces_last">La più recente, per problemi con l\'immagine</string>
+    <string name="report_picked">%1$d scelti (tocca Scegli per cambiare)</string>
+    <string name="report_none_yet">Ancora nessuno.</string>
+    <string name="report_detailed_hint">Attivali, fai succedere di nuovo il problema, poi crea la segnalazione. Disattivali dopo: i log diventano molto più grandi.</string>
+    <string name="report_make">Crea la segnalazione</string>
+    <string name="report_writing">Scrittura della segnalazione…</string>
+    <string name="report_done">%1$s (%2$s)</string>
+    <string name="report_failed">Impossibile scrivere la segnalazione: %1$s</string>
+    <string name="report_frame_trace">Traccia del fotogramma</string>
 </resources>

@@ -151,7 +151,98 @@
             android:orientation="vertical" />
     </LinearLayout>
 
-    <!-- Game data › Logs: where they are, detailed logs, the list. -->
+    <!-- Report an issue › Report: one .zip with what a bug report needs
+         (each part can be left out), shared from here; and the trace button. -->
+    <LinearLayout
+        android:id="@+id/section_report"
+        style="@style/Section">
+        <TextView style="@style/Text.Paper.Hint"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/report_hint" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/report_system"
+                style="@style/Widget.Paper.Switch" android:text="@string/report_system" android:checked="true" />
+            <TextView style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/report_system_hint" />
+            <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/report_settings"
+                style="@style/Widget.Paper.Switch" android:text="@string/report_settings" android:checked="true" />
+            <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/report_save"
+                style="@style/Widget.Paper.Switch" android:text="@string/report_save" />
+            <TextView style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/report_save_hint" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <TextView style="@style/Text.Paper.Heading"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/section_logs" />
+            <com.google.android.material.chip.ChipGroup android:id="@+id/report_logs_chips"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                app:singleSelection="true" app:selectionRequired="true">
+                <com.google.android.material.chip.Chip android:id="@+id/report_logs_last" style="@style/Widget.Paper.Chip" android:text="@string/report_last" />
+                <com.google.android.material.chip.Chip android:id="@+id/report_logs_all" style="@style/Widget.Paper.Chip" android:text="@string/report_all" />
+                <com.google.android.material.chip.Chip android:id="@+id/report_logs_none" style="@style/Widget.Paper.Chip" android:text="@string/report_none" />
+                <com.google.android.material.chip.Chip android:id="@+id/report_logs_custom" style="@style/Widget.Paper.Chip" android:text="@string/report_custom" />
+            </com.google.android.material.chip.ChipGroup>
+            <TextView android:id="@+id/report_logs_hint" style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content" />
+            <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/report_detailed_logs"
+                style="@style/Widget.Paper.Switch" android:text="@string/detailed_logs" />
+            <TextView style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/report_detailed_hint" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <TextView style="@style/Text.Paper.Heading"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/section_traces" />
+            <com.google.android.material.chip.ChipGroup android:id="@+id/report_traces_chips"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                app:singleSelection="true" app:selectionRequired="true">
+                <com.google.android.material.chip.Chip android:id="@+id/report_traces_last" style="@style/Widget.Paper.Chip" android:text="@string/report_last" />
+                <com.google.android.material.chip.Chip android:id="@+id/report_traces_all" style="@style/Widget.Paper.Chip" android:text="@string/report_all" />
+                <com.google.android.material.chip.Chip android:id="@+id/report_traces_none" style="@style/Widget.Paper.Chip" android:text="@string/report_none" />
+                <com.google.android.material.chip.Chip android:id="@+id/report_traces_custom" style="@style/Widget.Paper.Chip" android:text="@string/report_custom" />
+            </com.google.android.material.chip.ChipGroup>
+            <TextView android:id="@+id/report_traces_hint" style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:orientation="horizontal">
+                <Button android:id="@+id/report_make" style="@style/Widget.Paper.Button"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginEnd="8dp" android:text="@string/report_make" />
+                <Button android:id="@+id/report_share" style="@style/Widget.Paper.Toggle"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="@string/log_share" android:visibility="gone" />
+            </LinearLayout>
+            <TextView android:id="@+id/report_status" style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:textIsSelectable="true" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <TextView style="@style/Text.Paper.Heading"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/report_frame_trace" />
+            <TextView style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/traces_hint" />
+            <Button android:id="@+id/trace_now" style="@style/Widget.Paper.Button"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/trace_now" />
+            <TextView android:id="@+id/trace_status" style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Report an issue › Logs: where they are, detailed logs, the list. -->
     <LinearLayout
         android:id="@+id/section_logs"
         style="@style/Section">
@@ -196,22 +287,11 @@
             android:divider="@drawable/menu_gap" />
     </LinearLayout>
 
-    <!-- Game data › Traces: one frame's renderer log (and picture) for bug
+    <!-- Report an issue › Traces: one frame's renderer log (and picture) for bug
          reports, as the desktop's; in game: Back › Trace. -->
     <LinearLayout
         android:id="@+id/section_traces"
         style="@style/Section">
-        <TextView style="@style/Text.Paper.Hint"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="@string/traces_hint" />
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:orientation="vertical">
-            <Button android:id="@+id/trace_now" style="@style/Widget.Paper.Button"
-                android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="@string/trace_now" />
-            <TextView android:id="@+id/trace_status" style="@style/Text.Paper.Hint"
-                android:layout_width="match_parent" android:layout_height="wrap_content" />
-        </LinearLayout>
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="vertical">
             <TextView style="@style/Text.Paper.Label"

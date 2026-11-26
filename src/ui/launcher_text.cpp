@@ -607,7 +607,7 @@ constexpr Entry kEntries[] = {
     // Display, shaders, System
     {"System", "システム", "System", "Système", "Sistema", "Sistema"},
     {"Folders", "フォルダ", "Ordner", "Dossiers", "Carpetas", "Cartelle"},
-    // Game data > Traces.
+    // Report an issue > Traces.
     {"Traces", "トレース", "Traces", "Traces", "Trazas", "Tracce"},
     {"A trace writes what the renderer does during one frame into a file of its own, for bug "
      "reports about the picture. Go to the moment that looks wrong, then trace it. The newest 30 "
@@ -923,6 +923,31 @@ constexpr Entry kEntries[] = {
      "Hecho con el SDK ReXGlue y otro software libre: consulta el README para los créditos y licencias.",
      "Realizzato con l'SDK ReXGlue e altro software open source: vedi il README per crediti e "
      "licenze."},
+    {"Report", "報告", "Bericht", "Rapport", "Informe", "Segnalazione"},
+    {"Report an issue", "問題を報告", "Problem melden", "Signaler un problème", "Informar de un problema", "Segnala un problema"},
+    {"Puts what a bug report needs into one .zip: attach it to your report on the project's page, with what you did and what went wrong.", "バグ報告に必要なものを1つの .zip にまとめます。何をしたか、何が起きたかと一緒に、プロジェクトのページの報告に添付してください。", "Packt alles, was ein Fehlerbericht braucht, in eine .zip: Hänge sie an deinen Bericht auf der Projektseite an, mit dem, was du getan hast und was schiefging.", "Rassemble ce dont un rapport de bug a besoin dans un .zip : joignez-le à votre rapport sur la page du projet, avec ce que vous avez fait et ce qui n'a pas marché.", "Reúne lo que necesita un informe de errores en un .zip: adjúntalo a tu informe en la página del proyecto, con lo que hiciste y lo que salió mal.", "Raccoglie ciò che serve a una segnalazione in un .zip: allegalo alla tua segnalazione sulla pagina del progetto, con cosa hai fatto e cosa è andato storto."},
+    {"What goes in", "含めるもの", "Inhalt", "Contenu", "Qué incluye", "Contenuto"},
+    {"Version, system, graphics card", "バージョン、システム、グラフィックカード", "Version, System, Grafikkarte", "Version, système, carte graphique", "Versión, sistema, tarjeta gráfica", "Versione, sistema, scheda grafica"},
+    {"The last game's log", "最後のゲームのログ", "Log des letzten Spiels", "Journal de la dernière partie", "Registro de la última partida", "Log dell'ultima partita"},
+    {"The launcher's log", "ランチャーのログ", "Log des Launchers", "Journal du lanceur", "Registro del lanzador", "Log del launcher"},
+    {"Older logs", "古いログ", "Ältere Logs", "Journaux plus anciens", "Registros anteriores", "Log precedenti"},
+    {"The newest frame trace", "最新のフレーム記録", "Neuester Frame-Trace", "Trace d'image la plus récente", "Traza de fotograma más reciente", "Traccia del fotogramma più recente"},
+    {"For problems with the picture", "画面の問題に", "Bei Problemen mit dem Bild", "Pour les problèmes d'image", "Para problemas con la imagen", "Per problemi con l'immagine"},
+    {"All frame traces", "すべてのフレーム記録", "Alle Frame-Traces", "Toutes les traces d'image", "Todas las trazas de fotogramas", "Tutte le tracce dei fotogrammi"},
+    {"Your save", "セーブデータ", "Dein Spielstand", "Votre sauvegarde", "Tu partida guardada", "Il tuo salvataggio"},
+    {"For problems with progress or loading", "進行や読み込みの問題に", "Bei Problemen mit Fortschritt oder Laden", "Pour les problèmes de progression ou de chargement", "Para problemas de progreso o de carga", "Per problemi di progressi o caricamento"},
+    {"Turn on, make the problem happen again, then make the report. Turn it off afterwards: the logs get much larger.", "オンにして問題をもう一度起こしてから報告を作成してください。ログが大きくなるので、後でオフにしてください。", "Einschalten, das Problem erneut auslösen, dann den Bericht erstellen. Danach ausschalten: Die Logs werden viel größer.", "Activez-les, reproduisez le problème, puis créez le rapport. Désactivez-les ensuite : les journaux deviennent bien plus gros.", "Actívalo, haz que el problema vuelva a ocurrir y crea el informe. Desactívalo después: los registros crecen mucho.", "Attivali, fai succedere di nuovo il problema, poi crea la segnalazione. Disattivali dopo: i log diventano molto più grandi."},
+    {"Make the report", "報告を作成", "Bericht erstellen", "Créer le rapport", "Crear el informe", "Crea la segnalazione"},
+    {"could not read:", "読めなかったもの:", "nicht lesbar:", "illisibles :", "no se pudo leer:", "non leggibili:"},
+    {"Writing the report...", "報告を書き込んでいます...", "Bericht wird geschrieben...", "Écriture du rapport...", "Escribiendo el informe...", "Scrittura della segnalazione..."},
+    {"Could not write the report:", "報告を書き込めませんでした:", "Bericht konnte nicht geschrieben werden:", "Impossible d'écrire le rapport :", "No se pudo escribir el informe:", "Impossibile scrivere la segnalazione:"},
+    {"Frame trace", "フレーム記録", "Frame-Trace", "Trace d'image", "Traza de fotograma", "Traccia del fotogramma"},
+    {"Last", "最新", "Letzte", "Dernier", "Último", "Ultimo"},
+    {"None", "なし", "Keine", "Aucun", "Ninguno", "Nessuno"},
+    {"Custom", "選択", "Auswahl", "Choisir", "Elegir", "Scegli"},
+    {"None yet.", "まだありません。", "Noch keine.", "Aucun pour l'instant.", "Ninguno todavía.", "Ancora nessuno."},
+    {"The last game's and launcher's", "最後のゲームとランチャーのもの", "Die des letzten Spiels und des Launchers", "Ceux de la dernière partie et du lanceur", "Los de la última partida y del lanzador", "Quelli dell'ultima partita e del launcher"},
+    {"The newest, for problems with the picture", "最新のもの。画面の問題に", "Der neueste, bei Problemen mit dem Bild", "La plus récente, pour les problèmes d'image", "La más reciente, para problemas con la imagen", "La più recente, per problemi con l'immagine"},
 };
 
 // Português (Brasil) (language=9, the fan translation: translation.h), by the
@@ -1349,6 +1374,31 @@ constexpr std::pair<const char*, const char*> kPortugueseBrazil[] = {
      "Tradução de fãs por XEX Brasil e Brazilian Warriors (joao13traducoes.com)."},
     {"Not installed: assets/translations is missing next to the launcher.",
      "Não instalada: falta a pasta assets/translations junto ao launcher."},
+    {"Report", "Relato"},
+    {"Report an issue", "Relatar um problema"},
+    {"Puts what a bug report needs into one .zip: attach it to your report on the project's page, with what you did and what went wrong.", "Junta o que um relato de bug precisa em um .zip: anexe-o ao seu relato na página do projeto, com o que você fez e o que deu errado."},
+    {"What goes in", "O que vai junto"},
+    {"Version, system, graphics card", "Versão, sistema, placa de vídeo"},
+    {"The last game's log", "Log do último jogo"},
+    {"The launcher's log", "Log do launcher"},
+    {"Older logs", "Logs mais antigos"},
+    {"The newest frame trace", "Registro de quadro mais recente"},
+    {"For problems with the picture", "Para problemas com a imagem"},
+    {"All frame traces", "Todos os registros de quadro"},
+    {"Your save", "Seu save"},
+    {"For problems with progress or loading", "Para problemas de progresso ou carregamento"},
+    {"Turn on, make the problem happen again, then make the report. Turn it off afterwards: the logs get much larger.", "Ative, faça o problema acontecer de novo e então crie o relato. Desative depois: os logs ficam bem maiores."},
+    {"Make the report", "Criar o relato"},
+    {"could not read:", "não foi possível ler:"},
+    {"Writing the report...", "Gravando o relato..."},
+    {"Could not write the report:", "Não foi possível gravar o relato:"},
+    {"Frame trace", "Registro de quadro"},
+    {"Last", "Último"},
+    {"None", "Nenhum"},
+    {"Custom", "Escolher"},
+    {"None yet.", "Nenhum ainda."},
+    {"The last game's and launcher's", "Os do último jogo e do launcher"},
+    {"The newest, for problems with the picture", "O mais recente, para problemas com a imagem"},
 };
 
 std::atomic<uint32_t> g_language{1};

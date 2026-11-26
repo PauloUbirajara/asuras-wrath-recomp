@@ -1,4 +1,5 @@
 #include "launcher.h"
+#include "report_bundle.h"
 
 #include <cstdarg>
 
@@ -13,6 +14,7 @@
 #include <ctime>
 #include <fstream>
 #include <iterator>
+#include <set>
 #include <sstream>
 #include <unordered_set>
 #include <utility>
@@ -1211,6 +1213,7 @@ LauncherDialog::~LauncherDialog() {
   if (!OverGame()) shader_build_.Stop();  // over the game: see SharedShaderBuild
   iso_extract_.Stop();
   move_files_.Join();
+  report_job_.Join();
   asset_job_.Join();
   ClosePad();
   if (pad_subsystem_) SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
@@ -1923,6 +1926,7 @@ void LauncherDialog::DrawSidebar(const ImVec2& pos, const ImVec2& size, float sc
                            Item{"Controls", Page::kControls},
                            Item{"Achievements", Page::kAchievements},
                            Item{"Settings", Page::kSettings},
+                           Item{"Report an issue", Page::kReport},
                            Item{"About", Page::kAbout}}) {
     ImGui::SetCursorScreenPos(ImVec2(pos.x, y));
     ImGui::PushID(item.label);
@@ -2218,6 +2222,7 @@ float LauncherDialog::DrawPanel(const ImVec2& pos, const ImVec2& size, float sca
       case Page::kAchievements: title = T("Achievements"); break;
       case Page::kSaves: title = T("Game data"); break;
       case Page::kSettings: title = T("Settings"); break;
+      case Page::kReport: title = T("Report an issue"); break;
       case Page::kAbout: title = T("About"); break;
     }
     ImFont* font = HeadingFont() ? HeadingFont() : ImGui::GetFont();
@@ -2270,6 +2275,7 @@ float LauncherDialog::DrawPanel(const ImVec2& pos, const ImVec2& size, float sca
       case Page::kAchievements: DrawAchievements(scale); break;
       case Page::kSaves: DrawSaves(scale); break;
       case Page::kSettings: DrawSettings(scale); break;
+      case Page::kReport: DrawReport(scale); break;
       case Page::kAbout: DrawAbout(scale); break;
     }
   }
@@ -3493,23 +3499,6 @@ void LauncherDialog::DrawSystem(float scale) {
     PreviewToast(ToastSample());
   }
 
-  SubHeading(HeadingFont(), T("Frame traces"), scale);
-  label(T("Save the picture"));
-  changed |= ImGui::Checkbox("##trace_picture", &settings_.trace_picture);
-  ImGui::SameLine();
-  HintText("%s", T("The traced frame as a .png next to its trace."));
-  label(T("Show a notice"));
-  changed |= ImGui::Checkbox("##trace_notice", &settings_.trace_notice);
-  ImGui::BeginDisabled(!settings_.trace_notice);
-  label(T("Position"));
-  {
-    const char* positions[] = {T("Top left"),    T("Top"),    T("Top right"),
-                               T("Bottom left"), T("Bottom"), T("Bottom right")};
-    ImGui::SetNextItemWidth(260 * scale);
-    changed |= ImGui::Combo("##trace_position", &settings_.trace_notice_position, positions, 6);
-  }
-  ImGui::EndDisabled();
-
   // Only while the game's fonts aren't in use yet: there is nothing to do
   // once they are.
   if (!fonts_at_start_) {
@@ -3539,21 +3528,35 @@ void LauncherDialog::DrawSystem(float scale) {
     settings_.toast_position = defaults.toast_position;
     settings_.toast_size = defaults.toast_size;
     settings_.toast_seconds = defaults.toast_seconds;
-    settings_.trace_picture = defaults.trace_picture;
-    settings_.trace_notice = defaults.trace_notice;
-    settings_.trace_notice_position = defaults.trace_notice_position;
     changed = true;
     if (!SetElsewhere("user_language")) set_language(1);
   }
 
   if (changed) {
     SetToastOptions(ToastOptionsFrom(settings_));
-    SetTraceOptions(
-        {settings_.trace_notice, settings_.trace_notice_position, settings_.trace_picture});
     SaveSettings();
     // The achievement names follow the language.
     if (CachedAchievementLanguage() != settings_.language) StartAssetJob();
   }
+}
+
+std::string LauncherDialog::SystemReportText() const {
+  // In English, for bug reports.
+  const BuildInfo& build = GetBuildInfo();
+  std::string text = std::string("Asura's Wrath Recompiled ") + build.version + "\n";
+  if (!build.commit.empty()) {
+    text += "Commit: " + build.commit + " (" + build.branch + ", " + build.commit_date + ")\n";
+  }
+  text += "Built: " + build.build_date + ", " + build.compiler + "\n";
+  for (const auto& [label, value] : SystemInfo()) text += label + ": " + value + "\n";
+  for (const GpuInfo& gpu : gpus_) {
+    text += "GPU: " + gpu.name;
+    if (!gpu.driver.empty()) text += ", " + gpu.driver;
+    if (!gpu.vulkan.empty()) text += ", Vulkan " + gpu.vulkan;
+    if (!gpu.missing.empty()) text += " (experimental: no " + gpu.missing + ")";
+    text += "\n";
+  }
+  return text;
 }
 
 void LauncherDialog::DrawAbout(float scale) {
@@ -3603,20 +3606,7 @@ void LauncherDialog::DrawAbout(float scale) {
 
   ImGui::Spacing();
   if (ImGui::Button(T("Copy"))) {
-    // In English, for bug reports.
-    std::string text = std::string("Asura's Wrath Recompiled ") + build.version + "\n";
-    if (!build.commit.empty()) {
-      text += "Commit: " + build.commit + " (" + build.branch + ", " + build.commit_date + ")\n";
-    }
-    text += "Built: " + build.build_date + ", " + build.compiler + "\n";
-    for (const auto& [label, value] : SystemInfo()) text += label + ": " + value + "\n";
-    for (const GpuInfo& gpu : gpus_) {
-      text += "GPU: " + gpu.name;
-      if (!gpu.driver.empty()) text += ", " + gpu.driver;
-      if (!gpu.vulkan.empty()) text += ", Vulkan " + gpu.vulkan;
-      if (!gpu.missing.empty()) text += " (experimental: no " + gpu.missing + ")";
-      text += "\n";
-    }
+    const std::string text = SystemReportText();
     // The OS clipboard directly where the platform layer has one (Windows),
     // else SDL's (X11/Wayland need SDL's window).
     copy_error_.clear();
@@ -4257,7 +4247,7 @@ void LauncherDialog::DrawShaders(float scale) {
   }
 }
 
-// Game data > Logs: this run's and earlier runs' logs.
+// Report an issue > Logs: this run's and earlier runs' logs.
 void LauncherDialog::DrawLogs(float scale) {
   const float label_w = 200 * scale;
   auto label = [&](const char* text) {
@@ -4451,10 +4441,11 @@ bool TracePending() {
   return true;
 }
 
-// Game data > Traces: mantra writes everything it does for one frame into the
+// Report an issue > Traces: mantra writes everything it does for one frame into the
 // game's log ("trace:" lines) when the trigger file appears
 // (MANTRA_TRACE_TRIGGER, set at start: asura_wrath_app.h).
-void LauncherDialog::DrawTraces(float scale) {
+// Report an issue > Report: the trace button and its state.
+void LauncherDialog::DrawTraceButton() {
   std::error_code ec;
   const std::filesystem::path trigger = TraceTrigger();
   ImGui::PushTextWrapPos(0);
@@ -4482,7 +4473,11 @@ void LauncherDialog::DrawTraces(float scale) {
   } else if (!running) {
     HintText("%s", T("Start the game first."));
   }
+}
 
+// Report an issue > Traces: the traced frames and how tracing behaves.
+void LauncherDialog::DrawTraces(float scale) {
+  std::error_code ec;
   // The trace files, checked every few seconds.
   const std::filesystem::path dir = TraceDirectory();
   const double now = ImGui::GetTime();
@@ -4526,10 +4521,37 @@ void LauncherDialog::DrawTraces(float scale) {
     OpenFolder(dir);
   }
   ImGui::EndDisabled();
+  // How tracing behaves (were Settings > System > Frame traces).
+  auto label = [&](const char* text) {
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(text);
+    ImGui::SameLine(label_w);
+  };
+  bool changed = false;
+  label(T("Save the picture"));
+  changed |= ImGui::Checkbox("##trace_picture", &settings_.trace_picture);
+  ImGui::SameLine();
+  HintText("%s", T("The traced frame as a .png next to its trace."));
+  label(T("Show a notice"));
+  changed |= ImGui::Checkbox("##trace_notice", &settings_.trace_notice);
+  ImGui::SameLine();
+  ImGui::BeginDisabled(!settings_.trace_notice);
+  {
+    const char* positions[] = {T("Top left"),    T("Top"),    T("Top right"),
+                               T("Bottom left"), T("Bottom"), T("Bottom right")};
+    ImGui::SetNextItemWidth(220 * scale);
+    changed |= ImGui::Combo("##trace_position", &settings_.trace_notice_position, positions, 6);
+  }
+  ImGui::EndDisabled();
+  if (changed) {
+    SetTraceOptions(
+        {settings_.trace_notice, settings_.trace_notice_position, settings_.trace_picture});
+    SaveSettings();
+  }
   ImGui::Spacing();
   const ImGuiTableFlags flags =
       ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_ScrollY;
-  const float table_h = std::max(ImGui::GetContentRegionAvail().y - 8 * scale, 120 * scale);
+  const float table_h = std::max(ImGui::GetContentRegionAvail().y - 8 * scale, 160 * scale);
   if (ImGui::BeginTable("##traces", 5, flags, ImVec2(0, table_h))) {
     ImGui::TableSetupScrollFreeze(0, 1);
     ImGui::TableSetupColumn(T("File"));
@@ -4570,6 +4592,246 @@ void LauncherDialog::DrawTraces(float scale) {
     }
     ImGui::EndTable();
   }
+}
+
+void LauncherDialog::ReportJob::Join() {
+  if (worker.joinable()) worker.join();
+}
+
+namespace {
+// Regular files in dir with this extension, newest first.
+std::vector<std::filesystem::path> NewestFirst(const std::filesystem::path& dir,
+                                               const char* extension) {
+  std::vector<std::pair<std::filesystem::file_time_type, std::filesystem::path>> found;
+  std::error_code ec;
+  for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
+    if (entry.is_regular_file(ec) && entry.path().extension() == extension) {
+      found.emplace_back(entry.last_write_time(ec), entry.path());
+    }
+  }
+  std::sort(found.begin(), found.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+  std::vector<std::filesystem::path> paths;
+  for (auto& [time, path] : found) paths.push_back(std::move(path));
+  return paths;
+}
+
+bool IsGameLog(const std::filesystem::path& path) {
+  const std::string name = path.filename().string();
+  return name.find(".game.") != std::string::npos || name.find("-game.") != std::string::npos;
+}
+}  // namespace
+
+// Report an issue: everything a bug report needs, in one .zip, plus the
+// frame trace (was Report an issue > Traces).
+void LauncherDialog::DrawReport(float scale) {
+  if (!ImGui::BeginTabBar("##report_tabs")) return;
+  if (ImGui::BeginTabItem(T("Report"))) {
+    ImGui::Spacing();
+    if (ImGui::BeginChild("##tab_body")) DrawReportBundle(scale);
+    ImGui::EndChild();
+    ImGui::EndTabItem();
+  }
+  if (ImGui::BeginTabItem(T("Logs"))) {
+    ImGui::Spacing();
+    if (ImGui::BeginChild("##tab_body")) DrawLogs(scale);
+    ImGui::EndChild();
+    ImGui::EndTabItem();
+  }
+  if (ImGui::BeginTabItem(T("Traces"))) {
+    ImGui::Spacing();
+    if (ImGui::BeginChild("##tab_body")) DrawTraces(scale);
+    ImGui::EndChild();
+    ImGui::EndTabItem();
+  }
+  ImGui::EndTabBar();
+}
+
+void LauncherDialog::DrawReportBundle(float scale) {
+  const float label_w = 200 * scale;
+  ImGui::PushTextWrapPos(0);
+  HintText("%s", T("Puts what a bug report needs into one .zip: attach it to your report on "
+                   "the project's page, with what you did and what went wrong."));
+  ImGui::PopTextWrapPos();
+
+  SubHeading(HeadingFont(), T("What goes in"), scale);
+  ReportParts& parts = report_parts_;
+  auto part = [&](const char* id, const char* text, bool* on, const char* hint) {
+    ImGui::Checkbox(id, on);
+    ImGui::SameLine();
+    ImGui::TextUnformatted(text);
+    if (hint) {
+      ImGui::SameLine();
+      HintText("%s", hint);
+    }
+  };
+  part("##r_system", T("This computer"), &parts.system, T("Version, system, graphics card"));
+  part("##r_settings", T("Settings"), &parts.settings, nullptr);
+  // Logs and traces: the last, all, none, or the ones picked from the list.
+  const std::vector<std::filesystem::path> logs = NewestFirst(LogDirectory(), ".log");
+  const std::vector<std::filesystem::path> traces = NewestFirst(TraceDirectory(), ".log");
+  auto choice = [&](const char* id, const char* text, int* mode, std::set<std::string>* picked,
+                    const std::vector<std::filesystem::path>& files, const char* last_hint,
+                    const char* hint) {
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(text);
+    ImGui::SameLine(label_w);
+    const char* modes[] = {T("Last"), T("All"), T("None"), T("Custom")};
+    ImGui::SetNextItemWidth(160 * scale);
+    ImGui::Combo(id, mode, modes, 4);
+    ImGui::SameLine();
+    HintText("%s", *mode == ReportParts::kLast ? last_hint : hint ? hint : "");
+    if (*mode != ReportParts::kCustom) return;
+    ImGui::PushID(id);
+    if (files.empty()) {
+      ImGui::SetCursorPosX(label_w);
+      HintText("%s", T("None yet."));
+    }
+    std::error_code ec;
+    for (const auto& file : files) {
+      const std::string name = file.filename().string();
+      bool on = picked->count(name) != 0;
+      ImGui::SetCursorPosX(label_w);
+      if (ImGui::Checkbox(name.c_str(), &on)) {
+        if (on) picked->insert(name); else picked->erase(name);
+      }
+      ImGui::SameLine();
+      HintText("%s", FormatBytes(std::filesystem::file_size(file, ec)).c_str());
+    }
+    ImGui::PopID();
+  };
+  choice("##r_logs", T("Logs"), &parts.logs, &parts.picked_logs, logs,
+         T("The last game's and launcher's"), nullptr);
+  choice("##r_traces", T("Frame traces"), &parts.traces, &parts.picked_traces, traces,
+         T("The newest, for problems with the picture"), nullptr);
+  part("##r_save", T("Your save"), &parts.save, T("For problems with progress or loading"));
+  ImGui::Spacing();
+  ImGui::AlignTextToFramePadding();
+  ImGui::TextUnformatted(T("Detailed logs"));
+  ImGui::SameLine(label_w);
+  ImGui::BeginDisabled(SetElsewhere("log_level"));
+  if (ImGui::Checkbox("##r_detailed_logs", &settings_.detailed_logs)) {
+    ApplyDetailedLogs(settings_.detailed_logs);
+    SaveSettings();
+  }
+  ImGui::EndDisabled();
+  ImGui::SameLine();
+  ImGui::PushTextWrapPos(0);
+  HintText("%s", T("Turn on, make the problem happen again, then make the report. Turn it off "
+                   "afterwards: the logs get much larger."));
+  ImGui::PopTextWrapPos();
+
+  ImGui::Spacing();
+  const bool running = report_job_.state == ReportJob::kRunning;
+  ImGui::BeginDisabled(running);
+  if (ImGui::Button(T("Make the report"))) {
+    report_job_.Join();
+    rex::FlushLogging();
+    if (parts.save && !saves_scanned_) ScanSaves();
+    std::vector<ZipEntry> entries;
+    if (parts.system) entries.push_back({"system.txt", {}, SystemReportText()});
+    if (parts.settings && std::filesystem::is_regular_file(settings_path_)) {
+      entries.push_back({"launcher.cfg", settings_path_, {}});
+    }
+    auto wanted = [](int mode, const std::set<std::string>& picked,
+                     const std::filesystem::path& file, bool newest) {
+      switch (mode) {
+        case ReportParts::kLast: return newest;
+        case ReportParts::kAll: return true;
+        case ReportParts::kCustom: return picked.count(file.filename().string()) != 0;
+        default: return false;
+      }
+    };
+    bool newest_game = true, newest_launcher = true;
+    for (const auto& log : logs) {
+      bool& newest = IsGameLog(log) ? newest_game : newest_launcher;
+      const bool take = wanted(parts.logs, parts.picked_logs, log, newest);
+      newest = false;
+      if (take) entries.push_back({"logs/" + log.filename().string(), log, {}});
+    }
+    bool first_trace = true;
+    for (const auto& trace : traces) {
+      if (wanted(parts.traces, parts.picked_traces, trace, first_trace)) {
+        entries.push_back({"traces/" + trace.filename().string(), trace, {}});
+        std::filesystem::path picture = trace;
+        picture.replace_extension(".png");
+        if (std::filesystem::is_regular_file(picture)) {
+          entries.push_back({"traces/" + picture.filename().string(), picture, {}});
+        }
+      }
+      first_trace = false;
+    }
+    if (parts.save) {
+      for (const auto& profile : profiles_) {
+        for (const auto& save : profile.saves) {
+          std::error_code ec;
+          for (const auto& entry : std::filesystem::recursive_directory_iterator(save.path, ec)) {
+            if (!entry.is_regular_file(ec)) continue;
+            const auto relative = std::filesystem::relative(entry.path(), save.path, ec);
+            entries.push_back({"save/" + profile.xuid + "/" + save.name + "/" +
+                                   relative.generic_string(),
+                               entry.path(), {}});
+          }
+          if (std::filesystem::is_regular_file(save.header, ec)) {
+            entries.push_back({"save/" + profile.xuid + "/" + save.header.filename().string(),
+                               save.header, {}});
+          }
+        }
+      }
+    }
+    char stamp[32] = "report";
+    const std::time_t t = std::time(nullptr);
+    if (const std::tm* tm = std::localtime(&t)) {
+      std::strftime(stamp, sizeof(stamp), "%Y-%m-%d_%H-%M-%S", tm);
+    }
+    const std::filesystem::path zip =
+        platform::FilesDir() / "reports" / ("asura_wrath_report_" + std::string(stamp) + ".zip");
+    report_job_.state = ReportJob::kRunning;
+    report_job_.worker = std::thread([this, zip, entries = std::move(entries)] {
+      std::string error;
+      std::vector<std::string> skipped;
+      const bool ok = WriteZip(zip, entries, &error, &skipped);
+      std::lock_guard<std::mutex> lock(report_job_.mutex);
+      report_job_.zip = ok ? zip : std::filesystem::path();
+      if (ok) {
+        std::error_code ec;
+        report_job_.message = FormatBytes(std::filesystem::file_size(zip, ec));
+        if (!skipped.empty()) {
+          report_job_.message += std::string(", ") + T("could not read:");
+          for (const auto& name : skipped) report_job_.message += " " + name;
+        }
+      } else {
+        report_job_.message = error;
+      }
+      REXLOG_INFO("Report {}: {}", ok ? zip.string() : "failed", report_job_.message);
+      report_job_.state = ok ? ReportJob::kDone : ReportJob::kFailed;
+    });
+  }
+  ImGui::EndDisabled();
+  ImGui::SameLine();
+  if (running) {
+    HintText("%s", T("Writing the report..."));
+  } else if (report_job_.state != ReportJob::kIdle) {
+    std::filesystem::path zip;
+    std::string message;
+    {
+      std::lock_guard<std::mutex> lock(report_job_.mutex);
+      zip = report_job_.zip;
+      message = report_job_.message;
+    }
+    if (zip.empty()) {
+      HintText("%s %s", T("Could not write the report:"), message.c_str());
+    } else {
+      ImGui::PushTextWrapPos(0);
+      ImGui::Text("%s (%s)", zip.filename().string().c_str(), message.c_str());
+      ImGui::PopTextWrapPos();
+      if (ImGui::Button((std::string(T("Open the folder")) + "##report").c_str())) {
+        OpenFolder(zip.parent_path());
+      }
+    }
+  }
+
+  SubHeading(HeadingFont(), T("Frame trace"), scale);
+  DrawTraceButton();
 }
 
 void LauncherDialog::DrawSaves(float scale) {
@@ -4681,16 +4943,6 @@ void LauncherDialog::DrawSaves(float scale) {
   // The other files the game keeps: the shader cache and the logs.
   if (tab(T("Shaders"), kSavesShaders)) {
     if (ImGui::BeginChild("##tab_body")) DrawShaders(scale);
-    ImGui::EndChild();
-    ImGui::EndTabItem();
-  }
-  if (tab(T("Logs"), kSavesLogs)) {
-    if (ImGui::BeginChild("##tab_body")) DrawLogs(scale);
-    ImGui::EndChild();
-    ImGui::EndTabItem();
-  }
-  if (tab(T("Traces"), kSavesTraces)) {
-    if (ImGui::BeginChild("##tab_body")) DrawTraces(scale);
     ImGui::EndChild();
     ImGui::EndTabItem();
   }

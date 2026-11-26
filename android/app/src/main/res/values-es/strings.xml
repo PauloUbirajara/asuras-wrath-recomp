@@ -382,4 +382,26 @@
         <item>Mueve el stick derecho a la izquierda</item>
         <item>Mueve el stick derecho a la derecha</item>
     </string-array>
+    <string name="page_report">Informar de un problema</string>
+    <string name="section_report">Informe</string>
+    <string name="report_hint">Reúne lo que necesita un informe de errores en un .zip para compartir: adjúntalo a tu informe en la página del proyecto, con lo que hiciste y lo que salió mal.</string>
+    <string name="report_system">Este dispositivo</string>
+    <string name="report_system_hint">Versión, sistema, gráficos</string>
+    <string name="report_settings">Ajustes</string>
+    <string name="report_save">Tu partida guardada</string>
+    <string name="report_save_hint">Para problemas de progreso o de carga</string>
+    <string name="report_last">Último</string>
+    <string name="report_all">Todos</string>
+    <string name="report_none">Ninguno</string>
+    <string name="report_custom">Elegir</string>
+    <string name="report_logs_last">El registro de la última partida</string>
+    <string name="report_traces_last">La más reciente, para problemas con la imagen</string>
+    <string name="report_picked">%1$d elegidos (toca Elegir para cambiar)</string>
+    <string name="report_none_yet">Ninguno todavía.</string>
+    <string name="report_detailed_hint">Actívalo, haz que el problema vuelva a ocurrir y crea el informe. Desactívalo después: los registros crecen mucho.</string>
+    <string name="report_make">Crear el informe</string>
+    <string name="report_writing">Escribiendo el informe…</string>
+    <string name="report_done">%1$s (%2$s)</string>
+    <string name="report_failed">No se pudo escribir el informe: %1$s</string>
+    <string name="report_frame_trace">Traza de fotograma</string>
 </resources>

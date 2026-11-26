@@ -96,6 +96,7 @@ open class LauncherActivity : AppCompatActivity() {
         FOLDERS(R.id.section_folders, R.string.section_folders),
         SHADERS(R.id.section_shaders, R.string.section_shaders),
         SAVES(R.id.section_saves, R.string.section_info),
+        REPORT(R.id.section_report, R.string.section_report),
         LOGS(R.id.section_logs, R.string.section_logs),
         TRACES(R.id.section_traces, R.string.section_traces),
         PROGRESS(R.id.section_progress, R.string.section_progress),
@@ -112,10 +113,11 @@ open class LauncherActivity : AppCompatActivity() {
 
     private enum class Page(val menu: Int, val title: Int, val sections: List<Section>, val view: Int = 0) {
         GAME(R.id.menu_game, R.string.page_game,
-            listOf(Section.FOLDERS, Section.SHADERS, Section.SAVES, Section.LOGS, Section.TRACES, Section.PROGRESS)),
+            listOf(Section.FOLDERS, Section.SHADERS, Section.SAVES, Section.PROGRESS)),
         CONTROLS(R.id.menu_controls, R.string.page_controls, listOf(Section.TEST, Section.CONTROLLER, Section.SETUP, Section.TOUCH, Section.TOUCH_LAYOUT)),
         ACHIEVEMENTS(R.id.menu_achievements, R.string.page_achievements, emptyList(), R.id.page_achievements),
         SETTINGS(R.id.menu_settings, R.string.page_settings, listOf(Section.SYSTEM, Section.DISPLAY, Section.ENHANCEMENTS, Section.GPU)),
+        REPORT(R.id.menu_report, R.string.page_report, listOf(Section.REPORT, Section.LOGS, Section.TRACES)),
         ABOUT(R.id.menu_about, R.string.page_about, emptyList(), R.id.page_about),
     }
     private var page = Page.GAME
@@ -334,6 +336,7 @@ open class LauncherActivity : AppCompatActivity() {
         when (section) {
             Section.SAVES -> refreshSaves()
             Section.PROGRESS -> refreshProgress()
+            Section.REPORT -> refreshReport()
             Section.LOGS -> refreshLogs()
             Section.TRACES -> refreshTraces()
             Section.TEST -> refreshPad()
@@ -415,6 +418,7 @@ open class LauncherActivity : AppCompatActivity() {
             getString(R.string.summary_saves, DateFormat.getDateFormat(this).format(it.modified) + " " +
                 DateFormat.getTimeFormat(this).format(it.modified))
         } ?: getString(R.string.saves_none_short)
+        Section.REPORT -> null
         Section.LOGS -> logFiles().size.let { resources.getQuantityString(R.plurals.summary_logs, it, it) }
         Section.TRACES -> traceFiles().size.let {
             if (it == 0) getString(R.string.traces_none) else resources.getQuantityString(R.plurals.summary_traces, it, it)
@@ -973,7 +977,164 @@ open class LauncherActivity : AppCompatActivity() {
         }
     }
 
-    // --- Game data › Traces; Logs' and Traces' folder buttons -------------------
+    // --- Report an issue › Report -------------------------------------------
+
+    // Logs and traces: last, all, none, or the picked ones (file names).
+    private enum class ReportMode { LAST, ALL, NONE, CUSTOM }
+    private var reportLogs = ReportMode.LAST
+    private var reportTraces = ReportMode.LAST
+    private val pickedLogs = HashSet<String>()
+    private val pickedTraces = HashSet<String>()
+    private var reportZip: File? = null
+    private var reportRunning = false
+
+    private fun setUpReport() {
+        fun chips(group: Int, last: Int, all: Int, none: Int, custom: Int, set: (ReportMode) -> Unit, pick: () -> Unit) {
+            findViewById<ChipGroup>(group).setOnCheckedStateChangeListener { _, ids ->
+                if (binding) return@setOnCheckedStateChangeListener
+                set(when {
+                    all in ids -> ReportMode.ALL
+                    none in ids -> ReportMode.NONE
+                    custom in ids -> ReportMode.CUSTOM
+                    else -> ReportMode.LAST
+                })
+                refreshReport()
+            }
+            // Custom: pick the files (again, when already chosen).
+            findViewById<Chip>(custom).setOnClickListener { pick() }
+        }
+        chips(R.id.report_logs_chips, R.id.report_logs_last, R.id.report_logs_all, R.id.report_logs_none,
+            R.id.report_logs_custom, { reportLogs = it }) { pickFiles(logFiles(), pickedLogs, R.string.section_logs) }
+        chips(R.id.report_traces_chips, R.id.report_traces_last, R.id.report_traces_all, R.id.report_traces_none,
+            R.id.report_traces_custom, { reportTraces = it }) { pickFiles(traceFiles(), pickedTraces, R.string.section_traces) }
+        findViewById<Button>(R.id.report_make).setOnClickListener { makeReport() }
+        findViewById<Button>(R.id.report_share).setOnClickListener {
+            reportZip?.let { shareFiles(listOf(it), it.name) }
+        }
+    }
+
+    private fun pickFiles(files: List<File>, picked: MutableSet<String>, title: Int) {
+        if (files.isEmpty()) {
+            toast(getString(R.string.report_none_yet))
+            return
+        }
+        val names = files.map { it.name }
+        val checked = BooleanArray(names.size) { names[it] in picked }
+        val labels = files.map { "${it.name} · ${Formatter.formatShortFileSize(this, it.length())}" }.toTypedArray()
+        MaterialAlertDialogBuilder(this)
+            .setTitle(title)
+            .setMultiChoiceItems(labels, checked) { _, i, on -> checked[i] = on }
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                picked.clear()
+                names.forEachIndexed { i, name -> if (checked[i]) picked += name }
+                refreshReport()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun refreshReport() {
+        val was = binding
+        binding = true
+        try {
+            findViewById<MaterialSwitch>(R.id.report_detailed_logs).isChecked = config.bool("detailed_logs", false)
+            fun hint(view: Int, mode: ReportMode, last: Int, picked: Set<String>) {
+                findViewById<TextView>(view).apply {
+                    text = when (mode) {
+                        ReportMode.LAST -> getString(last)
+                        ReportMode.CUSTOM -> getString(R.string.report_picked, picked.size)
+                        else -> ""
+                    }
+                    isVisible = text.isNotEmpty()
+                }
+            }
+            hint(R.id.report_logs_hint, reportLogs, R.string.report_logs_last, pickedLogs)
+            hint(R.id.report_traces_hint, reportTraces, R.string.report_traces_last, pickedTraces)
+            findViewById<ChipGroup>(R.id.report_logs_chips).check(listOf(R.id.report_logs_last, R.id.report_logs_all,
+                R.id.report_logs_none, R.id.report_logs_custom)[reportLogs.ordinal])
+            findViewById<ChipGroup>(R.id.report_traces_chips).check(listOf(R.id.report_traces_last, R.id.report_traces_all,
+                R.id.report_traces_none, R.id.report_traces_custom)[reportTraces.ordinal])
+        } finally {
+            binding = was
+        }
+        findViewById<Button>(R.id.report_make).isEnabled = !reportRunning
+        refreshTraceButton()
+    }
+
+    private fun chosen(files: List<File>, mode: ReportMode, picked: Set<String>): List<File> = when (mode) {
+        ReportMode.LAST -> files.take(1)
+        ReportMode.ALL -> files
+        ReportMode.NONE -> emptyList()
+        ReportMode.CUSTOM -> files.filter { it.name in picked }
+    }
+
+    /** As the desktop's Make the report: <Files>/reports/asura_wrath_report_<date>.zip. */
+    private fun makeReport() {
+        val entries = ArrayList<Pair<String, Any>>()  // name in the zip -> File or String
+        if (findViewById<MaterialSwitch>(R.id.report_system).isChecked) entries += "system.txt" to DeviceInfo.copyText(this)
+        if (findViewById<MaterialSwitch>(R.id.report_settings).isChecked && folders.config.isFile) {
+            entries += "launcher.cfg" to folders.config
+        }
+        for (log in chosen(logFiles(), reportLogs, pickedLogs)) entries += "logs/${log.name}" to log
+        for (trace in chosen(traceFiles(), reportTraces, pickedTraces)) {
+            entries += "traces/${trace.name}" to trace
+            val picture = File(trace.parentFile, trace.nameWithoutExtension + ".png")
+            if (picture.isFile) entries += "traces/${picture.name}" to picture
+        }
+        if (findViewById<MaterialSwitch>(R.id.report_save).isChecked) {
+            for (save in scanSaves()) {
+                for (file in save.folder.walkTopDown().filter(File::isFile)) {
+                    entries += "save/${save.profile}/${save.name}/${file.relativeTo(save.folder).invariantSeparatorsPath}" to file
+                }
+                if (save.header.isFile) entries += "save/${save.profile}/${save.header.name}" to save.header
+            }
+        }
+        val stamp = java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.ROOT).format(java.util.Date())
+        val zip = File(folders.files(config), "reports/asura_wrath_report_$stamp.zip")
+        reportRunning = true
+        reportZip = null
+        findViewById<Button>(R.id.report_share).isVisible = false
+        findViewById<Button>(R.id.report_make).isEnabled = false
+        findViewById<TextView>(R.id.report_status).setText(R.string.report_writing)
+        Thread {
+            val error = try {
+                zip.parentFile?.mkdirs()
+                java.util.zip.ZipOutputStream(zip.outputStream().buffered()).use { out ->
+                    for ((name, source) in entries) {
+                        val entry = java.util.zip.ZipEntry(name)
+                        if (source is File) {
+                            if (!source.canRead()) continue
+                            entry.time = source.lastModified()
+                            out.putNextEntry(entry)
+                            source.inputStream().use { it.copyTo(out) }
+                        } else {
+                            out.putNextEntry(entry)
+                            out.write(source.toString().toByteArray())
+                        }
+                        out.closeEntry()
+                    }
+                }
+                null
+            } catch (e: Exception) {
+                zip.delete()
+                e.message ?: e.toString()
+            }
+            runOnUiThread {
+                reportRunning = false
+                findViewById<Button>(R.id.report_make).isEnabled = true
+                val status = findViewById<TextView>(R.id.report_status)
+                if (error == null) {
+                    reportZip = zip
+                    status.text = getString(R.string.report_done, zip.absolutePath, Formatter.formatShortFileSize(this, zip.length()))
+                    findViewById<Button>(R.id.report_share).isVisible = true
+                } else {
+                    status.text = getString(R.string.report_failed, error)
+                }
+            }
+        }.start()
+    }
+
+    // --- Report an issue › Traces; Logs' and Traces' folder buttons -------------------
 
     private fun traceDir() = File(folders.files(config), "traces")
 
@@ -999,6 +1160,7 @@ open class LauncherActivity : AppCompatActivity() {
             deleteAll(files.toList(), R.string.delete_traces_title) { refreshTraces() }
         }
         findViewById<Button>(R.id.trace_now).setOnClickListener { traceNextFrame() }
+        setUpReport()
     }
 
     /** In game: asks for a trace, then resumes (the game traces the frame after). */
@@ -1015,8 +1177,7 @@ open class LauncherActivity : AppCompatActivity() {
         resume()
     }
 
-    private fun refreshTraces() {
-        findViewById<TextView>(R.id.traces_path).text = traceDir().absolutePath
+    private fun refreshTraceButton() {
         val pending = traceTrigger().isFile
         findViewById<Button>(R.id.trace_now).isEnabled = inGame && !pending
         findViewById<TextView>(R.id.trace_status).text = getString(when {
@@ -1024,6 +1185,10 @@ open class LauncherActivity : AppCompatActivity() {
             pending -> R.string.trace_on_resume
             else -> R.string.trace_resume_hint
         })
+    }
+
+    private fun refreshTraces() {
+        findViewById<TextView>(R.id.traces_path).text = traceDir().absolutePath
         val list = findViewById<LinearLayout>(R.id.traces_list)
         list.removeAllViews()
         val traces = traceFiles()
@@ -1419,7 +1584,7 @@ open class LauncherActivity : AppCompatActivity() {
     // Switch -> launcher.cfg key, and the native launcher's default.
     private val switches = listOf(
         R.id.show_fps to "show_fps", R.id.skip_intro to "skip_intro",
-        R.id.toasts to "toasts", R.id.detailed_logs to "detailed_logs", R.id.log_files to "log_files", R.id.trace_picture to "trace_picture",
+        R.id.toasts to "toasts", R.id.detailed_logs to "detailed_logs", R.id.report_detailed_logs to "detailed_logs", R.id.log_files to "log_files", R.id.trace_picture to "trace_picture",
         // Effects (src/game/graphics_effects.h kGraphicsEffects: the same keys).
         R.id.fx_bloom to "fx_bloom", R.id.fx_depth_of_field to "fx_depth_of_field",
         R.id.fx_motion_blur to "fx_motion_blur", R.id.fx_radial_blur to "fx_radial_blur",
@@ -1660,6 +1825,7 @@ open class LauncherActivity : AppCompatActivity() {
                 null -> if (page.sections.isNotEmpty()) showList()
                 Section.SAVES -> refreshSaves()
                 Section.PROGRESS -> refreshProgress()
+                Section.REPORT -> refreshReport()
                 Section.LOGS -> refreshLogs()
                 Section.TRACES -> refreshTraces()
                 Section.TEST -> refreshPad()

@@ -382,4 +382,26 @@
         <item>Drücke den rechten Stick nach links</item>
         <item>Drücke den rechten Stick nach rechts</item>
     </string-array>
+    <string name="page_report">Problem melden</string>
+    <string name="section_report">Bericht</string>
+    <string name="report_hint">Packt alles, was ein Fehlerbericht braucht, in eine .zip zum Teilen: Hänge sie an deinen Bericht auf der Projektseite an, mit dem, was du getan hast und was schiefging.</string>
+    <string name="report_system">Dieses Gerät</string>
+    <string name="report_system_hint">Version, System, Grafik</string>
+    <string name="report_settings">Einstellungen</string>
+    <string name="report_save">Dein Spielstand</string>
+    <string name="report_save_hint">Bei Problemen mit Fortschritt oder Laden</string>
+    <string name="report_last">Letzte</string>
+    <string name="report_all">Alle</string>
+    <string name="report_none">Keine</string>
+    <string name="report_custom">Auswahl</string>
+    <string name="report_logs_last">Das Log des letzten Spiels</string>
+    <string name="report_traces_last">Der neueste, bei Problemen mit dem Bild</string>
+    <string name="report_picked">%1$d ausgewählt (zum Ändern auf Auswahl tippen)</string>
+    <string name="report_none_yet">Noch keine.</string>
+    <string name="report_detailed_hint">Einschalten, das Problem erneut auslösen, dann den Bericht erstellen. Danach ausschalten: Die Logs werden viel größer.</string>
+    <string name="report_make">Bericht erstellen</string>
+    <string name="report_writing">Bericht wird geschrieben…</string>
+    <string name="report_done">%1$s (%2$s)</string>
+    <string name="report_failed">Bericht konnte nicht geschrieben werden: %1$s</string>
+    <string name="report_frame_trace">Frame-Trace</string>
 </resources>

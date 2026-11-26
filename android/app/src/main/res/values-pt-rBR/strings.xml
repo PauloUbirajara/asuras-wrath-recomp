@@ -421,4 +421,26 @@
         <item>Empurre o analógico direito para a esquerda</item>
         <item>Empurre o analógico direito para a direita</item>
     </string-array>
+    <string name="page_report">Relatar um problema</string>
+    <string name="section_report">Relato</string>
+    <string name="report_hint">Junta o que um relato de bug precisa em um .zip para compartilhar: anexe-o ao seu relato na página do projeto, com o que você fez e o que deu errado.</string>
+    <string name="report_system">Este aparelho</string>
+    <string name="report_system_hint">Versão, sistema, gráficos</string>
+    <string name="report_settings">Configurações</string>
+    <string name="report_save">Seu save</string>
+    <string name="report_save_hint">Para problemas de progresso ou carregamento</string>
+    <string name="report_last">Último</string>
+    <string name="report_all">Todos</string>
+    <string name="report_none">Nenhum</string>
+    <string name="report_custom">Escolher</string>
+    <string name="report_logs_last">O log do último jogo</string>
+    <string name="report_traces_last">O mais recente, para problemas com a imagem</string>
+    <string name="report_picked">%1$d escolhidos (toque em Escolher para mudar)</string>
+    <string name="report_none_yet">Nenhum ainda.</string>
+    <string name="report_detailed_hint">Ative, faça o problema acontecer de novo e então crie o relato. Desative depois: os logs ficam bem maiores.</string>
+    <string name="report_make">Criar o relato</string>
+    <string name="report_writing">Gravando o relato…</string>
+    <string name="report_done">%1$s (%2$s)</string>
+    <string name="report_failed">Não foi possível gravar o relato: %1$s</string>
+    <string name="report_frame_trace">Registro de quadro</string>
 </resources>

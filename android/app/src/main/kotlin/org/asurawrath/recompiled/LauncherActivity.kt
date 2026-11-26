@@ -831,8 +831,8 @@ open class LauncherActivity : AppCompatActivity() {
 
     private val iconCache = HashMap<String, android.graphics.Bitmap?>()
 
-    // As LauncherDialog::DrawAchievements (its list view): the count and
-    // gamerscore, a filter, then icon, name and points, description, date.
+    // As LauncherDialog::DrawAchievements (its list view): the count, a
+    // filter, then icon, name, description, date.
     private fun refreshAchievements() {
         val files = folders.files(config)
         val all = Achievements.load(files)
@@ -850,8 +850,7 @@ open class LauncherActivity : AppCompatActivity() {
         bar.isVisible = true
         filter.isVisible = true
         val unlocked = all.filter { it.unlocked }
-        summary.text = getString(R.string.achievements_summary, unlocked.size, all.size,
-            unlocked.sumOf { it.gamerscore }, all.sumOf { it.gamerscore })
+        summary.text = getString(R.string.achievements_summary, unlocked.size, all.size)
         bar.max = all.size
         bar.progress = unlocked.size
         if (Achievements.cachedLanguage(files) != language()) {
@@ -887,7 +886,7 @@ open class LauncherActivity : AppCompatActivity() {
             }
             text.addView(TextView(this).apply {
                 setTextAppearance(R.style.Text_Paper_RowTitle)
-                this.text = getString(R.string.achievement_name, a.name, a.gamerscore)
+                this.text = a.name
                 if (!a.unlocked) setTextColor(ContextCompat.getColor(context, R.color.panel_text_dim))
             })
             text.addView(TextView(this).apply {

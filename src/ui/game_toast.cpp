@@ -26,7 +26,6 @@ namespace {
 constexpr ImVec4 kPanel(0.17f, 0.07f, 0.04f, 0.92f);
 constexpr ImVec4 kTitle(1.00f, 0.78f, 0.36f, 1.0f);  // gold
 constexpr ImVec4 kText(0.95f, 0.89f, 0.76f, 1.0f);   // parchment
-constexpr ImVec4 kScore(0.78f, 0.62f, 0.36f, 1.0f);  // dim gold
 
 constexpr float kToastWidth = 300.0f, kToastHeight = 70.0f;
 
@@ -245,12 +244,11 @@ void GameToastDialog::OnDraw(ImGuiIO& io) {
 
     // Two text lines, vertically centred; the font shrinks for long names.
     const std::string& name = event.achievement.label;
-    const std::string score = " (" + std::to_string(event.achievement.gamerscore) + "G)";
     const float avail = pos.x + size.x - pad - x;
     float font_size = 18.0f * scale;
     if (font_) ImGui::PushFont(font_, font_size);
     const float wide = std::max(ImGui::CalcTextSize(T("Achievement Unlocked")).x,
-                                ImGui::CalcTextSize((name + score).c_str()).x);
+                                ImGui::CalcTextSize(name.c_str()).x);
     if (wide > avail && avail > 0) {
       font_size = std::max(font_size * avail / wide, 11.0f * scale);
       if (font_) {
@@ -263,8 +261,6 @@ void GameToastDialog::OnDraw(ImGuiIO& io) {
     draw->AddText(ImVec2(x, y), Faded(kTitle, alpha), T("Achievement Unlocked"));
     y += line + 4.0f * scale;
     draw->AddText(ImVec2(x, y), Faded(kText, alpha), name.c_str());
-    draw->AddText(ImVec2(x + ImGui::CalcTextSize(name.c_str()).x, y), Faded(kScore, alpha),
-                  score.c_str());
     if (font_) ImGui::PopFont();
   }
   ImGui::End();

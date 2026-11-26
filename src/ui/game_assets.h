@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <string>
+#include <vector>
 
 namespace asura::ui {
 
@@ -38,5 +39,18 @@ bool ExtractAchievementList(const std::filesystem::path& game_dir,
 
 // The language the cached list is in, 0 if there is none.
 uint32_t CachedAchievementLanguage();
+
+// Achievement unlocks (the SDK's .toml) belong to the profile, as on the
+// console: <Files>/<xuid>/achievements/<title id>.toml, next to its saves, so
+// deleting the profile's folder resets them. The game moves the SDK's shared
+// <Files>/achievements/<title id>.toml there at start (UseProfileAchievements).
+std::filesystem::path ProfileAchievementFile(const std::filesystem::path& files, uint64_t xuid,
+                                             uint32_t title_id);
+// The SDK's shared file (before the move).
+std::filesystem::path SharedAchievementFile(const std::filesystem::path& files, uint32_t title_id);
+// The unlock files for the launcher's list: each profile's in `files`, else the
+// shared one (a game not started since the move).
+std::vector<std::filesystem::path> AchievementUnlockFiles(const std::filesystem::path& files,
+                                                          uint32_t title_id);
 
 }  // namespace asura::ui

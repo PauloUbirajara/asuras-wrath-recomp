@@ -1232,7 +1232,7 @@ LauncherDialog::Image LauncherDialog::LoadImage(const std::filesystem::path& pat
 }
 
 // The list read from default.xex (game_assets.h), with the unlocks the SDK
-// saves in <user data>/achievements/<title id>.toml.
+// saves in the profile's folder (AchievementUnlockFiles).
 rex::system::AchievementEvent LauncherDialog::ToastSample() {
   if (!achievements_loaded_) LoadAchievements();
   rex::system::AchievementEvent event;
@@ -1288,22 +1288,25 @@ void LauncherDialog::LoadAchievements() {
     a.icon = LoadImage(dir / (std::to_string(a.id) + ".png"));
     achievements_.push_back(std::move(a));
   }
-  // [unlocked.<id>] / filetime = <FILETIME>
-  char unlock_name[32];
-  std::snprintf(unlock_name, sizeof(unlock_name), "%08X.toml", kTitleId);
-  std::ifstream unlocks(platform::FilesDir() / "achievements" / unlock_name);
-  Achievement* current = nullptr;
-  while (unlocks && std::getline(unlocks, line)) {
-    uint32_t id = 0;
-    unsigned long long filetime = 0;
-    if (std::sscanf(line.c_str(), "[unlocked.%u]", &id) == 1) {
-      current = nullptr;
-      for (auto& a : achievements_) {
-        if (a.id == id) current = &a;
+  // [unlocked.<id>] / filetime = <FILETIME>, in the profiles' files (one in
+  // practice; with several, an achievement any of them unlocked, earliest).
+  for (const auto& path : AchievementUnlockFiles(platform::FilesDir(), kTitleId)) {
+    std::ifstream unlocks(path);
+    Achievement* current = nullptr;
+    while (unlocks && std::getline(unlocks, line)) {
+      uint32_t id = 0;
+      unsigned long long filetime = 0;
+      if (std::sscanf(line.c_str(), "[unlocked.%u]", &id) == 1) {
+        current = nullptr;
+        for (auto& a : achievements_) {
+          if (a.id == id) current = &a;
+        }
+        if (current && !current->unlocked_filetime) current->unlocked_filetime = 1;
+      } else if (current && std::sscanf(line.c_str(), "filetime = %llu", &filetime) == 1 &&
+                 filetime > 1 &&
+                 (current->unlocked_filetime <= 1 || filetime < current->unlocked_filetime)) {
+        current->unlocked_filetime = filetime;
       }
-      if (current) current->unlocked_filetime = 1;
-    } else if (current && std::sscanf(line.c_str(), "filetime = %llu", &filetime) == 1) {
-      current->unlocked_filetime = filetime ? filetime : 1;
     }
   }
   // Most recent unlocks first (unknown dates after them), then the locked ones
@@ -2784,6 +2787,16 @@ void LauncherDialog::DrawKeyboard(float scale) {
                       FlagValue("bind_achievements").c_str(), FlagValue("bind_console").c_str());
 }
 
+void LauncherDialog::ShowAchievements() {
+  page_ = Page::kAchievements;
+  capture_flag_.clear();
+  pad_capture_ = -1;
+  ClosePad();
+  confirm_.clear();
+  drawer_open_ = false;
+  achievements_loaded_ = false;  // unlocks since the list was read
+}
+
 void LauncherDialog::DrawAchievements(float scale) {
   if (!achievements_loaded_) LoadAchievements();
   if (achievements_.empty()) {
@@ -2799,28 +2812,31 @@ void LauncherDialog::DrawAchievements(float scale) {
     return;
   }
   int unlocked = 0;
-  uint32_t total_gs = 0, earned_gs = 0;
   for (const auto& a : achievements_) {
-    total_gs += a.gamerscore;
-    if (a.unlocked_filetime) {
-      ++unlocked;
-      earned_gs += a.gamerscore;
-    }
+    if (a.unlocked_filetime) ++unlocked;
   }
   const int count = int(achievements_.size());
   const float fraction = float(unlocked) / float(count);
+  const ImGuiStyle& style = ImGui::GetStyle();
 
-  // Summary, then the view and the filter on the right of the same line.
+  // The count, then the view and the filter: on the right of the same line
+  // when they fit, else on a line of their own.
   const char* const kFilters[] = {T("All"), T("Unlocked"), T("Locked")};
-  const float combo_w = 150 * scale;
   const char* const kViews[] = {T("List"), T("Grid")};
+  float combo_w = 0;
+  for (const char* f : kFilters) combo_w = std::max(combo_w, ImGui::CalcTextSize(f).x);
+  combo_w += style.FramePadding.x * 2 + ImGui::GetFrameHeight() + 8 * scale;
   const float view_w = ImGui::CalcTextSize(kViews[0]).x + ImGui::CalcTextSize(kViews[1]).x +
-                       ImGui::GetStyle().FramePadding.x * 4 + ImGui::GetStyle().ItemSpacing.x;
+                       style.FramePadding.x * 4 + style.ItemSpacing.x;
+  const float controls_w = view_w + style.ItemSpacing.x + combo_w;
+  char count_text[32];
+  std::snprintf(count_text, sizeof(count_text), "%d / %d", unlocked, count);
   ImGui::AlignTextToFramePadding();
-  ImGui::Text("%d / %d", unlocked, count);
-  ImGui::SameLine();
-  HintText("%uG / %uG", earned_gs, total_gs);
-  ImGui::SameLine(ImGui::GetContentRegionMax().x - combo_w - view_w - ImGui::GetStyle().ItemSpacing.x);
+  ImGui::TextUnformatted(count_text);
+  const float width = ImGui::GetContentRegionAvail().x;
+  if (ImGui::CalcTextSize(count_text).x + 24 * scale + controls_w <= width) {
+    ImGui::SameLine(ImGui::GetCursorPosX() + width - controls_w);
+  }
   for (int v = 0; v < 2; ++v) {
     const bool selected = settings_.achievements_grid == (v == 1);
     if (selected) ImGui::PushStyleColor(ImGuiCol_Button, kAccent);
@@ -2865,126 +2881,133 @@ void LauncherDialog::DrawAchievements(float scale) {
     const bool is_unlocked = a.unlocked_filetime != 0;
     return !((achievement_filter_ == 1 && !is_unlocked) || (achievement_filter_ == 2 && is_unlocked));
   };
+  auto description_of = [](const Achievement& a) -> const std::string& {
+    return a.unlocked_filetime ? a.description : a.locked_description;
+  };
   const ImVec4 locked_card(1.0f, 0.97f, 0.88f, 0.08f);
   const float name_size = 20.0f * scale;
+  // Wrapped heights, for laying rows and cards out before drawing them.
+  auto name_height = [&](const std::string& name, float wrap) {
+    ImGui::PushFont(font_, name_size);
+    const float h = ImGui::CalcTextSize(name.c_str(), nullptr, false, std::max(wrap, 1.0f)).y;
+    ImGui::PopFont();
+    return h;
+  };
+  auto text_height = [](const std::string& text, float wrap) {
+    return ImGui::CalcTextSize(text.c_str(), nullptr, false, std::max(wrap, 1.0f)).y;
+  };
+  auto draw_icon = [&](const Achievement& a, ImVec2 at, float size) {
+    if (!a.icon.texture) return;
+    ImGui::GetWindowDrawList()->AddImage(
+        reinterpret_cast<ImTextureID>(a.icon.texture.get()), at, ImVec2(at.x + size, at.y + size),
+        ImVec2(0, 0), ImVec2(1, 1), U32(icon_tint(a.unlocked_filetime != 0)));
+  };
+  auto draw_text = [&](ImVec2 at, const std::string& text, float wrap, const ImVec4& color,
+                       float size) {
+    // wrap 0: one line.
+    ImGui::GetWindowDrawList()->AddText(ImGui::GetFont(), size, at, U32(color), text.c_str(),
+                                        nullptr, wrap > 0 ? std::max(wrap, 1.0f) : 0.0f);
+  };
+  auto draw_name = [&](ImVec2 at, const std::string& name, float wrap, bool is_unlocked) {
+    ImGui::PushFont(font_, name_size);
+    draw_text(at, name, wrap, is_unlocked ? kPanelText : kPanelTextDim, name_size);
+    ImGui::PopFont();
+  };
+  const float body_size = ImGui::GetFontSize();
+  const float line = ImGui::GetTextLineHeight();
+  const ImVec4 kHintText = ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled);
 
   if (ImGui::BeginChild("##achievements", ImVec2(0, 0))) {
+    const float avail = ImGui::GetContentRegionAvail().x - 6 * scale;
+    ImDrawList* draw = ImGui::GetWindowDrawList();
     if (!settings_.achievements_grid) {
-      // List: icon left; name and points, description; date on the right.
-      const float icon = 72 * scale, pad = 10 * scale;
-      ImDrawList* draw = ImGui::GetWindowDrawList();
+      // List: icon left; name, description; the date right of the name, or
+      // under the description when the row is narrow. Smaller icons on a
+      // narrow page.
+      const bool narrow = avail < 560 * scale;
+      const float icon = (narrow ? 52 : 72) * scale, pad = (narrow ? 8 : 10) * scale;
+      const float gap = (narrow ? 10 : 14) * scale;
+      const float text_x = pad + icon + gap;
+      const float text_w = std::max(avail - text_x - pad, 40 * scale);
       for (const auto& a : achievements_) {
         if (!shown(a)) continue;
         const bool is_unlocked = a.unlocked_filetime != 0;
-        ImGui::PushID(int(a.id));
-        const ImVec2 row_start = ImGui::GetCursorScreenPos();
-        const float row_right = row_start.x + ImGui::GetContentRegionAvail().x - 6 * scale;
-        draw->ChannelsSplit(2);
-        draw->ChannelsSetCurrent(1);
-        ImGui::SetCursorScreenPos(ImVec2(row_start.x + pad, row_start.y + pad));
-        if (a.icon.texture) {
-          ImGui::ImageWithBg(reinterpret_cast<ImTextureID>(a.icon.texture.get()), ImVec2(icon, icon),
-                             ImVec2(0, 0), ImVec2(1, 1), ImVec4(0, 0, 0, 0), icon_tint(is_unlocked));
-        } else {
-          ImGui::Dummy(ImVec2(icon, icon));
-        }
-        ImGui::SameLine(0, 14 * scale);
-        ImGui::BeginGroup();
-        ImGui::Dummy(ImVec2(0, 2 * scale));
-        ImGui::PushFont(font_, name_size);
-        ImGui::PushStyleColor(ImGuiCol_Text, is_unlocked ? kPanelText : kPanelTextDim);
-        ImGui::TextUnformatted(a.name.c_str());
-        ImGui::PopStyleColor();
-        ImGui::PopFont();
-        ImGui::SameLine();
-        HintText("%uG", a.gamerscore);
         const std::string date = date_of(a);
-        if (!date.empty()) {
-          ImGui::SameLine();
-          const float date_w = ImGui::CalcTextSize(date.c_str()).x;
-          ImGui::SetCursorScreenPos(ImVec2(row_right - date_w - pad, ImGui::GetCursorScreenPos().y));
-          HintText("%s", date.c_str());
+        const float date_w = date.empty() ? 0 : ImGui::CalcTextSize(date.c_str()).x;
+        // The date beside the name when the name keeps at least half the row.
+        const bool date_beside = !date.empty() && date_w + 12 * scale <= text_w * 0.5f;
+        const float name_w = date_beside ? text_w - date_w - 12 * scale : text_w;
+        const float name_h = name_height(a.name, name_w);
+        const float desc_h = text_height(description_of(a), text_w);
+        float text_h = 2 * scale + name_h + 2 * scale + desc_h;
+        if (!date.empty() && !date_beside) text_h += 2 * scale + line;
+        const float row_h = std::max(icon, text_h) + 2 * pad;
+        const ImVec2 row = ImGui::GetCursorScreenPos();
+        ImGui::Dummy(ImVec2(avail, row_h));
+        if (ImGui::IsItemVisible()) {
+          draw->AddRectFilled(row, ImVec2(row.x + avail, row.y + row_h),
+                              U32(is_unlocked ? kUnlockedRow : locked_card), 4 * scale);
+          draw_icon(a, ImVec2(row.x + pad, row.y + pad), icon);
+          float y = row.y + pad + 2 * scale;
+          const float x = row.x + text_x;
+          draw_name(ImVec2(x, y), a.name, name_w, is_unlocked);
+          if (date_beside) {
+            draw_text(ImVec2(row.x + avail - pad - date_w, y + (name_size - line) * 0.5f), date, 0,
+                      kHintText, body_size);
+          }
+          y += name_h + 2 * scale;
+          draw_text(ImVec2(x, y), description_of(a), text_w,
+                    is_unlocked ? kPanelText : kPanelTextDim, body_size);
+          y += desc_h + 2 * scale;
+          if (!date.empty() && !date_beside) draw_text(ImVec2(x, y), date, 0, kHintText, body_size);
         }
-        ImGui::PushStyleColor(ImGuiCol_Text, is_unlocked ? kPanelText : kPanelTextDim);
-        ImGui::PushTextWrapPos(row_right - pad - ImGui::GetWindowPos().x);
-        ImGui::TextWrapped("%s", (is_unlocked ? a.description : a.locked_description).c_str());
-        ImGui::PopTextWrapPos();
-        ImGui::PopStyleColor();
-        ImGui::EndGroup();
-        const float row_bottom =
-            std::max(row_start.y + icon + 2 * pad, ImGui::GetItemRectMax().y + pad);
-        draw->ChannelsSetCurrent(0);
-        draw->AddRectFilled(row_start, ImVec2(row_right, row_bottom),
-                            U32(is_unlocked ? kUnlockedRow : locked_card), 4 * scale);
-        draw->ChannelsMerge();
-        ImGui::SetCursorScreenPos(ImVec2(row_start.x, row_bottom + 8 * scale));
-        ImGui::Dummy(ImVec2(0, 0));
-        ImGui::PopID();
+        ImGui::Dummy(ImVec2(0, 8 * scale - style.ItemSpacing.y));
       }
     } else {
-      // Grid: icon on top; name and points, description, date below.
-      const float gap = 12 * scale, pad = 12 * scale, icon = 96 * scale;
-      const float avail = ImGui::GetContentRegionAvail().x - 6 * scale;
-      const int columns = std::max(1, int((avail + gap) / (230 * scale + gap)));
+      // Grid: icon on top; name, description, date below. As many columns
+      // as fit; each row as tall as its tallest card.
+      const float gap = 12 * scale, pad = 12 * scale;
+      const int columns = std::max(1, int((avail + gap) / (220 * scale + gap)));
       const float card_w = std::floor((avail - gap * (columns - 1)) / columns);
-      const float line = ImGui::GetTextLineHeightWithSpacing();
-      const float card_h = pad + icon + 8 * scale + name_size * 1.3f + line * 3 + line + pad;
-      int column = 0;
+      const float inner_w = card_w - 2 * pad;
+      const float icon = std::min(96 * scale, inner_w);
+      std::vector<const Achievement*> list;
       for (const auto& a : achievements_) {
-        if (!shown(a)) continue;
-        const bool is_unlocked = a.unlocked_filetime != 0;
-        if (column > 0) ImGui::SameLine(0, gap);
-        ImGui::PushID(int(a.id));
-        ImGui::PushStyleColor(ImGuiCol_ChildBg, is_unlocked ? kUnlockedRow : locked_card);
-        ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 4 * scale);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(pad, pad));
-        if (ImGui::BeginChild("##card", ImVec2(card_w, card_h), ImGuiChildFlags_AlwaysUseWindowPadding,
-                              ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
-          const float inner_w = card_w - 2 * pad;
-          ImGui::SetCursorPosX(pad + (inner_w - icon) * 0.5f);
-          if (a.icon.texture) {
-            ImGui::ImageWithBg(reinterpret_cast<ImTextureID>(a.icon.texture.get()),
-                               ImVec2(icon, icon), ImVec2(0, 0), ImVec2(1, 1), ImVec4(0, 0, 0, 0),
-                               icon_tint(is_unlocked));
-          } else {
-            ImGui::Dummy(ImVec2(icon, icon));
-          }
-          ImGui::Dummy(ImVec2(0, 2 * scale));
-          // Points on the right of the name's line.
-          char points[16];
-          std::snprintf(points, sizeof(points), "%uG", a.gamerscore);
-          const float points_w = ImGui::CalcTextSize(points).x;
-          const float name_y = ImGui::GetCursorPosY();
-          ImGui::PushFont(font_, name_size);
-          ImGui::PushStyleColor(ImGuiCol_Text, is_unlocked ? kPanelText : kPanelTextDim);
-          ImGui::PushTextWrapPos(pad + inner_w - points_w - 8 * scale);
-          ImGui::TextWrapped("%s", a.name.c_str());
-          ImGui::PopTextWrapPos();
-          ImGui::PopStyleColor();
-          ImGui::PopFont();
-          const float after_name = ImGui::GetCursorPosY();
-          ImGui::SetCursorPos(ImVec2(pad + inner_w - points_w, name_y + 2 * scale));
-          HintText("%s", points);
-          ImGui::SetCursorPosY(after_name);
-          ImGui::PushStyleColor(ImGuiCol_Text, is_unlocked ? kPanelText : kPanelTextDim);
-          ImGui::PushTextWrapPos(pad + inner_w);
-          ImGui::TextWrapped("%s", (is_unlocked ? a.description : a.locked_description).c_str());
-          ImGui::PopTextWrapPos();
-          ImGui::PopStyleColor();
-          const std::string date = date_of(a);
-          if (!date.empty()) {
-            ImGui::SetCursorPosY(card_h - pad - ImGui::GetTextLineHeight());
-            HintText("%s", date.c_str());
+        if (shown(a)) list.push_back(&a);
+      }
+      for (size_t first = 0; first < list.size(); first += size_t(columns)) {
+        const size_t last = std::min(list.size(), first + size_t(columns));
+        float card_h = 0;
+        for (size_t i = first; i < last; ++i) {
+          const Achievement& a = *list[i];
+          float h = pad + icon + 8 * scale + name_height(a.name, inner_w) + 4 * scale +
+                    text_height(description_of(a), inner_w) + pad;
+          if (a.unlocked_filetime > 1) h += 6 * scale + line;
+          card_h = std::max(card_h, h);
+        }
+        const ImVec2 row = ImGui::GetCursorScreenPos();
+        ImGui::Dummy(ImVec2(avail, card_h));
+        if (ImGui::IsItemVisible()) {
+          for (size_t i = first; i < last; ++i) {
+            const Achievement& a = *list[i];
+            const bool is_unlocked = a.unlocked_filetime != 0;
+            const ImVec2 card(row.x + float(i - first) * (card_w + gap), row.y);
+            draw->AddRectFilled(card, ImVec2(card.x + card_w, card.y + card_h),
+                                U32(is_unlocked ? kUnlockedRow : locked_card), 4 * scale);
+            draw_icon(a, ImVec2(card.x + (card_w - icon) * 0.5f, card.y + pad), icon);
+            float y = card.y + pad + icon + 8 * scale;
+            draw_name(ImVec2(card.x + pad, y), a.name, inner_w, is_unlocked);
+            y += name_height(a.name, inner_w) + 4 * scale;
+            draw_text(ImVec2(card.x + pad, y), description_of(a), inner_w,
+                      is_unlocked ? kPanelText : kPanelTextDim, body_size);
+            const std::string date = date_of(a);
+            if (!date.empty()) {
+              draw_text(ImVec2(card.x + pad, card.y + card_h - pad - line), date, 0, kHintText,
+                        body_size);
+            }
           }
         }
-        ImGui::EndChild();
-        ImGui::PopStyleVar(2);
-        ImGui::PopStyleColor();
-        ImGui::PopID();
-        if (++column == columns) {
-          column = 0;
-          ImGui::Dummy(ImVec2(0, gap - ImGui::GetStyle().ItemSpacing.y));
-        }
+        ImGui::Dummy(ImVec2(0, gap - style.ItemSpacing.y));
       }
     }
   }

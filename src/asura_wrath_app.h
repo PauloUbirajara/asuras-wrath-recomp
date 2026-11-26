@@ -210,7 +210,21 @@ class AsuraWrathApp : public rex::ReXApp {
     }
   }
   // void OnCreateDialogs(rex::ui::ImGuiDrawer* drawer) override {}
-  // std::unique_ptr<rex::ui::ImGuiDialog> CreateAchievementsOverlay() override;
+
+  // bind_achievements (F7): the launcher's Achievements page (over the game in
+  // game) instead of the SDK's overlay; F7 again closes it, as Esc. On
+  // Android, the app's menu (as Back).
+  std::unique_ptr<rex::ui::ImGuiDialog> CreateAchievementsOverlay() override {
+    if (launcher_ && launcher_->ShowingAchievements()) {
+      if (game_running_) launcher_->Back();
+    } else if (launcher_) {
+      launcher_->ShowAchievements();
+    } else {
+      ToggleLauncherInGame();
+      if (launcher_) launcher_->ShowAchievements();
+    }
+    return nullptr;  // nothing for the SDK to keep: F7 always comes here
+  }
 
   // Achievement toast in the game's look (ui/game_toast.h): the game's serif
   // bitmap font (from the game data, see ui/game_font.h), optional
@@ -279,6 +293,33 @@ class AsuraWrathApp : public rex::ReXApp {
     asura::game::ApplyGraphicsEffects(runtime(), launcher_settings_.effects_off,
                                       launcher_settings_.language);
     asura::game::FixGameToc(runtime());  // after all the replacements
+    UseProfileAchievements();
+  }
+  // Achievement unlocks in the profile's folder, next to its saves
+  // (game_assets.h ProfileAchievementFile), as on the console: deleting the
+  // profile resets them. The SDK's shared file is moved there the first time.
+  void UseProfileAchievements() {
+    rex::system::KernelState* kernel = runtime() ? runtime()->kernel_state() : nullptr;
+    if (!kernel || !kernel->user_profile()) return;
+    const std::filesystem::path files = runtime()->user_data_root();
+    if (files.empty()) return;
+    const uint32_t title = kernel->title_id();
+    const auto file = asura::ui::ProfileAchievementFile(files, kernel->user_profile()->xuid(), title);
+    const auto shared = asura::ui::SharedAchievementFile(files, title);
+    std::error_code ec;
+    if (!std::filesystem::exists(file, ec) && std::filesystem::is_regular_file(shared, ec)) {
+      std::filesystem::create_directories(file.parent_path(), ec);
+      std::filesystem::rename(shared, file, ec);
+      if (ec) {
+        REXLOG_WARN("Achievements: can't move {} to {}: {}", shared.string(), file.string(),
+                    ec.message());
+        return;  // the SDK's file, as before
+      }
+      REXLOG_INFO("Achievements: moved the unlocks to the profile ({})", file.string());
+      std::filesystem::remove(shared.parent_path(), ec);  // only if empty now
+    }
+    kernel->achievements().SetUnlockSavePath(file);
+    kernel->achievements().LoadUnlockState();
   }
   // Debug: ASURA_TEST_TOAST=N shows the game's first N achievements as toasts
   // (4.5 s each) once the title is running.

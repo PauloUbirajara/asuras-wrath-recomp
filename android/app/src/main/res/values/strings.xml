@@ -213,8 +213,7 @@
     <string name="files_not_writable">The game can\'t write to this folder.</string>
 
     <!-- Achievements; Game data › Info and › Progress -->
-    <string name="achievements_summary" translatable="false">%1$d / %2$d · %3$dG / %4$dG</string>
-    <string name="achievement_name" translatable="false">%1$s · %2$dG</string>
+    <string name="achievements_summary" translatable="false">%1$d / %2$d</string>
     <string name="section_info">Info</string>
     <string name="page_achievements">Achievements</string>
     <string name="filter_all">All</string>

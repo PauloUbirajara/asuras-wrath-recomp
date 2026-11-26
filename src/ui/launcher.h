@@ -202,6 +202,10 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   // need a restart wait for the next start). Nothing on the launcher's own
   // first page.
   void Back();
+  // The Achievements page (F7 in game, bind_achievements), and whether it's
+  // the one showing.
+  void ShowAchievements();
+  bool ShowingAchievements() const { return page_ == Page::kAchievements; }
   // The game Play started (another process) is running.
   bool PlayRunning() const { return game_.Running(); }
 

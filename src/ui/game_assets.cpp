@@ -1,7 +1,9 @@
 #include "game_assets.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
@@ -550,6 +552,46 @@ fs::path UiCacheDir() {
 fs::path AchievementCacheDir() {
   const auto root = GameCacheRoot();
   return root.empty() ? root : root / "achievements";
+}
+
+namespace {
+std::string TitleToml(uint32_t title_id) {
+  char name[32];
+  std::snprintf(name, sizeof(name), "%08X.toml", title_id);
+  return name;
+}
+}  // namespace
+
+fs::path ProfileAchievementFile(const fs::path& files, uint64_t xuid, uint32_t title_id) {
+  char profile[32];
+  std::snprintf(profile, sizeof(profile), "%016llX", static_cast<unsigned long long>(xuid));
+  return files / profile / "achievements" / TitleToml(title_id);
+}
+
+fs::path SharedAchievementFile(const fs::path& files, uint32_t title_id) {
+  return files / "achievements" / TitleToml(title_id);
+}
+
+std::vector<fs::path> AchievementUnlockFiles(const fs::path& files, uint32_t title_id) {
+  std::vector<fs::path> found;
+  std::error_code ec;
+  for (fs::directory_iterator it(files, ec), end; !ec && it != end; it.increment(ec)) {
+    // Profiles: 16 hex digits (the saves' layout, ScanSaves).
+    const std::string name = it->path().filename().string();
+    if (name.size() != 16 || !std::all_of(name.begin(), name.end(), [](char c) {
+          return std::isxdigit(static_cast<unsigned char>(c));
+        })) {
+      continue;
+    }
+    fs::path file = it->path() / "achievements" / TitleToml(title_id);
+    std::error_code file_ec;
+    if (fs::is_regular_file(file, file_ec)) found.push_back(std::move(file));
+  }
+  if (found.empty()) {
+    fs::path shared = SharedAchievementFile(files, title_id);
+    if (fs::is_regular_file(shared, ec)) found.push_back(std::move(shared));
+  }
+  return found;
 }
 
 bool ExtractUiFonts(const fs::path& game_dir, const fs::path& out_dir, std::string* error) {

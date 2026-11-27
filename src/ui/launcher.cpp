@@ -3422,6 +3422,7 @@ void LauncherDialog::DrawSystem(float scale) {
       {3, "Deutsch"},  {1, "English"},  {5, "Español"},
       {4, "Français"}, {6, "Italiano"},
       {kLanguagePortugueseBrazil, "Português (Brasil) - joao13"},
+      {kLanguageRussian, "Русский - void2012"},
       {2, "日本語"}};
   const char* language_name = "English";
   for (const auto& l : kLanguages) {
@@ -3445,11 +3446,10 @@ void LauncherDialog::DrawSystem(float scale) {
   ImGui::SetCursorPosX(label_w);
   HintText("%s", T("The game's menus and subtitles, the achievements and this launcher."));
   if (IsTranslation(settings_.language)) {
-    // Credit where the translation comes from (assets/translations/pt-BR/CREDITS.txt).
+    // Credit where the translation comes from (assets/translations/<tag>/CREDITS.txt).
     ImGui::SetCursorPosX(label_w);
     ImGui::PushTextWrapPos(0);
-    HintText("%s", T("Fan translation by XEX Brasil and Brazilian Warriors "
-                                "(joao13traducoes.com)."));
+    HintText("%s", T(TranslationCredit(settings_.language)));
     ImGui::PopTextWrapPos();
     if (TranslationDir(settings_.language).empty()) {
       ImGui::SetCursorPosX(label_w);

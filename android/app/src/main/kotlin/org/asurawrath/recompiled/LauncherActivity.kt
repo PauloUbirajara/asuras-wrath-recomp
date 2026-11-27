@@ -258,6 +258,7 @@ open class LauncherActivity : AppCompatActivity() {
         3 to ("Deutsch" to "de"), 1 to ("English" to "en"), 5 to ("Español" to "es"),
         4 to ("Français" to "fr"), 6 to ("Italiano" to "it"),
         AppFolders.LANGUAGE_PT_BR to ("Português (Brasil) - joao13" to "pt-BR"),
+        AppFolders.LANGUAGE_RU to ("Русский - void2012" to "ru"),
         2 to ("日本語" to "ja"),
     )
 
@@ -1452,7 +1453,15 @@ open class LauncherActivity : AppCompatActivity() {
 
     // The fan translation's credit under the language (Settings › System).
     private fun showLanguageCredit() {
-        findViewById<View>(R.id.language_credit).isVisible = config.int("language", 1) == AppFolders.LANGUAGE_PT_BR
+        val credit = when (config.int("language", 1)) {
+            AppFolders.LANGUAGE_PT_BR -> R.string.language_credit_ptbr
+            AppFolders.LANGUAGE_RU -> R.string.language_credit_ru
+            else -> 0
+        }
+        findViewById<TextView>(R.id.language_credit).apply {
+            isVisible = credit != 0
+            if (credit != 0) setText(credit)
+        }
     }
 
     private fun setUpSettings() {

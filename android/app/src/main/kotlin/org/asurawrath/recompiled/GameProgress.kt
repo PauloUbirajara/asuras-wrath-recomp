@@ -142,6 +142,7 @@ object GameProgress {
     private fun languageCode(language: Int) = when (language) {
         2 -> "JPN"; 3 -> "DEU"; 4 -> "FRA"; 5 -> "ESN"; 6 -> "ITA"
         AppFolders.LANGUAGE_PT_BR -> "ESN"  // the Spanish files, translated
+        AppFolders.LANGUAGE_RU -> "INT"  // the English files, translated
         else -> "INT"
     }
 
@@ -208,7 +209,14 @@ object GameProgress {
         val name = "BCGame/CookedXbox360/Coalesced_${languageCode(language)}.bin"
         val file = translations?.invoke(language)?.let { File(it, name) }?.takeIf { it.isFile } ?: File(game, name)
         val parsed = synchronized(cache) {
-            cache.getOrPut(file.path) { try { parseCoalesced(file.readBytes()) } catch (e: Exception) { null } }
+            cache.getOrPut("$language:${file.path}") {
+                try {
+                    parseCoalesced(file.readBytes())?.let { c ->
+                        // The Russian patch's stand-in letters as Cyrillic (RussianText).
+                        if (language == AppFolders.LANGUAGE_RU) Coalesced(c.chapters, c.titles.mapValues { RussianText.decode(it.value) }) else c
+                    }
+                } catch (e: Exception) { null }
+            }
         }
         return parsed ?: if (language != 1) coalesced(game, 1) else null
     }

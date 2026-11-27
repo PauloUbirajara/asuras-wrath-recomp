@@ -6,6 +6,10 @@
 //     XEX Brasil / Brazilian Warriors (joao13traducoes.com). It replaces the
 //     Spanish files, so the game runs in Spanish with those files in place of
 //     its own (asura::game::ApplyTranslation).
+//   - Русский, language=12 (XLanguage 12 is Russian): void2012's Russian
+//     translation of the PS3 release (tools/make_ru_pack.py). It replaces the
+//     English files and draws Cyrillic with redrawn Latin-1 glyphs, so the
+//     game runs in English; TranslationText turns its text into Unicode.
 // A translation folder holds game files at their paths in the game folder
 // (BCGame/CookedXbox360/..., BCGame/Movies/...), achievements.tsv (id, name,
 // description) and CREDITS.txt.
@@ -17,6 +21,7 @@
 namespace asura::ui {
 
 inline constexpr uint32_t kLanguagePortugueseBrazil = 9;
+inline constexpr uint32_t kLanguageRussian = 12;
 
 // Whether `language` (launcher.cfg's language=) is one of the translations.
 bool IsTranslation(uint32_t language);
@@ -37,5 +42,11 @@ struct TranslatedAchievement {
   std::string name, description;
 };
 TranslatedAchievement TranslatedAchievementText(uint32_t language, uint32_t id);
+// A string from the translation's game files (UTF-8) as Unicode text for the
+// launcher's own fonts: the Russian patch's Latin-1 stand-ins become
+// Cyrillic. Other languages' text is returned as it is.
+std::string TranslationText(uint32_t language, const std::string& text);
+// Who made the translation, for the launcher (empty if `language` isn't one).
+const char* TranslationCredit(uint32_t language);
 
 }  // namespace asura::ui

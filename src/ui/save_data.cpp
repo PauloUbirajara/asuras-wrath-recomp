@@ -225,7 +225,12 @@ const Coalesced* LoadCoalesced(const std::filesystem::path& game_root, uint32_t 
   auto it = cache.find(path);
   if (it == cache.end()) {
     auto parsed = std::make_unique<Coalesced>();
-    if (!ParseCoalesced(ReadFile(path), parsed.get())) parsed.reset();
+    if (!ParseCoalesced(ReadFile(path), parsed.get())) {
+      parsed.reset();
+    } else {
+      // The Russian translation's stand-in letters as Cyrillic (translation.h).
+      for (auto& [key, value] : parsed->titles) value = TranslationText(language, value);
+    }
     it = cache.emplace(path, std::move(parsed)).first;
   }
   if (!it->second && language != 1) return LoadCoalesced(game_root, 1);

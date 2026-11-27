@@ -34,7 +34,11 @@ class AppFolders(private val context: Context) {
 
     /** A fan translation's unpacked files (src/ui/translation.h), null if `language` isn't one. */
     fun translation(language: Int): File? =
-        if (language == LANGUAGE_PT_BR) File(root, "assets/translations/pt-BR") else null
+        when (language) {
+            LANGUAGE_PT_BR -> File(root, "assets/translations/pt-BR")
+            LANGUAGE_RU -> File(root, "assets/translations/ru")
+            else -> null
+        }
 
     /**
      * Folders, the environment the native code reads, and the unpacked art.
@@ -92,5 +96,7 @@ class AppFolders(private val context: Context) {
         const val TAG = "AsurasWrath"
         /** launcher.cfg language= for Português (Brasil), the fan translation (src/ui/translation.h). */
         const val LANGUAGE_PT_BR = 9
+        /** launcher.cfg language= for Русский, void2012's translation of the PS3 release. */
+        const val LANGUAGE_RU = 12
     }
 }

@@ -4,7 +4,8 @@
 #
 #   tools/build_dxc_android.sh [abi...]      default: arm64-v8a x86_64
 #   tools/build_dxc_android.sh linux-arm64   for Linux ARM64 (./build.sh --arm64;
-#                                            needs tools/setup_linux_arm64_cross.sh)
+#                                            needs tools/setup_linux_arm64_cross.sh;
+#                                            on an ARM64 machine it builds natively)
 #
 # The same DXC version as XenosRecomp's prebuilt dxc-bin (v1.8.2407), so a
 # cache built on the phone matches one built on a computer. Everything goes
@@ -16,6 +17,8 @@
 # About 8 minutes per ABI on 12 cores; ~2 GB per build folder.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+NATIVE_ARM64=false
+case "$(uname -m)" in aarch64|arm64) NATIVE_ARM64=true ;; esac
 
 DXC_TAG=v1.8.2407
 ROOT="$PWD/out/dxc"
@@ -57,7 +60,11 @@ if [ ! -f "$ROOT/src/CMakeLists.txt" ]; then
     https://github.com/microsoft/DirectXShaderCompiler.git "$ROOT/src"
 fi
 
-if [ ! -x "$ROOT/host/bin/clang-tblgen" ]; then
+host_tblgen=false
+for abi in "${abis[@]}"; do
+  { [ "$abi" = linux-arm64 ] && $NATIVE_ARM64; } || host_tblgen=true
+done
+if $host_tblgen && [ ! -x "$ROOT/host/bin/clang-tblgen" ]; then
   echo "[*] DXC: host table generators"
   cmake -S "$ROOT/src" -B "$ROOT/host" "${common[@]}" \
     -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ > "$ROOT/host-configure.log"
@@ -69,10 +76,16 @@ for abi in "${abis[@]}"; do
   [ -f "$out" ] && continue
   if [ "$abi" = linux-arm64 ]; then
     echo "[*] DXC: Linux ARM64 (several minutes; log: out/dxc/linux-arm64-build.log)"
+    if $NATIVE_ARM64; then
+      # On an ARM64 machine: a plain native build (its own table generators).
+      cmake -S "$ROOT/src" -B "$ROOT/build-linux-arm64" "${common[@]}" \
+        -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ > "$ROOT/linux-arm64-configure.log"
+    else
     cmake -S "$ROOT/src" -B "$ROOT/build-linux-arm64" "${common[@]}" \
       -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/linux-arm64-cross.cmake" \
       -DLLVM_TABLEGEN="$ROOT/host/bin/llvm-tblgen" -DCLANG_TABLEGEN="$ROOT/host/bin/clang-tblgen" \
       -DLLVM_HOST_TRIPLE=aarch64-linux-gnu > "$ROOT/linux-arm64-configure.log"
+    fi
     ninja -j "${CMAKE_BUILD_PARALLEL_LEVEL:-$(nproc)}" -C "$ROOT/build-linux-arm64" dxcompiler > "$ROOT/linux-arm64-build.log"
     mkdir -p "$(dirname "$out")"
     "$STRIP_LINUX" -o "$out" "$ROOT/build-linux-arm64/lib/libdxcompiler.so"

@@ -14,6 +14,13 @@
 #                               against tools/setup_linux_arm64_cross.sh's sysroot;
 #                               needs the x86-64 build first, for its codegen tool;
 #                               the first one also cross-builds DXC, ~10 min)
+#                               On an ARM64 Linux machine (Raspberry Pi 5, Asahi, ...)
+#                               plain ./build.sh builds natively for it instead (the
+#                               first one also builds DXC there, ~30+ min on a Pi).
+#   ./build.sh --all            every build in turn, for packaging (tools/package.sh
+#                               --all): Linux x86-64 (portable), Linux ARM64, Windows
+#                               and Android; one that fails is reported and the
+#                               others still run
 #   ./build.sh --android        the Android APKs (one per ABI plus a universal one;
 #                               tools/package.sh --android; ASURA_ABIS=arm64-v8a for one;
 #                               needs the Android SDK in $ANDROID_HOME or ~/Android/Sdk;
@@ -35,6 +42,8 @@ CPU_CHECK=true
 WINDOWS=false
 ANDROID=false
 ARM64=false
+ALL=false
+PASS=()
 for arg in "$@"; do
   case "$arg" in
     --debug) CONFIG=debug ;;
@@ -47,10 +56,41 @@ for arg in "$@"; do
     --windows) WINDOWS=true ;;
     --android) ANDROID=true ;;
     --arm64) ARM64=true ;;
-    -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
+    --all) ALL=true ;;
+    -h|--help) sed -n '2,29p' "$0"; exit 0 ;;
     *) echo "[!] Unknown argument: $arg" >&2; exit 1 ;;
   esac
+  case "$arg" in --debug|--relwithdebinfo|--release|--codegen|--clean) PASS+=("$arg") ;; esac
 done
+
+# --all: one run of this script per build. x86-64 first: the ARM64 and
+# Windows builds run its codegen tool.
+if $ALL; then
+  if $WINDOWS || $ANDROID || $ARM64; then
+    echo "[!] --all builds everything: drop --windows, --android and --arm64" >&2
+    exit 1
+  fi
+  failed=()
+  case "$(uname -m)" in
+    aarch64|arm64) kinds=(native) ;;  # the cross builds need an x86-64 machine
+    *) kinds=(linux arm64 windows android) ;;
+  esac
+  for kind in "${kinds[@]}"; do
+    echo "[+] === $kind ==="
+    case "$kind" in
+      linux) args=(--portable) ;;
+      native) args=() ;;
+      *) args=(--$kind) ;;
+    esac
+    "$0" "${PASS[@]}" "${args[@]}" || failed+=("$kind")
+  done
+  if [ ${#failed[@]} -gt 0 ]; then
+    echo "[!] Failed: ${failed[*]} (see above)" >&2
+    exit 1
+  fi
+  echo "[+] All built: tools/package.sh --all packages them"
+  exit 0
+fi
 
 # Android: Gradle drives the NDK build of the same CMake project (android/).
 if $ANDROID; then
@@ -96,6 +136,19 @@ if $ANDROID; then
 fi
 
 PRESET="linux-amd64-$CONFIG"
+# Building on an ARM64 Linux machine itself: the native ARM64 preset, with
+# the codegen tool built for this machine (no x86-64 build needed).
+NATIVE_ARM64=false
+case "$(uname -m)" in aarch64|arm64) NATIVE_ARM64=true ;; esac
+if $NATIVE_ARM64 && ! $WINDOWS; then
+  if $ARM64; then
+    echo "[!] This machine is ARM64 already: run ./build.sh without --arm64" >&2
+    exit 1
+  fi
+  PRESET="linux-arm64-$CONFIG"
+  # DXC for the shader build (mantra_shadergen), built on this machine.
+  tools/build_dxc_android.sh linux-arm64
+fi
 if $WINDOWS; then
   PRESET="win-amd64-$CONFIG-cross"
   if [ ! -d out/toolchain/xwin/sdk ]; then
@@ -126,9 +179,11 @@ CXX="${CXX:-clang++-20}"
 # --- CPU flags ---------------------------------------------------------------
 cpu_has() { grep -m1 '^flags' /proc/cpuinfo | grep -qw "$1"; }
 
-if $ARM64; then
+if $ARM64 || { $NATIVE_ARM64 && $PORTABLE; }; then
   # Any ARMv8 CPU (Raspberry Pi 4 and up); NEON is part of the baseline.
   CPU_FLAGS="-march=armv8-a"
+elif $NATIVE_ARM64; then
+  CPU_FLAGS="-mcpu=native"
 elif ! $PORTABLE && echo | "$CXX" -march=native -x c++ -E - >/dev/null 2>&1; then
   CPU_FLAGS="-march=native"
 else

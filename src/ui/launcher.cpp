@@ -1214,6 +1214,8 @@ LauncherDialog::~LauncherDialog() {
   iso_extract_.Stop();
   move_files_.Join();
   report_job_.Join();
+  dlc_job_.progress.cancel = true;
+  dlc_job_.Join();
   asset_job_.Join();
   ClosePad();
   if (pad_subsystem_) SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
@@ -1459,6 +1461,11 @@ void LauncherDialog::UseDroppedPath(const std::filesystem::path& path) {
   if (IsShaderCacheFile(path)) {
     saves_tab_request_ = kSavesShaders;
     ImportShaderCache(path);
+    return;
+  }
+  // Add-on packages, or a folder of them (not the game's or the Files folder).
+  if (!std::filesystem::is_regular_file(path / "default.xex", ec) &&
+      !std::filesystem::equivalent(path, platform::FilesDir(), ec) && InstallDlc(path)) {
     return;
   }
   if (std::filesystem::is_directory(path, ec)) {
@@ -3194,7 +3201,9 @@ void LauncherDialog::Pick(PickFor what) {
     case PickFor::kExtractTo:
       request->start = std::filesystem::path(iso_target_buffer_).parent_path().string();
       break;
-    case PickFor::kShaderCache: break;  // the dialog's own default
+    case PickFor::kShaderCache:
+    case PickFor::kDlcPackage:
+    case PickFor::kDlcFolder: break;  // the dialog's own default
   }
   std::error_code ec;
   if (!request->start.empty() && !std::filesystem::is_directory(request->start, ec)) {
@@ -3213,6 +3222,8 @@ void LauncherDialog::Pick(PickFor what) {
   if (what == PickFor::kDiscImage) {
     static const SDL_DialogFileFilter kFilters[] = {{"Disc image (.iso)", "iso"}};
     SDL_ShowOpenFileDialog(done, request, nullptr, kFilters, 1, start, false);
+  } else if (what == PickFor::kDlcPackage) {
+    SDL_ShowOpenFileDialog(done, request, nullptr, nullptr, 0, start, false);
   } else if (what == PickFor::kShaderCache) {
     static const SDL_DialogFileFilter kFilters[] = {{"Shader cache (.mshc)", "mshc"}};
     SDL_ShowOpenFileDialog(done, request, nullptr, kFilters, 1, start, false);
@@ -3253,6 +3264,12 @@ void LauncherDialog::ApplyPicked() {
                     (path / iso_path_.stem()).string().c_str());
       break;
     case PickFor::kShaderCache: ImportShaderCache(path); break;
+    case PickFor::kDlcPackage:
+    case PickFor::kDlcFolder:
+      if (!InstallDlc(path)) {
+        dlc_message_ = T("No downloadable content for this game there: ") + path.filename().string();
+      }
+      break;
   }
 }
 
@@ -4598,6 +4615,188 @@ void LauncherDialog::ReportJob::Join() {
   if (worker.joinable()) worker.join();
 }
 
+void LauncherDialog::DlcJob::Join() {
+  if (worker.joinable()) worker.join();
+}
+
+bool LauncherDialog::InstallDlc(const std::filesystem::path& path) {
+  std::vector<std::filesystem::path> packages, folders;
+  FindDlcPackages(path, &packages, &folders);
+  if (packages.empty() && folders.empty()) return false;
+  page_ = Page::kSaves;
+  saves_tab_request_ = kSavesDlc;
+  // The game reads them while it runs.
+  if (game_.Running() || OverGame()) {
+    dlc_message_ = T("Close the game before adding downloadable content.");
+    return true;
+  }
+  if (dlc_job_.state == DlcJob::kRunning) {
+    dlc_message_ = T("Wait for the current task to finish");
+    return true;
+  }
+  dlc_job_.Join();
+  dlc_job_.progress.done = 0;
+  dlc_job_.progress.total = 0;
+  dlc_job_.progress.cancel = false;
+  dlc_job_.state = DlcJob::kRunning;
+  dlc_message_.clear();
+  const std::filesystem::path files = platform::FilesDir();
+  dlc_job_.worker = std::thread([this, files, packages, folders] {
+    int installed = 0;
+    std::string errors;
+    auto one = [&](const std::filesystem::path& p, bool folder) {
+      if (dlc_job_.progress.cancel) return;
+      {
+        std::lock_guard<std::mutex> lock(dlc_job_.mutex);
+        dlc_job_.current = p.filename().string();
+      }
+      dlc_job_.progress.done = 0;
+      dlc_job_.progress.total = 0;
+      std::string error;
+      const bool ok = folder ? InstallDlcFolder(files, p, &dlc_job_.progress, &error)
+                             : InstallDlcPackage(files, p, &dlc_job_.progress, &error);
+      if (ok) {
+        ++installed;
+      } else {
+        if (!errors.empty()) errors += "\n";
+        errors += p.filename().string() + ": " + error;
+      }
+    };
+    for (const auto& p : packages) one(p, false);
+    for (const auto& p : folders) one(p, true);
+    std::lock_guard<std::mutex> lock(dlc_job_.mutex);
+    dlc_job_.current.clear();
+    char text[128];
+    std::snprintf(text, sizeof(text), T("Added %d."), installed);
+    dlc_job_.message = errors.empty() ? std::string(text) : std::string(text) + "\n" + errors;
+    dlc_job_.state = errors.empty() ? DlcJob::kDone : DlcJob::kFailed;
+  });
+  return true;
+}
+
+// Game data > DLC: the add-ons, whether each is there, and adding them.
+void LauncherDialog::DrawDlc(float scale) {
+  const float label_w = 200 * scale;
+  const int state = dlc_job_.state;
+  const double now = ImGui::GetTime();
+  if (state != DlcJob::kRunning && now - dlcs_checked_at_ > 2.0) {
+    dlcs_ = ScanDlcs(platform::FilesDir());
+    dlcs_checked_at_ = now;
+  }
+  ImGui::PushTextWrapPos(0);
+  HintText("%s", T("The add-on episodes from the Xbox 360 (Xbox LIVE Marketplace). Add the package "
+                   "files (the 42-character names, also inside the .zip files) or a folder holding "
+                   "them: drop them on this window, or use the buttons. Each is extracted once; "
+                   "the game loads them when it starts."));
+  ImGui::PopTextWrapPos();
+
+  int installed = 0;
+  for (const auto& d : dlcs_) installed += d.state == DlcState::kInstalled;
+  SubHeading(HeadingFont(), T("Downloadable content"), scale);
+  HintText(T("%d of %d added"), installed, int(dlcs_.size()));
+  ImGui::Spacing();
+  const ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH |
+                                ImGuiTableFlags_SizingStretchProp;
+  if (ImGui::BeginTable("##dlcs", 3, flags)) {
+    ImGui::TableSetupColumn("name", ImGuiTableColumnFlags_WidthStretch, 3.0f);
+    ImGui::TableSetupColumn("state", ImGuiTableColumnFlags_WidthStretch, 1.6f);
+    ImGui::TableSetupColumn("actions", ImGuiTableColumnFlags_WidthFixed, 150 * scale);
+    for (const auto& d : dlcs_) {
+      ImGui::PushID(d.package.c_str());
+      ImGui::TableNextRow();
+      ImGui::TableNextColumn();
+      ImGui::TextUnformatted(d.name.c_str());
+      if (!d.about.empty()) HintText("%s", T(d.about.c_str()));
+      ImGui::TableNextColumn();
+      switch (d.state) {
+        case DlcState::kMissing: HintText("%s", T("Not added")); break;
+        case DlcState::kPackage:
+          ImGui::TextColored(kRestartMark, "%s", T("Not extracted yet"));
+          break;
+        case DlcState::kEmpty: ImGui::TextColored(kRestartMark, "%s", T("Empty folder")); break;
+        case DlcState::kInstalled:
+          ImGui::TextUnformatted(T("Added: loads with the game"));
+          HintText("%s", FormatBytes(d.bytes).c_str());
+          break;
+      }
+      ImGui::TableNextColumn();
+      ImGui::BeginDisabled(state == DlcJob::kRunning || game_.Running() || OverGame());
+      if (d.state == DlcState::kPackage) {
+        if (ImGui::SmallButton(T("Extract"))) InstallDlc(d.path);
+      }
+      if (d.state != DlcState::kMissing) {
+        if (d.state == DlcState::kPackage) ImGui::SameLine();
+        const std::string key = "dlc:" + d.package;
+        const bool armed = confirm_ == key;
+        if (armed) ImGui::PushStyleColor(ImGuiCol_Button, kAccent);
+        const bool clicked =
+            ImGui::SmallButton((std::string(armed ? T("Click again to remove it") : T("Remove")) +
+                                "##remove").c_str());
+        if (armed) ImGui::PopStyleColor();
+        if (clicked && !armed) {
+          confirm_ = key;
+        } else if (clicked) {
+          confirm_.clear();
+          std::string error;
+          dlc_message_ = RemoveDlc(platform::FilesDir(), d.package, &error)
+                             ? std::string(T("Removed.")) : T("Could not remove it: ") + error;
+          dlcs_checked_at_ = -10.0;
+        }
+      }
+      ImGui::EndDisabled();
+      ImGui::PopID();
+    }
+    ImGui::EndTable();
+  }
+
+  ImGui::Spacing();
+  if (state == DlcJob::kRunning) {
+    std::string current;
+    {
+      std::lock_guard<std::mutex> lock(dlc_job_.mutex);
+      current = dlc_job_.current;
+    }
+    const uint64_t total = dlc_job_.progress.total, done = dlc_job_.progress.done;
+    const std::string overlay = FormatBytes(done) + " / " + FormatBytes(total);
+    ImGui::TextUnformatted((std::string(T("Extracting")) + " " + current).c_str());
+    ImGui::ProgressBar(total ? float(double(done) / double(total)) : 0.0f, ImVec2(-90 * scale, 0),
+                       overlay.c_str());
+    ImGui::SameLine();
+    if (ImGui::Button(T("Cancel"), ImVec2(-1, 0))) dlc_job_.progress.cancel = true;
+  } else {
+    if (state == DlcJob::kDone || state == DlcJob::kFailed) {
+      std::lock_guard<std::mutex> lock(dlc_job_.mutex);
+      dlc_message_ = dlc_job_.message;
+      dlc_job_.state = DlcJob::kIdle;
+      dlcs_checked_at_ = -10.0;
+    }
+    ImGui::BeginDisabled(game_.Running() || OverGame());
+    if (ImGui::Button(T("Add a package..."))) Pick(PickFor::kDlcPackage);
+    ImGui::SameLine();
+    if (ImGui::Button(T("Add a folder..."))) Pick(PickFor::kDlcFolder);
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (ImGui::Button(T("Open the folder"))) {
+      std::error_code ec;
+      std::filesystem::create_directories(DlcFolder(platform::FilesDir()), ec);
+      if (!OpenFolder(DlcFolder(platform::FilesDir()))) dlc_message_ = T("Could not run xdg-open.");
+    }
+  }
+  if (!dlc_message_.empty()) {
+    ImGui::PushTextWrapPos(0);
+    ImGui::TextUnformatted(dlc_message_.c_str());
+    ImGui::PopTextWrapPos();
+  }
+  ImGui::Spacing();
+  ImGui::AlignTextToFramePadding();
+  ImGui::TextUnformatted(T("Folder"));
+  ImGui::SameLine(label_w);
+  ImGui::PushTextWrapPos(0);
+  HintText("%s", DlcFolder(platform::FilesDir()).string().c_str());
+  ImGui::PopTextWrapPos();
+}
+
+
 namespace {
 // Regular files in dir with this extension, newest first.
 std::vector<std::filesystem::path> NewestFirst(const std::filesystem::path& dir,
@@ -4937,6 +5136,12 @@ void LauncherDialog::DrawSaves(float scale) {
       DrawGameFolder(label_w, scale);
       DrawFilesFolder(label_w, scale);
     }
+    ImGui::EndChild();
+    ImGui::EndTabItem();
+  }
+  // The add-ons (Xbox LIVE Marketplace packages).
+  if (tab(T("DLC"), kSavesDlc)) {
+    if (ImGui::BeginChild("##tab_body")) DrawDlc(scale);
     ImGui::EndChild();
     ImGui::EndTabItem();
   }

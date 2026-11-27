@@ -53,6 +53,7 @@
 #include "input/controller_mappings.h"
 #include "input/pad_remap.h"
 #include "ui/about_info.h"
+#include "ui/dlc.h"
 #include "ui/game_assets.h"
 #include "ui/game_font.h"
 #include "ui/fps_counter.h"
@@ -362,6 +363,30 @@ class AsuraWrathApp : public rex::ReXApp {
     trace_watcher_ = {};  // stops and joins
     notice_.reset();
   }
+  static bool InstallDlcFrom(const std::filesystem::path& files, const std::filesystem::path& from) {
+    std::vector<std::filesystem::path> packages, folders;
+    asura::ui::FindDlcPackages(from, &packages, &folders);
+    if (packages.empty() && folders.empty()) {
+      std::fprintf(stderr, "DLC: no add-on packages in %s\n", from.string().c_str());
+      return false;
+    }
+    bool ok = true;
+    for (const auto& package : packages) {
+      std::string error;
+      const bool done = asura::ui::InstallDlcPackage(files, package, nullptr, &error);
+      std::fprintf(stderr, "DLC: %s: %s\n", package.filename().string().c_str(),
+                   done ? "installed" : error.c_str());
+      ok &= done;
+    }
+    for (const auto& folder : folders) {
+      std::string error;
+      const bool done = asura::ui::InstallDlcFolder(files, folder, nullptr, &error);
+      std::fprintf(stderr, "DLC: %s: %s\n", folder.filename().string().c_str(),
+                   done ? "installed" : error.c_str());
+      ok &= done;
+    }
+    return ok;
+  }
   void OnConfigurePaths(rex::PathConfig& paths) override {
     MigrateLegacyFolders(paths);
     // launcher.cfg next to the launcher (it names the Files folder, so it
@@ -388,6 +413,11 @@ class AsuraWrathApp : public rex::ReXApp {
     }
     MoveLegacyCache();
     user_data_root_path_ = paths.user_data_root;
+    // ASURA_INSTALL_DLC=<package file or folder>: installs the add-ons in it
+    // (as Game data > DLC does) and exits. For scripts and tests.
+    if (const char* dlc = std::getenv("ASURA_INSTALL_DLC"); dlc && *dlc) {
+      std::exit(InstallDlcFrom(files, dlc) ? 0 : 1);
+    }
     // The config TOML next to the executable if there is one (portable
     // installs), else in the Files folder (the AppImage's folder is
     // read-only).

@@ -39,6 +39,7 @@
 
 #include "../platform/platform.h"
 #include "controller_setup.h"
+#include "dlc.h"
 #include "save_data.h"
 
 struct SDL_Gamepad;
@@ -392,13 +393,32 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
     void Join();
   };
   ReportJob report_job_;
+  // Game data > DLC: the add-ons, and the install running in the background.
+  struct DlcJob {
+    enum State { kIdle, kRunning, kDone, kFailed };
+    std::atomic<int> state{kIdle};
+    std::thread worker;
+    std::mutex mutex;
+    std::string message;  // under mutex
+    std::string current;  // under mutex: the package being installed
+    DlcProgress progress;
+    void Join();
+  };
+  DlcJob dlc_job_;
+  std::vector<DlcEntry> dlcs_;
+  double dlcs_checked_at_ = -10.0;
+  std::string dlc_message_;
+  void DrawDlc(float scale);
+  // Installs the add-on packages in `path` (a package, or a folder holding
+  // packages or extracted ones). False when there are none.
+  bool InstallDlc(const std::filesystem::path& path);
   void DrawGameFolder(float label_w, float scale);
   // Game data > Folders: where the game's files go (shader cache, logs...).
   void DrawFilesFolder(float label_w, float scale);
   void SetFilesFolder(const std::filesystem::path& folder);
   // The system's folder or file dialog. SDL answers on its own thread; the
   // pick is applied on the next frame.
-  enum class PickFor { kGame, kDiscImage, kFiles, kExtractTo, kShaderCache };
+  enum class PickFor { kGame, kDiscImage, kFiles, kExtractTo, kShaderCache, kDlcPackage, kDlcFolder };
   void Pick(PickFor what);
   void ApplyPicked();
   std::mutex picked_mutex_;
@@ -469,7 +489,7 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   int controls_tab_ = 0;            // 0 test, 1 controller, 2 keyboard, 3 setup
   std::unique_ptr<ControllerSetup> setup_;  // while Controls > Setup is shown
   enum { kSettingsSystem, kSettingsDisplay, kSettingsEnhancements };
-  enum { kSavesInfo, kSavesProgress, kSavesFolders, kSavesShaders };
+  enum { kSavesInfo, kSavesProgress, kSavesFolders, kSavesShaders, kSavesDlc };
   int settings_tab_request_ = -1;   // Settings tab to open on the next frame
   int saves_tab_request_ = -1;      // Saves tab to open on the next frame
   bool link_hovered_ = false;       // About's repository link, last frame

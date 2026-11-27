@@ -1,0 +1,415 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Русский (the void2012 fan translation's language); as launcher_text.cpp kRussian. -->
+<resources>
+    <string name="play">Играть</string>
+    <string name="play_anyway">Всё равно играть</string>
+    <string name="cancel">Отмена</string>
+    <string name="close">Закрыть</string>
+    <string name="choose_folder">Выбрать папку…</string>
+    <string name="use_default">По умолчанию</string>
+    <string name="open_settings">Открыть настройки</string>
+    <string name="menu">Меню</string>
+    <string name="off">Выкл.</string>
+    <string name="folder">Папка</string>
+    <string name="location">Расположение</string>
+    <string name="not_on_android">Пока не на Android</string>
+    <string name="next_start">Вступит в силу при следующем запуске игры.</string>
+    <string name="page_game">Данные игры</string>
+    <string name="page_controls">Управление</string>
+    <string name="page_settings">Настройки</string>
+    <string name="page_about">О программе</string>
+    <string name="section_folders">Папки</string>
+    <string name="section_shaders">Кэш шейдеров</string>
+    <string name="section_saves">Сохранения</string>
+    <string name="section_logs">Логи</string>
+    <string name="section_traces">Записи кадров</string>
+    <string name="section_progress">Прогресс</string>
+    <string name="section_test">Проверка</string>
+    <string name="section_controller">Контроллер</string>
+    <string name="section_system">Система</string>
+    <string name="section_display">Экран</string>
+    <string name="section_enhancements">Улучшения</string>
+    <string name="summary_game">Игра найдена: %1$s</string>
+    <string name="summary_saves">Последнее сохранение: %1$s</string>
+    <plurals name="summary_logs">
+        <item quantity="one">%1$d лог</item>
+        <item quantity="few">%1$d лога</item>
+        <item quantity="many">%1$d логов</item>
+        <item quantity="other">%1$d лога</item>
+    </plurals>
+    <string name="summary_controller">Вибрация %1$d%% · мёртвые зоны %2$d%% / %3$d%%</string>
+    <string name="summary_display">Разрешение рендера %1$d%% · %2$s</string>
+    <string name="summary_enhancements">Ограничение частоты кадров: %1$s</string>
+    <string name="notice_game">Выберите папку игры: Данные игры › Папки</string>
+    <string name="notice_shaders">Шейдеры ещё не собраны: Данные игры › Кэш шейдеров</string>
+    <string name="game_folder">Папка игры</string>
+    <string name="game_not_chosen">Ещё не выбрана</string>
+    <string name="game_found">default.xex найден</string>
+    <string name="game_missing">В этой папке нет default.xex. Выберите распакованную папку игры (ту, где есть default.xex).</string>
+    <string name="game_missing_short">В папке игры нет default.xex</string>
+    <string name="game_hint">Распакованная игра, или распакуйте сюда образ диска (.iso); папку также можно скопировать с компьютера (например, распакованную через extract-xiso).</string>
+    <string name="iso_extract">Распаковать .iso…</string>
+    <string name="iso_title">Распаковка образа диска</string>
+    <string name="iso_channel">Распаковка образа диска</string>
+    <string name="iso_reading">Чтение образа диска…</string>
+    <string name="iso_not_disc">Это не образ диска игры Xbox 360</string>
+    <string name="iso_not_game">В образе диска нет default.xex</string>
+    <string name="iso_no_space">Недостаточно места: нужно %1$s, свободно %2$s</string>
+    <string name="iso_stop">Стоп</string>
+    <string name="iso_progress">%1$d%% · %2$s</string>
+    <string name="iso_done">Образ диска распакован</string>
+    <string name="iso_stopped">Распаковка остановлена</string>
+    <string name="iso_failed">Ошибка распаковки: %1$s</string>
+    <string name="game_needed">Сначала выберите папку игры.</string>
+    <string name="section_files">Папка файлов</string>
+    <string name="files_hint">Всё, что создаёт игра: сохранения, кэш шейдеров, логи. При смене то, что уже лежит в старой папке, не переносится.</string>
+    <string name="shaders_ready">Готов (%1$s)</string>
+    <string name="shaders_missing">Отсутствует: без него игра будет сильно подтормаживать</string>
+    <string name="shaders_outdated">Слишком старый для этого разрешения рендера (версия %1$d). Пересоберите его.</string>
+    <string name="shaders_unknown">Этот кэш шейдеров не подходит для этой версии (версия %1$d). Пересоберите его.</string>
+    <string name="shaders_hint">Соберите его здесь один раз (на телефоне это долго: держите его на зарядке; сборка продолжается с выключенным экраном) или соберите на компьютере (лаунчер на ПК: Данные игры › Шейдеры) и импортируйте mantra_shaders.mshc.</string>
+    <string name="shaders_build">Собрать кэш шейдеров</string>
+    <string name="shaders_rebuild">Пересобрать всё</string>
+    <string name="shaders_build_continue">Продолжить сборку (готово шейдеров: %1$d)</string>
+    <string name="shaders_build_start_over">Начать заново</string>
+    <string name="shaders_build_stop">Остановить сборку</string>
+    <string name="shaders_build_starting">Запуск…</string>
+    <string name="shaders_build_reading">Чтение файлов игры: %1$d из %2$d</string>
+    <string name="shaders_build_translating">Перевод шейдеров: %1$d из %2$d</string>
+    <string name="shaders_build_done">Кэш шейдеров собран.</string>
+    <string name="shaders_build_stopped">Остановлено: следующая сборка продолжит с этого места.</string>
+    <string name="shaders_build_failed">Ошибка: %1$s</string>
+    <string name="shaders_build_channel">Сборка кэша шейдеров</string>
+    <string name="shaders_building">Дождитесь окончания сборки шейдеров или остановите её (Данные игры › Кэш шейдеров).</string>
+    <string name="shaders_import">Импортировать кэш шейдеров…</string>
+    <string name="shaders_imported">Кэш шейдеров импортирован</string>
+    <string name="shaders_import_failed">Это не кэш шейдеров: %1$s</string>
+    <string name="shaders_needed">Без кэша шейдеров игра не сможет отрисовать большую часть графики.</string>
+    <string name="saves_hint">Игра хранит одно сохранение со всем вашим прогрессом и загружает его сама.</string>
+    <string name="saves_none">Сохранений пока нет. Игра создаст его, когда вы начнёте новую игру.</string>
+    <string name="saves_none_short">Сохранений пока нет</string>
+    <string name="save_last">Последнее сохранение</string>
+    <string name="save_size">Размер</string>
+    <string name="save_profile">Профиль</string>
+    <string name="save_delete">Удалить</string>
+    <string name="save_delete_title">Удалить сохранение?</string>
+    <string name="save_delete_text">Игра начнётся с самого начала. Это нельзя отменить.</string>
+    <string name="save_deleted">Сохранение удалено.</string>
+    <string name="save_delete_failed">Не удалось удалить сохранение.</string>
+    <string name="logs_hint">При каждом запуске игра пишет сюда .game.log. Нажмите на лог, чтобы прочитать его или поделиться им (для сообщений об ошибках).</string>
+    <string name="logs_none">Логов пока нет: игра пишет лог при каждом запуске.</string>
+    <string name="detailed_logs">Подробные логи</string>
+    <string name="detailed_logs_hint">Для сообщений об ошибках: пишет и отладочные сообщения. Логи становятся намного больше; потом выключите.</string>
+    <string name="log_files">Записывать логи в файлы</string>
+    <string name="log_files_hint">Выкл.: на диск ничего не пишется, поэтому в сообщениях об ошибках не будет лога. Действует со следующего запуска.</string>
+    <string name="log_share">Поделиться</string>
+    <string name="pad_connected">Контроллер: %1$s</string>
+    <string name="pad_none">Контроллер не найден. Подключите его, чтобы проверить здесь.</string>
+    <string name="pad_none_short">Контроллер не найден</string>
+    <string name="pad_test_hint">Кнопки подсвечиваются так, как их видит игра, с учётом переназначения; затенённые круги — мёртвые зоны стиков.</string>
+    <string name="pad_up">Вверх</string>
+    <string name="pad_down">Вниз</string>
+    <string name="pad_left">Влево</string>
+    <string name="pad_right">Вправо</string>
+    <string name="vibration">Вибрация</string>
+    <string name="vibration_test">Проверить</string>
+    <string name="vibration_none">Этот контроллер не умеет вибрировать (или контроллер не подключён).</string>
+    <string name="deadzone_left">Мёртвая зона левого стика</string>
+    <string name="deadzone_right">Мёртвая зона правого стика</string>
+    <string name="deadzone_hint">Насколько должен отклониться стик, прежде чем игра это заметит: увеличьте, если камера или персонаж сами смещаются.</string>
+    <string name="language">Язык</string>
+    <string name="language_hint">Меню и субтитры игры, достижения и этот лаунчер.</string>
+    <string name="toasts">Всплывающие достижения</string>
+    <string name="toasts_hint">Уведомление в игре при получении достижения.</string>
+    <string name="render_resolution">Разрешение рендера</string>
+    <string name="render_resolution_game">%1$d%% (%2$d × %3$d, игровое)</string>
+    <string name="render_resolution_hint">Ниже — быстрее, для слабых телефонов (меню и текст остаются чёткими). Выше 100% — чётче, экспериментально.</string>
+    <string name="aspect">Широкие экраны</string>
+    <string name="aspect_screen">Этот экран — %1$s:1; игра — 16:9 (1.78:1).</string>
+    <string name="aspect_fit">Вписать: 16:9 с чёрными полосами</string>
+    <string name="aspect_fill">Заполнить: обрезать сверху и снизу</string>
+    <string name="aspect_stretch">Растянуть: на весь экран, с искажением</string>
+    <string name="aspect_fit_short">Вписать</string>
+    <string name="aspect_fill_short">Заполнить</string>
+    <string name="aspect_stretch_short">Растянуть</string>
+    <string name="aspect_hint">На экранах не 16:9, как у большинства телефонов (19.5:9, 20:9), — как картинка игры 16:9 заполняет остальное.</string>
+    <string name="screen_padding">Отступ от краёв</string>
+    <string name="screen_padding_value">%1$d dp</string>
+    <string name="screen_padding_hint">Чёрная рамка вокруг картинки, чтобы она не прилипала к скруглённым углам и краям экрана.</string>
+    <string name="fps_cap">Ограничение частоты кадров</string>
+    <string name="fps_value">%1$d fps</string>
+    <string name="fps_value_game">%1$d fps (игровое)</string>
+    <string name="fps_unlimited">Без ограничения</string>
+    <string name="fps_cap_hint">30 — игровое значение. Выше 30 — экспериментально: части игры могут идти слишком быстро или вести себя странно.</string>
+    <string name="show_fps">Показывать частоту кадров</string>
+    <string name="skip_intro">Пропускать логотипы при запуске</string>
+    <string name="skip_intro_hint">Сразу открывает титульный экран, без предупреждения об автосохранении.</string>
+    <string name="about_text">Игра для Xbox 360, перекомпилированная для нативной работы на Android. Нужна ваша собственная копия игры.\n\nВ игре кнопка «Назад» открывает игровое меню (управление, настройки, выход).</string>
+    <string name="about_repository">Репозиторий</string>
+    <string name="about_version_label">Версия</string>
+    <string name="about_built">Сборка</string>
+    <string name="about_shader_format">Формат кэша шейдеров</string>
+    <string name="about_device">Это устройство</string>
+    <string name="about_copy">Копировать</string>
+    <string name="about_copy_hint">Копирует сведения выше как текст, для сообщений об ошибках.</string>
+    <string name="about_copied">Скопировано.</string>
+    <string name="about_notice">Примечание</string>
+    <string name="about_notice_text">Это неофициальный фанатский проект. Он не связан с Capcom или CyberConnect2 и не одобрен и не спонсирован ими. Asura\'s Wrath — товарный знак Capcom. Файлы игры не включены.</string>
+    <string name="about_credits">Собрано с помощью ReXGlue SDK и другого открытого ПО: благодарности и лицензии — в README.</string>
+    <string name="info_device">Устройство</string>
+    <string name="info_processor">Процессор</string>
+    <string name="info_memory">Память</string>
+    <string name="info_gpu">Графика</string>
+    <string name="info_screen">Экран</string>
+    <string name="in_game_resume">Продолжить</string>
+    <string name="in_game_restart">Перезапустить</string>
+    <string name="in_game_quit">Выйти из игры</string>
+    <string name="restart_title">Перезапустить игру?</string>
+    <string name="quit_title">Выйти из игры?</string>
+    <string name="progress_lost">Прогресс после последнего сохранения будет потерян.</string>
+    <string name="restart">Перезапустить</string>
+    <string name="quit">Выйти</string>
+    <string name="later">Позже</string>
+    <string name="restart_needed">Заполнение, эффекты, драйвер GPU, язык и папка игры меняются при следующем запуске игры: перезапустите её сейчас или позже.</string>
+    <string name="shaders_in_game">Не во время игры: сначала выйдите из неё.</string>
+    <string name="access_title">Разрешите доступ к файлам</string>
+    <string name="access_text">Игра читает свои файлы прямо из выбранной вами папки. Для этого Android просит разрешить «Доступ ко всем файлам».</string>
+    <string name="folder_unsupported">Это расположение нельзя использовать. Выберите папку во внутренней памяти или на SD-карте.</string>
+    <string name="files_not_writable">Игра не может записывать в эту папку.</string>
+    <string name="section_info">Сведения</string>
+    <string name="page_achievements">Достижения</string>
+    <string name="filter_all">Все</string>
+    <string name="filter_unlocked">Получено</string>
+    <string name="filter_locked">Не получено</string>
+    <string name="achievements_no_game">Выберите папку игры (Данные игры › Папки), чтобы увидеть достижения.</string>
+    <string name="achievements_missing">Запустите игру один раз: она прочитает список достижений из файлов игры.</string>
+    <string name="achievements_language">На другом языке: игра обновит список при следующем запуске.</string>
+    <string name="episodes">Эпизоды</string>
+    <string name="episodes_cleared">Пройдено эпизодов: %1$d из %2$d</string>
+    <string name="difficulty">Сложность</string>
+    <string name="easy">Лёгкая</string>
+    <string name="normal">Нормальная</string>
+    <string name="hard">Сложная</string>
+    <string name="battle_points">Очки битвы</string>
+    <string name="battle_points_value">Очки битвы: %1$d</string>
+    <string name="enemies_defeated">Побеждено врагов</string>
+    <string name="episodes_no_game">Выберите папку игры (Данные игры › Папки), чтобы увидеть эпизоды.</string>
+    <string name="part">Часть %1$s</string>
+    <string name="episode">Эпизод %1$s</string>
+    <string name="true_episode">Истинный</string>
+    <string name="extra">Дополнительно</string>
+    <string name="press_back_again">Нажмите «Назад» ещё раз, чтобы выйти</string>
+    <string name="open_folder">Открыть папку</string>
+    <string name="delete_all">Удалить всё</string>
+    <string name="traces_hint">Запись кадра сохраняет в отдельный файл то, что рендерер делает за один кадр, — для сообщений об ошибках изображения. Дойдите до момента, который выглядит неправильно, и запишите его. Хранятся 30 последних.</string>
+    <string name="trace_now">Записать следующий кадр</string>
+    <string name="trace">Записать</string>
+    <string name="trace_on_resume">Игра запишет его, когда вы вернётесь в неё.</string>
+    <string name="trace_in_game">В игре: Назад › Записать.</string>
+    <string name="trace_resume_hint">Записывается кадр сразу после возвращения в игру.</string>
+    <string name="traces_none">Записей пока нет.</string>
+    <string name="trace_picture">Сохранять картинку кадра</string>
+    <string name="trace_picture_hint">Записанный кадр в виде .png рядом с его записью.</string>
+    <string name="trace_frame">Кадр %1$s</string>
+    <string name="picture">Картинка</string>
+    <string name="trace_read">Прочитать запись</string>
+    <string name="delete_logs_title">Удалить логи?</string>
+    <string name="delete_traces_title">Удалить записи кадров?</string>
+    <string name="delete_trace_title">Удалить эту запись?</string>
+    <string name="nothing_to_delete">Нечего удалять.</string>
+    <string name="delete_failed">Не удалось удалить файлов: %1$d.</string>
+    <string name="folder_path_copied">Android не позволяет файловым менеджерам открыть эту папку; её путь скопирован: %1$s</string>
+    <plurals name="summary_traces">
+        <item quantity="one">%1$d запись</item>
+        <item quantity="few">%1$d записи</item>
+        <item quantity="many">%1$d записей</item>
+        <item quantity="other">%1$d записи</item>
+    </plurals>
+    <plurals name="delete_files">
+        <item quantity="one">Будет удалён %1$d файл. Это нельзя отменить.</item>
+        <item quantity="few">Будут удалены %1$d файла. Это нельзя отменить.</item>
+        <item quantity="many">Будут удалены %1$d файлов. Это нельзя отменить.</item>
+        <item quantity="other">Будут удалены %1$d файла. Это нельзя отменить.</item>
+    </plurals>
+    <string name="ps_cross">Крест</string>
+    <string name="ps_circle">Круг</string>
+    <string name="ps_square">Квадрат</string>
+    <string name="ps_triangle">Треугольник</string>
+    <string name="button_prompts">Значки кнопок</string>
+    <string name="button_prompts_hint">Кнопки, показываемые в меню, интерфейсе, QTE и на сенсорном управлении.</string>
+    <string name="turbo">Турбо</string>
+    <string name="turbo_hint">Удерживайте отмеченную кнопку вместо того, чтобы долбить её (только контроллер).</string>
+    <string name="effects">Эффекты</string>
+    <string name="effects_hint">Отключение эффектов облегчает игру для телефона или делает картинку чище. Тени, запечённые в уровни, остаются. Действует со следующего запуска игры.</string>
+    <string name="fx_bloom">Свечение (bloom)</string>
+    <string name="fx_depth_of_field">Глубина резкости (размытие фона)</string>
+    <string name="fx_motion_blur">Размытие движения</string>
+    <string name="fx_radial_blur">Радиальное размытие</string>
+    <string name="fx_shadows">Динамические тени</string>
+    <string name="fx_ambient_occlusion">Затенение окружения (AO)</string>
+    <string name="fx_light_shafts">Лучи света</string>
+    <string name="fx_lens_flares">Блики объектива</string>
+    <string name="fx_distortion">Марево и искажения</string>
+    <string name="toast_position">Положение</string>
+    <string name="toast_size">Размер</string>
+    <string name="toast_seconds">Длительность</string>
+    <string name="toast_example">Показать пример</string>
+    <string name="toast_example_hint">В игре: показывает одно поверх игры, когда вы вернётесь в неё.</string>
+    <string name="percent_value">%1$d%%</string>
+    <string name="seconds_value">%1$s с</string>
+    <string name="toast_pos_0">Слева сверху</string>
+    <string name="toast_pos_1">Сверху</string>
+    <string name="toast_pos_2">Справа сверху</string>
+    <string name="toast_pos_3">Слева</string>
+    <string name="toast_pos_4">Справа</string>
+    <string name="toast_pos_5">Слева снизу</string>
+    <string name="toast_pos_6">Снизу</string>
+    <string name="toast_pos_7">Справа снизу</string>
+    <string name="gpu_driver">Драйвер GPU</string>
+    <string name="gpu_driver_system">Собственный драйвер телефона</string>
+    <string name="gpu_driver_choose">Выбрать…</string>
+    <string name="gpu_driver_install">Установить из .zip…</string>
+    <string name="gpu_driver_use">Использовать</string>
+    <string name="gpu_driver_delete">Удалить</string>
+    <string name="gpu_driver_delete_title">Удалить этот драйвер?</string>
+    <string name="gpu_driver_installed">Установлен %1$s: будет использован при следующем запуске игры.</string>
+    <string name="gpu_driver_install_failed">Не удалось установить драйвер: %1$s</string>
+    <string name="gpu_driver_hint">Для телефонов на Snapdragon (GPU Adreno): сторонний драйвер Vulkan, например Mesa Turnip, из .zip драйвера (такие используют другие эмуляторы для Android). Он может работать быстрее или исправить картинку, а может и не дать игре запуститься: тогда снова выберите собственный драйвер телефона. Действует со следующего запуска игры.</string>
+    <string name="section_touch">Сенсорное управление</string>
+    <string name="touch_show">Показывать сенсорное управление</string>
+    <string name="touch_auto">Показывается, когда контроллер не подключён</string>
+    <string name="touch_on">Показывается всегда</string>
+    <string name="touch_off">Выкл.</string>
+    <string name="touch_status_pad">Контроллер подключён.</string>
+    <string name="touch_status_none">Контроллер не подключён.</string>
+    <string name="touch_size">Размер</string>
+    <string name="touch_opacity">Непрозрачность</string>
+    <string name="touch_hide_with_pad">Скрывать, пока подключён контроллер</string>
+    <string name="section_setup">Настройка контроллера</string>
+    <string name="setup_none">Не настроен: раскладка SDL</string>
+    <plurals name="setup_some">
+        <item quantity="one">Настроен %d контроллер</item>
+        <item quantity="few">Настроено %d контроллера</item>
+        <item quantity="many">Настроено %d контроллеров</item>
+        <item quantity="other">Настроено %d контроллера</item>
+    </plurals>
+    <string name="setup_text">Для контроллера, который игра читает неправильно (триггер вращает камеру, стик ничего не делает). Нажмите на элемент ниже и нажмите его на контроллере, или «Начать настройку», чтобы задать все по очереди. Каждый ждёт 10 секунд и сохраняется сразу; игра использует настройку, когда вы вернётесь в неё.</string>
+    <string name="setup_start">Начать настройку</string>
+    <string name="setup_forget">Забыть мою настройку</string>
+    <string name="setup_skip">Пропустить</string>
+    <string name="setup_stop">Стоп</string>
+    <string name="setup_forgotten">Забыто: со следующего запуска применяется раскладка SDL.</string>
+    <string name="setup_no_pad">Контроллер не найден. Подключите его, чтобы настроить.</string>
+    <string name="setup_uses_yours">%1$s: использует вашу настройку.</string>
+    <string name="setup_uses_default">%1$s: использует раскладку SDL.</string>
+    <string name="setup_listening">%1$s (%2$d с)</string>
+    <string name="setup_let_go">Сначала отпустите всё.</string>
+    <string name="setup_timeout">В течение 10 секунд ничего не нажато: остановлено.</string>
+    <string name="setup_done">Готово: все элементы заданы.</string>
+    <string name="setup_not_set">Не задано</string>
+    <string name="setup_input_button">Кнопка %1$s</string>
+    <string name="setup_input_axis">Ось %1$s</string>
+    <string name="remap">Переназначение кнопок</string>
+    <string name="remap_hint">Нажмите на строку кнопки, затем нажмите кнопку контроллера, которая должна её заменить (10 секунд). Две кнопки меняются местами, так что каждая остаётся доступной. Долгое нажатие сбрасывает строку.</string>
+    <string name="remap_reset">Сбросить переназначение</string>
+    <string name="remap_listening">%1$s: нажмите нужную кнопку контроллера (%2$d с)</string>
+    <string name="section_touch_layout">Раскладка сенсорного управления</string>
+    <string name="touch_layout_text">Где находится каждый сенсорный элемент и какого он размера: перемещайте их пальцем на полноэкранной картинке, как в игре, и меняйте размер выбранного.</string>
+    <string name="touch_layout_edit">Изменить раскладку</string>
+    <string name="touch_layout_reset">Сбросить</string>
+    <string name="touch_layout_done">Готово</string>
+    <string name="touch_layout_pick">Нажмите на элемент, чтобы выбрать его, перетащите, чтобы переместить.</string>
+    <string name="touch_layout_size">%1$s: %2$d%%</string>
+    <string name="touch_layout_default">Как по умолчанию</string>
+    <string name="touch_left_stick">Левый стик</string>
+    <string name="touch_right_stick">Правый стик</string>
+    <string name="touch_hide">Скрыть</string>
+    <string name="touch_hint">Два стика, A B X Y, бамперы и триггеры, Back и Start поверх игры; «Скрыть» между Back и Start прячет остальные до следующего нажатия (для роликов). Они работают вместе с контроллером, с тем же переназначением кнопок и Турбо. Изменения применяются, когда вы вернётесь в игру.</string>
+    <plurals name="touch_layout_changed">
+        <item quantity="one">%d элемент перемещён или изменён</item>
+        <item quantity="few">%d элемента перемещены или изменены</item>
+        <item quantity="many">%d элементов перемещены или изменены</item>
+        <item quantity="other">%d элемента перемещены или изменены</item>
+    </plurals>
+    <string-array name="setup_labels">
+        <item>A</item>
+        <item>B</item>
+        <item>X</item>
+        <item>Y</item>
+        <item>Левый бампер</item>
+        <item>Правый бампер</item>
+        <item>Левый триггер</item>
+        <item>Правый триггер</item>
+        <item>Back</item>
+        <item>Start</item>
+        <item>Нажатие левого стика</item>
+        <item>Нажатие правого стика</item>
+        <item>Крестовина вверх</item>
+        <item>Крестовина вниз</item>
+        <item>Крестовина влево</item>
+        <item>Крестовина вправо</item>
+        <item>Левый стик вверх</item>
+        <item>Левый стик вниз</item>
+        <item>Левый стик влево</item>
+        <item>Левый стик вправо</item>
+        <item>Правый стик вверх</item>
+        <item>Правый стик вниз</item>
+        <item>Правый стик влево</item>
+        <item>Правый стик вправо</item>
+    </string-array>
+    <string-array name="setup_prompts_ps">
+        <item>Нажмите Крест (нижняя кнопка)</item>
+        <item>Нажмите Круг (правая кнопка)</item>
+        <item>Нажмите Квадрат (левая кнопка)</item>
+        <item>Нажмите Треугольник (верхняя кнопка)</item>
+    </string-array>
+    <string-array name="setup_prompts">
+        <item>Нажмите A (нижняя кнопка)</item>
+        <item>Нажмите B (правая кнопка)</item>
+        <item>Нажмите X (левая кнопка)</item>
+        <item>Нажмите Y (верхняя кнопка)</item>
+        <item>Нажмите левый бампер (LB / L1)</item>
+        <item>Нажмите правый бампер (RB / R1)</item>
+        <item>Нажмите левый триггер (LT / L2)</item>
+        <item>Нажмите правый триггер (RT / R2)</item>
+        <item>Нажмите Back (Select, View, Share)</item>
+        <item>Нажмите Start (Menu, Options)</item>
+        <item>Нажмите на левый стик (L3)</item>
+        <item>Нажмите на правый стик (R3)</item>
+        <item>Нажмите вверх на крестовине</item>
+        <item>Нажмите вниз на крестовине</item>
+        <item>Нажмите влево на крестовине</item>
+        <item>Нажмите вправо на крестовине</item>
+        <item>Отклоните левый стик вверх</item>
+        <item>Отклоните левый стик вниз</item>
+        <item>Отклоните левый стик влево</item>
+        <item>Отклоните левый стик вправо</item>
+        <item>Отклоните правый стик вверх</item>
+        <item>Отклоните правый стик вниз</item>
+        <item>Отклоните правый стик влево</item>
+        <item>Отклоните правый стик вправо</item>
+    </string-array>
+    <string name="page_report">Сообщить о проблеме</string>
+    <string name="section_report">Отчёт</string>
+    <string name="report_hint">Собирает всё нужное для сообщения об ошибке в один .zip, которым можно поделиться: приложите его к сообщению на странице проекта, описав, что вы делали и что пошло не так.</string>
+    <string name="report_system">Это устройство</string>
+    <string name="report_system_hint">Версия, система, графика</string>
+    <string name="report_settings">Настройки</string>
+    <string name="report_save">Ваше сохранение</string>
+    <string name="report_save_hint">Для проблем с прогрессом или загрузкой</string>
+    <string name="report_last">Последний</string>
+    <string name="report_all">Все</string>
+    <string name="report_none">Нет</string>
+    <string name="report_custom">Выбрать</string>
+    <string name="report_logs_last">Лог последней игры</string>
+    <string name="report_traces_last">Последняя, для проблем с изображением</string>
+    <string name="report_picked">Выбрано: %1$d (нажмите «Выбрать», чтобы изменить)</string>
+    <string name="report_none_yet">Пока нет.</string>
+    <string name="report_detailed_hint">Включите, повторите проблему, затем создайте отчёт. Потом выключите: логи становятся намного больше.</string>
+    <string name="report_make">Создать отчёт</string>
+    <string name="report_writing">Запись отчёта…</string>
+    <string name="report_done">%1$s (%2$s)</string>
+    <string name="report_failed">Не удалось записать отчёт: %1$s</string>
+    <string name="report_frame_trace">Запись кадра</string>
+    <string name="language_credit_ru">Фанатский перевод от void2012 (с версии для PS3).</string>
+</resources>

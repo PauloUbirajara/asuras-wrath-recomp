@@ -288,12 +288,14 @@ void AddFallbackFonts(ImFontAtlas* atlas, ImFont* font) {
   fallback.MergeMode = true;
   fallback.DstFont = font;
   atlas->AddFontDefault(&fallback);
-  // Cyrillic (the Russian translation's achievements and episode titles),
-  // which no game font has: from the bundled Noto Serif.
+  // Cyrillic (the Russian translation: the launcher, achievements and episode
+  // titles), which no game font has, and the dashes and quotes the game
+  // fonts lack (the Russian text's em dash): from the bundled Noto Serif.
+  // Glyphs a font already has are kept.
   const auto noto = GameUiFile("NotoSerif-Regular.ttf");
   std::error_code ec;
   if (std::filesystem::is_regular_file(noto, ec)) {
-    static const ImWchar kCyrillic[] = {0x0400, 0x04FF, 0};
+    static const ImWchar kCyrillic[] = {0x0400, 0x04FF, 0x2010, 0x2027, 0};
     ImFontConfig cyrillic;
     cyrillic.MergeMode = true;
     cyrillic.DstFont = font;

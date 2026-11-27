@@ -80,6 +80,14 @@ WORK="$OUT/.work"  # staging, removed at the end
 STAGE="$WORK/$NAME"
 ARCH=x86_64
 STRIP_TOOL=strip
+case "$(uname -m)" in
+  aarch64|arm64)
+    # On an ARM64 machine: its native build (./build.sh there).
+    if ! $WINDOWS && ! $ANDROID && ! $ALL; then
+      ARCH=aarch64
+      $BUILD_DIR_SET || BUILD_DIR="$REPO_ROOT/out/build/linux-arm64-release"
+    fi ;;
+esac
 if $ARM64; then
   ARCH=aarch64
   $BUILD_DIR_SET || BUILD_DIR="$REPO_ROOT/out/build/linux-arm64-release-cross"
@@ -310,5 +318,5 @@ SVG
 fi
 
 # --- Checksums -----------------------------------------------------------------
-(cd "$OUT" && sha256sum "$BASE".tar.gz $([ -f "$BASE.AppImage" ] && echo "$BASE.AppImage") > "SHA256SUMS-linux$($ARM64 && echo -aarch64)")
-echo "[+] $OUT/SHA256SUMS-linux$($ARM64 && echo -aarch64)"
+(cd "$OUT" && sha256sum "$BASE".tar.gz $([ -f "$BASE.AppImage" ] && echo "$BASE.AppImage") > "SHA256SUMS-linux$([ "$ARCH" = aarch64 ] && echo -aarch64)")
+echo "[+] $OUT/SHA256SUMS-linux$([ "$ARCH" = aarch64 ] && echo -aarch64)"

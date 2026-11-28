@@ -277,6 +277,26 @@
     <string name="button_prompts_hint">The buttons shown in menus, the HUD, QTEs and on the touch controls.</string>
     <string name="turbo">Turbo</string>
     <string name="turbo_hint">Hold a ticked button instead of mashing it (controller only).</string>
+    <string name="section_graphics">Graphics</string>
+    <string name="quality_low">Low</string>
+    <string name="quality_medium">Medium</string>
+    <string name="quality_high">High</string>
+    <string name="quality_ultra">Ultra</string>
+    <string name="quality_textures">Texture detail</string>
+    <string name="quality_textures_hint">Lower uses less graphics memory (good for phones): textures load at half or a quarter of their size. High is the game\'s.</string>
+    <string name="quality_filtering">Texture filtering</string>
+    <string name="quality_filtering_hint">How sharp textures stay on surfaces seen at an angle (2x, 4x, 16x). High is the game\'s.</string>
+    <string name="quality_models">Model and particle detail</string>
+    <string name="quality_models_hint">Lower uses simpler character models (lower LOD), fewer particles and level details. High is the game\'s.</string>
+    <string name="quality_draw_distance">Draw distance</string>
+    <string name="quality_draw_distance_hint">How far away objects stop being drawn. High is the game\'s; Ultra draws them twice as far.</string>
+    <string name="quality_shadows">Shadow quality</string>
+    <string name="quality_shadows_hint">The resolution and smoothing of the dynamic shadows. High is the game\'s.</string>
+    <string name="graphics_default">As the game has them</string>
+    <plurals name="graphics_changed">
+        <item quantity="one">%d setting changed</item>
+        <item quantity="other">%d settings changed</item>
+    </plurals>
     <string name="effects">Effects</string>
     <string name="effects_hint">Turning effects off makes the game lighter for the phone, or the picture cleaner. Shadows baked into the levels stay. Applies the next time the game starts.</string>
     <string name="fx_bloom">Bloom</string>

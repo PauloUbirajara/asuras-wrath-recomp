@@ -37,6 +37,7 @@
 #include <rex/ui/style.h>
 #include <rex/ui/window_listener.h>
 
+#include "../game/graphics_effects.h"
 #include "../platform/platform.h"
 #include "controller_setup.h"
 #include "dlc.h"
@@ -83,7 +84,7 @@ struct LauncherSettings {
   int fps_corner = 0;                        // 0 top left, 1 top right, 2 bottom left, 3 bottom right
   int fps_cap = 30;                          // frame rate limit, 30 = the game's, 0 = unlimited
   bool skip_intro = false;                   // skip the logos and the autosave notice at start
-  uint32_t effects_off = 0;                  // bit n = game/graphics_effects.h kGraphicsEffects[n] off (fx_<key>=0)
+  game::GraphicsOptions graphics;            // Settings > Graphics: quality_<key>=, fx_<key>= (game/graphics_effects.h)
   bool detailed_logs = false;                // Report an issue > Logs: log_level debug, for bug reports
   bool log_files = true;                     // Report an issue > Logs: off = no log files (memory/console only)
   uint32_t turbo = 0;                        // Turbo: held controls repeat (bit = PadControl)
@@ -491,7 +492,7 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   int capture_slot_ = 0;            // 0 = primary key, 1 = alternate
   int controls_tab_ = 0;            // 0 test, 1 controller, 2 keyboard, 3 setup
   std::unique_ptr<ControllerSetup> setup_;  // while Controls > Setup is shown
-  enum { kSettingsSystem, kSettingsDisplay, kSettingsEnhancements };
+  enum { kSettingsSystem, kSettingsDisplay, kSettingsGraphics, kSettingsEnhancements };
   enum { kSavesInfo, kSavesProgress, kSavesFolders, kSavesShaders, kSavesDlc };
   int settings_tab_request_ = -1;   // Settings tab to open on the next frame
   int saves_tab_request_ = -1;      // Saves tab to open on the next frame

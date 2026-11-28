@@ -234,6 +234,26 @@
     <string name="button_prompts_hint">I pulsanti mostrati nei menu, nell\'HUD, nei QTE e nei comandi touch.</string>
     <string name="turbo">Turbo</string>
     <string name="turbo_hint">Tieni premuto un pulsante spuntato invece di premerlo a ripetizione (solo controller).</string>
+    <string name="section_graphics">Grafica</string>
+    <string name="quality_low">Bassa</string>
+    <string name="quality_medium">Media</string>
+    <string name="quality_high">Alta</string>
+    <string name="quality_ultra">Ultra</string>
+    <string name="quality_textures">Dettaglio delle texture</string>
+    <string name="quality_textures_hint">Più bassa usa meno memoria grafica (utile sui telefoni): le texture vengono caricate a metà o a un quarto della dimensione. Alta è quella del gioco.</string>
+    <string name="quality_filtering">Filtro delle texture</string>
+    <string name="quality_filtering_hint">Quanto restano nitide le texture sulle superfici viste di sbieco (2x, 4x, 16x). Alta è quella del gioco.</string>
+    <string name="quality_models">Dettaglio di modelli e particelle</string>
+    <string name="quality_models_hint">Più bassa usa modelli dei personaggi più semplici, meno particelle e dettagli dei livelli. Alta è quella del gioco.</string>
+    <string name="quality_draw_distance">Distanza di visualizzazione</string>
+    <string name="quality_draw_distance_hint">A che distanza gli oggetti smettono di essere disegnati. Alta è quella del gioco; Ultra li disegna al doppio della distanza.</string>
+    <string name="quality_shadows">Qualità delle ombre</string>
+    <string name="quality_shadows_hint">La risoluzione e l\'ammorbidimento delle ombre dinamiche. Alta è quella del gioco.</string>
+    <string name="graphics_default">Come nel gioco</string>
+    <plurals name="graphics_changed">
+        <item quantity="one">%d impostazione cambiata</item>
+        <item quantity="other">%d impostazioni cambiate</item>
+    </plurals>
     <string name="effects">Effetti</string>
     <string name="effects_hint">Disattivare gli effetti alleggerisce il gioco sul telefono, o rende l’immagine più pulita. Le ombre integrate nei livelli restano. Vale dal prossimo avvio del gioco.</string>
     <string name="fx_bloom">Bloom</string>

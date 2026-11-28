@@ -231,6 +231,26 @@
     <string name="button_prompts_hint">メニュー、HUD、QTE、タッチ操作に表示するボタン。</string>
     <string name="turbo">連射</string>
     <string name="turbo_hint">チェックしたボタンは、連打せずに押し続けるだけで連射されます（コントローラーのみ）。</string>
+    <string name="section_graphics">グラフィック</string>
+    <string name="quality_low">低</string>
+    <string name="quality_medium">中</string>
+    <string name="quality_high">高</string>
+    <string name="quality_ultra">最高</string>
+    <string name="quality_textures">テクスチャの精細さ</string>
+    <string name="quality_textures_hint">低くするとグラフィックメモリの使用量が減ります（スマホ向け）。テクスチャは半分または4分の1のサイズで読み込まれます。高がゲーム標準です。</string>
+    <string name="quality_filtering">テクスチャフィルタリング</string>
+    <string name="quality_filtering_hint">斜めから見た面のテクスチャの鮮明さ（2x、4x、16x）。高がゲーム標準です。</string>
+    <string name="quality_models">モデルとパーティクルの精細さ</string>
+    <string name="quality_models_hint">低くするとキャラクターモデルが簡略化され、パーティクルとステージの細部が減ります。高がゲーム標準です。</string>
+    <string name="quality_draw_distance">描画距離</string>
+    <string name="quality_draw_distance_hint">どこまで遠くの物を描画するか。高がゲーム標準、最高では2倍の距離まで描画します。</string>
+    <string name="quality_shadows">影の品質</string>
+    <string name="quality_shadows_hint">動的な影の解像度とぼかし。高がゲーム標準です。</string>
+    <string name="graphics_default">ゲーム標準のまま</string>
+    <plurals name="graphics_changed">
+        <item quantity="one">%d 個の設定を変更</item>
+        <item quantity="other">%d 個の設定を変更</item>
+    </plurals>
     <string name="effects">エフェクト</string>
     <string name="effects_hint">エフェクトをオフにすると、スマートフォンでの負荷が下がり、画面もすっきりします。ステージに焼き込まれた影は残ります。次にゲームを起動したときに反映されます。</string>
     <string name="fx_bloom">ブルーム</string>

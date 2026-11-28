@@ -234,6 +234,26 @@
     <string name="button_prompts_hint">Les boutons affichés dans les menus, le HUD, les QTE et les commandes tactiles.</string>
     <string name="turbo">Turbo</string>
     <string name="turbo_hint">Maintenez un bouton coché au lieu de le marteler (manette uniquement).</string>
+    <string name="section_graphics">Graphismes</string>
+    <string name="quality_low">Faible</string>
+    <string name="quality_medium">Moyenne</string>
+    <string name="quality_high">Élevée</string>
+    <string name="quality_ultra">Ultra</string>
+    <string name="quality_textures">Détail des textures</string>
+    <string name="quality_textures_hint">Plus bas utilise moins de mémoire graphique (utile sur téléphone) : les textures sont chargées à la moitié ou au quart de leur taille. Élevée est celle du jeu.</string>
+    <string name="quality_filtering">Filtrage des textures</string>
+    <string name="quality_filtering_hint">La netteté des textures sur les surfaces vues de biais (2x, 4x, 16x). Élevée est celle du jeu.</string>
+    <string name="quality_models">Détail des modèles et particules</string>
+    <string name="quality_models_hint">Plus bas utilise des modèles de personnages plus simples, moins de particules et de détails de niveau. Élevée est celle du jeu.</string>
+    <string name="quality_draw_distance">Distance d\'affichage</string>
+    <string name="quality_draw_distance_hint">La distance à laquelle les objets ne sont plus affichés. Élevée est celle du jeu ; Ultra les affiche deux fois plus loin.</string>
+    <string name="quality_shadows">Qualité des ombres</string>
+    <string name="quality_shadows_hint">La résolution et le lissage des ombres dynamiques. Élevée est celle du jeu.</string>
+    <string name="graphics_default">Comme dans le jeu</string>
+    <plurals name="graphics_changed">
+        <item quantity="one">%d paramètre modifié</item>
+        <item quantity="other">%d paramètres modifiés</item>
+    </plurals>
     <string name="effects">Effets</string>
     <string name="effects_hint">Désactiver des effets allège le jeu pour le téléphone, ou rend l’image plus nette. Les ombres intégrées aux niveaux restent. S’applique au prochain lancement du jeu.</string>
     <string name="fx_bloom">Flou lumineux (bloom)</string>

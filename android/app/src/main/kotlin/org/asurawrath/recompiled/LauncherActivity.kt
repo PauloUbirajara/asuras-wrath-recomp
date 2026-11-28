@@ -109,6 +109,7 @@ open class LauncherActivity : AppCompatActivity() {
         TOUCH_LAYOUT(R.id.section_touch_layout, R.string.section_touch_layout),
         SYSTEM(R.id.section_system, R.string.section_system),
         DISPLAY(R.id.section_display, R.string.section_display),
+        GRAPHICS(R.id.section_graphics, R.string.section_graphics),
         ENHANCEMENTS(R.id.section_enhancements, R.string.section_enhancements),
         GPU(R.id.section_gpu, R.string.gpu_driver),  // Android only; listed where GpuDrivers.supported
     }
@@ -118,7 +119,7 @@ open class LauncherActivity : AppCompatActivity() {
             listOf(Section.FOLDERS, Section.DLC, Section.SHADERS, Section.SAVES, Section.PROGRESS)),
         CONTROLS(R.id.menu_controls, R.string.page_controls, listOf(Section.TEST, Section.CONTROLLER, Section.SETUP, Section.TOUCH, Section.TOUCH_LAYOUT)),
         ACHIEVEMENTS(R.id.menu_achievements, R.string.page_achievements, emptyList(), R.id.page_achievements),
-        SETTINGS(R.id.menu_settings, R.string.page_settings, listOf(Section.SYSTEM, Section.DISPLAY, Section.ENHANCEMENTS, Section.GPU)),
+        SETTINGS(R.id.menu_settings, R.string.page_settings, listOf(Section.SYSTEM, Section.DISPLAY, Section.GRAPHICS, Section.ENHANCEMENTS, Section.GPU)),
         REPORT(R.id.menu_report, R.string.page_report, listOf(Section.REPORT, Section.LOGS, Section.TRACES)),
         ABOUT(R.id.menu_about, R.string.page_about, emptyList(), R.id.page_about),
     }
@@ -480,6 +481,7 @@ open class LauncherActivity : AppCompatActivity() {
         Section.SYSTEM -> languageName()
         Section.DISPLAY -> getString(R.string.summary_display, config.int("render_scale", 100),
             getString(aspectNames.getValue(config["aspect"] ?: "fit")))
+        Section.GRAPHICS -> graphicsSummary()
         Section.GPU -> currentDriverLabel()
         Section.ENHANCEMENTS -> config.int("fps_cap", 30).let {
             getString(R.string.summary_enhancements, if (it == 0) getString(R.string.fps_unlimited) else it.toString())
@@ -1671,6 +1673,16 @@ open class LauncherActivity : AppCompatActivity() {
                 save()
             }
         }
+        for ((key, levels) in qualities) {
+            for (level in levels) {
+                findViewById<Chip>(qualityChip(key, level)).setOnClickListener {
+                    if (!binding) {
+                        config["quality_$key"] = level
+                        save()
+                    }
+                }
+            }
+        }
         for ((i, id) in fpsCornerChips.withIndex()) {
             findViewById<Chip>(id).setOnClickListener {
                 if (!binding) {
@@ -1792,6 +1804,28 @@ open class LauncherActivity : AppCompatActivity() {
         else -> R.string.touch_auto
     })
 
+    // Settings › Graphics quality levels (src/game/graphics_effects.h
+    // kGraphicsQualities: the same keys and levels; "high" is the game's).
+    private val qualityChips = mapOf(
+        "textures" to listOf(R.id.quality_textures_low, R.id.quality_textures_medium, R.id.quality_textures_high),
+        "filtering" to listOf(R.id.quality_filtering_low, R.id.quality_filtering_medium, R.id.quality_filtering_high, R.id.quality_filtering_ultra),
+        "models" to listOf(R.id.quality_models_low, R.id.quality_models_medium, R.id.quality_models_high),
+        "draw_distance" to listOf(R.id.quality_draw_distance_low, R.id.quality_draw_distance_medium, R.id.quality_draw_distance_high, R.id.quality_draw_distance_ultra),
+        "shadows" to listOf(R.id.quality_shadows_low, R.id.quality_shadows_medium, R.id.quality_shadows_high, R.id.quality_shadows_ultra),
+    )
+    private val qualities = qualityChips.mapValues { QUALITY_LEVELS.take(it.value.size) }.toList()
+    private fun qualityChip(key: String, level: String) =
+        qualityChips.getValue(key)[QUALITY_LEVELS.indexOf(level)]
+    private fun quality(c: LauncherConfig, key: String) =
+        c["quality_$key"]?.takeIf { it in QUALITY_LEVELS } ?: "high"
+
+    /** The Graphics line: how many settings and effects differ from the game's. */
+    private fun graphicsSummary(): String {
+        val changed = qualities.count { (key, _) -> quality(config, key) != "high" } +
+            switches.count { (_, key) -> key.startsWith("fx_") && !config.bool(key, true) }
+        return if (changed == 0) getString(R.string.graphics_default)
+        else resources.getQuantityString(R.plurals.graphics_changed, changed, changed)
+    }
     private val fpsCornerChips = listOf(R.id.fps_corner_0, R.id.fps_corner_1, R.id.fps_corner_2, R.id.fps_corner_3)
     private val fpsChips = listOf(R.id.fps_30 to 30, R.id.fps_60 to 60, R.id.fps_120 to 120, R.id.fps_unlimited to 0)
     private val aspectRows = mapOf(
@@ -1950,6 +1984,10 @@ open class LauncherActivity : AppCompatActivity() {
             for ((id, value) in fpsChips) findViewById<Chip>(id).isChecked = value == cap
             val fpsCorner = config.int("fps_corner", 0).coerceIn(0, 3)
             for ((i, id) in fpsCornerChips.withIndex()) findViewById<Chip>(id).isChecked = i == fpsCorner
+            for ((key, levels) in qualities) {
+                val current = quality(config, key).takeIf { it in levels } ?: "high"
+                for (level in levels) findViewById<Chip>(qualityChip(key, level)).isChecked = level == current
+            }
             findViewById<View>(R.id.fps_corner).isVisible = config.bool("show_fps", false)
             findViewById<TextView>(R.id.touch_layout_state).text = touchLayoutSummary()
             findViewById<View>(R.id.touch_layout_default).isEnabled = !config["touch_layout"].isNullOrEmpty()
@@ -2127,7 +2165,8 @@ open class LauncherActivity : AppCompatActivity() {
             (start["gpu_driver"] ?: "") != (config["gpu_driver"] ?: "") ||
             switches.any { (_, key) ->
                 key.startsWith("fx_") && start.bool(key, true) != config.bool(key, true)
-            }
+            } ||
+            qualities.any { (key, _) -> quality(start, key) != quality(config, key) }
     }
 
     /** Back to the game (it reloads launcher.cfg: asura_wrath_app.h OnMenuClosed). */
@@ -2209,6 +2248,7 @@ open class LauncherActivity : AppCompatActivity() {
     companion object {
         private const val KEY_PAGE = "page"
         private const val KEY_SECTION = "section"
+        private val QUALITY_LEVELS = listOf("low", "medium", "high", "ultra")
         private const val FPS_UNLIMITED_SLOT = 245  // the frame rate slider's far end
     }
 }

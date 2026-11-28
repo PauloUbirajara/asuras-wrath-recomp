@@ -389,7 +389,16 @@ bool LauncherSettings::Load(const std::filesystem::path& path) {
     else if (key.rfind("fx_", 0) == 0) {
       for (size_t e = 0; e < game::kGraphicsEffectCount; ++e) {
         if (key.compare(3, std::string::npos, game::kGraphicsEffects[e].key) != 0) continue;
-        effects_off = on ? effects_off & ~(1u << e) : effects_off | (1u << e);
+        uint32_t& off = graphics.effects_off;
+        off = on ? off & ~(1u << e) : off | (1u << e);
+      }
+    }
+    else if (key.rfind("quality_", 0) == 0) {
+      for (size_t q = 0; q < game::kGraphicsQualityCount; ++q) {
+        if (key.compare(8, std::string::npos, game::kGraphicsQualities[q].key) != 0) continue;
+        for (uint8_t l = 0; l < game::kGraphicsQualities[q].levels; ++l) {
+          if (value == game::kQualityNames[l]) graphics.quality[q] = l;
+        }
       }
     }
     else if (key == "detailed_logs") detailed_logs = on;
@@ -461,7 +470,11 @@ std::string LauncherSettings::Serialize() const {
       << "\nmute_background=" << mute_background << "\nskip_intro=" << skip_intro
       << "\ndetailed_logs=" << detailed_logs << "\nlog_files=" << log_files;
   for (size_t e = 0; e < game::kGraphicsEffectCount; ++e) {
-    out << "\nfx_" << game::kGraphicsEffects[e].key << "=" << !(effects_off & (1u << e));
+    out << "\nfx_" << game::kGraphicsEffects[e].key << "=" << !(graphics.effects_off & (1u << e));
+  }
+  for (size_t q = 0; q < game::kGraphicsQualityCount; ++q) {
+    out << "\nquality_" << game::kGraphicsQualities[q].key << "="
+        << game::kQualityNames[graphics.quality[q]];
   }
   out << "\nturbo=";
   for (int c = 0, n = 0; c < input::kPadControlCount; ++c) {
@@ -628,7 +641,7 @@ bool NeedsRestart(const LauncherSettings& before, const LauncherSettings& after)
          before.monitor != after.monitor ||
          (before.fullscreen && before.exclusive) != (after.fullscreen && after.exclusive) ||
          (before.aspect == AspectMode::kFill) != (after.aspect == AspectMode::kFill) ||
-         before.effects_off != after.effects_off;
+         !(before.graphics == after.graphics);
 }
 
 void ApplyOrangeAccent(ImGuiStyle& imgui_style, rex::ui::Style& ui_style) {
@@ -3887,23 +3900,6 @@ void LauncherDialog::DrawSettings(float scale) {
   hint(T("On screens that aren't 16:9 (ultrawide, 16:10, 4:3), how the game's 16:9 picture "
          "fills the rest."));
 
-  // The game's own switches (game/graphics_effects.h), read at start.
-  restart_label(T("Effects"));
-  {
-    bool first = true;
-    for (size_t e = 0; e < game::kGraphicsEffectCount; ++e) {
-      if (!first) ImGui::SetCursorPosX(label_w);
-      first = false;
-      bool on = !(settings_.effects_off & (1u << e));
-      if (ImGui::Checkbox(T(game::kGraphicsEffects[e].label), &on)) {
-        settings_.effects_off =
-            on ? settings_.effects_off & ~(1u << e) : settings_.effects_off | (1u << e);
-        changed = true;
-      }
-    }
-  }
-  hint(T("Turning effects off makes the game lighter for weak graphics cards and phones, or "
-         "the picture cleaner. Shadows baked into the levels stay."));
   restart_legend();
   if (ResetButton("display")) {
     const LauncherSettings defaults;
@@ -3916,7 +3912,50 @@ void LauncherDialog::DrawSettings(float scale) {
     settings_.window_height = defaults.window_height;
     settings_.aspect = defaults.aspect;
     settings_.render_scale = defaults.render_scale;
-    settings_.effects_off = defaults.effects_off;
+    changed = true;
+  }
+  ImGui::EndChild();  // ##tab_body
+  ImGui::EndTabItem();
+  }
+
+  // The game's own settings (game/graphics_effects.h), read at start.
+  if (tab(T("Graphics"), kSettingsGraphics)) {
+  game::GraphicsOptions& graphics = settings_.graphics;
+  for (size_t q = 0; q < game::kGraphicsQualityCount; ++q) {
+    const game::GraphicsQuality& quality = game::kGraphicsQualities[q];
+    restart_label(T(quality.label));
+    const char* levels[4];
+    for (uint8_t l = 0; l < quality.levels; ++l) levels[l] = T(game::kQualityLabels[l]);
+    int level = graphics.quality[q];
+    ImGui::SetNextItemWidth(260 * scale);
+    ImGui::PushID(int(q));
+    if (ImGui::Combo("##quality", &level, levels, quality.levels)) {
+      graphics.quality[q] = uint8_t(level);
+      changed = true;
+    }
+    ImGui::PopID();
+    hint(T(quality.hint));
+  }
+  ImGui::Spacing();
+  restart_label(T("Effects"));
+  {
+    bool first = true;
+    for (size_t e = 0; e < game::kGraphicsEffectCount; ++e) {
+      if (!first) ImGui::SetCursorPosX(label_w);
+      first = false;
+      bool on = !(graphics.effects_off & (1u << e));
+      if (ImGui::Checkbox(T(game::kGraphicsEffects[e].label), &on)) {
+        graphics.effects_off =
+            on ? graphics.effects_off & ~(1u << e) : graphics.effects_off | (1u << e);
+        changed = true;
+      }
+    }
+  }
+  hint(T("Turning effects off makes the game lighter for weak graphics cards and phones, or "
+         "the picture cleaner. Shadows baked into the levels stay."));
+  restart_legend();
+  if (ResetButton("graphics")) {
+    graphics = {};
     changed = true;
   }
   ImGui::EndChild();  // ##tab_body

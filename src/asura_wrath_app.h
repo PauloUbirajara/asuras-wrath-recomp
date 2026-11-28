@@ -304,7 +304,7 @@ class AsuraWrathApp : public rex::ReXApp {
   void OnPreLaunchModule() override {
     asura::game::ApplyTranslation(runtime(), launcher_settings_.language);
     if (launcher_settings_.skip_intro) asura::game::SkipIntroMovies(runtime());
-    asura::game::ApplyGraphicsEffects(runtime(), launcher_settings_.effects_off,
+    asura::game::ApplyGraphicsEffects(runtime(), launcher_settings_.graphics,
                                       launcher_settings_.language);
     asura::game::ApplyButtonPrompts(runtime(), launcher_settings_.button_prompts);
     asura::game::FixGameToc(runtime());  // after all the replacements

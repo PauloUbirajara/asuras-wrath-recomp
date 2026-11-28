@@ -234,6 +234,26 @@
     <string name="button_prompts_hint">Die Tasten in Menüs, HUD, QTEs und bei der Touch-Steuerung.</string>
     <string name="turbo">Turbo</string>
     <string name="turbo_hint">Eine angehakte Taste gedrückt halten, statt sie zu hämmern (nur Controller).</string>
+    <string name="section_graphics">Grafik</string>
+    <string name="quality_low">Niedrig</string>
+    <string name="quality_medium">Mittel</string>
+    <string name="quality_high">Hoch</string>
+    <string name="quality_ultra">Ultra</string>
+    <string name="quality_textures">Texturdetails</string>
+    <string name="quality_textures_hint">Niedriger braucht weniger Grafikspeicher (gut für Handys): Texturen laden in halber oder viertel Größe. Hoch ist wie im Spiel.</string>
+    <string name="quality_filtering">Texturfilterung</string>
+    <string name="quality_filtering_hint">Wie scharf Texturen auf schräg gesehenen Flächen bleiben (2x, 4x, 16x). Hoch ist wie im Spiel.</string>
+    <string name="quality_models">Modell- und Partikeldetails</string>
+    <string name="quality_models_hint">Niedriger nutzt einfachere Figurenmodelle, weniger Partikel und Leveldetails. Hoch ist wie im Spiel.</string>
+    <string name="quality_draw_distance">Sichtweite</string>
+    <string name="quality_draw_distance_hint">Ab welcher Entfernung Objekte nicht mehr gezeichnet werden. Hoch ist wie im Spiel, Ultra zeichnet sie doppelt so weit.</string>
+    <string name="quality_shadows">Schattenqualität</string>
+    <string name="quality_shadows_hint">Auflösung und Glättung der dynamischen Schatten. Hoch ist wie im Spiel.</string>
+    <string name="graphics_default">Wie im Spiel</string>
+    <plurals name="graphics_changed">
+        <item quantity="one">%d Einstellung geändert</item>
+        <item quantity="other">%d Einstellungen geändert</item>
+    </plurals>
     <string name="effects">Effekte</string>
     <string name="effects_hint">Ausgeschaltete Effekte entlasten das Handy oder machen das Bild klarer. In die Level eingebackene Schatten bleiben. Gilt ab dem nächsten Spielstart.</string>
     <string name="fx_bloom">Bloom</string>

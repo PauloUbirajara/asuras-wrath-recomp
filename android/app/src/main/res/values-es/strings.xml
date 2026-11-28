@@ -234,6 +234,26 @@
     <string name="button_prompts_hint">Los botones que se muestran en los menús, el HUD, los QTE y los controles táctiles.</string>
     <string name="turbo">Turbo</string>
     <string name="turbo_hint">Mantén pulsado un botón marcado en vez de machacarlo (solo mando).</string>
+    <string name="section_graphics">Gráficos</string>
+    <string name="quality_low">Bajo</string>
+    <string name="quality_medium">Medio</string>
+    <string name="quality_high">Alto</string>
+    <string name="quality_ultra">Ultra</string>
+    <string name="quality_textures">Detalle de texturas</string>
+    <string name="quality_textures_hint">Más bajo usa menos memoria gráfica (útil en móviles): las texturas se cargan a la mitad o a un cuarto de su tamaño. Alto es el del juego.</string>
+    <string name="quality_filtering">Filtrado de texturas</string>
+    <string name="quality_filtering_hint">Lo nítidas que se ven las texturas en superficies vistas en ángulo (2x, 4x, 16x). Alto es el del juego.</string>
+    <string name="quality_models">Detalle de modelos y partículas</string>
+    <string name="quality_models_hint">Más bajo usa modelos de personajes más simples, menos partículas y detalles del nivel. Alto es el del juego.</string>
+    <string name="quality_draw_distance">Distancia de dibujado</string>
+    <string name="quality_draw_distance_hint">A qué distancia dejan de dibujarse los objetos. Alto es el del juego; Ultra los dibuja el doble de lejos.</string>
+    <string name="quality_shadows">Calidad de sombras</string>
+    <string name="quality_shadows_hint">La resolución y el suavizado de las sombras dinámicas. Alto es el del juego.</string>
+    <string name="graphics_default">Como en el juego</string>
+    <plurals name="graphics_changed">
+        <item quantity="one">%d ajuste cambiado</item>
+        <item quantity="other">%d ajustes cambiados</item>
+    </plurals>
     <string name="effects">Efectos</string>
     <string name="effects_hint">Desactivar efectos aligera el juego en el móvil, o deja la imagen más limpia. Las sombras integradas en los niveles se mantienen. Se aplica al volver a iniciar el juego.</string>
     <string name="fx_bloom">Resplandor (bloom)</string>

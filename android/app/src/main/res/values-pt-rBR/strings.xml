@@ -271,6 +271,26 @@
     <string name="button_prompts_hint">Os botões mostrados nos menus, no HUD, nos QTE e nos controles de toque.</string>
     <string name="turbo">Turbo</string>
     <string name="turbo_hint">Segure um botão marcado em vez de apertá-lo várias vezes (só no controle).</string>
+    <string name="section_graphics">Gráficos</string>
+    <string name="quality_low">Baixa</string>
+    <string name="quality_medium">Média</string>
+    <string name="quality_high">Alta</string>
+    <string name="quality_ultra">Ultra</string>
+    <string name="quality_textures">Detalhe das texturas</string>
+    <string name="quality_textures_hint">Mais baixo usa menos memória de vídeo (bom para celulares): as texturas carregam com metade ou um quarto do tamanho. Alta é a do jogo.</string>
+    <string name="quality_filtering">Filtragem de texturas</string>
+    <string name="quality_filtering_hint">O quanto as texturas continuam nítidas em superfícies vistas de lado (2x, 4x, 16x). Alta é a do jogo.</string>
+    <string name="quality_models">Detalhe de modelos e partículas</string>
+    <string name="quality_models_hint">Mais baixo usa modelos de personagens mais simples, menos partículas e detalhes das fases. Alta é a do jogo.</string>
+    <string name="quality_draw_distance">Distância de desenho</string>
+    <string name="quality_draw_distance_hint">A que distância os objetos deixam de ser desenhados. Alta é a do jogo; Ultra desenha o dobro da distância.</string>
+    <string name="quality_shadows">Qualidade das sombras</string>
+    <string name="quality_shadows_hint">A resolução e a suavização das sombras dinâmicas. Alta é a do jogo.</string>
+    <string name="graphics_default">Como no jogo</string>
+    <plurals name="graphics_changed">
+        <item quantity="one">%d configuração alterada</item>
+        <item quantity="other">%d configurações alteradas</item>
+    </plurals>
     <string name="effects">Efeitos</string>
     <string name="effects_hint">Desligar efeitos deixa o jogo mais leve para o celular, ou a imagem mais limpa. As sombras fixas das fases continuam. Vale no próximo início do jogo.</string>
     <string name="fx_bloom">Bloom</string>

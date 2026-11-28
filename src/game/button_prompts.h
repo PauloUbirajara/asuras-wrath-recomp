@@ -1,0 +1,41 @@
+// Button prompts (Settings > Controls > Controller): the game's own Xbox 360
+// glyphs, or PlayStation 3 ones.
+//
+// The Xbox 360 game already holds PS3 icons for the menus' help bar
+// (BCGame.xxx Common_I61) and one HUD prompt (Huds_SF.xxx Huds_I67): atlases
+// with the Xbox icons in one half, the PS3 ones in the other. The QTE prompts
+// (Startup.xxx ButtonsXenon, UI_Xenon) have no PS3 version there; their PS3
+// images (the PS3 Startup package's, same names and sizes) ship in
+// assets/buttons/ps3. At game start, copies of those packages (uncompressed)
+// are written to the cache folder with the PS3 icons in place, and swapped in
+// like a translation's files.
+#pragma once
+
+#include <cstdint>
+#include <filesystem>
+#include <string>
+#include <vector>
+
+namespace rex {
+class Runtime;
+}
+
+namespace asura::game {
+
+enum ButtonPrompts : uint32_t { kButtonsXbox360 = 0, kButtonsPs3 = 1 };
+
+// The patched packages in `out_folder` (BCGame.xxx, Huds_SF.xxx, and
+// Startup.xxx when `images` has the QTE images), rebuilt when the game's
+// packages or the images changed. Returns their names; none (and why, in
+// `error`) when they can't be made.
+std::vector<std::string> BuildPs3ButtonPackages(const std::filesystem::path& game_data,
+                            const std::filesystem::path& images,
+                            const std::filesystem::path& out_folder, std::string* error);
+
+// The PS3 QTE images: <exe dir>/assets/buttons/ps3.
+std::filesystem::path Ps3ButtonImages();
+
+// Call in OnPreLaunchModule, before FixGameToc.
+void ApplyButtonPrompts(rex::Runtime* runtime, uint32_t prompts);
+
+}  // namespace asura::game

@@ -18,13 +18,69 @@
 namespace asura::game {
 namespace {
 
+// The value a quality level gives a [SystemSettings] key, or "" to leave it.
+// `value`: the game's (High). Levels above what a setting has don't occur.
+std::string QualityValue(size_t setting, uint8_t level, std::string_view key,
+                         std::string_view value) {
+  const std::string_view name = kGraphicsQualities[setting].key;
+  auto pick = [&](const char* low, const char* medium, const char* ultra = "") -> std::string {
+    return level == kQualityLow ? low : level == kQualityMedium ? medium
+                                      : level == kQualityUltra ? ultra : "";
+  };
+  if (name == "textures") {
+    // Each texture group's LODBias raised: one mip level (half the size) per
+    // step. The menus' and render targets' groups stay.
+    if (key.rfind("TEXTUREGROUP_", 0) != 0 || key == "TEXTUREGROUP_UI" ||
+        key == "TEXTUREGROUP_RenderTarget" || level >= kQualityHigh) {
+      return {};
+    }
+    const size_t at = value.find("LODBias=");
+    if (at == std::string_view::npos) return {};
+    const size_t digits = at + 8;
+    size_t end = digits;
+    while (end < value.size() && value[end] >= '0' && value[end] <= '9') ++end;
+    if (end == digits) return {};
+    const int bias = std::stoi(std::string(value.substr(digits, end - digits)));
+    const int raised = bias + (level == kQualityLow ? 2 : 1);
+    return std::string(value.substr(0, digits)) + std::to_string(raised) +
+           std::string(value.substr(end));
+  }
+  if (name == "filtering") {
+    if (key == "MaxAnisotropy") return pick("1", "2", "16");
+    return {};
+  }
+  if (name == "models") {
+    if (key == "DetailMode") return pick("0", "1");
+    if (key == "SkeletalMeshLODBias") return pick("2", "1");
+    if (key == "ParticleLODBias") return pick("2", "1");
+    return {};
+  }
+  if (name == "draw_distance") {
+    if (key == "MaxDrawDistanceScale") return pick("0.5", "0.75", "2");
+    return {};
+  }
+  if (name == "shadows") {
+    if (level == kQualityOff) {
+      const bool off = key == "DynamicShadows" || key == "LightEnvironmentShadows" ||
+                       key == "bAllowWholeSceneDominantShadows";
+      return off ? "False" : "";
+    }
+    if (key == "MaxShadowResolution") return pick("512", "768", "2048");
+    if (key == "MaxWholeSceneDominantShadowResolution") return pick("640", "1024", "2048");
+    if (key == "ShadowFilterQualityBias") return pick("-1", "", "1");
+    return {};
+  }
+  return {};
+}
+
 // Coalesced_<LANG>.bin, big-endian: i32 file count, then per file an FString
 // name, i32 section count, per section an FString name, i32 key count and
 // FString key/value pairs. FString: i32 length counting the terminating zero,
 // positive = ANSI bytes, negative = UTF-16LE units.
 class Patcher {
  public:
-  Patcher(const std::vector<uint8_t>& in, uint32_t off) : in_(in), off_(off) {}
+  Patcher(const std::vector<uint8_t>& in, const GraphicsOptions& options)
+      : in_(in), options_(options) {}
 
   // The patched file, or empty if `in` doesn't parse. `changed`: values set.
   std::vector<uint8_t> Run(int& changed) {
@@ -39,16 +95,18 @@ class Patcher {
         for (int32_t k = 0; ok_ && k < keys; ++k) {
           const std::string key = String();
           const size_t value_at = pos_;
-          String();
-          if (!ok_ || !settings || !TurnedOff(key)) continue;
-          // Replace the value just copied with "False", in the same
-          // encoding (this game's strings are UTF-16).
+          const std::string value = String();
+          if (!ok_ || !settings) continue;
+          const std::string replacement = Replacement(key, value);
+          if (replacement.empty() || replacement == value) continue;
+          // Replace the value just copied, in the same encoding (this
+          // game's strings are UTF-16).
           const bool wide = int32_t(uint32_t(in_[value_at]) << 24) < 0;
           out_.resize(out_.size() - (pos_ - value_at));
-          static constexpr char kFalse[] = "False";  // with its zero
-          PutI32(wide ? -int32_t(sizeof(kFalse)) : int32_t(sizeof(kFalse)));
-          for (char c : kFalse) {
-            out_.push_back(uint8_t(c));
+          const int32_t length = int32_t(replacement.size() + 1);  // with its zero
+          PutI32(wide ? -length : length);
+          for (size_t i = 0; i <= replacement.size(); ++i) {
+            out_.push_back(i < replacement.size() ? uint8_t(replacement[i]) : 0);
             if (wide) out_.push_back(0);
           }
           ++changed;
@@ -60,14 +118,20 @@ class Patcher {
   }
 
  private:
-  bool TurnedOff(std::string_view key) const {
+  // The value to give `key`, or "" to leave it.
+  std::string Replacement(std::string_view key, std::string_view value) const {
     for (size_t e = 0; e < kGraphicsEffectCount; ++e) {
-      if (!(off_ & (1u << e))) continue;
+      if (!(options_.effects_off & (1u << e))) continue;
       for (const char* name : kGraphicsEffects[e].ini_keys) {
-        if (name && key == name) return true;
+        if (name && key == name) return "False";
       }
     }
-    return false;
+    for (size_t q = 0; q < kGraphicsQualityCount; ++q) {
+      if (options_.quality[q] == kQualityHigh) continue;
+      std::string v = QualityValue(q, options_.quality[q], key, value);
+      if (!v.empty()) return v;
+    }
+    return {};
   }
   // Reads (and copies) a big-endian i32.
   int32_t I32() {
@@ -112,7 +176,7 @@ class Patcher {
   }
 
   const std::vector<uint8_t>& in_;
-  const uint32_t off_;
+  const GraphicsOptions options_;
   std::vector<uint8_t> out_;
   size_t pos_ = 0;
   bool ok_ = true;
@@ -120,10 +184,10 @@ class Patcher {
 
 }  // namespace
 
-void ApplyGraphicsEffects(rex::Runtime* runtime, uint32_t off, uint32_t language) {
+void ApplyGraphicsEffects(rex::Runtime* runtime, const GraphicsOptions& options,
+                          uint32_t language) {
   namespace fs = std::filesystem;
-  off &= (1u << kGraphicsEffectCount) - 1;
-  if (!off || !runtime) return;
+  if (options.IsDefault() || !runtime) return;
   const fs::path cooked = runtime->game_data_root() / "BCGame" / "CookedXbox360";
   const fs::path cache = asura::ui::GameCacheRoot();
   std::error_code ec;
@@ -146,7 +210,7 @@ void ApplyGraphicsEffects(rex::Runtime* runtime, uint32_t off, uint32_t language
                      std::ios::binary);
     const std::vector<uint8_t> data((std::istreambuf_iterator<char>(in)), {});
     int changed = 0;
-    const std::vector<uint8_t> out = Patcher(data, off).Run(changed);
+    const std::vector<uint8_t> out = Patcher(data, options).Run(changed);
     if (out.empty()) {
       REXLOG_WARN("Graphics effects: cannot read {}, left as it is", name);
       continue;
@@ -163,10 +227,17 @@ void ApplyGraphicsEffects(rex::Runtime* runtime, uint32_t off, uint32_t language
   const size_t replaced =
       ReplaceGameFiles(runtime, "\\Device\\AsuraConfig", folder, "BCGame\\CookedXbox360", patched);
   std::string names;
-  for (size_t e = 0; e < kGraphicsEffectCount; ++e) {
-    if (off & (1u << e)) names += std::string(names.empty() ? "" : ", ") + kGraphicsEffects[e].key;
+  for (size_t q = 0; q < kGraphicsQualityCount; ++q) {
+    if (options.quality[q] == kQualityHigh) continue;
+    names += std::string(names.empty() ? "" : ", ") + kGraphicsQualities[q].key + " " +
+             kQualityNames[options.quality[q]];
   }
-  REXLOG_INFO("Graphics effects off: {} ({} settings in {} config files)", names, changed_total,
+  for (size_t e = 0; e < kGraphicsEffectCount; ++e) {
+    if (options.effects_off & (1u << e)) {
+      names += std::string(names.empty() ? "" : ", ") + kGraphicsEffects[e].key + " off";
+    }
+  }
+  REXLOG_INFO("Graphics options: {} ({} settings in {} config files)", names, changed_total,
               replaced);
 }
 

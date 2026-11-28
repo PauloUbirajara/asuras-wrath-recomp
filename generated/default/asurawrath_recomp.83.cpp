@@ -19392,6 +19392,15 @@ loc_8290C6F4:
 	return;
 }
 
+DEFINE_REX_FUNC(sub_82910310) {
+	REX_FUNC_PROLOGUE();
+	// addi r3,r3,-32
+	ctx.r3.s64 = ctx.r3.s64 + -32;
+	// b 0x8290bf10
+	sub_8290BF10(ctx, base);
+	return;
+}
+
 DEFINE_REX_FUNC(sub_8292D630) {
 	REX_FUNC_PROLOGUE();
 	uint32_t ea{};
@@ -21224,6 +21233,15 @@ loc_829C7310:
 	return;
 }
 
+DEFINE_REX_FUNC(sub_829C9BA8) {
+	REX_FUNC_PROLOGUE();
+	// addi r3,r3,-4
+	ctx.r3.s64 = ctx.r3.s64 + -4;
+	// b 0x829c9b18
+	sub_829C9B18(ctx, base);
+	return;
+}
+
 DEFINE_REX_FUNC(sub_829CF1D8) {
 	REX_FUNC_PROLOGUE();
 	uint32_t ea{};
@@ -22421,6 +22439,23 @@ DEFINE_REX_FUNC(sub_829E53E0) {
 	ctx.f31.u64 = REX_LOAD_U64(ctx.r1.u32 + -40);
 	// b 0x82b58f5c
 	__restgprlr_29(ctx, base);
+	return;
+}
+
+DEFINE_REX_FUNC(sub_82A17B10) {
+	REX_FUNC_PROLOGUE();
+	// lwz r11,4(r3)
+	ctx.r11.u64 = REX_LOAD_U32(ctx.r3.u32 + 4);
+	// addi r3,r11,12
+	ctx.r3.s64 = ctx.r11.s64 + 12;
+	// lwz r11,12(r11)
+	ctx.r11.u64 = REX_LOAD_U32(ctx.r11.u32 + 12);
+	// lwz r11,12(r11)
+	ctx.r11.u64 = REX_LOAD_U32(ctx.r11.u32 + 12);
+	// mtctr r11
+	ctx.ctr.u64 = ctx.r11.u64;
+	// bctr 
+	REX_CALL_INDIRECT_FUNC(ctx.ctr.u32);
 	return;
 }
 
@@ -28289,6 +28324,17 @@ loc_82BEC5E0:
 	return;
 }
 
+DEFINE_REX_FUNC(sub_82BF1D50) {
+	REX_FUNC_PROLOGUE();
+	// mr r6,r7
+	ctx.r6.u64 = ctx.r7.u64;
+	// mr r3,r4
+	ctx.r3.u64 = ctx.r4.u64;
+	// b 0x82c10350
+	sub_82C10350(ctx, base);
+	return;
+}
+
 DEFINE_REX_FUNC(sub_82C30DB0) {
 	REX_FUNC_PROLOGUE();
 	// lwz r3,8(r3)
@@ -32050,6 +32096,28 @@ loc_82CF6018:
 	__restfpr_24(ctx, base);
 	// b 0x82b58f44
 	__restgprlr_23(ctx, base);
+	return;
+}
+
+DEFINE_REX_FUNC(sub_82D03D60) {
+	REX_FUNC_PROLOGUE();
+	// lwz r11,340(r3)
+	ctx.r11.u64 = REX_LOAD_U32(ctx.r3.u32 + 340);
+	// stw r11,0(r4)
+	REX_STORE_U32(ctx.r4.u32 + 0, ctx.r11.u32);
+	// lwz r10,344(r3)
+	ctx.r10.u64 = REX_LOAD_U32(ctx.r3.u32 + 344);
+	// stw r10,4(r4)
+	REX_STORE_U32(ctx.r4.u32 + 4, ctx.r10.u32);
+	// lwz r9,348(r3)
+	ctx.r9.u64 = REX_LOAD_U32(ctx.r3.u32 + 348);
+	// stw r9,8(r4)
+	REX_STORE_U32(ctx.r4.u32 + 8, ctx.r9.u32);
+	// lwz r8,364(r3)
+	ctx.r8.u64 = REX_LOAD_U32(ctx.r3.u32 + 364);
+	// rlwinm r3,r8,30,31,31
+	ctx.r3.u64 = __builtin_rotateleft64(ctx.r8.u32 | (ctx.r8.u64 << 32), 30) & 0x1;
+	// blr 
 	return;
 }
 

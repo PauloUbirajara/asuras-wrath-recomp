@@ -22620,6 +22620,15 @@ loc_829A7CF0:
 	return;
 }
 
+DEFINE_REX_FUNC(sub_829C9BB8) {
+	REX_FUNC_PROLOGUE();
+	// addi r3,r3,-4
+	ctx.r3.s64 = ctx.r3.s64 + -4;
+	// b 0x829c9b58
+	sub_829C9B58(ctx, base);
+	return;
+}
+
 DEFINE_REX_FUNC(sub_829DB740) {
 	REX_FUNC_PROLOGUE();
 	uint32_t ea{};
@@ -23775,6 +23784,29 @@ loc_829DBF78:
 	ctx.r1.s64 = ctx.r1.s64 + 224;
 	// b 0x82b58f24
 	__restgprlr_15(ctx, base);
+	return;
+}
+
+DEFINE_REX_FUNC(sub_82A2D2E8) {
+	REX_FUNC_PROLOGUE();
+	// lwz r11,176(r3)
+	ctx.r11.u64 = REX_LOAD_U32(ctx.r3.u32 + 176);
+	// subf r10,r5,r6
+	ctx.r10.u64 = ctx.r6.u64 - ctx.r5.u64;
+	// add r11,r10,r11
+	ctx.r11.u64 = ctx.r10.u64 + ctx.r11.u64;
+	// stw r11,176(r3)
+	REX_STORE_U32(ctx.r3.u32 + 176, ctx.r11.u32);
+	// lwz r3,164(r3)
+	ctx.r3.u64 = REX_LOAD_U32(ctx.r3.u32 + 164);
+	// lwz r11,0(r3)
+	ctx.r11.u64 = REX_LOAD_U32(ctx.r3.u32 + 0);
+	// lwz r11,24(r11)
+	ctx.r11.u64 = REX_LOAD_U32(ctx.r11.u32 + 24);
+	// mtctr r11
+	ctx.ctr.u64 = ctx.r11.u64;
+	// bctr 
+	REX_CALL_INDIRECT_FUNC(ctx.ctr.u32);
 	return;
 }
 
@@ -32300,6 +32332,43 @@ loc_82D069B8:
 	// ld r31,-16(r1)
 	ctx.r31.u64 = REX_LOAD_U64(ctx.r1.u32 + -16);
 	// blr 
+	return;
+}
+
+DEFINE_REX_FUNC(sub_82D0BA78) {
+	REX_FUNC_PROLOGUE();
+	PPCRegister temp{};
+	// lwz r11,0(r4)
+	ctx.r11.u64 = REX_LOAD_U32(ctx.r4.u32 + 0);
+	// stw r11,488(r3)
+	REX_STORE_U32(ctx.r3.u32 + 488, ctx.r11.u32);
+	// lfs f0,4(r4)
+	ctx.fpscr.disableFlushMode();
+	temp.u32 = REX_LOAD_U32(ctx.r4.u32 + 4);
+	ctx.f0.f64 = double(temp.f32);
+	// stfs f0,492(r3)
+	temp.f32 = float(ctx.f0.f64);
+	REX_STORE_U32(ctx.r3.u32 + 492, temp.u32);
+	// lfs f13,8(r4)
+	temp.u32 = REX_LOAD_U32(ctx.r4.u32 + 8);
+	ctx.f13.f64 = double(temp.f32);
+	// stfs f13,496(r3)
+	temp.f32 = float(ctx.f13.f64);
+	REX_STORE_U32(ctx.r3.u32 + 496, temp.u32);
+	// lfs f12,12(r4)
+	temp.u32 = REX_LOAD_U32(ctx.r4.u32 + 12);
+	ctx.f12.f64 = double(temp.f32);
+	// stfs f12,500(r3)
+	temp.f32 = float(ctx.f12.f64);
+	REX_STORE_U32(ctx.r3.u32 + 500, temp.u32);
+	// lwz r10,0(r3)
+	ctx.r10.u64 = REX_LOAD_U32(ctx.r3.u32 + 0);
+	// lwz r9,476(r10)
+	ctx.r9.u64 = REX_LOAD_U32(ctx.r10.u32 + 476);
+	// mtctr r9
+	ctx.ctr.u64 = ctx.r9.u64;
+	// bctr 
+	REX_CALL_INDIRECT_FUNC(ctx.ctr.u32);
 	return;
 }
 

@@ -26,6 +26,21 @@ struct Step {
   Kind kind;
 };
 
+// With PlayStation 3 button prompts: the rows' and prompts' PlayStation
+// names, in kStepList order (null: as above).
+struct PsStep {
+  const char* label;
+  const char* prompt;
+};
+constexpr PsStep kPsSteps[] = {
+    {"Cross", "Press Cross (the bottom face button)"},
+    {"Circle", "Press Circle (the right face button)"},
+    {"Square", "Press Square (the left face button)"},
+    {"Triangle", "Press Triangle (the top face button)"},
+    {"L1", nullptr}, {"R1", nullptr}, {"L2", nullptr}, {"R2", nullptr},
+    {"Select", nullptr}, {nullptr, nullptr}, {"L3", nullptr}, {"R3", nullptr},
+};
+
 constexpr Step kStepList[] = {
     {"a", "A", "Press A (the bottom face button)", Kind::kButton},
     {"b", "B", "Press B (the right face button)", Kind::kButton},
@@ -56,6 +71,20 @@ static_assert(std::size(kStepList) == ControllerSetup::kSteps);
 
 constexpr int kPressed = 16384;  // an axis this far from rest counts
 constexpr int kLetGo = 8000;     // and back within this, let go
+
+}  // namespace
+
+const char* ControllerSetup::StepLabel(int s) const {
+  if (ps_ && s < int(std::size(kPsSteps)) && kPsSteps[s].label) return kPsSteps[s].label;
+  return kStepList[s].label;
+}
+
+const char* ControllerSetup::StepPrompt(int s) const {
+  if (ps_ && s < int(std::size(kPsSteps)) && kPsSteps[s].prompt) return kPsSteps[s].prompt;
+  return kStepList[s].prompt;
+}
+
+namespace {
 
 int StepOf(std::string_view field) {
   for (int s = 0; s < ControllerSetup::kSteps; ++s) {
@@ -372,7 +401,7 @@ void ControllerSetup::Draw(float scale) {
   if (Listening()) {
     const int left = kListenSeconds - int((SDL_GetTicks() - listen_since_) / 1000);
     ImGui::PushFont(nullptr, ImGui::GetFontSize() * 1.5f);
-    ImGui::Text("%s  (%d s)", T(kStepList[listening_].prompt), std::max(left, 0));
+    ImGui::Text("%s  (%d s)", T(StepPrompt(listening_)), std::max(left, 0));
     ImGui::PopFont();
     if (!armed_) ImGui::TextDisabled("%s", T("Let go of everything first."));
     if (sequence_) {
@@ -409,7 +438,7 @@ void ControllerSetup::Draw(float scale) {
       ImGui::TableNextRow();
       ImGui::TableNextColumn();
       ImGui::AlignTextToFramePadding();
-      ImGui::TextUnformatted(T(kStepList[s].label));
+      ImGui::TextUnformatted(T(StepLabel(s)));
       ImGui::TableNextColumn();
       if (s == listening_) {
         ImGui::TextUnformatted("...");

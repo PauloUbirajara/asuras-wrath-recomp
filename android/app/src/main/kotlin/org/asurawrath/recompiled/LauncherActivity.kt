@@ -1,5 +1,6 @@
 package org.asurawrath.recompiled
 
+import android.util.Log
 import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -94,8 +95,10 @@ open class LauncherActivity : AppCompatActivity() {
     /** A section of a page: its view, its name; `enabled` false: listed, greyed (not on Android yet). */
     private enum class Section(val view: Int, val title: Int, val enabled: Boolean = true) {
         FOLDERS(R.id.section_folders, R.string.section_folders),
+        DLC(R.id.section_dlc, R.string.section_dlc),
         SHADERS(R.id.section_shaders, R.string.section_shaders),
         SAVES(R.id.section_saves, R.string.section_info),
+        REPORT(R.id.section_report, R.string.section_report),
         LOGS(R.id.section_logs, R.string.section_logs),
         TRACES(R.id.section_traces, R.string.section_traces),
         PROGRESS(R.id.section_progress, R.string.section_progress),
@@ -106,16 +109,18 @@ open class LauncherActivity : AppCompatActivity() {
         TOUCH_LAYOUT(R.id.section_touch_layout, R.string.section_touch_layout),
         SYSTEM(R.id.section_system, R.string.section_system),
         DISPLAY(R.id.section_display, R.string.section_display),
+        GRAPHICS(R.id.section_graphics, R.string.section_graphics),
         ENHANCEMENTS(R.id.section_enhancements, R.string.section_enhancements),
         GPU(R.id.section_gpu, R.string.gpu_driver),  // Android only; listed where GpuDrivers.supported
     }
 
     private enum class Page(val menu: Int, val title: Int, val sections: List<Section>, val view: Int = 0) {
         GAME(R.id.menu_game, R.string.page_game,
-            listOf(Section.FOLDERS, Section.SHADERS, Section.SAVES, Section.LOGS, Section.TRACES, Section.PROGRESS)),
+            listOf(Section.FOLDERS, Section.DLC, Section.SHADERS, Section.SAVES, Section.PROGRESS)),
         CONTROLS(R.id.menu_controls, R.string.page_controls, listOf(Section.TEST, Section.CONTROLLER, Section.SETUP, Section.TOUCH, Section.TOUCH_LAYOUT)),
         ACHIEVEMENTS(R.id.menu_achievements, R.string.page_achievements, emptyList(), R.id.page_achievements),
-        SETTINGS(R.id.menu_settings, R.string.page_settings, listOf(Section.SYSTEM, Section.DISPLAY, Section.ENHANCEMENTS, Section.GPU)),
+        SETTINGS(R.id.menu_settings, R.string.page_settings, listOf(Section.SYSTEM, Section.DISPLAY, Section.GRAPHICS, Section.ENHANCEMENTS, Section.GPU)),
+        REPORT(R.id.menu_report, R.string.page_report, listOf(Section.REPORT, Section.LOGS, Section.TRACES)),
         ABOUT(R.id.menu_about, R.string.page_about, emptyList(), R.id.page_about),
     }
     private var page = Page.GAME
@@ -144,6 +149,9 @@ open class LauncherActivity : AppCompatActivity() {
     }
     private val pickIso = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(::extractIso)
+    }
+    private val pickDlc = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) addDlc(uris)
     }
     private val pickDriver = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(::installDriver)
@@ -191,7 +199,16 @@ open class LauncherActivity : AppCompatActivity() {
             if (ShaderBuildService.status.state == ShaderBuildService.State.RUNNING) {
                 ShaderBuildService.stop(this)
             } else {
-                buildShaders(fresh = false)
+                // DLC added since the build: only its shaders are translated.
+                buildShaders(fresh = false, update = dlcShadersMissing())
+            }
+        }
+        findViewById<Button>(R.id.dlc_add).setOnClickListener {
+            if (DlcInstallService.status.state == DlcInstallService.State.RUNNING) {
+                DlcInstallService.stop(this)
+            } else {
+                // The packages have no type; .zip files hold them.
+                pickDlc.launch(arrayOf("*/*"))
             }
         }
         findViewById<Button>(R.id.shaders_start_over).setOnClickListener { buildShaders(fresh = true) }
@@ -208,6 +225,22 @@ open class LauncherActivity : AppCompatActivity() {
         ShaderBuildService.listener = { status ->
             showShaderBuild(status)
             if (status.state != ShaderBuildService.State.RUNNING) refresh()
+        }
+        DlcInstallService.listener = { status ->
+            showDlcInstall(status)
+            if (status.state != DlcInstallService.State.RUNNING) {
+                if (section == Section.DLC) refreshDlc()
+                summaries[Section.DLC]?.text = summary(Section.DLC)
+                // Added content brings shaders of its own: add them to the
+                // cache now (once per install; the status stays as it ended).
+                if (status !== dlcHandled && status.installed > 0) {
+                    dlcHandled = status
+                    if (dlcShadersMissing() && ShaderBuildService.status.state != ShaderBuildService.State.RUNNING) {
+                        buildShaders(fresh = false, update = true)
+                    }
+                }
+                refresh()
+            }
         }
         IsoExtractService.listener = { status ->
             showIsoExtract(status)
@@ -236,6 +269,7 @@ open class LauncherActivity : AppCompatActivity() {
     override fun onPause() {
         ShaderBuildService.listener = null
         IsoExtractService.listener = null
+        DlcInstallService.listener = null
         (getSystemService(Context.INPUT_SERVICE) as InputManager).unregisterInputDeviceListener(inputListener)
         super.onPause()
     }
@@ -255,6 +289,7 @@ open class LauncherActivity : AppCompatActivity() {
         3 to ("Deutsch" to "de"), 1 to ("English" to "en"), 5 to ("Español" to "es"),
         4 to ("Français" to "fr"), 6 to ("Italiano" to "it"),
         AppFolders.LANGUAGE_PT_BR to ("Português (Brasil) - joao13" to "pt-BR"),
+        AppFolders.LANGUAGE_RU to ("Русский - void2012" to "ru"),
         2 to ("日本語" to "ja"),
     )
 
@@ -333,7 +368,9 @@ open class LauncherActivity : AppCompatActivity() {
         drawer?.closeDrawer(GravityCompat.START)
         when (section) {
             Section.SAVES -> refreshSaves()
+            Section.DLC -> refreshDlc()
             Section.PROGRESS -> refreshProgress()
+            Section.REPORT -> refreshReport()
             Section.LOGS -> refreshLogs()
             Section.TRACES -> refreshTraces()
             Section.TEST -> refreshPad()
@@ -411,10 +448,18 @@ open class LauncherActivity : AppCompatActivity() {
         } else {
             shaderText(shaderState(folders.shaderCache(config)))
         }
+        Section.DLC -> if (DlcInstallService.status.state == DlcInstallService.State.RUNNING) {
+            DlcInstallService.statusText(this, DlcInstallService.status)
+        } else {
+            Dlc.scan(folders.files(config)).let { all ->
+                getString(R.string.dlc_summary, all.count { it.state == Dlc.State.INSTALLED }, all.size)
+            }
+        }
         Section.SAVES -> scanSaves().maxByOrNull { it.modified }?.let {
             getString(R.string.summary_saves, DateFormat.getDateFormat(this).format(it.modified) + " " +
                 DateFormat.getTimeFormat(this).format(it.modified))
         } ?: getString(R.string.saves_none_short)
+        Section.REPORT -> null
         Section.LOGS -> logFiles().size.let { resources.getQuantityString(R.plurals.summary_logs, it, it) }
         Section.TRACES -> traceFiles().size.let {
             if (it == 0) getString(R.string.traces_none) else resources.getQuantityString(R.plurals.summary_traces, it, it)
@@ -436,6 +481,7 @@ open class LauncherActivity : AppCompatActivity() {
         Section.SYSTEM -> languageName()
         Section.DISPLAY -> getString(R.string.summary_display, config.int("render_scale", 100),
             getString(aspectNames.getValue(config["aspect"] ?: "fit")))
+        Section.GRAPHICS -> graphicsSummary()
         Section.GPU -> currentDriverLabel()
         Section.ENHANCEMENTS -> config.int("fps_cap", 30).let {
             getString(R.string.summary_enhancements, if (it == 0) getString(R.string.fps_unlimited) else it.toString())
@@ -539,8 +585,8 @@ open class LauncherActivity : AppCompatActivity() {
         refresh()
     }
 
-    /** Starts the build (a stopped one continues unless `fresh`). */
-    private fun buildShaders(fresh: Boolean) {
+    /** Starts the build (a stopped one continues unless `fresh`; `update`: only shaders not in the cache). */
+    private fun buildShaders(fresh: Boolean, update: Boolean = false) {
         if (IsoExtractService.status.state == IsoExtractService.State.RUNNING) {
             toast(IsoExtractService.statusText(this, IsoExtractService.status))
             return
@@ -560,12 +606,15 @@ open class LauncherActivity : AppCompatActivity() {
         ) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         }
-        ShaderBuildService.start(this, game, folders.shaderCache(config), fresh)
+        ShaderBuildService.start(this, game, folders.shaderCache(config), fresh, update)
     }
 
     // --- Disc image ----------------------------------------------------------------
 
-    /** Extracts the picked .iso into the app's extracted/ folder (IsoExtractService). */
+    /**
+     * Extracts the picked .iso into the Files folder, in a folder named after
+     * the image (as the desktop launcher does), with IsoExtractService.
+     */
     private fun extractIso(uri: Uri) {
         if (ShaderBuildService.status.state == ShaderBuildService.State.RUNNING) {
             toast(getString(R.string.shaders_building))
@@ -576,7 +625,11 @@ open class LauncherActivity : AppCompatActivity() {
         ) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         }
-        IsoExtractService.start(this, uri, folders.defaultGame)
+        val name = runCatching {
+            contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { if (it.moveToFirst()) it.getString(0) else null }
+        }.getOrNull()?.substringBeforeLast('.')?.replace('/', '_')?.trim()?.takeIf { it.isNotEmpty() } ?: "game"
+        IsoExtractService.start(this, uri, File(folders.files(config), name))
         showIsoExtract(IsoExtractService.status)
     }
 
@@ -623,8 +676,16 @@ open class LauncherActivity : AppCompatActivity() {
         }
         val cache = folders.shaderCache(config)
         val stoppedAt = if (running) 0 else ShaderBuildService.stoppedAt(cache)
+        val dlcMissing = !running && dlcShadersMissing()
+        if (dlcMissing && text.isEmpty()) {
+            findViewById<TextView>(R.id.shaders_build_status).apply {
+                isVisible = true
+                setText(R.string.dlc_shaders_missing)
+            }
+        }
         findViewById<Button>(R.id.shaders_build).text = when {
             running -> getString(R.string.shaders_build_stop)
+            dlcMissing -> getString(R.string.dlc_shaders_add)
             stoppedAt > 0 -> getString(R.string.shaders_build_continue, stoppedAt)
             shaderState(cache).first == ShaderState.MISSING -> getString(R.string.shaders_build)
             else -> getString(R.string.shaders_rebuild)
@@ -642,6 +703,99 @@ open class LauncherActivity : AppCompatActivity() {
             }
         }
         summaries[Section.SHADERS]?.text = summary(Section.SHADERS)
+    }
+
+    // --- Downloadable content -------------------------------------------------------
+
+    private var dlcHandled: DlcInstallService.Status? = null
+    private var dlcConfirm: String? = null  // the package a Remove was tapped for (tap again)
+
+    /** DLC added after the cache was built (a cache of the current format: --update keeps it). */
+    private fun dlcShadersMissing(): Boolean {
+        val cache = folders.shaderCache(config)
+        if (shaderState(cache).second != BuildConfig.SHADER_CACHE_VERSION) return false
+        return Dlc.latestInstall(folders.files(config)) > cache.lastModified()
+    }
+
+    private fun addDlc(uris: List<Uri>) {
+        if (inGame) return  // the game reads the folder
+        if (ShaderBuildService.status.state == ShaderBuildService.State.RUNNING) {
+            toast(getString(R.string.shaders_building))
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+        }
+        DlcInstallService.start(this, uris, folders.files(config))
+        showDlcInstall(DlcInstallService.status)
+    }
+
+    private fun showDlcInstall(s: DlcInstallService.Status) {
+        val running = s.state == DlcInstallService.State.RUNNING
+        val progress = findViewById<LinearProgressIndicator>(R.id.dlc_progress)
+        progress.isVisible = running
+        if (running && s.totalBytes > 0) {
+            progress.isIndeterminate = false
+            progress.max = 1000
+            progress.progress = (s.doneBytes * 1000 / s.totalBytes).toInt()
+        }
+        val text = DlcInstallService.statusText(this, s)
+        findViewById<TextView>(R.id.dlc_status).apply {
+            isVisible = text.isNotEmpty()
+            this.text = text
+        }
+        findViewById<Button>(R.id.dlc_add).apply {
+            setText(if (running) R.string.cancel else R.string.dlc_add)
+            isEnabled = !inGame
+        }
+        if (running) summaries[Section.DLC]?.text = text
+    }
+
+    private fun refreshDlc() {
+        val files = folders.files(config)
+        findViewById<TextView>(R.id.dlc_path).text = Dlc.folder(files).absolutePath
+        showDlcInstall(DlcInstallService.status)
+        val list = findViewById<LinearLayout>(R.id.dlc_list)
+        list.removeAllViews()
+        val running = DlcInstallService.status.state == DlcInstallService.State.RUNNING
+        for (d in Dlc.scan(files)) {
+            val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            card.addView(TextView(this).apply { setTextAppearance(R.style.Text_Paper_Heading); text = d.name })
+            if (d.about != 0) card.addView(hint(getString(d.about)))
+            val state = when (d.state) {
+                Dlc.State.MISSING -> getString(R.string.dlc_not_added)
+                Dlc.State.PACKAGE -> getString(R.string.dlc_not_extracted)
+                Dlc.State.EMPTY -> getString(R.string.dlc_empty)
+                Dlc.State.INSTALLED -> getString(R.string.dlc_installed, Formatter.formatShortFileSize(this, d.bytes))
+            }
+            card.addView(body(state).apply {
+                if (d.state != Dlc.State.MISSING) {
+                    setTextColor(ContextCompat.getColor(this@LauncherActivity,
+                        if (d.state == Dlc.State.INSTALLED) R.color.good else R.color.bad))
+                }
+            })
+            if (d.state != Dlc.State.MISSING) {
+                val armed = dlcConfirm == d.pkg
+                card.addView((LayoutInflater.from(this).inflate(R.layout.paper_button, card, false) as Button).apply {
+                    text = getString(if (armed) R.string.dlc_remove_confirm else R.string.dlc_remove)
+                    isEnabled = !running && !inGame
+                    setOnClickListener {
+                        if (dlcConfirm != d.pkg) {
+                            dlcConfirm = d.pkg
+                        } else {
+                            dlcConfirm = null
+                            toast(getString(if (Dlc.remove(files, d.pkg)) R.string.dlc_removed else R.string.dlc_remove_failed))
+                        }
+                        refreshDlc()
+                        summaries[Section.DLC]?.text = summary(Section.DLC)
+                    }
+                })
+            }
+            list.addView(card)
+        }
+        LauncherArt.applyFonts(list)
     }
 
     // --- Saves -----------------------------------------------------------------
@@ -831,8 +985,8 @@ open class LauncherActivity : AppCompatActivity() {
 
     private val iconCache = HashMap<String, android.graphics.Bitmap?>()
 
-    // As LauncherDialog::DrawAchievements (its list view): the count and
-    // gamerscore, a filter, then icon, name and points, description, date.
+    // As LauncherDialog::DrawAchievements (its list view): the count, a
+    // filter, then icon, name, description, date.
     private fun refreshAchievements() {
         val files = folders.files(config)
         val all = Achievements.load(files)
@@ -850,8 +1004,7 @@ open class LauncherActivity : AppCompatActivity() {
         bar.isVisible = true
         filter.isVisible = true
         val unlocked = all.filter { it.unlocked }
-        summary.text = getString(R.string.achievements_summary, unlocked.size, all.size,
-            unlocked.sumOf { it.gamerscore }, all.sumOf { it.gamerscore })
+        summary.text = getString(R.string.achievements_summary, unlocked.size, all.size)
         bar.max = all.size
         bar.progress = unlocked.size
         if (Achievements.cachedLanguage(files) != language()) {
@@ -887,7 +1040,7 @@ open class LauncherActivity : AppCompatActivity() {
             }
             text.addView(TextView(this).apply {
                 setTextAppearance(R.style.Text_Paper_RowTitle)
-                this.text = getString(R.string.achievement_name, a.name, a.gamerscore)
+                this.text = a.name
                 if (!a.unlocked) setTextColor(ContextCompat.getColor(context, R.color.panel_text_dim))
             })
             text.addView(TextView(this).apply {
@@ -974,7 +1127,178 @@ open class LauncherActivity : AppCompatActivity() {
         }
     }
 
-    // --- Game data › Traces; Logs' and Traces' folder buttons -------------------
+    // --- Report an issue › Report -------------------------------------------
+
+    // Logs and traces: last, all, none, or the picked ones (file names).
+    private enum class ReportMode { LAST, ALL, NONE, CUSTOM }
+    private var reportLogs = ReportMode.LAST
+    private var reportTraces = ReportMode.LAST
+    private val pickedLogs = HashSet<String>()
+    private val pickedTraces = HashSet<String>()
+    private var reportZip: File? = null
+    private var reportRunning = false
+
+    private fun setUpReport() {
+        fun chips(group: Int, last: Int, all: Int, none: Int, custom: Int, set: (ReportMode) -> Unit, pick: () -> Unit) {
+            findViewById<ChipGroup>(group).setOnCheckedStateChangeListener { _, ids ->
+                if (binding) return@setOnCheckedStateChangeListener
+                set(when {
+                    all in ids -> ReportMode.ALL
+                    none in ids -> ReportMode.NONE
+                    custom in ids -> ReportMode.CUSTOM
+                    else -> ReportMode.LAST
+                })
+                refreshReport()
+            }
+            // Custom: pick the files (again, when already chosen).
+            findViewById<Chip>(custom).setOnClickListener { pick() }
+        }
+        chips(R.id.report_logs_chips, R.id.report_logs_last, R.id.report_logs_all, R.id.report_logs_none,
+            R.id.report_logs_custom, { reportLogs = it }) { pickFiles(logFiles(), pickedLogs, R.string.section_logs) }
+        chips(R.id.report_traces_chips, R.id.report_traces_last, R.id.report_traces_all, R.id.report_traces_none,
+            R.id.report_traces_custom, { reportTraces = it }) { pickFiles(traceFiles(), pickedTraces, R.string.section_traces) }
+        findViewById<Button>(R.id.report_make).setOnClickListener { makeReport() }
+        findViewById<Button>(R.id.report_share).setOnClickListener {
+            reportZip?.let { shareFiles(listOf(it), it.name) }
+        }
+    }
+
+    private fun pickFiles(files: List<File>, picked: MutableSet<String>, title: Int) {
+        if (files.isEmpty()) {
+            toast(getString(R.string.report_none_yet))
+            return
+        }
+        val names = files.map { it.name }
+        val checked = BooleanArray(names.size) { names[it] in picked }
+        val labels = files.map { "${it.name} · ${Formatter.formatShortFileSize(this, it.length())}" }.toTypedArray()
+        MaterialAlertDialogBuilder(this)
+            .setTitle(title)
+            .setMultiChoiceItems(labels, checked) { _, i, on -> checked[i] = on }
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                picked.clear()
+                names.forEachIndexed { i, name -> if (checked[i]) picked += name }
+                refreshReport()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun refreshReport() {
+        val was = binding
+        binding = true
+        try {
+            findViewById<MaterialSwitch>(R.id.report_detailed_logs).isChecked = config.bool("detailed_logs", false)
+            fun hint(view: Int, mode: ReportMode, last: Int, picked: Set<String>) {
+                findViewById<TextView>(view).apply {
+                    text = when (mode) {
+                        ReportMode.LAST -> getString(last)
+                        ReportMode.CUSTOM -> getString(R.string.report_picked, picked.size)
+                        else -> ""
+                    }
+                    isVisible = text.isNotEmpty()
+                }
+            }
+            hint(R.id.report_logs_hint, reportLogs, R.string.report_logs_last, pickedLogs)
+            hint(R.id.report_traces_hint, reportTraces, R.string.report_traces_last, pickedTraces)
+            findViewById<ChipGroup>(R.id.report_logs_chips).check(listOf(R.id.report_logs_last, R.id.report_logs_all,
+                R.id.report_logs_none, R.id.report_logs_custom)[reportLogs.ordinal])
+            findViewById<ChipGroup>(R.id.report_traces_chips).check(listOf(R.id.report_traces_last, R.id.report_traces_all,
+                R.id.report_traces_none, R.id.report_traces_custom)[reportTraces.ordinal])
+        } finally {
+            binding = was
+        }
+        findViewById<Button>(R.id.report_make).isEnabled = !reportRunning
+        refreshTraceButton()
+    }
+
+    private fun chosen(files: List<File>, mode: ReportMode, picked: Set<String>): List<File> = when (mode) {
+        ReportMode.LAST -> files.take(1)
+        ReportMode.ALL -> files
+        ReportMode.NONE -> emptyList()
+        ReportMode.CUSTOM -> files.filter { it.name in picked }
+    }
+
+    /** As the desktop's Make the report: <Files>/reports/asura_wrath_report_<date>.zip. */
+    private fun makeReport() {
+        val entries = ArrayList<Pair<String, Any>>()  // name in the zip -> File or String
+        if (findViewById<MaterialSwitch>(R.id.report_system).isChecked) entries += "system.txt" to DeviceInfo.copyText(this)
+        if (findViewById<MaterialSwitch>(R.id.report_settings).isChecked && folders.config.isFile) {
+            entries += "launcher.cfg" to folders.config
+        }
+        // What went in (or why a wanted part didn't) goes under the result,
+        // so a report missing its log says where it looked.
+        val notes = ArrayList<String>()
+        val logs = logFiles()
+        if (reportLogs != ReportMode.NONE && logs.isEmpty()) notes += "${logDir().absolutePath}: ${getString(R.string.logs_none)}"
+        val traces = traceFiles()
+        if (reportTraces != ReportMode.NONE && traces.isEmpty()) notes += "${traceDir().absolutePath}: ${getString(R.string.traces_none)}"
+        Log.i(AppFolders.TAG, "report: logs ${reportLogs} of ${logs.size} in ${logDir()}, traces ${reportTraces} of ${traces.size} in ${traceDir()}")
+        for (log in chosen(logs, reportLogs, pickedLogs)) entries += "logs/${log.name}" to log
+        for (trace in chosen(traces, reportTraces, pickedTraces)) {
+            entries += "traces/${trace.name}" to trace
+            val picture = File(trace.parentFile, trace.nameWithoutExtension + ".png")
+            if (picture.isFile) entries += "traces/${picture.name}" to picture
+        }
+        if (findViewById<MaterialSwitch>(R.id.report_save).isChecked) {
+            for (save in scanSaves()) {
+                for (file in save.folder.walkTopDown().filter(File::isFile)) {
+                    entries += "save/${save.profile}/${save.name}/${file.relativeTo(save.folder).invariantSeparatorsPath}" to file
+                }
+                if (save.header.isFile) entries += "save/${save.profile}/${save.header.name}" to save.header
+            }
+        }
+        val stamp = java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.ROOT).format(java.util.Date())
+        val zip = File(folders.files(config), "reports/asura_wrath_report_$stamp.zip")
+        reportRunning = true
+        reportZip = null
+        findViewById<Button>(R.id.report_share).isVisible = false
+        findViewById<Button>(R.id.report_make).isEnabled = false
+        findViewById<TextView>(R.id.report_status).setText(R.string.report_writing)
+        val packed = ArrayList<String>()
+        Thread {
+            val error = try {
+                zip.parentFile?.mkdirs()
+                java.util.zip.ZipOutputStream(zip.outputStream().buffered()).use { out ->
+                    for ((name, source) in entries) {
+                        val entry = java.util.zip.ZipEntry(name)
+                        if (source is File) {
+                            if (!source.canRead()) {
+                                notes += "${source.absolutePath}: not readable"
+                                continue
+                            }
+                            entry.time = source.lastModified()
+                            out.putNextEntry(entry)
+                            source.inputStream().use { it.copyTo(out) }
+                        } else {
+                            out.putNextEntry(entry)
+                            out.write(source.toString().toByteArray())
+                        }
+                        out.closeEntry()
+                        packed += name
+                    }
+                }
+                null
+            } catch (e: Exception) {
+                zip.delete()
+                e.message ?: e.toString()
+            }
+            runOnUiThread {
+                reportRunning = false
+                findViewById<Button>(R.id.report_make).isEnabled = true
+                val status = findViewById<TextView>(R.id.report_status)
+                if (error == null) {
+                    reportZip = zip
+                    status.text = (listOf(getString(R.string.report_done, zip.absolutePath,
+                        Formatter.formatShortFileSize(this, zip.length()))) + packed + notes).joinToString("\n")
+                    findViewById<Button>(R.id.report_share).isVisible = true
+                } else {
+                    status.text = getString(R.string.report_failed, error)
+                }
+            }
+        }.start()
+    }
+
+    // --- Report an issue › Traces; Logs' and Traces' folder buttons -------------------
 
     private fun traceDir() = File(folders.files(config), "traces")
 
@@ -1000,6 +1324,7 @@ open class LauncherActivity : AppCompatActivity() {
             deleteAll(files.toList(), R.string.delete_traces_title) { refreshTraces() }
         }
         findViewById<Button>(R.id.trace_now).setOnClickListener { traceNextFrame() }
+        setUpReport()
     }
 
     /** In game: asks for a trace, then resumes (the game traces the frame after). */
@@ -1016,8 +1341,7 @@ open class LauncherActivity : AppCompatActivity() {
         resume()
     }
 
-    private fun refreshTraces() {
-        findViewById<TextView>(R.id.traces_path).text = traceDir().absolutePath
+    private fun refreshTraceButton() {
         val pending = traceTrigger().isFile
         findViewById<Button>(R.id.trace_now).isEnabled = inGame && !pending
         findViewById<TextView>(R.id.trace_status).text = getString(when {
@@ -1025,6 +1349,10 @@ open class LauncherActivity : AppCompatActivity() {
             pending -> R.string.trace_on_resume
             else -> R.string.trace_resume_hint
         })
+    }
+
+    private fun refreshTraces() {
+        findViewById<TextView>(R.id.traces_path).text = traceDir().absolutePath
         val list = findViewById<LinearLayout>(R.id.traces_list)
         list.removeAllViews()
         val traces = traceFiles()
@@ -1155,17 +1483,20 @@ open class LauncherActivity : AppCompatActivity() {
             config.remove("touch_layout")
             save()
         }
-        findViewById<PadTestView>(R.id.pad_test).apply {
-            state = pad
-            labels = arrayOf("A", "B", "X", "Y", "LB", "RB", "LT", "RT", "Back", "Start", "LS", "RS",
-                getString(R.string.pad_up), getString(R.string.pad_down), getString(R.string.pad_left), getString(R.string.pad_right))
-        }
+        findViewById<PadTestView>(R.id.pad_test).state = pad
+        showButtonNames()
         findViewById<Slider>(R.id.vibration).addOnChangeListener { _, value, fromUser ->
             showVibration(value.toInt())
             if (fromUser && !binding) {
                 config["vibration"] = value.toInt().toString()
                 save()
             }
+        }
+        findViewById<ChipGroup>(R.id.prompts_chips).setOnCheckedStateChangeListener { _, ids ->
+            if (binding) return@setOnCheckedStateChangeListener
+            config["button_prompts"] = if (R.id.prompts_ps3 in ids) "ps3" else "xbox360"
+            save()
+            showButtonNames()
         }
         findViewById<Button>(R.id.vibration_test).setOnClickListener {
             if (!pad.vibrate(config.int("vibration", 100))) toast(getString(R.string.vibration_none))
@@ -1179,6 +1510,20 @@ open class LauncherActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    /** The buttons' names on the Controller page: Xbox 360 or PlayStation 3 (Button prompts). */
+    private fun showButtonNames() {
+        val ps = ButtonNames.playStation(config)
+        val short = ButtonNames.short(this, ps)
+        findViewById<PadTestView>(R.id.pad_test).apply {
+            labels = short
+            invalidate()
+        }
+        // Turbo chips: A B X Y LB RB, PadState's first six.
+        turboChips.forEachIndexed { i, (id, _) -> findViewById<Chip>(id).text = short[i] }
+        if (::remap.isInitialized) remap.setPlayStation(ps)
+        if (::setup.isInitialized) setup.setPlayStation(ps)
     }
 
     private fun showVibration(value: Int) {
@@ -1249,7 +1594,15 @@ open class LauncherActivity : AppCompatActivity() {
 
     // The fan translation's credit under the language (Settings › System).
     private fun showLanguageCredit() {
-        findViewById<View>(R.id.language_credit).isVisible = config.int("language", 1) == AppFolders.LANGUAGE_PT_BR
+        val credit = when (config.int("language", 1)) {
+            AppFolders.LANGUAGE_PT_BR -> R.string.language_credit_ptbr
+            AppFolders.LANGUAGE_RU -> R.string.language_credit_ru
+            else -> 0
+        }
+        findViewById<TextView>(R.id.language_credit).apply {
+            isVisible = credit != 0
+            if (credit != 0) setText(credit)
+        }
     }
 
     private fun setUpSettings() {
@@ -1318,6 +1671,17 @@ open class LauncherActivity : AppCompatActivity() {
             findViewById<Chip>(id).setOnClickListener {
                 config["fps_cap"] = cap.toString()
                 save()
+            }
+        }
+        for ((key, levels) in qualities) {
+            for (level in levels) {
+                findViewById<Chip>(qualityChip(key, level)).setOnClickListener {
+                    if (!binding) {
+                        config["quality_$key"] = level
+                        if (key == "shadows") config.remove("fx_shadows")
+                        save()
+                    }
+                }
             }
         }
         for ((i, id) in fpsCornerChips.withIndex()) {
@@ -1403,11 +1767,11 @@ open class LauncherActivity : AppCompatActivity() {
     // Switch -> launcher.cfg key, and the native launcher's default.
     private val switches = listOf(
         R.id.show_fps to "show_fps", R.id.skip_intro to "skip_intro",
-        R.id.toasts to "toasts", R.id.detailed_logs to "detailed_logs", R.id.trace_picture to "trace_picture",
+        R.id.toasts to "toasts", R.id.detailed_logs to "detailed_logs", R.id.report_detailed_logs to "detailed_logs", R.id.log_files to "log_files", R.id.trace_picture to "trace_picture",
         // Effects (src/game/graphics_effects.h kGraphicsEffects: the same keys).
         R.id.fx_bloom to "fx_bloom", R.id.fx_depth_of_field to "fx_depth_of_field",
         R.id.fx_motion_blur to "fx_motion_blur", R.id.fx_radial_blur to "fx_radial_blur",
-        R.id.fx_shadows to "fx_shadows", R.id.fx_ambient_occlusion to "fx_ambient_occlusion",
+        R.id.fx_ambient_occlusion to "fx_ambient_occlusion",
         R.id.fx_light_shafts to "fx_light_shafts", R.id.fx_lens_flares to "fx_lens_flares",
         R.id.fx_distortion to "fx_distortion",
         // Touch controls (TouchControlsView).
@@ -1421,9 +1785,9 @@ open class LauncherActivity : AppCompatActivity() {
     private fun turboSet(): Set<String> =
         (config["turbo"] ?: "").split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
     private val switchDefaults = mapOf(
-        "show_fps" to false, "skip_intro" to false, "toasts" to true, "detailed_logs" to false, "trace_picture" to true,
+        "show_fps" to false, "skip_intro" to false, "toasts" to true, "detailed_logs" to false, "log_files" to true, "trace_picture" to true,
         "fx_bloom" to true, "fx_depth_of_field" to true, "fx_motion_blur" to true, "fx_radial_blur" to true,
-        "fx_shadows" to true, "fx_ambient_occlusion" to true, "fx_light_shafts" to true, "fx_lens_flares" to true,
+        "fx_ambient_occlusion" to true, "fx_light_shafts" to true, "fx_lens_flares" to true,
         "fx_distortion" to true, "touch_show" to true, "touch_hide_with_pad" to true,
     )
 
@@ -1441,6 +1805,30 @@ open class LauncherActivity : AppCompatActivity() {
         else -> R.string.touch_auto
     })
 
+    // Settings › Graphics quality levels (src/game/graphics_effects.h
+    // kGraphicsQualities: the same keys and levels; "high" is the game's).
+    private val qualityChips = mapOf(
+        "textures" to listOf("low" to R.id.quality_textures_low, "medium" to R.id.quality_textures_medium, "high" to R.id.quality_textures_high),
+        "filtering" to listOf("low" to R.id.quality_filtering_low, "medium" to R.id.quality_filtering_medium, "high" to R.id.quality_filtering_high, "ultra" to R.id.quality_filtering_ultra),
+        "models" to listOf("low" to R.id.quality_models_low, "medium" to R.id.quality_models_medium, "high" to R.id.quality_models_high),
+        "draw_distance" to listOf("low" to R.id.quality_draw_distance_low, "medium" to R.id.quality_draw_distance_medium, "high" to R.id.quality_draw_distance_high, "ultra" to R.id.quality_draw_distance_ultra),
+        "shadows" to listOf("off" to R.id.quality_shadows_off, "low" to R.id.quality_shadows_low, "medium" to R.id.quality_shadows_medium, "high" to R.id.quality_shadows_high, "ultra" to R.id.quality_shadows_ultra),
+    )
+    private val qualities = qualityChips.mapValues { chips -> chips.value.map { it.first } }.toList()
+    private fun qualityChip(key: String, level: String) =
+        qualityChips.getValue(key).first { it.first == level }.second
+    private fun quality(c: LauncherConfig, key: String) =
+        c["quality_$key"]?.takeIf { it in QUALITY_LEVELS }
+            // Dynamic shadows was an effect before Shadow quality had Off.
+            ?: if (key == "shadows" && !c.bool("fx_shadows", true)) "off" else "high"
+
+    /** The Graphics line: how many settings and effects differ from the game's. */
+    private fun graphicsSummary(): String {
+        val changed = qualities.count { (key, _) -> quality(config, key) != "high" } +
+            switches.count { (_, key) -> key.startsWith("fx_") && !config.bool(key, true) }
+        return if (changed == 0) getString(R.string.graphics_default)
+        else resources.getQuantityString(R.plurals.graphics_changed, changed, changed)
+    }
     private val fpsCornerChips = listOf(R.id.fps_corner_0, R.id.fps_corner_1, R.id.fps_corner_2, R.id.fps_corner_3)
     private val fpsChips = listOf(R.id.fps_30 to 30, R.id.fps_60 to 60, R.id.fps_120 to 120, R.id.fps_unlimited to 0)
     private val aspectRows = mapOf(
@@ -1583,6 +1971,9 @@ open class LauncherActivity : AppCompatActivity() {
             findViewById<Slider>(R.id.render_scale).value = renderScale.toFloat()
             showRenderScale(config.int("render_scale", 100))
             findViewById<TextView>(R.id.gpu_driver_value).text = currentDriverLabel()
+            findViewById<ChipGroup>(R.id.prompts_chips).check(
+                if (config["button_prompts"] == "ps3") R.id.prompts_ps3 else R.id.prompts_xbox)
+            showButtonNames()
             val vibration = config.int("vibration", 100).coerceIn(0, 200) / 10 * 10
             findViewById<Slider>(R.id.vibration).value = vibration.toFloat()
             showVibration(vibration)
@@ -1596,6 +1987,10 @@ open class LauncherActivity : AppCompatActivity() {
             for ((id, value) in fpsChips) findViewById<Chip>(id).isChecked = value == cap
             val fpsCorner = config.int("fps_corner", 0).coerceIn(0, 3)
             for ((i, id) in fpsCornerChips.withIndex()) findViewById<Chip>(id).isChecked = i == fpsCorner
+            for ((key, levels) in qualities) {
+                val current = quality(config, key).takeIf { it in levels } ?: "high"
+                for (level in levels) findViewById<Chip>(qualityChip(key, level)).isChecked = level == current
+            }
             findViewById<View>(R.id.fps_corner).isVisible = config.bool("show_fps", false)
             findViewById<TextView>(R.id.touch_layout_state).text = touchLayoutSummary()
             findViewById<View>(R.id.touch_layout_default).isEnabled = !config["touch_layout"].isNullOrEmpty()
@@ -1641,6 +2036,7 @@ open class LauncherActivity : AppCompatActivity() {
                 null -> if (page.sections.isNotEmpty()) showList()
                 Section.SAVES -> refreshSaves()
                 Section.PROGRESS -> refreshProgress()
+                Section.REPORT -> refreshReport()
                 Section.LOGS -> refreshLogs()
                 Section.TRACES -> refreshTraces()
                 Section.TEST -> refreshPad()
@@ -1772,7 +2168,8 @@ open class LauncherActivity : AppCompatActivity() {
             (start["gpu_driver"] ?: "") != (config["gpu_driver"] ?: "") ||
             switches.any { (_, key) ->
                 key.startsWith("fx_") && start.bool(key, true) != config.bool(key, true)
-            }
+            } ||
+            qualities.any { (key, _) -> quality(start, key) != quality(config, key) }
     }
 
     /** Back to the game (it reloads launcher.cfg: asura_wrath_app.h OnMenuClosed). */
@@ -1854,6 +2251,7 @@ open class LauncherActivity : AppCompatActivity() {
     companion object {
         private const val KEY_PAGE = "page"
         private const val KEY_SECTION = "section"
+        private val QUALITY_LEVELS = listOf("off", "low", "medium", "high", "ultra")
         private const val FPS_UNLIMITED_SLOT = 245  // the frame rate slider's far end
     }
 }

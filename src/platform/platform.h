@@ -76,6 +76,13 @@ void* LoadedLibrarySymbol(const char* library, const char* symbol);
 void LowerThreadPriority();
 // The whole process (and the processes it starts) at background priority.
 void LowerProcessPriority();
+#ifdef __ANDROID__
+// Android: the SDK's Audio Worker (runs the game's mixer) and XMA Decoder
+// threads at audio priority, so busy game threads on a phone's few big cores
+// don't starve them (an empty output queue plays as crackles). Returns how
+// many threads it raised.
+int RaiseAudioThreadPriority();
+#endif
 
 // Puts UTF-8 text on the clipboard through the OS itself (Windows); the
 // fallback when SDL's clipboard fails. False with *why set otherwise.

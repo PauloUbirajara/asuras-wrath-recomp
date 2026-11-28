@@ -30302,6 +30302,27 @@ loc_82D05340:
 	return;
 }
 
+DEFINE_REX_FUNC(sub_82D0B8E0) {
+	REX_FUNC_PROLOGUE();
+	// addi r11,r4,79
+	ctx.r11.s64 = ctx.r4.s64 + 79;
+	// lwz r10,0(r5)
+	ctx.r10.u64 = REX_LOAD_U32(ctx.r5.u32 + 0);
+	// rlwinm r9,r11,2,0,29
+	ctx.r9.u64 = __builtin_rotateleft64(ctx.r11.u32 | (ctx.r11.u64 << 32), 2) & 0xFFFFFFFC;
+	// stwx r10,r9,r3
+	REX_STORE_U32(ctx.r9.u32 + ctx.r3.u32, ctx.r10.u32);
+	// lwz r8,0(r3)
+	ctx.r8.u64 = REX_LOAD_U32(ctx.r3.u32 + 0);
+	// lwz r7,476(r8)
+	ctx.r7.u64 = REX_LOAD_U32(ctx.r8.u32 + 476);
+	// mtctr r7
+	ctx.ctr.u64 = ctx.r7.u64;
+	// bctr 
+	REX_CALL_INDIRECT_FUNC(ctx.ctr.u32);
+	return;
+}
+
 DEFINE_REX_FUNC(sub_82D1B5A8) {
 	REX_FUNC_PROLOGUE();
 	uint32_t ea{};

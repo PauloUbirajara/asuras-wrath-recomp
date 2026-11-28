@@ -27671,24 +27671,6 @@ DEFINE_REX_FUNC(sub_82B8FD40) {
 	return;
 }
 
-DEFINE_REX_FUNC(sub_82B904F0) {
-	REX_FUNC_PROLOGUE();
-	// lwz r8,72(r11)
-	ctx.r8.u64 = REX_LOAD_U32(ctx.r11.u32 + 72);
-	// mr r3,r10
-	ctx.r3.u64 = ctx.r10.u64;
-	// stw r9,60(r11)
-	REX_STORE_U32(ctx.r11.u32 + 60, ctx.r9.u32);
-	// lwz r11,8(r8)
-	ctx.r11.u64 = REX_LOAD_U32(ctx.r8.u32 + 8);
-	// addi r11,r11,1
-	ctx.r11.s64 = ctx.r11.s64 + 1;
-	// stw r11,8(r8)
-	REX_STORE_U32(ctx.r8.u32 + 8, ctx.r11.u32);
-	// blr 
-	return;
-}
-
 DEFINE_REX_FUNC(sub_82B91560) {
 	REX_FUNC_PROLOGUE();
 	uint32_t ea{};

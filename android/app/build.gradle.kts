@@ -43,8 +43,11 @@ android {
         // shared memory (ASharedMemory) is there.
         minSdk = 29
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.4.2"
+        // From git, like the desktop builds: "0.4.4" on a tag, else
+        // "0.4.3-17-ga94ca74" (tag, commits since, commit). The code is the
+        // commit count, so each newer build installs over an older one.
+        versionCode = git("rev-list", "--count", "HEAD").toIntOrNull() ?: 1
+        versionName = git("describe", "--tags", "--always").removePrefix("v").ifEmpty { "dev" }
         buildConfigField("int", "SHADER_CACHE_VERSION", shaderCacheConstant("kVersion"))
         buildConfigField("int", "SHADER_CACHE_MIN_VERSION", shaderCacheConstant("kMinVersion"))
         buildConfigField("String", "GIT_VERSION", "\"${git("describe", "--tags", "--always", "--dirty= + changes")}\"")

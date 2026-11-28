@@ -8498,6 +8498,21 @@ loc_8252097C:
 	return;
 }
 
+DEFINE_REX_FUNC(sub_82529478) {
+	REX_FUNC_PROLOGUE();
+	PPCRegister temp{};
+	// lis r11,-32248
+	ctx.r11.s64 = -2113404928;
+	// addi r10,r11,-1264
+	ctx.r10.s64 = ctx.r11.s64 + -1264;
+	// lfs f1,8(r10)
+	ctx.fpscr.disableFlushMode();
+	temp.u32 = REX_LOAD_U32(ctx.r10.u32 + 8);
+	ctx.f1.f64 = double(temp.f32);
+	// blr 
+	return;
+}
+
 DEFINE_REX_FUNC(sub_82531278) {
 	REX_FUNC_PROLOGUE();
 	uint32_t ea{};
@@ -22516,6 +22531,15 @@ loc_829C1D54:
 	return;
 }
 
+DEFINE_REX_FUNC(sub_829CAF48) {
+	REX_FUNC_PROLOGUE();
+	// addi r3,r3,-4
+	ctx.r3.s64 = ctx.r3.s64 + -4;
+	// b 0x829caf18
+	sub_829CAF18(ctx, base);
+	return;
+}
+
 DEFINE_REX_FUNC(sub_82A1F5B0) {
 	REX_FUNC_PROLOGUE();
 	uint32_t ea{};
@@ -23195,6 +23219,23 @@ DEFINE_REX_FUNC(sub_82A50A28) {
 	ctx.r3.s64 = ctx.r3.s64 + -16;
 	// b 0x82a53518
 	sub_82A53518(ctx, base);
+	return;
+}
+
+DEFINE_REX_FUNC(sub_82A50AC0) {
+	REX_FUNC_PROLOGUE();
+	// lwz r11,36(r3)
+	ctx.r11.u64 = REX_LOAD_U32(ctx.r3.u32 + 36);
+	// addi r3,r11,16
+	ctx.r3.s64 = ctx.r11.s64 + 16;
+	// lwz r11,16(r11)
+	ctx.r11.u64 = REX_LOAD_U32(ctx.r11.u32 + 16);
+	// lwz r11,28(r11)
+	ctx.r11.u64 = REX_LOAD_U32(ctx.r11.u32 + 28);
+	// mtctr r11
+	ctx.ctr.u64 = ctx.r11.u64;
+	// bctr 
+	REX_CALL_INDIRECT_FUNC(ctx.ctr.u32);
 	return;
 }
 
@@ -29019,6 +29060,12 @@ DEFINE_REX_FUNC(sub_82C360B0) {
 	return;
 }
 
+DEFINE_REX_FUNC(sub_82C36DF8) {
+	REX_FUNC_PROLOGUE();
+	// blr 
+	return;
+}
+
 DEFINE_REX_FUNC(sub_82C3FCC0) {
 	REX_FUNC_PROLOGUE();
 	PPCRegister temp{};
@@ -31484,6 +31531,23 @@ loc_82CA1D04:
 	__restfpr_20(ctx, base);
 	// b 0x82b58f20
 	__restgprlr_14(ctx, base);
+	return;
+}
+
+DEFINE_REX_FUNC(sub_82CB6D18) {
+	REX_FUNC_PROLOGUE();
+	// lwz r11,40(r3)
+	ctx.r11.u64 = REX_LOAD_U32(ctx.r3.u32 + 40);
+	// addi r3,r11,88
+	ctx.r3.s64 = ctx.r11.s64 + 88;
+	// lwz r11,88(r11)
+	ctx.r11.u64 = REX_LOAD_U32(ctx.r11.u32 + 88);
+	// lwz r10,128(r11)
+	ctx.r10.u64 = REX_LOAD_U32(ctx.r11.u32 + 128);
+	// mtctr r10
+	ctx.ctr.u64 = ctx.r10.u64;
+	// bctr 
+	REX_CALL_INDIRECT_FUNC(ctx.ctr.u32);
 	return;
 }
 

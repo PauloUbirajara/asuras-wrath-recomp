@@ -35,6 +35,16 @@ class GameActivity : SDLActivity() {
 
     private var touch: TouchControlsView? = null
 
+    /**
+     * SDL picks the orientation when the window is made: a resizable window
+     * with no SDL_HINT_ORIENTATIONS gets FULL_USER, which overrides the
+     * manifest's sensorLandscape and lets the game start in portrait. The
+     * game is landscape only: either way round, following the rotation lock.
+     */
+    override fun setOrientationBis(w: Int, h: Int, resizable: Boolean, hint: String) {
+        super.setOrientationBis(w, h, resizable, "LandscapeLeft LandscapeRight")
+    }
+
     override fun onResume() {
         super.onResume()
         applyScreenPadding()

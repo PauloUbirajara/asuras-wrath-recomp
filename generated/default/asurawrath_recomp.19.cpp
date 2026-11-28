@@ -29780,6 +29780,23 @@ loc_82BC3D08:
 	return;
 }
 
+DEFINE_REX_FUNC(sub_82BF1E20) {
+	REX_FUNC_PROLOGUE();
+	// mr r3,r4
+	ctx.r3.u64 = ctx.r4.u64;
+	// mr r4,r5
+	ctx.r4.u64 = ctx.r5.u64;
+	// mr r5,r6
+	ctx.r5.u64 = ctx.r6.u64;
+	// mr r6,r7
+	ctx.r6.u64 = ctx.r7.u64;
+	// mr r7,r8
+	ctx.r7.u64 = ctx.r8.u64;
+	// b 0x82c0fb30
+	sub_82C0FB30(ctx, base);
+	return;
+}
+
 DEFINE_REX_FUNC(sub_82C31148) {
 	REX_FUNC_PROLOGUE();
 	PPCRegister temp{};

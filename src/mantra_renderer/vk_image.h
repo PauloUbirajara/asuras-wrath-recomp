@@ -42,6 +42,20 @@ bool CreateTrackedImage(const rex::ui::vulkan::VulkanDevice* device, VkFormat fo
                         TrackedImage& out, uint32_t rscale = 40);
 void DestroyTrackedImage(const rex::ui::vulkan::VulkanDevice* device, TrackedImage& image);
 
+// Device memory mantra holds (all dedicated allocations), for the periodic
+// memory line and the device-lost report. Note each allocation after it is
+// made; free through FreeDeviceMemory.
+void NoteDeviceMemory(VkDeviceMemory memory, VkDeviceSize size);
+void NoteImageMemory(const rex::ui::vulkan::VulkanDevice* device, VkImage image,
+                     VkDeviceMemory memory);
+void FreeDeviceMemory(const rex::ui::vulkan::VulkanDevice* device, VkDeviceMemory memory);
+struct DeviceMemoryTotals {
+  uint64_t count = 0, bytes = 0;            // live
+  uint64_t peak_count = 0, peak_bytes = 0;  // highest so far
+  uint64_t allocated = 0, freed = 0;        // allocations made / freed so far
+};
+DeviceMemoryTotals DeviceMemoryInUse();
+
 VkImageView CreateImageView(const rex::ui::vulkan::VulkanDevice* device, VkImage image,
                             VkFormat format, VkImageAspectFlags aspect);
 
@@ -65,12 +79,18 @@ bool ApplyPendingRenderScale();
 // Guest -> host pixels (coordinates floor, sizes cover the whole guest size).
 inline uint32_t HostCoord(uint32_t guest, uint32_t rscale) { return guest * rscale / kScaleOne; }
 inline uint32_t HostSize(uint32_t guest, uint32_t rscale) { return (guest * rscale + kScaleOne - 1) / kScaleOne; }
+// A non-empty guest rect stays at least 1 host pixel wide and high: at low
+// scales (5%: 1/20) small rects would otherwise round to nothing, and a
+// zero-sized render area is invalid (Mali may fault on it). x0 < the image's
+// host size whenever the guest offset is inside the image, so x0 + 1 fits.
 inline VkRect2D HostRect(const VkRect2D& guest, uint32_t rscale) {
   if (rscale == kScaleOne) return guest;
   const uint32_t x0 = HostCoord(uint32_t(guest.offset.x), rscale);
   const uint32_t y0 = HostCoord(uint32_t(guest.offset.y), rscale);
-  const uint32_t x1 = HostCoord(uint32_t(guest.offset.x) + guest.extent.width, rscale);
-  const uint32_t y1 = HostCoord(uint32_t(guest.offset.y) + guest.extent.height, rscale);
+  uint32_t x1 = HostCoord(uint32_t(guest.offset.x) + guest.extent.width, rscale);
+  uint32_t y1 = HostCoord(uint32_t(guest.offset.y) + guest.extent.height, rscale);
+  if (guest.extent.width && x1 <= x0) x1 = x0 + 1;
+  if (guest.extent.height && y1 <= y0) y1 = y0 + 1;
   return {{int32_t(x0), int32_t(y0)}, {x1 - x0, y1 - y0}};
 }
 

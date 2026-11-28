@@ -5,6 +5,8 @@
 #include <atomic>
 #include <cmath>
 #include <cstdlib>
+#include <mutex>
+#include <unordered_map>
 
 #include <rex/ui/vulkan/device.h>
 #include <rex/ui/vulkan/util.h>
@@ -47,6 +49,7 @@ bool CreateTrackedImage(const vk::VulkanDevice* device, VkFormat format,
                                                 out.image, out.memory)) {
     return false;
   }
+  NoteImageMemory(device, out.image, out.memory);
   out.format = format;
   out.aspect = aspect;
   out.width = guest_width;
@@ -89,10 +92,55 @@ void DestroyTrackedImage(const vk::VulkanDevice* device, TrackedImage& image) {
   if (image.image != VK_NULL_HANDLE) {
     dfn.vkDestroyImage(device->device(), image.image, nullptr);
   }
-  if (image.memory != VK_NULL_HANDLE) {
-    dfn.vkFreeMemory(device->device(), image.memory, nullptr);
-  }
+  FreeDeviceMemory(device, image.memory);
   image = TrackedImage{};
+}
+
+namespace {
+std::mutex g_memory_mutex;
+std::unordered_map<VkDeviceMemory, VkDeviceSize> g_memory;
+DeviceMemoryTotals g_memory_totals;
+}  // namespace
+
+void NoteDeviceMemory(VkDeviceMemory memory, VkDeviceSize size) {
+  if (memory == VK_NULL_HANDLE) return;
+  std::lock_guard lock(g_memory_mutex);
+  auto [it, inserted] = g_memory.try_emplace(memory, size);
+  if (!inserted) return;
+  DeviceMemoryTotals& t = g_memory_totals;
+  ++t.count;
+  ++t.allocated;
+  t.bytes += size;
+  t.peak_count = std::max(t.peak_count, t.count);
+  t.peak_bytes = std::max(t.peak_bytes, t.bytes);
+}
+
+void NoteImageMemory(const vk::VulkanDevice* device, VkImage image, VkDeviceMemory memory) {
+  if (image == VK_NULL_HANDLE || memory == VK_NULL_HANDLE) return;
+  VkMemoryRequirements requirements = {};
+  device->functions().vkGetImageMemoryRequirements(device->device(), image, &requirements);
+  NoteDeviceMemory(memory, requirements.size);
+}
+
+void FreeDeviceMemory(const vk::VulkanDevice* device, VkDeviceMemory memory) {
+  if (memory == VK_NULL_HANDLE) return;
+  {
+    std::lock_guard lock(g_memory_mutex);
+    auto it = g_memory.find(memory);
+    if (it != g_memory.end()) {
+      DeviceMemoryTotals& t = g_memory_totals;
+      --t.count;
+      ++t.freed;
+      t.bytes -= it->second;
+      g_memory.erase(it);
+    }
+  }
+  device->functions().vkFreeMemory(device->device(), memory, nullptr);
+}
+
+DeviceMemoryTotals DeviceMemoryInUse() {
+  std::lock_guard lock(g_memory_mutex);
+  return g_memory_totals;
 }
 
 VkImageView CreateImageView(const vk::VulkanDevice* device, VkImage image, VkFormat format,

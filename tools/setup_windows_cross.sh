@@ -5,7 +5,8 @@
 # license for those files (https://go.microsoft.com/fwlink/?LinkId=2086102);
 # they can't be redistributed, so they are not in the repo.
 #
-#   tools/setup_windows_cross.sh               runtime + SDK 10.0.22621 (~600 MB)
+#   tools/setup_windows_cross.sh               runtime + SDK 10.0.22621, for x64 and
+#                                              ARM64 (./build.sh --windows-arm64), ~900 MB
 #   tools/setup_windows_cross.sh --debug-libs  also the debug runtime (Debug builds)
 #
 # Also needed (Ubuntu/Debian packages): clang-20, lld-20, llvm-20 (llvm-rc,
@@ -38,7 +39,7 @@ if [ ! -x "$DIR/xwin-bin" ]; then
 fi
 echo "[+] Downloading the Windows SDK $SDK_VERSION and the MSVC runtime (accepting Microsoft's license)"
 "$DIR/xwin-bin" --accept-license --cache-dir "$DIR/xwin-cache" --sdk-version "$SDK_VERSION" \
-  splat "${EXTRA[@]}" --output "$DIR/xwin"
+  --arch x86_64,aarch64 splat "${EXTRA[@]}" --output "$DIR/xwin"
 rm -rf "$DIR/xwin-cache"  # the downloaded packages (~1 GB), unpacked already
 # Windows finds headers and libraries case-insensitively: link the spellings
 # the sources use (ObjBase.h for objbase.h).

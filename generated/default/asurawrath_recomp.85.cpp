@@ -29076,6 +29076,16 @@ loc_82C00260:
 	return;
 }
 
+DEFINE_REX_FUNC(sub_82C82708) {
+	REX_FUNC_PROLOGUE();
+	// stw r4,36(r3)
+	REX_STORE_U32(ctx.r3.u32 + 36, ctx.r4.u32);
+	// stw r4,8(r3)
+	REX_STORE_U32(ctx.r3.u32 + 8, ctx.r4.u32);
+	// blr 
+	return;
+}
+
 DEFINE_REX_FUNC(sub_82C91670) {
 	REX_FUNC_PROLOGUE();
 	PPCRegister temp{};

@@ -94,6 +94,8 @@
     <string name="logs_none">ログはまだありません。ゲームは起動するたびに作成します。</string>
     <string name="detailed_logs">詳細なログ</string>
     <string name="detailed_logs_hint">不具合の報告用: デバッグ用のメッセージも書き出します。ログがかなり大きくなるので、終わったらオフにしてください。</string>
+    <string name="log_files">ログファイルを保存</string>
+    <string name="log_files_hint">オフ: ディスクには何も書き込まないため、不具合の報告にログが付きません。次回の起動から適用されます。</string>
     <string name="log_share">共有</string>
     <string name="pad_connected">コントローラー: %1$s</string>
     <string name="pad_none">コントローラーが見つかりません。接続するとここで確認できます。</string>
@@ -221,15 +223,41 @@
         <item quantity="other">%1$d 個のファイルを削除します。元に戻せません。</item>
     </plurals>
     <!-- Controls › Controller › Turbo; Settings › Display › Effects -->
+    <string name="ps_cross">バツ</string>
+    <string name="ps_circle">マル</string>
+    <string name="ps_square">シカク</string>
+    <string name="ps_triangle">サンカク</string>
+    <string name="button_prompts">ボタン表示</string>
+    <string name="button_prompts_hint">メニュー、HUD、QTE、タッチ操作に表示するボタン。</string>
     <string name="turbo">連射</string>
     <string name="turbo_hint">チェックしたボタンは、連打せずに押し続けるだけで連射されます（コントローラーのみ）。</string>
+    <string name="section_graphics">グラフィック</string>
+    <string name="quality_off">オフ</string>
+    <string name="quality_low">低</string>
+    <string name="quality_medium">中</string>
+    <string name="quality_high">高</string>
+    <string name="quality_ultra">最高</string>
+    <string name="quality_textures">テクスチャの精細さ</string>
+    <string name="quality_textures_hint">低くするとグラフィックメモリの使用量が減ります（スマホ向け）。テクスチャは半分または4分の1のサイズで読み込まれます。高がゲーム標準です。</string>
+    <string name="quality_filtering">テクスチャフィルタリング</string>
+    <string name="quality_filtering_hint">斜めから見た面のテクスチャの鮮明さ（2x、4x、16x）。高がゲーム標準です。</string>
+    <string name="quality_models">モデルとパーティクルの精細さ</string>
+    <string name="quality_models_hint">低くするとキャラクターモデルが簡略化され、パーティクルとステージの細部が減ります。高がゲーム標準です。</string>
+    <string name="quality_draw_distance">描画距離</string>
+    <string name="quality_draw_distance_hint">どこまで遠くの物を描画するか。高がゲーム標準、最高では2倍の距離まで描画します。</string>
+    <string name="quality_shadows">影の品質</string>
+    <string name="quality_shadows_hint">動的な影の解像度とぼかし。高がゲーム標準です。オフにするとステージに焼き込まれた影だけが残ります。</string>
+    <string name="graphics_default">ゲーム標準のまま</string>
+    <plurals name="graphics_changed">
+        <item quantity="one">%d 個の設定を変更</item>
+        <item quantity="other">%d 個の設定を変更</item>
+    </plurals>
     <string name="effects">エフェクト</string>
-    <string name="effects_hint">エフェクトをオフにすると、スマートフォンでの負荷が下がり、画面もすっきりします。ステージに焼き込まれた影は残ります。次にゲームを起動したときに反映されます。</string>
+    <string name="effects_hint">エフェクトをオフにすると、スマートフォンでの負荷が下がり、画面もすっきりします。次にゲームを起動したときに反映されます。</string>
     <string name="fx_bloom">ブルーム</string>
     <string name="fx_depth_of_field">被写界深度（背景のぼかし）</string>
     <string name="fx_motion_blur">モーションブラー</string>
     <string name="fx_radial_blur">放射状ブラー</string>
-    <string name="fx_shadows">動的な影</string>
     <string name="fx_ambient_occlusion">アンビエントオクルージョン</string>
     <string name="fx_light_shafts">光芒</string>
     <string name="fx_lens_flares">レンズフレア</string>
@@ -338,6 +366,13 @@
         <item>右スティック 左</item>
         <item>右スティック 右</item>
     </string-array>
+    <!-- setup_prompts' first four, with PlayStation 3 button prompts. -->
+    <string-array name="setup_prompts_ps">
+        <item>バツを押してください(下のボタン)</item>
+        <item>マルを押してください(右のボタン)</item>
+        <item>シカクを押してください(左のボタン)</item>
+        <item>サンカクを押してください(上のボタン)</item>
+    </string-array>
     <string-array name="setup_prompts">
         <item>A を押してください(下のボタン)</item>
         <item>B を押してください(右のボタン)</item>
@@ -364,4 +399,63 @@
         <item>右スティックを左に倒してください</item>
         <item>右スティックを右に倒してください</item>
     </string-array>
+    <string name="page_report">問題を報告</string>
+    <string name="section_report">報告</string>
+    <string name="report_hint">バグ報告に必要なものを共有用の .zip にまとめます。何をしたか、何が起きたかと一緒に、プロジェクトのページの報告に添付してください。</string>
+    <string name="report_system">この端末</string>
+    <string name="report_system_hint">バージョン、システム、グラフィック</string>
+    <string name="report_settings">設定</string>
+    <string name="report_save">セーブデータ</string>
+    <string name="report_save_hint">進行や読み込みの問題に</string>
+    <string name="report_last">最新</string>
+    <string name="report_all">すべて</string>
+    <string name="report_none">なし</string>
+    <string name="report_custom">選択</string>
+    <string name="report_logs_last">最後のゲームのログ</string>
+    <string name="report_traces_last">最新のもの。画面の問題に</string>
+    <string name="report_picked">%1$d 件選択（変更は「選択」をタップ）</string>
+    <string name="report_none_yet">まだありません。</string>
+    <string name="report_detailed_hint">オンにして問題をもう一度起こしてから報告を作成してください。ログが大きくなるので、後でオフにしてください。</string>
+    <string name="report_make">報告を作成</string>
+    <string name="report_writing">報告を書き込んでいます…</string>
+    <string name="report_done">%1$s（%2$s）</string>
+    <string name="report_failed">報告を書き込めませんでした: %1$s</string>
+    <string name="report_frame_trace">フレーム記録</string>
+
+    <!-- Game data › DLC (Dlc, DlcInstallService). -->
+    <string name="section_dlc">DLC</string>
+    <string name="dlc_hint">Xbox 360 の追加エピソード（Xbox LIVE マーケットプレース）。パッケージファイル（42 文字の名前のもの）か、それを含む .zip ファイルを追加します。それぞれ一度だけ展開され、ゲームは起動時に読み込みます。シェーダーもシェーダーキャッシュに追加されます。</string>
+    <string name="dlc_add">パッケージか .zip を追加…</string>
+    <string name="dlc_summary">%1$d / %2$d 追加済み</string>
+    <string name="dlc_about_115">エピソード 11 と 12 の間の追加エピソード。</string>
+    <string name="dlc_about_155">エピソード 15 と 16 の間の追加エピソード。</string>
+    <string name="dlc_about_part4">エピソード 19〜22：真のエンディング。</string>
+    <string name="dlc_about_lost1">アスラ vs. リュウ（ストリートファイター）。</string>
+    <string name="dlc_about_lost2">アスラ vs. 豪鬼（ストリートファイター）。</string>
+    <string name="dlc_not_added">未追加</string>
+    <string name="dlc_not_extracted">未展開</string>
+    <string name="dlc_empty">空のフォルダー</string>
+    <string name="dlc_installed">追加済み：ゲームと一緒に読み込まれます（%1$s）</string>
+    <string name="dlc_remove">削除</string>
+    <string name="dlc_remove_confirm">もう一度タップで削除</string>
+    <string name="dlc_removed">削除しました。</string>
+    <string name="dlc_remove_failed">削除できませんでした。</string>
+    <string name="dlc_reading">読み込み中…</string>
+    <string name="dlc_unzipping">%1$s を .zip から展開中…</string>
+    <string name="dlc_progress">%1$d%% · %2$s</string>
+    <string name="dlc_stopped">停止しました</string>
+    <string name="dlc_channel">ダウンロードコンテンツを追加中</string>
+    <string name="dlc_title">ダウンロードコンテンツ</string>
+    <string name="dlc_not_package">Xbox 360 のパッケージではありません</string>
+    <string name="dlc_title_update">タイトルアップデートで、追加コンテンツではありません（不要：再コンパイル版には独自の修正があります）</string>
+    <string name="dlc_other_game">別のゲームのパッケージです（%1$s）</string>
+    <string name="dlc_not_add_on">追加コンテンツではありません（コンテンツタイプ %1$s）</string>
+    <string name="dlc_bad_name">不明なファイル名：パッケージの 42 文字の名前のままにしてください</string>
+    <string name="dlc_zip_empty">この .zip に追加コンテンツのパッケージがありません</string>
+    <string name="dlc_no_space">空き容量が足りません: %1$s 必要、空き %2$s</string>
+    <string name="dlc_shaders_missing">キャッシュ作成後にダウンロードコンテンツが追加されました：そのシェーダーを追加してください。追加しないと、その場面が黒く表示されます。</string>
+    <string name="dlc_shaders_add">DLCのシェーダーを追加</string>
+    <plurals name="dlc_added">
+        <item quantity="other">%d 件追加しました。</item>
+    </plurals>
 </resources>

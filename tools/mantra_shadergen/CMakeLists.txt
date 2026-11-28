@@ -12,7 +12,21 @@ if(NOT EXISTS "${XENOS_RECOMP_SRC}/shader_recompiler.cpp" OR NOT EXISTS "${DXC_B
   return()
 endif()
 
-if(ANDROID)
+if(NOT ANDROID AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|arm64")
+  # dxc-bin is x86-64 only: tools/build_dxc_android.sh linux-arm64 builds
+  # the same version (out/dxc/linux-arm64/libdxcompiler.so).
+  set(ASURA_DXC_LINUX_ARM64 "${CMAKE_SOURCE_DIR}/out/dxc/linux-arm64/libdxcompiler.so" CACHE FILEPATH
+      "Cross-built Linux ARM64 libdxcompiler.so (tools/build_dxc_android.sh linux-arm64)")
+  if(NOT EXISTS "${ASURA_DXC_LINUX_ARM64}")
+    message(FATAL_ERROR "mantra_shadergen: ${ASURA_DXC_LINUX_ARM64} is missing; "
+                        "run tools/build_dxc_android.sh linux-arm64")
+  endif()
+  add_library(Microsoft::DirectXShaderCompiler SHARED IMPORTED)
+  set_target_properties(Microsoft::DirectXShaderCompiler PROPERTIES
+      IMPORTED_LOCATION "${ASURA_DXC_LINUX_ARM64}"
+      IMPORTED_SONAME "libdxcompiler.so"
+      INTERFACE_INCLUDE_DIRECTORIES "${DXC_BIN_DIR}/inc")
+elseif(ANDROID)
   # No prebuilt DXC for Android: tools/build_dxc_android.sh cross-builds the
   # prebuilt's version (out/dxc/jniLibs/<abi>/libdxcompiler.so; the APK
   # packages it from there). The headers are dxc-bin's.

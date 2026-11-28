@@ -19,6 +19,7 @@ import kotlin.math.abs
 private class Rows(private val context: Context, private val list: LinearLayout, labels: List<String>,
                    onTap: (Int) -> Unit, onLongTap: ((Int) -> Unit)? = null) {
     private val values = ArrayList<TextView>()
+    private val names = ArrayList<TextView>()
 
     init {
         val dp = context.resources.displayMetrics.density
@@ -33,10 +34,12 @@ private class Rows(private val context: Context, private val list: LinearLayout,
                 setOnClickListener { onTap(i) }
                 onLongTap?.let { f -> setOnLongClickListener { f(i); true } }
             }
-            row.addView(TextView(context).apply {
+            val name = TextView(context).apply {
                 setTextAppearance(R.style.Text_Paper_Body)
                 text = label
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            }
+            names += name
+            row.addView(name, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             val value = TextView(context).apply {
                 setTextAppearance(R.style.Text_Paper_Body)
                 gravity = Gravity.END
@@ -47,6 +50,10 @@ private class Rows(private val context: Context, private val list: LinearLayout,
                 ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = (4 * dp).toInt() })
         }
         LauncherArt.applyFonts(list)
+    }
+
+    fun label(i: Int, text: String) {
+        names[i].text = text
     }
 
     fun set(i: Int, text: String, dim: Boolean, listening: Boolean) {
@@ -89,8 +96,17 @@ class ControllerSetup(
         Step("-righty", Kind.STICK), Step("+righty", Kind.STICK), Step("-rightx", Kind.STICK), Step("+rightx", Kind.STICK),
     )
     private val labels = context.resources.getStringArray(R.array.setup_labels).toList()
-    private val prompts = context.resources.getStringArray(R.array.setup_prompts).toList()
+    private var prompts = context.resources.getStringArray(R.array.setup_prompts).toList()
     private val rows = Rows(context, views.rows, labels, { listen(it, sequence = false) })
+
+    /** Xbox 360 or PlayStation 3 names (Button prompts): the first rows and face-button prompts. */
+    fun setPlayStation(ps: Boolean) {
+        val all = context.resources.getStringArray(R.array.setup_prompts).toMutableList()
+        val names = ButtonNames.long(context, ps)
+        for (i in names.indices) rows.label(i, names[i])
+        if (ps) context.resources.getStringArray(R.array.setup_prompts_ps).forEachIndexed { i, p -> all[i] = p }
+        prompts = all
+    }
 
     private val raw = SdlPad.Raw()
     private var device: InputDevice? = null
@@ -308,11 +324,17 @@ class ButtonRemap(
     list: LinearLayout,
     private val onChanged: () -> Unit,
 ) {
-    private val names = context.resources.getStringArray(R.array.setup_labels).take(PadState.COUNT)
-    private val short = arrayOf("A", "B", "X", "Y", "LB", "RB", "LT", "RT", "Back", "Start", "LS", "RS",
-        context.getString(R.string.pad_up), context.getString(R.string.pad_down),
-        context.getString(R.string.pad_left), context.getString(R.string.pad_right))
+    private var short = ButtonNames.short(context, false)
+    private var names = ButtonNames.long(context, false)
     private val rows = Rows(context, list, names, ::listen) { target -> setSource(target, target) }
+
+    /** Xbox 360 or PlayStation 3 names (Button prompts). */
+    fun setPlayStation(ps: Boolean) {
+        short = ButtonNames.short(context, ps)
+        names = ButtonNames.long(context, ps)
+        names.forEachIndexed { i, name -> rows.label(i, name) }
+        show()
+    }
 
     private var listening = -1
     private var since = 0L

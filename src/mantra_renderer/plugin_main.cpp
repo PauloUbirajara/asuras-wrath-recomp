@@ -15,6 +15,11 @@ extern "C" REX_GPU_PLUGIN_EXPORT void mantra_set_trace_capture(int enabled) {
   rex::graphics::native::g_trace_capture.store(enabled ? 1 : 0, std::memory_order_relaxed);
 }
 
+// The app's handler for a lost GPU device (see g_device_lost_handler).
+extern "C" REX_GPU_PLUGIN_EXPORT void mantra_set_device_lost_handler(void (*handler)(const char*)) {
+  rex::graphics::native::g_device_lost_handler.store(handler);
+}
+
 extern "C" REX_GPU_PLUGIN_EXPORT uint32_t rex_gpu_abi_version(void) {
   return rex::system::kGpuPluginAbiVersion;
 }

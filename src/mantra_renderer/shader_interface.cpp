@@ -1,5 +1,6 @@
 #include "shader_interface.h"
 #include "mantra_log.h"
+#include "vk_image.h"
 
 #include <algorithm>
 #include <cstring>
@@ -100,6 +101,7 @@ bool ShaderInterface::CreateRing(uint32_t frame_slots) {
                  (kRingBytesPerSlot * frame_slots) >> 20);
     return false;
   }
+  NoteDeviceMemory(ring_memory_, ring_memory_size_);
   void* mapping = nullptr;
   if (dfn.vkMapMemory(device_->device(), ring_memory_, 0, VK_WHOLE_SIZE, 0, &mapping) !=
       VK_SUCCESS) {
@@ -132,6 +134,7 @@ bool ShaderInterface::CreatePlaceholders() {
       MANTRA_ERROR("failed to create placeholder texture {}", i);
       return false;
     }
+    NoteImageMemory(device_, placeholder_images_[i], placeholder_memory_[i]);
     VkImageViewCreateInfo view_info = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
     view_info.image = placeholder_images_[i];
     view_info.viewType = d == 0   ? VK_IMAGE_VIEW_TYPE_2D
@@ -291,11 +294,11 @@ void ShaderInterface::Shutdown() {
   for (uint32_t i = 0; i < kPlaceholderCount; ++i) {
     if (placeholder_views_[i]) dfn.vkDestroyImageView(vk_device, placeholder_views_[i], nullptr);
     if (placeholder_images_[i]) dfn.vkDestroyImage(vk_device, placeholder_images_[i], nullptr);
-    if (placeholder_memory_[i]) dfn.vkFreeMemory(vk_device, placeholder_memory_[i], nullptr);
+    FreeDeviceMemory(device_, placeholder_memory_[i]);
   }
   if (ring_mapping_) dfn.vkUnmapMemory(vk_device, ring_memory_);
   if (ring_buffer_) dfn.vkDestroyBuffer(vk_device, ring_buffer_, nullptr);
-  if (ring_memory_) dfn.vkFreeMemory(vk_device, ring_memory_, nullptr);
+  FreeDeviceMemory(device_, ring_memory_);
   if (pipeline_layout_) dfn.vkDestroyPipelineLayout(vk_device, pipeline_layout_, nullptr);
   if (textures_layout_) dfn.vkDestroyDescriptorSetLayout(vk_device, textures_layout_, nullptr);
   if (constants_layout_) dfn.vkDestroyDescriptorSetLayout(vk_device, constants_layout_, nullptr);

@@ -94,6 +94,8 @@
     <string name="logs_none">Ancora nessun log: il gioco ne scrive uno a ogni avvio.</string>
     <string name="detailed_logs">Log dettagliati</string>
     <string name="detailed_logs_hint">Per segnalare bug: scrive anche i messaggi di debug. I log diventano molto più grandi; disattivalo dopo.</string>
+    <string name="log_files">Scrivi i file di log</string>
+    <string name="log_files_hint">Disattivato: non viene scritto nulla nella memoria, quindi le segnalazioni di bug non avranno log. Vale dal prossimo avvio.</string>
     <string name="log_share">Condividi</string>
     <string name="pad_connected">Controller: %1$s</string>
     <string name="pad_none">Nessun controller trovato. Collegane uno per provarlo qui.</string>
@@ -224,15 +226,41 @@
         <item quantity="other">Verranno eliminati %1$d file. Non si può annullare.</item>
     </plurals>
     <!-- Controls › Controller › Turbo; Settings › Display › Effects -->
+    <string name="ps_cross">Croce</string>
+    <string name="ps_circle">Cerchio</string>
+    <string name="ps_square">Quadrato</string>
+    <string name="ps_triangle">Triangolo</string>
+    <string name="button_prompts">Icone dei pulsanti</string>
+    <string name="button_prompts_hint">I pulsanti mostrati nei menu, nell\'HUD, nei QTE e nei comandi touch.</string>
     <string name="turbo">Turbo</string>
     <string name="turbo_hint">Tieni premuto un pulsante spuntato invece di premerlo a ripetizione (solo controller).</string>
+    <string name="section_graphics">Grafica</string>
+    <string name="quality_off">Disattivata</string>
+    <string name="quality_low">Bassa</string>
+    <string name="quality_medium">Media</string>
+    <string name="quality_high">Alta</string>
+    <string name="quality_ultra">Ultra</string>
+    <string name="quality_textures">Dettaglio delle texture</string>
+    <string name="quality_textures_hint">Più bassa usa meno memoria grafica (utile sui telefoni): le texture vengono caricate a metà o a un quarto della dimensione. Alta è quella del gioco.</string>
+    <string name="quality_filtering">Filtro delle texture</string>
+    <string name="quality_filtering_hint">Quanto restano nitide le texture sulle superfici viste di sbieco (2x, 4x, 16x). Alta è quella del gioco.</string>
+    <string name="quality_models">Dettaglio di modelli e particelle</string>
+    <string name="quality_models_hint">Più bassa usa modelli dei personaggi più semplici, meno particelle e dettagli dei livelli. Alta è quella del gioco.</string>
+    <string name="quality_draw_distance">Distanza di visualizzazione</string>
+    <string name="quality_draw_distance_hint">A che distanza gli oggetti smettono di essere disegnati. Alta è quella del gioco; Ultra li disegna al doppio della distanza.</string>
+    <string name="quality_shadows">Qualità delle ombre</string>
+    <string name="quality_shadows_hint">La risoluzione e l\'ammorbidimento delle ombre dinamiche. Alta è quella del gioco. Disattivata lascia solo le ombre integrate nei livelli.</string>
+    <string name="graphics_default">Come nel gioco</string>
+    <plurals name="graphics_changed">
+        <item quantity="one">%d impostazione cambiata</item>
+        <item quantity="other">%d impostazioni cambiate</item>
+    </plurals>
     <string name="effects">Effetti</string>
-    <string name="effects_hint">Disattivare gli effetti alleggerisce il gioco sul telefono, o rende l’immagine più pulita. Le ombre integrate nei livelli restano. Vale dal prossimo avvio del gioco.</string>
+    <string name="effects_hint">Disattivare gli effetti alleggerisce il gioco sul telefono, o rende l’immagine più pulita. Vale dal prossimo avvio del gioco.</string>
     <string name="fx_bloom">Bloom</string>
     <string name="fx_depth_of_field">Profondità di campo (sfocatura dello sfondo)</string>
     <string name="fx_motion_blur">Sfocatura di movimento</string>
     <string name="fx_radial_blur">Sfocatura radiale</string>
-    <string name="fx_shadows">Ombre dinamiche</string>
     <string name="fx_ambient_occlusion">Occlusione ambientale</string>
     <string name="fx_light_shafts">Raggi di luce</string>
     <string name="fx_lens_flares">Riflessi dell’obiettivo</string>
@@ -341,6 +369,13 @@
         <item>Levetta destra sinistra</item>
         <item>Levetta destra destra</item>
     </string-array>
+    <!-- setup_prompts' first four, with PlayStation 3 button prompts. -->
+    <string-array name="setup_prompts_ps">
+        <item>Premi Croce (il tasto in basso)</item>
+        <item>Premi Cerchio (il tasto a destra)</item>
+        <item>Premi Quadrato (il tasto a sinistra)</item>
+        <item>Premi Triangolo (il tasto in alto)</item>
+    </string-array>
     <string-array name="setup_prompts">
         <item>Premi A (il tasto in basso)</item>
         <item>Premi B (il tasto a destra)</item>
@@ -367,4 +402,65 @@
         <item>Spingi lo stick destro a sinistra</item>
         <item>Spingi lo stick destro a destra</item>
     </string-array>
+    <string name="page_report">Segnala un problema</string>
+    <string name="section_report">Segnalazione</string>
+    <string name="report_hint">Raccoglie ciò che serve a una segnalazione in un .zip da condividere: allegalo alla tua segnalazione sulla pagina del progetto, con cosa hai fatto e cosa è andato storto.</string>
+    <string name="report_system">Questo dispositivo</string>
+    <string name="report_system_hint">Versione, sistema, grafica</string>
+    <string name="report_settings">Impostazioni</string>
+    <string name="report_save">Il tuo salvataggio</string>
+    <string name="report_save_hint">Per problemi di progressi o caricamento</string>
+    <string name="report_last">Ultimo</string>
+    <string name="report_all">Tutti</string>
+    <string name="report_none">Nessuno</string>
+    <string name="report_custom">Scegli</string>
+    <string name="report_logs_last">Il log dell\'ultima partita</string>
+    <string name="report_traces_last">La più recente, per problemi con l\'immagine</string>
+    <string name="report_picked">%1$d scelti (tocca Scegli per cambiare)</string>
+    <string name="report_none_yet">Ancora nessuno.</string>
+    <string name="report_detailed_hint">Attivali, fai succedere di nuovo il problema, poi crea la segnalazione. Disattivali dopo: i log diventano molto più grandi.</string>
+    <string name="report_make">Crea la segnalazione</string>
+    <string name="report_writing">Scrittura della segnalazione…</string>
+    <string name="report_done">%1$s (%2$s)</string>
+    <string name="report_failed">Impossibile scrivere la segnalazione: %1$s</string>
+    <string name="report_frame_trace">Traccia del fotogramma</string>
+
+    <!-- Game data › DLC (Dlc, DlcInstallService). -->
+    <string name="section_dlc">DLC</string>
+    <string name="dlc_hint">Gli episodi aggiuntivi per Xbox 360 (Xbox LIVE Marketplace). Aggiungi i file dei pacchetti (i nomi di 42 caratteri) o i .zip che li contengono. Ognuno viene estratto una volta; il gioco li carica all\'avvio e i loro shader vengono aggiunti alla cache degli shader.</string>
+    <string name="dlc_add">Aggiungi pacchetti o file .zip…</string>
+    <string name="dlc_summary">%1$d di %2$d aggiunti</string>
+    <string name="dlc_about_115">Un episodio extra tra gli episodi 11 e 12.</string>
+    <string name="dlc_about_155">Un episodio extra tra gli episodi 15 e 16.</string>
+    <string name="dlc_about_part4">Episodi da 19 a 22: il vero finale.</string>
+    <string name="dlc_about_lost1">Asura contro Ryu (Street Fighter).</string>
+    <string name="dlc_about_lost2">Asura contro Akuma (Street Fighter).</string>
+    <string name="dlc_not_added">Non aggiunto</string>
+    <string name="dlc_not_extracted">Non ancora estratto</string>
+    <string name="dlc_empty">Cartella vuota</string>
+    <string name="dlc_installed">Aggiunto: si carica con il gioco (%1$s)</string>
+    <string name="dlc_remove">Rimuovi</string>
+    <string name="dlc_remove_confirm">Tocca di nuovo per rimuoverlo</string>
+    <string name="dlc_removed">Rimosso.</string>
+    <string name="dlc_remove_failed">Impossibile rimuoverlo.</string>
+    <string name="dlc_reading">Lettura…</string>
+    <string name="dlc_unzipping">Estrazione di %1$s… dal .zip</string>
+    <string name="dlc_progress">%1$d%% · %2$s</string>
+    <string name="dlc_stopped">Interrotto</string>
+    <string name="dlc_channel">Aggiunta di contenuti scaricabili</string>
+    <string name="dlc_title">Contenuti scaricabili</string>
+    <string name="dlc_not_package">Non è un pacchetto Xbox 360</string>
+    <string name="dlc_title_update">Un aggiornamento del titolo, non un contenuto aggiuntivo (non serve: il gioco ricompilato ha le sue correzioni)</string>
+    <string name="dlc_other_game">Un pacchetto per un altro gioco (%1$s)</string>
+    <string name="dlc_not_add_on">Non è un contenuto aggiuntivo (tipo di contenuto %1$s)</string>
+    <string name="dlc_bad_name">Nome file sconosciuto: mantieni il nome di 42 caratteri del pacchetto</string>
+    <string name="dlc_zip_empty">Nessun pacchetto di contenuti in questo .zip</string>
+    <string name="dlc_no_space">Spazio libero insufficiente: servono %1$s, liberi %2$s</string>
+    <string name="dlc_shaders_missing">Sono stati aggiunti contenuti scaricabili dopo la creazione della cache: aggiungi i loro shader, altrimenti le loro scene appaiono nere.</string>
+    <string name="dlc_shaders_add">Aggiungi gli shader dei DLC</string>
+    <plurals name="dlc_added">
+        <item quantity="one">%d aggiunto.</item>
+        <item quantity="many">%d aggiunti.</item>
+        <item quantity="other">%d aggiunti.</item>
+    </plurals>
 </resources>

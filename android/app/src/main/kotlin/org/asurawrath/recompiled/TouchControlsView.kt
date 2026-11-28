@@ -37,7 +37,8 @@ import kotlin.math.min
  * The view takes every touch while shown. In `editing` (TouchLayoutActivity)
  * the controls are dragged instead of pressed, and nothing reaches the game.
  *
- * Button art: kenney.nl input prompts (CC0).
+ * Button art: kenney.nl input prompts (CC0), Xbox or PlayStation
+ * (tools/make_ps_buttons.py).
  */
 class TouchControlsView(context: Context, private val editing: Boolean = false) : View(context) {
 
@@ -49,13 +50,23 @@ class TouchControlsView(context: Context, private val editing: Boolean = false) 
     }
 
     /**
-     * A control: its launcher.cfg id, PadControl (-1: none), art, default
-     * centre (fraction of the view) and size (dp at 100%: a button's width,
-     * a stick's ring across).
+     * A control: its launcher.cfg id, PadControl (-1: none), art (Xbox 360 and
+     * PlayStation 3, after launcher.cfg button_prompts=), default centre
+     * (fraction of the view) and size (dp at 100%: a button's width, a stick's
+     * ring across).
      */
-    class Control(val id: String, val pad: Int, art: Int, val defaultX: Float, val defaultY: Float,
-                  val sizeDp: Float, context: Context, val stick: Boolean = false) {
-        val bitmap: Bitmap? = if (art != 0) BitmapFactory.decodeResource(context.resources, art) else null
+    class Control(val id: String, val pad: Int, private val xboxArt: Int, private val psArt: Int,
+                  val defaultX: Float, val defaultY: Float, val sizeDp: Float,
+                  private val context: Context, val stick: Boolean = false) {
+        private var art = xboxArt
+        var bitmap: Bitmap? = load(art)
+            private set
+        fun usePlayStation(ps: Boolean) {
+            val want = if (ps) psArt else xboxArt
+            if (want != art) { art = want; bitmap = load(want) }
+        }
+        private fun load(id: Int): Bitmap? =
+            if (id != 0) BitmapFactory.decodeResource(context.resources, id) else null
         var fx = defaultX; var fy = defaultY; var scale = 1f
         val rect = RectF()          // where it's drawn (a stick: its ring's bounds)
         var pressed = false
@@ -65,19 +76,19 @@ class TouchControlsView(context: Context, private val editing: Boolean = false) 
     }
 
     val controls = listOf(
-        Control("a", Pad.A, R.drawable.touch_button_a, 0.875f, 0.70f, 64f, context),
-        Control("b", Pad.B, R.drawable.touch_button_b, 0.945f, 0.52f, 64f, context),
-        Control("x", Pad.X, R.drawable.touch_button_x, 0.805f, 0.52f, 64f, context),
-        Control("y", Pad.Y, R.drawable.touch_button_y, 0.875f, 0.34f, 64f, context),
-        Control("lt", Pad.LT, R.drawable.touch_lt, 0.06f, 0.12f, 56f, context),
-        Control("lb", Pad.LB, R.drawable.touch_lb, 0.16f, 0.12f, 56f, context),
-        Control("rb", Pad.RB, R.drawable.touch_rb, 0.84f, 0.12f, 56f, context),
-        Control("rt", Pad.RT, R.drawable.touch_rt, 0.94f, 0.12f, 56f, context),
-        Control("back", Pad.BACK, R.drawable.touch_back, 0.42f, 0.08f, 44f, context),
-        Control("hide", -1, 0, 0.50f, 0.08f, 40f, context),
-        Control("start", Pad.START, R.drawable.touch_start, 0.58f, 0.08f, 44f, context),
-        Control("ls", -1, R.drawable.touch_stick_left, 0.15f, 0.66f, 132f, context, stick = true),
-        Control("rs", -1, R.drawable.touch_stick_right, 0.66f, 0.76f, 132f, context, stick = true),
+        Control("a", Pad.A, R.drawable.touch_button_a, R.drawable.touch_ps_cross, 0.875f, 0.70f, 64f, context),
+        Control("b", Pad.B, R.drawable.touch_button_b, R.drawable.touch_ps_circle, 0.945f, 0.52f, 64f, context),
+        Control("x", Pad.X, R.drawable.touch_button_x, R.drawable.touch_ps_square, 0.805f, 0.52f, 64f, context),
+        Control("y", Pad.Y, R.drawable.touch_button_y, R.drawable.touch_ps_triangle, 0.875f, 0.34f, 64f, context),
+        Control("lt", Pad.LT, R.drawable.touch_lt, R.drawable.touch_ps_l2, 0.06f, 0.12f, 56f, context),
+        Control("lb", Pad.LB, R.drawable.touch_lb, R.drawable.touch_ps_l1, 0.16f, 0.12f, 56f, context),
+        Control("rb", Pad.RB, R.drawable.touch_rb, R.drawable.touch_ps_r1, 0.84f, 0.12f, 56f, context),
+        Control("rt", Pad.RT, R.drawable.touch_rt, R.drawable.touch_ps_r2, 0.94f, 0.12f, 56f, context),
+        Control("back", Pad.BACK, R.drawable.touch_back, R.drawable.touch_ps_select, 0.42f, 0.08f, 44f, context),
+        Control("hide", -1, 0, 0, 0.50f, 0.08f, 40f, context),
+        Control("start", Pad.START, R.drawable.touch_start, R.drawable.touch_ps_start, 0.58f, 0.08f, 44f, context),
+        Control("ls", -1, R.drawable.touch_stick_left, R.drawable.touch_ps_stick_left, 0.15f, 0.66f, 132f, context, stick = true),
+        Control("rs", -1, R.drawable.touch_stick_right, R.drawable.touch_ps_stick_right, 0.66f, 0.76f, 132f, context, stick = true),
     )
     private val left = controls.first { it.id == "ls" }
     private val right = controls.first { it.id == "rs" }
@@ -143,6 +154,8 @@ class TouchControlsView(context: Context, private val editing: Boolean = false) 
         hideWithPad = config.bool("touch_hide_with_pad", true)
         size = config.int("touch_size", 100).coerceIn(50, 200) / 100f
         opacity = config.int("touch_opacity", 50).coerceIn(10, 100) / 100f
+        val ps = config["button_prompts"] == "ps3"
+        for (c in controls) c.usePlayStation(ps)
         readLayout(config["touch_layout"].orEmpty())
         layoutControls(width, height)
         updateVisibility()

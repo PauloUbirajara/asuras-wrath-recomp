@@ -2,6 +2,7 @@
 
 #include <cstdlib>
 #include "mantra_log.h"
+#include "vk_image.h"
 
 #include <algorithm>
 
@@ -50,7 +51,7 @@ void BufferCache::Shutdown() {
     for (Block& block : blocks_) {
       if (block.mapping) dfn.vkUnmapMemory(device, block.memory);
       if (block.buffer) dfn.vkDestroyBuffer(device, block.buffer, nullptr);
-      if (block.memory) dfn.vkFreeMemory(device, block.memory, nullptr);
+      FreeDeviceMemory(device_, block.memory);
     }
   }
   blocks_.clear();
@@ -281,6 +282,7 @@ bool BufferCache::CreateBlock(Block& block) {
     block = {};
     return false;
   }
+  NoteDeviceMemory(block.memory, block.memory_size);
   block.mapping = static_cast<uint8_t*>(mapping);
   return true;
 }

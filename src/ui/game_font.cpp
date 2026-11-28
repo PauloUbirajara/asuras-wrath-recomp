@@ -272,7 +272,11 @@ ImFont* AddGameFont(ImFontAtlas* atlas, const std::filesystem::path& path, ImFon
   config.GlyphRanges = GlyphRangesOf(check);
   std::snprintf(config.Name, sizeof(config.Name), "%s", path.stem().string().c_str());
   ImFont* font = atlas->AddFont(&config);
-  REXLOG_INFO("UI font {} {}", path.string(), font ? "loaded" : "failed to load");
+  if (font) {
+    REXLOG_DEBUG("UI font {} loaded", path.string());
+  } else {
+    REXLOG_WARN("UI font {} failed to load", path.string());
+  }
   return font;
 }
 
@@ -284,6 +288,20 @@ void AddFallbackFonts(ImFontAtlas* atlas, ImFont* font) {
   fallback.MergeMode = true;
   fallback.DstFont = font;
   atlas->AddFontDefault(&fallback);
+  // Cyrillic (the Russian translation: the launcher, achievements and episode
+  // titles), which no game font has, and the dashes and quotes the game
+  // fonts lack (the Russian text's em dash): from the bundled Noto Serif.
+  // Glyphs a font already has are kept.
+  const auto noto = GameUiFile("NotoSerif-Regular.ttf");
+  std::error_code ec;
+  if (std::filesystem::is_regular_file(noto, ec)) {
+    static const ImWchar kCyrillic[] = {0x0400, 0x04FF, 0x2010, 0x2027, 0};
+    ImFontConfig cyrillic;
+    cyrillic.MergeMode = true;
+    cyrillic.DstFont = font;
+    cyrillic.OversampleH = 2;
+    atlas->AddFontFromFileTTF(noto.string().c_str(), font->LegacySize, &cyrillic, kCyrillic);
+  }
 }
 
 ImFont* AddBundledFont(ImFontAtlas* atlas, bool bold) {
@@ -293,16 +311,20 @@ ImFont* AddBundledFont(ImFontAtlas* atlas, bool bold) {
     REXLOG_INFO("UI font {} not found", path.string());
     return nullptr;
   }
-  // Latin, Latin-1 and Extended-A (the European languages), general
+  // Latin, Latin-1 and Extended-A (the European languages), Cyrillic, general
   // punctuation, the euro and trademark signs. Baked once (the SDK's ImGui
   // backend has no dynamic atlas) at a size that scales down cleanly.
-  static const ImWchar kRanges[] = {0x0020, 0x024F, 0x2000, 0x206F, 0x20AC, 0x20AC,
-                                    0x2122, 0x2122, 0};
+  static const ImWchar kRanges[] = {0x0020, 0x024F, 0x0400, 0x04FF, 0x2000, 0x206F,
+                                    0x20AC, 0x20AC, 0x2122, 0x2122, 0};
   ImFontConfig config;
   config.OversampleH = 2;
   std::snprintf(config.Name, sizeof(config.Name), "%s", path.stem().string().c_str());
   ImFont* font = atlas->AddFontFromFileTTF(path.string().c_str(), 40.0f, &config, kRanges);
-  REXLOG_INFO("UI font {} {}", path.string(), font ? "loaded" : "failed to load");
+  if (font) {
+    REXLOG_DEBUG("UI font {} loaded", path.string());
+  } else {
+    REXLOG_WARN("UI font {} failed to load", path.string());
+  }
   if (font) AddGameFont(atlas, GameUiFile("NotoSerifJP-Launcher.awf"), font);
   return font;
 }

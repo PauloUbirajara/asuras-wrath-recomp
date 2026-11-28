@@ -25,6 +25,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <string>
 #include <thread>
 #include <unordered_set>
@@ -36,8 +37,10 @@
 #include <rex/ui/style.h>
 #include <rex/ui/window_listener.h>
 
+#include "../game/graphics_effects.h"
 #include "../platform/platform.h"
 #include "controller_setup.h"
+#include "dlc.h"
 #include "save_data.h"
 
 struct SDL_Gamepad;
@@ -76,12 +79,14 @@ struct LauncherSettings {
   std::map<std::string, std::string> pad;    // controller remap: target -> source (pad_remap.h)
   double deadzone_left = 0, deadzone_right = 0;  // stick deadzones, fraction of the range
   int vibration = 100;                       // controller vibration strength, percent
+  uint32_t button_prompts = 0;               // game/button_prompts.h: 0 Xbox 360, 1 PlayStation 3
   bool show_fps = false;                     // frame rate counter on screen
   int fps_corner = 0;                        // 0 top left, 1 top right, 2 bottom left, 3 bottom right
   int fps_cap = 30;                          // frame rate limit, 30 = the game's, 0 = unlimited
   bool skip_intro = false;                   // skip the logos and the autosave notice at start
-  uint32_t effects_off = 0;                  // bit n = game/graphics_effects.h kGraphicsEffects[n] off (fx_<key>=0)
-  bool detailed_logs = false;                // Game data > Logs: log_level debug, for bug reports
+  game::GraphicsOptions graphics;            // Settings > Graphics: quality_<key>=, fx_<key>= (game/graphics_effects.h)
+  bool detailed_logs = false;                // Report an issue > Logs: log_level debug, for bug reports
+  bool log_files = true;                     // Report an issue > Logs: off = no log files (memory/console only)
   uint32_t turbo = 0;                        // Turbo: held controls repeat (bit = PadControl)
   bool hide_cursor = true;                   // mouse cursor hides while it isn't moving, in game
   bool mute_background = false;              // no sound while the window isn't focused
@@ -155,11 +160,12 @@ const std::filesystem::path& LogFile();
 // Where mantra writes each traced frame (MANTRA_TRACE_DIR): one set in the
 // shell, else <Files folder>/traces.
 std::filesystem::path TraceDirectory();
-// Game data > Logs > Detailed logs: log_level debug, unless something else
-// set log_level.
+// Report an issue > Logs > Detailed logs: log_level debug, unless something else
+// set log_level. Off, the gpu category (Vulkan loader/driver chatter) only
+// logs warnings and errors; on, it logs debug messages too.
 void ApplyDetailedLogs(bool on);
 // Makes mantra trace the next frame into a file in TraceDirectory(): creates
-// the MANTRA_TRACE_TRIGGER file (Game data > Traces, the bind_trace key).
+// the MANTRA_TRACE_TRIGGER file (Report an issue > Traces, the bind_trace key).
 bool RequestTrace();
 // A trace this process asked for, or any not yet picked up, isn't done yet.
 bool TracePending();
@@ -200,6 +206,10 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   // need a restart wait for the next start). Nothing on the launcher's own
   // first page.
   void Back();
+  // The Achievements page (F7 in game, bind_achievements), and whether it's
+  // the one showing.
+  void ShowAchievements();
+  bool ShowingAchievements() const { return page_ == Page::kAchievements; }
   // The game Play started (another process) is running.
   bool PlayRunning() const { return game_.Running(); }
 
@@ -211,7 +221,7 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   void OnDraw(ImGuiIO& io) override;
 
  private:
-  enum class Page { kSaves, kControls, kAchievements, kSettings, kAbout };
+  enum class Page { kSaves, kControls, kAchievements, kSettings, kReport, kAbout };
   struct Image {
     std::unique_ptr<rex::ui::ImmediateTexture> texture;
     float width = 0, height = 0;
@@ -222,6 +232,9 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
     std::string name;
     std::string driver;  // e.g. "NVIDIA 580.95.05", "Intel open-source Mesa driver Mesa 25.2.3"
     std::string vulkan;  // the device's Vulkan version
+    // Features the game works around (Mali): "geometry shaders, ..."; empty
+    // when it has them all.
+    std::string missing;
   };
   struct Achievement {
     uint32_t id = 0, gamerscore = 0;
@@ -307,8 +320,10 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   void ScanSaves();
   void DrawSaves(float scale);
   void DrawShaders(float scale);  // Game data > Shaders
-  void DrawLogs(float scale);     // Game data > Logs
-  void DrawTraces(float scale);   // Game data > Traces
+  void DrawLogs(float scale);     // Report an issue > Logs
+  void DrawTraces(float scale);   // Report an issue > Traces
+  void DrawTraceButton();         // Report an issue > Report
+  void DrawReportBundle(float scale);  // Report an issue > Report
   // One frame traced by mantra: <date>_<time>_frame<N>.log in TraceDirectory().
   struct TraceEntry {
     std::filesystem::path file;
@@ -354,13 +369,60 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   void DrawAchievements(float scale);
   void DrawSystem(float scale);  // Settings > System
   void DrawAbout(float scale);
+  // Report an issue: one .zip with what a bug report needs (each part can be
+  // left out), and the frame trace.
+  void DrawReport(float scale);
+  // Version, OS, GPUs: About's Copy text, in English.
+  std::string SystemReportText() const;
+  struct ReportParts {
+    bool system = true;        // SystemReportText
+    bool settings = true;      // launcher.cfg
+    enum { kLast, kAll, kNone, kCustom };
+    int logs = kLast;    // last: the newest game log and launcher log
+    int traces = kLast;  // last: the newest frame trace (and its picture)
+    std::set<std::string> picked_logs, picked_traces;  // kCustom: file names
+    bool save = false;         // the save folder(s)
+  };
+  ReportParts report_parts_;
+  struct ReportJob {
+    enum State { kIdle, kRunning, kDone, kFailed };
+    std::atomic<int> state{kIdle};
+    std::thread worker;
+    std::mutex mutex;
+    std::string message;              // under mutex
+    std::filesystem::path zip;        // under mutex: the written report
+    void Join();
+  };
+  ReportJob report_job_;
+  // Game data > DLC: the add-ons, and the install running in the background.
+  struct DlcJob {
+    enum State { kIdle, kRunning, kDone, kFailed };
+    std::atomic<int> state{kIdle};
+    std::thread worker;
+    std::mutex mutex;
+    std::string message;  // under mutex
+    std::string current;  // under mutex: the package being installed
+    DlcProgress progress;
+    void Join();
+  };
+  DlcJob dlc_job_;
+  std::vector<DlcEntry> dlcs_;
+  double dlcs_checked_at_ = -10.0;
+  std::string dlc_message_;
+  void DrawDlc(float scale);
+  // Installs the add-on packages in `path` (a package, or a folder holding
+  // packages or extracted ones). False when there are none.
+  // After adding DLC: translate its shaders into the existing cache (false
+  // when that can't start now: no cache, a build running, the game running).
+  bool StartDlcShaderUpdate();
+  bool InstallDlc(const std::filesystem::path& path);
   void DrawGameFolder(float label_w, float scale);
   // Game data > Folders: where the game's files go (shader cache, logs...).
   void DrawFilesFolder(float label_w, float scale);
   void SetFilesFolder(const std::filesystem::path& folder);
   // The system's folder or file dialog. SDL answers on its own thread; the
   // pick is applied on the next frame.
-  enum class PickFor { kGame, kDiscImage, kFiles, kExtractTo, kShaderCache };
+  enum class PickFor { kGame, kDiscImage, kFiles, kExtractTo, kShaderCache, kDlcPackage, kDlcFolder };
   void Pick(PickFor what);
   void ApplyPicked();
   std::mutex picked_mutex_;
@@ -430,8 +492,8 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   int capture_slot_ = 0;            // 0 = primary key, 1 = alternate
   int controls_tab_ = 0;            // 0 test, 1 controller, 2 keyboard, 3 setup
   std::unique_ptr<ControllerSetup> setup_;  // while Controls > Setup is shown
-  enum { kSettingsSystem, kSettingsDisplay, kSettingsEnhancements };
-  enum { kSavesInfo, kSavesProgress, kSavesFolders, kSavesShaders, kSavesLogs, kSavesTraces };
+  enum { kSettingsSystem, kSettingsDisplay, kSettingsGraphics, kSettingsEnhancements };
+  enum { kSavesInfo, kSavesProgress, kSavesFolders, kSavesShaders, kSavesDlc };
   int settings_tab_request_ = -1;   // Settings tab to open on the next frame
   int saves_tab_request_ = -1;      // Saves tab to open on the next frame
   bool link_hovered_ = false;       // About's repository link, last frame
@@ -444,6 +506,7 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   uint32_t pad_capture_held_ = 0;   // controls already down when it started
   ShaderBuild& shader_build_ = SharedShaderBuild();
   size_t shaders_not_in_cache_ = 0;
+  bool dlc_shaders_missing_ = false;  // DLC added after the cache was built
   double shaders_checked_at_ = -10.0;
   // Settings > Logs, newest first (read every 2 s while shown).
   struct LogEntry {

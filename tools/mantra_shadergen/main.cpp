@@ -4,10 +4,11 @@
 //   mantra_shadergen --game <extracted dir> --out <cache file>
 //                    [--dumps <dir>]... [--hlsl <dir>] [--jobs N]
 //                    [--child-mem-mb N] [--child-timeout S] [--scan-only]
-//                    [--keep-work] [--only <hash>,<hash>...]
+//                    [--keep-work] [--only <hash>,<hash>...] [--dlc <dir>]...
 //
 // Sources: BCGame/CookedXbox360/GlobalShaderCache-Xbox360.bin and every .xxx
-// package (LZX-decompressed), including the LZX-compressed shader code in
+// package (LZX-decompressed), then the same in each --dlc folder (installed
+// downloadable content, which brings shaders of its own), including the LZX-compressed shader code in
 // each package's ShaderCache export (the material shaders). Each unique shader goes through XenosRecomp
 // (HLSL) and DXC (SPIR-V) in a child process, since XenosRecomp asserts
 // instead of reporting unsupported shaders. A child is this tool run again
@@ -722,6 +723,7 @@ int main(int argc, char** argv) {
   }
   fs::path game, out, hlsl_dir;
   std::vector<fs::path> dumps;  // --dumps, repeatable
+  std::vector<fs::path> dlcs;   // --dlc, repeatable (missing folders are skipped)
   unsigned jobs = 0;  // 0: pick from cores and available memory
   bool scan_only = false;
   bool keep_work = false;
@@ -762,6 +764,10 @@ int main(int argc, char** argv) {
       std::error_code ec;
       if (fs::is_directory(argv[i + 1], ec)) dumps.emplace_back(argv[i + 1]);
     }
+    else if (arg == "--dlc") {
+      std::error_code ec;
+      if (fs::is_directory(argv[i + 1], ec)) dlcs.emplace_back(argv[i + 1]);
+    }
     else if (arg == "--hlsl") hlsl_dir = argv[i + 1];
     else if (arg == "--scan-cache") scan_cache = argv[i + 1];
     else if (arg == "--parent") g_parent_pid = std::atoi(argv[i + 1]);
@@ -781,7 +787,7 @@ int main(int argc, char** argv) {
   if (game.empty() || out.empty()) {
     std::fprintf(stderr,
                  "usage: %s --game <extracted dir> --out <cache file> [--dumps <dir>]... "
-                 "[--update] [--requested-only] [--background] [--fresh] [--parent <pid>] [--scan-cache <file>] [--hlsl <dir>] [--jobs N] [--child-mem-mb N] [--child-timeout S]\n",
+                 "[--dlc <dir>]... [--update] [--requested-only] [--background] [--fresh] [--parent <pid>] [--scan-cache <file>] [--hlsl <dir>] [--jobs N] [--child-mem-mb N] [--child-timeout S]\n",
                  argv[0]);
     return 1;
   }
@@ -817,15 +823,39 @@ int main(int argc, char** argv) {
   uint32_t hits = 0;
   uint32_t packages = 0, failed_packages = 0, code_chunks = 0;
   std::vector<fs::path> package_paths;
-  for (const auto& entry : fs::recursive_directory_iterator(game)) {
-    if (entry.path().extension() == ".xxx") package_paths.push_back(entry.path());
+  // The game's global shader cache first, then each DLC's: a shader keeps the
+  // first source it was found in.
+  std::vector<fs::path> global_caches = {cooked / "GlobalShaderCache-Xbox360.bin"};
+  auto collect = [&](const fs::path& root, bool globals) {
+    std::vector<fs::path> found;
+    std::error_code ec;
+    for (auto it = fs::recursive_directory_iterator(root, ec);
+         !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
+      if (!it->is_regular_file(ec)) continue;
+      if (it->path().extension() == ".xxx") package_paths.push_back(it->path());
+      else if (globals && it->path().filename() == "GlobalShaderCache-Xbox360.bin")
+        found.push_back(it->path());
+    }
+    std::sort(found.begin(), found.end());
+    global_caches.insert(global_caches.end(), found.begin(), found.end());
+  };
+  collect(game, false);
+  std::sort(dlcs.begin(), dlcs.end());
+  for (const auto& dir : dlcs) {
+    const size_t before = package_paths.size();
+    collect(dir, true);
+    // Directory order isn't sorted everywhere: keep the result the same.
+    std::sort(package_paths.begin() + before, package_paths.end());
   }
-  const fs::path global_cache = cooked / "GlobalShaderCache-Xbox360.bin";
+  if (!dlcs.empty()) {
+    std::printf("downloadable content: %zu folder(s), %zu global shader caches\n", dlcs.size(),
+                global_caches.size() - 1);
+  }
   // What was found is kept next to the cache (shader_scan.bin), so later
   // builds (the launcher's, while the game runs) skip reading the packages.
   if (scan_cache.empty()) scan_cache = out.parent_path() / "shader_scan.bin";
   std::vector<fs::path> scanned_files = package_paths;
-  scanned_files.push_back(global_cache);
+  scanned_files.insert(scanned_files.end(), global_caches.begin(), global_caches.end());
   const uint64_t scan_signature = ScanSignature(scanned_files);
   ScanCounts counts;
   if (LoadScan(scan_cache, scan_signature, shaders, counts)) {
@@ -835,7 +865,9 @@ int main(int argc, char** argv) {
     code_chunks = counts.code_chunks;
     std::printf("read %s\n", scan_cache.string().c_str());
   } else {
-  ScanContainers(ReadFile(global_cache), global_cache.filename().string(), shaders, hits);
+  for (const auto& global_cache : global_caches) {
+    ScanContainers(ReadFile(global_cache), global_cache.filename().string(), shaders, hits);
+  }
   std::printf("GlobalShaderCache: %zu unique shaders\n", shaders.size());
   // The packages are independent: read them on `jobs` threads, each into its
   // own map, and merge the maps in directory order so the first package that

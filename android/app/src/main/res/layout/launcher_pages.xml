@@ -81,6 +81,40 @@
         </LinearLayout>
     </LinearLayout>
 
+    <!-- Game data › DLC: the add-ons, whether each is there, adding them (Dlc, DlcInstallService). -->
+    <LinearLayout
+        android:id="@+id/section_dlc"
+        style="@style/Section">
+        <TextView style="@style/Text.Paper.Hint"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/dlc_hint" />
+        <LinearLayout android:id="@+id/dlc_list"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:showDividers="middle"
+            android:divider="@drawable/section_gap" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <com.google.android.material.progressindicator.LinearProgressIndicator
+                android:id="@+id/dlc_progress"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="10dp" android:visibility="gone"
+                app:indicatorColor="@color/accent" app:trackColor="@color/field" />
+            <TextView android:id="@+id/dlc_status" style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="4dp" android:visibility="gone" />
+            <Button android:id="@+id/dlc_add" style="@style/Widget.Paper.Button"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/dlc_add" />
+            <TextView style="@style/Text.Paper.Label"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/folder" />
+            <TextView android:id="@+id/dlc_path" style="@style/Text.Paper.Path"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:textIsSelectable="true" />
+        </LinearLayout>
+    </LinearLayout>
+
     <!-- Game data › Shader cache: build it here or import one. -->
     <LinearLayout
         android:id="@+id/section_shaders"
@@ -151,7 +185,98 @@
             android:orientation="vertical" />
     </LinearLayout>
 
-    <!-- Game data › Logs: where they are, detailed logs, the list. -->
+    <!-- Report an issue › Report: one .zip with what a bug report needs
+         (each part can be left out), shared from here; the trace button first. -->
+    <LinearLayout
+        android:id="@+id/section_report"
+        style="@style/Section">
+        <TextView style="@style/Text.Paper.Hint"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/report_hint" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <TextView style="@style/Text.Paper.Heading"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/report_frame_trace" />
+            <TextView style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/traces_hint" />
+            <Button android:id="@+id/trace_now" style="@style/Widget.Paper.Button"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/trace_now" />
+            <TextView android:id="@+id/trace_status" style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/report_system"
+                style="@style/Widget.Paper.Switch" android:text="@string/report_system" android:checked="true" />
+            <TextView style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/report_system_hint" />
+            <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/report_settings"
+                style="@style/Widget.Paper.Switch" android:text="@string/report_settings" android:checked="true" />
+            <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/report_save"
+                style="@style/Widget.Paper.Switch" android:text="@string/report_save" />
+            <TextView style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/report_save_hint" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <TextView style="@style/Text.Paper.Heading"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/section_logs" />
+            <com.google.android.material.chip.ChipGroup android:id="@+id/report_logs_chips"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                app:singleSelection="true" app:selectionRequired="true">
+                <com.google.android.material.chip.Chip android:id="@+id/report_logs_last" style="@style/Widget.Paper.Chip" android:text="@string/report_last" />
+                <com.google.android.material.chip.Chip android:id="@+id/report_logs_all" style="@style/Widget.Paper.Chip" android:text="@string/report_all" />
+                <com.google.android.material.chip.Chip android:id="@+id/report_logs_none" style="@style/Widget.Paper.Chip" android:text="@string/report_none" />
+                <com.google.android.material.chip.Chip android:id="@+id/report_logs_custom" style="@style/Widget.Paper.Chip" android:text="@string/report_custom" />
+            </com.google.android.material.chip.ChipGroup>
+            <TextView android:id="@+id/report_logs_hint" style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content" />
+            <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/report_detailed_logs"
+                style="@style/Widget.Paper.Switch" android:text="@string/detailed_logs" />
+            <TextView style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/report_detailed_hint" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <TextView style="@style/Text.Paper.Heading"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/section_traces" />
+            <com.google.android.material.chip.ChipGroup android:id="@+id/report_traces_chips"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                app:singleSelection="true" app:selectionRequired="true">
+                <com.google.android.material.chip.Chip android:id="@+id/report_traces_last" style="@style/Widget.Paper.Chip" android:text="@string/report_last" />
+                <com.google.android.material.chip.Chip android:id="@+id/report_traces_all" style="@style/Widget.Paper.Chip" android:text="@string/report_all" />
+                <com.google.android.material.chip.Chip android:id="@+id/report_traces_none" style="@style/Widget.Paper.Chip" android:text="@string/report_none" />
+                <com.google.android.material.chip.Chip android:id="@+id/report_traces_custom" style="@style/Widget.Paper.Chip" android:text="@string/report_custom" />
+            </com.google.android.material.chip.ChipGroup>
+            <TextView android:id="@+id/report_traces_hint" style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:orientation="horizontal">
+                <Button android:id="@+id/report_make" style="@style/Widget.Paper.Button"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginEnd="8dp" android:text="@string/report_make" />
+                <Button android:id="@+id/report_share" style="@style/Widget.Paper.Toggle"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="@string/log_share" android:visibility="gone" />
+            </LinearLayout>
+            <TextView android:id="@+id/report_status" style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:textIsSelectable="true" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Report an issue › Logs: where they are, detailed logs, the list. -->
     <LinearLayout
         android:id="@+id/section_logs"
         style="@style/Section">
@@ -183,6 +308,11 @@
             <TextView style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:text="@string/detailed_logs_hint" />
+            <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/log_files"
+                style="@style/Widget.Paper.Switch" android:text="@string/log_files" />
+            <TextView style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/log_files_hint" />
         </LinearLayout>
         <LinearLayout android:id="@+id/logs_list"
             android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -191,22 +321,11 @@
             android:divider="@drawable/menu_gap" />
     </LinearLayout>
 
-    <!-- Game data › Traces: one frame's renderer log (and picture) for bug
+    <!-- Report an issue › Traces: one frame's renderer log (and picture) for bug
          reports, as the desktop's; in game: Back › Trace. -->
     <LinearLayout
         android:id="@+id/section_traces"
         style="@style/Section">
-        <TextView style="@style/Text.Paper.Hint"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="@string/traces_hint" />
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:orientation="vertical">
-            <Button android:id="@+id/trace_now" style="@style/Widget.Paper.Button"
-                android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="@string/trace_now" />
-            <TextView android:id="@+id/trace_status" style="@style/Text.Paper.Hint"
-                android:layout_width="match_parent" android:layout_height="wrap_content" />
-        </LinearLayout>
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="vertical">
             <TextView style="@style/Text.Paper.Label"
@@ -386,6 +505,23 @@
             <Button android:id="@+id/vibration_test" style="@style/Widget.Paper.Button"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:text="@string/vibration_test" />
+        </LinearLayout>
+        <!-- Button prompts: the game's Xbox 360 or PlayStation 3 glyphs, and the touch
+             controls' (button_prompts= in launcher.cfg, game/button_prompts.h). -->
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <TextView style="@style/Text.Paper.Heading"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/button_prompts" />
+            <com.google.android.material.chip.ChipGroup android:id="@+id/prompts_chips"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                app:singleSelection="true" app:selectionRequired="true">
+                <com.google.android.material.chip.Chip android:id="@+id/prompts_xbox" style="@style/Widget.Paper.Chip" android:text="Xbox 360" />
+                <com.google.android.material.chip.Chip android:id="@+id/prompts_ps3" style="@style/Widget.Paper.Chip" android:text="PlayStation 3" />
+            </com.google.android.material.chip.ChipGroup>
+            <TextView style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/button_prompts_hint" />
         </LinearLayout>
         <!-- Turbo: held buttons repeat (turbo=a,b,... in launcher.cfg, pad_remap.cpp). -->
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -631,6 +767,117 @@
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:text="@string/screen_padding_hint" />
         </LinearLayout>
+        <!-- No V-Sync switch: Android always presents in step with the screen (ApplyLauncherDefaults). -->
+    </LinearLayout>
+
+    <!-- Settings › Graphics: the game's [SystemSettings] (src/game/graphics_effects.h):
+         quality levels (launcher.cfg quality_<key>) and effects (fx_<key>), at the next start. -->
+    <LinearLayout
+        android:id="@+id/section_graphics"
+        style="@style/Section">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <TextView style="@style/Text.Paper.Heading"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/quality_textures" />
+            <com.google.android.material.chip.ChipGroup
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                app:singleSelection="true" app:selectionRequired="true">
+                <com.google.android.material.chip.Chip android:id="@+id/quality_textures_low" style="@style/Widget.Paper.Chip"
+                    android:text="@string/quality_low" />
+                <com.google.android.material.chip.Chip android:id="@+id/quality_textures_medium" style="@style/Widget.Paper.Chip"
+                    android:text="@string/quality_medium" />
+                <com.google.android.material.chip.Chip android:id="@+id/quality_textures_high" style="@style/Widget.Paper.Chip"
+                    android:text="@string/quality_high" />
+            </com.google.android.material.chip.ChipGroup>
+            <TextView style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/quality_textures_hint" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <TextView style="@style/Text.Paper.Heading"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/quality_filtering" />
+            <com.google.android.material.chip.ChipGroup
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                app:singleSelection="true" app:selectionRequired="true">
+                <com.google.android.material.chip.Chip android:id="@+id/quality_filtering_low" style="@style/Widget.Paper.Chip"
+                    android:text="@string/quality_low" />
+                <com.google.android.material.chip.Chip android:id="@+id/quality_filtering_medium" style="@style/Widget.Paper.Chip"
+                    android:text="@string/quality_medium" />
+                <com.google.android.material.chip.Chip android:id="@+id/quality_filtering_high" style="@style/Widget.Paper.Chip"
+                    android:text="@string/quality_high" />
+                <com.google.android.material.chip.Chip android:id="@+id/quality_filtering_ultra" style="@style/Widget.Paper.Chip"
+                    android:text="@string/quality_ultra" />
+            </com.google.android.material.chip.ChipGroup>
+            <TextView style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/quality_filtering_hint" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <TextView style="@style/Text.Paper.Heading"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/quality_models" />
+            <com.google.android.material.chip.ChipGroup
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                app:singleSelection="true" app:selectionRequired="true">
+                <com.google.android.material.chip.Chip android:id="@+id/quality_models_low" style="@style/Widget.Paper.Chip"
+                    android:text="@string/quality_low" />
+                <com.google.android.material.chip.Chip android:id="@+id/quality_models_medium" style="@style/Widget.Paper.Chip"
+                    android:text="@string/quality_medium" />
+                <com.google.android.material.chip.Chip android:id="@+id/quality_models_high" style="@style/Widget.Paper.Chip"
+                    android:text="@string/quality_high" />
+            </com.google.android.material.chip.ChipGroup>
+            <TextView style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/quality_models_hint" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <TextView style="@style/Text.Paper.Heading"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/quality_draw_distance" />
+            <com.google.android.material.chip.ChipGroup
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                app:singleSelection="true" app:selectionRequired="true">
+                <com.google.android.material.chip.Chip android:id="@+id/quality_draw_distance_low" style="@style/Widget.Paper.Chip"
+                    android:text="@string/quality_low" />
+                <com.google.android.material.chip.Chip android:id="@+id/quality_draw_distance_medium" style="@style/Widget.Paper.Chip"
+                    android:text="@string/quality_medium" />
+                <com.google.android.material.chip.Chip android:id="@+id/quality_draw_distance_high" style="@style/Widget.Paper.Chip"
+                    android:text="@string/quality_high" />
+                <com.google.android.material.chip.Chip android:id="@+id/quality_draw_distance_ultra" style="@style/Widget.Paper.Chip"
+                    android:text="@string/quality_ultra" />
+            </com.google.android.material.chip.ChipGroup>
+            <TextView style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/quality_draw_distance_hint" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <TextView style="@style/Text.Paper.Heading"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/quality_shadows" />
+            <com.google.android.material.chip.ChipGroup
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                app:singleSelection="true" app:selectionRequired="true">
+                <com.google.android.material.chip.Chip android:id="@+id/quality_shadows_off" style="@style/Widget.Paper.Chip"
+                    android:text="@string/quality_off" />
+                <com.google.android.material.chip.Chip android:id="@+id/quality_shadows_low" style="@style/Widget.Paper.Chip"
+                    android:text="@string/quality_low" />
+                <com.google.android.material.chip.Chip android:id="@+id/quality_shadows_medium" style="@style/Widget.Paper.Chip"
+                    android:text="@string/quality_medium" />
+                <com.google.android.material.chip.Chip android:id="@+id/quality_shadows_high" style="@style/Widget.Paper.Chip"
+                    android:text="@string/quality_high" />
+                <com.google.android.material.chip.Chip android:id="@+id/quality_shadows_ultra" style="@style/Widget.Paper.Chip"
+                    android:text="@string/quality_ultra" />
+            </com.google.android.material.chip.ChipGroup>
+            <TextView style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/quality_shadows_hint" />
+        </LinearLayout>
         <!-- Effects: the game's [SystemSettings] switches (src/game/graphics_effects.h), at the next start. -->
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="vertical">
@@ -645,8 +892,6 @@
                 style="@style/Widget.Paper.Switch" android:text="@string/fx_motion_blur" />
             <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/fx_radial_blur"
                 style="@style/Widget.Paper.Switch" android:text="@string/fx_radial_blur" />
-            <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/fx_shadows"
-                style="@style/Widget.Paper.Switch" android:text="@string/fx_shadows" />
             <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/fx_ambient_occlusion"
                 style="@style/Widget.Paper.Switch" android:text="@string/fx_ambient_occlusion" />
             <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/fx_light_shafts"
@@ -659,7 +904,6 @@
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:text="@string/effects_hint" />
         </LinearLayout>
-        <!-- No V-Sync switch: Android always presents in step with the screen (ApplyLauncherDefaults). -->
     </LinearLayout>
 
     <!-- Settings › GPU driver (Android only): a custom Vulkan driver for

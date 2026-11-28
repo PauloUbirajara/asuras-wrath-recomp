@@ -10,6 +10,7 @@
 #   ./build.sh --windows        build for Windows x64 from Linux (clang + lld-link with
 #                               Microsoft's SDK from tools/setup_windows_cross.sh;
 #                               needs the Linux build first, for its codegen tool)
+#   ./build.sh --windows-arm64  the same for Windows on ARM (ARM64)
 #   ./build.sh --arm64          build for Linux ARM64 from Linux x86-64 (clang + lld
 #                               against tools/setup_linux_arm64_cross.sh's sysroot;
 #                               needs the x86-64 build first, for its codegen tool;
@@ -19,7 +20,7 @@
 #                               first one also builds DXC there, ~30+ min on a Pi).
 #   ./build.sh --all            every build in turn, for packaging (tools/package.sh
 #                               --all): Linux x86-64 (portable), Linux ARM64, Windows
-#                               and Android; one that fails is reported and the
+#                               (x64 and ARM64) and Android; one that fails is reported and the
 #                               others still run
 #   ./build.sh --android        the Android APKs (one per ABI plus a universal one;
 #                               tools/package.sh --android; ASURA_ABIS=arm64-v8a for one;
@@ -40,6 +41,7 @@ CODEGEN=false
 CLEAN=false
 CPU_CHECK=true
 WINDOWS=false
+WINDOWS_ARM64=false
 ANDROID=false
 ARM64=false
 ALL=false
@@ -54,10 +56,11 @@ for arg in "$@"; do
     --clean) CLEAN=true ;;
     --skip-cpu-check) CPU_CHECK=false ;;
     --windows) WINDOWS=true ;;
+    --windows-arm64) WINDOWS=true; WINDOWS_ARM64=true ;;
     --android) ANDROID=true ;;
     --arm64) ARM64=true ;;
     --all) ALL=true ;;
-    -h|--help) sed -n '2,29p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
     *) echo "[!] Unknown argument: $arg" >&2; exit 1 ;;
   esac
   case "$arg" in --debug|--relwithdebinfo|--release|--codegen|--clean) PASS+=("$arg") ;; esac
@@ -73,7 +76,7 @@ if $ALL; then
   failed=()
   case "$(uname -m)" in
     aarch64|arm64) kinds=(native) ;;  # the cross builds need an x86-64 machine
-    *) kinds=(linux arm64 windows android) ;;
+    *) kinds=(linux arm64 windows windows-arm64 android) ;;
   esac
   for kind in "${kinds[@]}"; do
     echo "[+] === $kind ==="
@@ -150,7 +153,14 @@ if $NATIVE_ARM64 && ! $WINDOWS; then
   tools/build_dxc_android.sh linux-arm64
 fi
 if $WINDOWS; then
+  if $ARM64; then
+    echo "[!] For Windows on ARM use --windows-arm64" >&2
+    exit 1
+  fi
   PRESET="win-amd64-$CONFIG-cross"
+  $WINDOWS_ARM64 && PRESET="win-arm64-$CONFIG-cross"
+  # Made for other PCs: the portable baseline, not this machine's CPU.
+  PORTABLE=true
   if [ ! -d out/toolchain/xwin/sdk ]; then
     echo "[!] No Windows SDK yet: run tools/setup_windows_cross.sh first" >&2
     exit 1
@@ -179,7 +189,7 @@ CXX="${CXX:-clang++-20}"
 # --- CPU flags ---------------------------------------------------------------
 cpu_has() { grep -m1 '^flags' /proc/cpuinfo | grep -qw "$1"; }
 
-if $ARM64 || { $NATIVE_ARM64 && $PORTABLE; }; then
+if $ARM64 || $WINDOWS_ARM64 || { $NATIVE_ARM64 && $PORTABLE && ! $WINDOWS; }; then
   # Any ARMv8 CPU (Raspberry Pi 4 and up); NEON is part of the baseline.
   CPU_FLAGS="-march=armv8-a"
 elif $NATIVE_ARM64; then

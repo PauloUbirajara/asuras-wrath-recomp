@@ -186,13 +186,27 @@
     </LinearLayout>
 
     <!-- Report an issue › Report: one .zip with what a bug report needs
-         (each part can be left out), shared from here; and the trace button. -->
+         (each part can be left out), shared from here; the trace button first. -->
     <LinearLayout
         android:id="@+id/section_report"
         style="@style/Section">
         <TextView style="@style/Text.Paper.Hint"
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:text="@string/report_hint" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <TextView style="@style/Text.Paper.Heading"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/report_frame_trace" />
+            <TextView style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/traces_hint" />
+            <Button android:id="@+id/trace_now" style="@style/Widget.Paper.Button"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/trace_now" />
+            <TextView android:id="@+id/trace_status" style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content" />
+        </LinearLayout>
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="vertical">
             <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/report_system"
@@ -259,20 +273,6 @@
             <TextView android:id="@+id/report_status" style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:textIsSelectable="true" />
-        </LinearLayout>
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:orientation="vertical">
-            <TextView style="@style/Text.Paper.Heading"
-                android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="@string/report_frame_trace" />
-            <TextView style="@style/Text.Paper.Hint"
-                android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:text="@string/traces_hint" />
-            <Button android:id="@+id/trace_now" style="@style/Widget.Paper.Button"
-                android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="@string/trace_now" />
-            <TextView android:id="@+id/trace_status" style="@style/Text.Paper.Hint"
-                android:layout_width="match_parent" android:layout_height="wrap_content" />
         </LinearLayout>
     </LinearLayout>
 

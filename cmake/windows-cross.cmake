@@ -1,17 +1,31 @@
-# Toolchain: build for Windows x64 on Linux, with clang targeting the MSVC
+# Toolchain: build for Windows x64 (or ARM64) on Linux, with clang targeting the MSVC
 # ABI (what the SDK's Windows code and DXC's import library expect; MinGW
 # can't build the SDK's __try/__except) and lld-link.
 #
 # The Microsoft C runtime and Windows SDK come from xwin (not redistributable,
 # so not in the repo); tools/setup_windows_cross.sh downloads them to
 # out/toolchain/xwin. Use the preset: cmake --preset win-amd64-release-cross
+# (win-arm64-release-cross for Windows on ARM).
 #
+#   WINDOWS_CROSS_ARCH  AMD64 (default) or ARM64
 #   XWIN_DIR       the xwin "splat" folder (default <repo>/out/toolchain/xwin)
 #   LLVM_SUFFIX    clang/lld name suffix (default -20: clang-20, lld-link)
 #   REXGLUE_HOST_TOOL  the Linux rexglue codegen tool (CMakeLists.txt)
 set(CMAKE_SYSTEM_NAME Windows)
 set(CMAKE_SYSTEM_VERSION 10.0)
-set(CMAKE_SYSTEM_PROCESSOR AMD64)
+if(NOT WINDOWS_CROSS_ARCH)
+  set(WINDOWS_CROSS_ARCH AMD64)
+endif()
+if(WINDOWS_CROSS_ARCH STREQUAL "ARM64")
+  set(_triple aarch64-pc-windows-msvc)
+  set(_libarch aarch64)
+elseif(WINDOWS_CROSS_ARCH STREQUAL "AMD64")
+  set(_triple x86_64-pc-windows-msvc)
+  set(_libarch x86_64)
+else()
+  message(FATAL_ERROR "WINDOWS_CROSS_ARCH must be AMD64 or ARM64, not ${WINDOWS_CROSS_ARCH}")
+endif()
+set(CMAKE_SYSTEM_PROCESSOR ${WINDOWS_CROSS_ARCH})
 
 get_filename_component(_repo "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 if(NOT XWIN_DIR)
@@ -20,11 +34,12 @@ endif()
 if(NOT DEFINED LLVM_SUFFIX)
   set(LLVM_SUFFIX "-20")
 endif()
-if(NOT EXISTS "${XWIN_DIR}/crt/include" OR NOT EXISTS "${XWIN_DIR}/sdk/include/um")
-  message(FATAL_ERROR "No Windows SDK in ${XWIN_DIR}: run tools/setup_windows_cross.sh")
+if(NOT EXISTS "${XWIN_DIR}/crt/include" OR NOT EXISTS "${XWIN_DIR}/sdk/include/um" OR
+   NOT EXISTS "${XWIN_DIR}/crt/lib/${_libarch}")
+  message(FATAL_ERROR "No Windows SDK (${_libarch}) in ${XWIN_DIR}: run tools/setup_windows_cross.sh")
 endif()
 # try_compile projects get a fresh cache: pass these through.
-set(CMAKE_TRY_COMPILE_PLATFORM_VARIABLES XWIN_DIR LLVM_SUFFIX)
+set(CMAKE_TRY_COMPILE_PLATFORM_VARIABLES XWIN_DIR LLVM_SUFFIX WINDOWS_CROSS_ARCH)
 
 find_program(_clang NAMES clang${LLVM_SUFFIX} clang REQUIRED)
 find_program(_clangxx NAMES clang++${LLVM_SUFFIX} clang++ REQUIRED)
@@ -35,8 +50,9 @@ find_program(_lld NAMES lld-link${LLVM_SUFFIX} lld-link REQUIRED)
 
 set(CMAKE_C_COMPILER "${_clang}")
 set(CMAKE_CXX_COMPILER "${_clangxx}")
-set(CMAKE_C_COMPILER_TARGET x86_64-pc-windows-msvc)
-set(CMAKE_CXX_COMPILER_TARGET x86_64-pc-windows-msvc)
+set(CMAKE_C_COMPILER_TARGET ${_triple})
+set(CMAKE_CXX_COMPILER_TARGET ${_triple})
+set(CMAKE_ASM_COMPILER_TARGET ${_triple})  # the SDK's FFmpeg .S files (ARM64)
 set(CMAKE_RC_COMPILER "${_rc}")
 set(CMAKE_AR "${_ar}")
 set(CMAKE_LINKER "${_lld}")
@@ -74,7 +90,7 @@ set(CMAKE_RC_FLAGS_INIT "${_rc_flags}")
 # need tools/setup_windows_cross.sh --debug-libs.
 set(CMAKE_TRY_COMPILE_CONFIGURATION Release)
 set(_link "")
-foreach(_dir crt/lib/x86_64 sdk/lib/um/x86_64 sdk/lib/ucrt/x86_64)
+foreach(_dir crt/lib/${_libarch} sdk/lib/um/${_libarch} sdk/lib/ucrt/${_libarch})
   string(APPEND _link " -L\"${XWIN_DIR}/${_dir}\"")
 endforeach()
 set(CMAKE_EXE_LINKER_FLAGS_INIT "${_link}")

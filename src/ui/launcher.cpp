@@ -4914,6 +4914,10 @@ void LauncherDialog::DrawReportBundle(float scale) {
                    "the project's page, with what you did and what went wrong."));
   ImGui::PopTextWrapPos();
 
+  // First, since a trace has to be taken before the report that includes it.
+  SubHeading(HeadingFont(), T("Frame trace"), scale);
+  DrawTraceButton();
+
   SubHeading(HeadingFont(), T("What goes in"), scale);
   ReportParts& parts = report_parts_;
   auto part = [&](const char* id, const char* text, bool* on, const char* hint) {
@@ -5090,9 +5094,6 @@ void LauncherDialog::DrawReportBundle(float scale) {
       }
     }
   }
-
-  SubHeading(HeadingFont(), T("Frame trace"), scale);
-  DrawTraceButton();
 }
 
 void LauncherDialog::DrawSaves(float scale) {

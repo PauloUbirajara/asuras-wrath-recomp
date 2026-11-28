@@ -18,19 +18,22 @@
 #                                    on HEAD without its "v", else the commit)
 #   tools/package.sh --clean         delete earlier packages in out/package first
 #   tools/package.sh --windows       package the Windows build made on Linux
-#                                    (./build.sh --windows) as a .zip instead
+#                                    (./build.sh --windows) as a .zip instead; on
+#                                    x86-64 also the Windows ARM64 one
+#                                    (./build.sh --windows-arm64); --no-arm64 skips it
+#   tools/package.sh --windows-arm64 only the Windows ARM64 .zip
 #   tools/package.sh --arm64         package the Linux ARM64 build made on Linux
 #                                    (./build.sh --arm64); --appimage works too
 #   tools/package.sh --android       the APKs from ./build.sh --android instead
 #                                    (universal, arm64-v8a, x86_64)
 #   tools/package.sh --all           all of them: Linux .tar.gz + AppImage (x86-64
-#                                    and ARM64), Windows .zip and the APKs (each from its
+#                                    and ARM64), Windows .zips (x64 and ARM64) and the APKs (each from its
 #                                    existing build; one missing is reported and
 #                                    the others are still made)
 #
 # Writes out/package/asuras-wrath-recomp-<version>-linux-x86_64.tar.gz (and
-# .AppImage) plus SHA256SUMS-linux (SHA256SUMS-windows, SHA256SUMS-android for the
-# others); the staging folders are removed afterwards.
+# .AppImage) plus SHA256SUMS-linux (SHA256SUMS-windows, SHA256SUMS-windows-arm64,
+# SHA256SUMS-android for the others); the staging folders are removed afterwards.
 #
 # The default build is tuned for your CPU (-march=native) and may crash on
 # other CPUs: build with ./build.sh --portable first for a package to share.
@@ -42,6 +45,7 @@ APPIMAGE=false
 STRIP=true
 CLEAN=false
 WINDOWS=false
+WIN_ARM64=false
 ANDROID=false
 ARM64=false
 NO_ARM64=false
@@ -55,13 +59,14 @@ while [ $# -gt 0 ]; do
     --no-strip) STRIP=false; PASS+=(--no-strip) ;;
     --build-dir) BUILD_DIR="$(cd "$2" && pwd)"; BUILD_DIR_SET=true; shift ;;
     --windows) WINDOWS=true ;;
+    --windows-arm64) WINDOWS=true; WIN_ARM64=true ;;
     --android) ANDROID=true ;;
     --arm64) ARM64=true ;;
     --no-arm64) NO_ARM64=true ;;
     --all) ALL=true ;;
     --version) VERSION="$2"; shift ;;
     --clean) CLEAN=true ;;
-    -h|--help) sed -n '2,36p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,40p' "$0"; exit 0 ;;
     *) echo "[!] Unknown argument: $1" >&2; exit 1 ;;
   esac
   shift
@@ -82,7 +87,7 @@ if [ -z "${ASURA_PACKAGE_ALL:-}" ] &&
   echo "[!] The checkout has uncommitted changes: the package is not exactly $VERSION."
 fi
 OUT="$REPO_ROOT/out/package"
-WORK="$OUT/.work"  # staging, removed at the end
+WORK="$OUT/.work.$$"  # staging, removed at the end (one per run: runs can overlap)
 STAGE="$WORK/$NAME"
 ARCH=x86_64
 STRIP_TOOL=strip
@@ -107,7 +112,7 @@ mkdir -p "$OUT"
 # One run of this script per package, all with the same version.
 if $ALL; then
   failed=()
-  for kind in linux arm64 windows android; do
+  for kind in linux arm64 windows windows-arm64 android; do
     echo "[+] --- $kind ---"
     case "$kind" in
       linux) args=(--appimage) ;;
@@ -161,13 +166,20 @@ fi
 
 # --- Windows (.zip) ---------------------------------------------------------------
 if $WINDOWS; then
-  $BUILD_DIR_SET || BUILD_DIR="$REPO_ROOT/out/build/win-amd64-release-cross"
-  BASE="$NAME-$VERSION-windows-x86_64"
-  [ -f "$BUILD_DIR/asura_wrath.exe" ] || { echo "[!] No build in $BUILD_DIR (run ./build.sh --windows)" >&2; exit 1; }
-  check_fresh "$BUILD_DIR/asura_wrath.exe" "./build.sh --windows"
+  if $WIN_ARM64; then
+    WIN_PRESET=win-arm64-release-cross WIN_ARCH=arm64 WIN_LABEL=ARM64 WIN_BUILD="./build.sh --windows-arm64"
+    SUMS=SHA256SUMS-windows-arm64
+  else
+    WIN_PRESET=win-amd64-release-cross WIN_ARCH=x86_64 WIN_LABEL=x64 WIN_BUILD="./build.sh --windows"
+    SUMS=SHA256SUMS-windows
+  fi
+  $BUILD_DIR_SET || BUILD_DIR="$REPO_ROOT/out/build/$WIN_PRESET"
+  BASE="$NAME-$VERSION-windows-$WIN_ARCH"
+  [ -f "$BUILD_DIR/asura_wrath.exe" ] || { echo "[!] No build in $BUILD_DIR (run $WIN_BUILD)" >&2; exit 1; }
+  check_fresh "$BUILD_DIR/asura_wrath.exe" "$WIN_BUILD"
   if grep -q -- "-march=native" "$BUILD_DIR/CMakeCache.txt" 2>/dev/null; then
     echo "[!] $BUILD_DIR was built for your CPU (-march=native): the package may not"
-    echo "    run on other CPUs. Use ./build.sh --windows --portable for a package to share."
+    echo "    run on other CPUs. Build it again with $WIN_BUILD (now always portable)."
   fi
   rm -rf "$STAGE"
   mkdir -p "$STAGE"
@@ -180,8 +192,9 @@ if $WINDOWS; then
     [ -e "$STAGE/$(basename "$f")" ] || cp -L "$f" "$STAGE/"
   done
   cp -r "$REPO_ROOT/assets" "$STAGE/assets"
-  sed 's/$/\r/' > "$STAGE/README.txt" <<'TXT'
-Asura's Wrath Recompiled (Windows x86-64)
+  sed -e "s/@LABEL@/$WIN_LABEL/g" -e "s/@REDIST@/${WIN_LABEL,,}/g" -e 's/$/\r/' \
+    > "$STAGE/README.txt" <<'TXT'
+Asura's Wrath Recompiled (Windows @LABEL@)
 
 You need your own copy of the game, extracted (or drop the .iso on the
 launcher window to extract it).
@@ -192,10 +205,10 @@ Start asura_wrath.exe. In the launcher:
   Game data > Shaders  Build, once (about 10 minutes)
   Play
 
-Needs Windows 10 or 11 (x64) and a Vulkan 1.3 driver (current AMD, NVIDIA or
-Intel drivers).
+Needs Windows 10 or 11 (@LABEL@) and a Vulkan 1.3 driver (current AMD, NVIDIA,
+Intel or Qualcomm drivers).
 If it says MSVCP140.dll or VCRUNTIME140.dll is missing, install the Microsoft
-Visual C++ Redistributable (x64): https://aka.ms/vs/17/release/vc_redist.x64.exe
+Visual C++ Redistributable (@LABEL@): https://aka.ms/vs/17/release/vc_redist.@REDIST@.exe
 Files: everything the game makes (saves, shader and pipeline caches in cache\,
 logs in logs\) goes in Documents\asura_wrath_recomp, or the folder chosen in
 Game data > Folders > Files folder.
@@ -205,8 +218,18 @@ TXT
   rm -f "$ZIP"
   (cd "$WORK" && zip -qr9 "$ZIP" "$NAME")
   echo "[+] $ZIP ($(du -h "$ZIP" | cut -f1))"
-  (cd "$OUT" && sha256sum "$BASE.zip" > "SHA256SUMS-windows")
-  echo "[+] $OUT/SHA256SUMS-windows"
+  (cd "$OUT" && sha256sum "$BASE.zip" > "$SUMS")
+  echo "[+] $OUT/$SUMS"
+  # --windows on x86-64: the ARM64 zip too, by a second run of this script.
+  if ! $WIN_ARM64 && [ "$(uname -m)" = x86_64 ] && ! $NO_ARM64 && ! $BUILD_DIR_SET &&
+    [ -z "${ASURA_PACKAGE_ALL:-}" ]; then
+    echo "[+] --- Windows ARM64 ---"
+    rm -rf "$WORK"
+    if ! ASURA_PACKAGE_ALL=1 "$0" --windows-arm64 --version "$VERSION" "${PASS[@]}"; then
+      echo "[!] The x64 zip is made; the ARM64 one is not (see above, or --no-arm64)" >&2
+      exit 1
+    fi
+  fi
   exit 0
 fi
 

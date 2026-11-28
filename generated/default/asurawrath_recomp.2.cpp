@@ -31808,6 +31808,37 @@ DEFINE_REX_FUNC(sub_82D0B768) {
 	return;
 }
 
+DEFINE_REX_FUNC(sub_82D0B900) {
+	REX_FUNC_PROLOGUE();
+	// lwz r11,0(r4)
+	ctx.r11.u64 = REX_LOAD_U32(ctx.r4.u32 + 0);
+	// addi r10,r3,328
+	ctx.r10.s64 = ctx.r3.s64 + 328;
+	// lwz r6,0(r3)
+	ctx.r6.u64 = REX_LOAD_U32(ctx.r3.u32 + 0);
+	// stw r11,328(r3)
+	REX_STORE_U32(ctx.r3.u32 + 328, ctx.r11.u32);
+	// lwz r5,476(r6)
+	ctx.r5.u64 = REX_LOAD_U32(ctx.r6.u32 + 476);
+	// lwz r9,4(r4)
+	ctx.r9.u64 = REX_LOAD_U32(ctx.r4.u32 + 4);
+	// stw r9,332(r3)
+	REX_STORE_U32(ctx.r3.u32 + 332, ctx.r9.u32);
+	// lwz r8,8(r4)
+	ctx.r8.u64 = REX_LOAD_U32(ctx.r4.u32 + 8);
+	// mtctr r5
+	ctx.ctr.u64 = ctx.r5.u64;
+	// stw r8,336(r3)
+	REX_STORE_U32(ctx.r3.u32 + 336, ctx.r8.u32);
+	// lwz r7,12(r4)
+	ctx.r7.u64 = REX_LOAD_U32(ctx.r4.u32 + 12);
+	// stw r7,340(r3)
+	REX_STORE_U32(ctx.r3.u32 + 340, ctx.r7.u32);
+	// bctr 
+	REX_CALL_INDIRECT_FUNC(ctx.ctr.u32);
+	return;
+}
+
 DEFINE_REX_FUNC(sub_82D0BB88) {
 	REX_FUNC_PROLOGUE();
 	PPCRegister temp{};

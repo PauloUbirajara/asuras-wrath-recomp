@@ -27197,21 +27197,6 @@ loc_82B7BEF0:
 	return;
 }
 
-DEFINE_REX_FUNC(sub_82B90474) {
-	REX_FUNC_PROLOGUE();
-	// lwz r3,4(r3)
-	ctx.r3.u64 = REX_LOAD_U32(ctx.r3.u32 + 4);
-	// lwz r11,0(r3)
-	ctx.r11.u64 = REX_LOAD_U32(ctx.r3.u32 + 0);
-	// lwz r10,0(r11)
-	ctx.r10.u64 = REX_LOAD_U32(ctx.r11.u32 + 0);
-	// mtctr r10
-	ctx.ctr.u64 = ctx.r10.u64;
-	// bctr 
-	REX_CALL_INDIRECT_FUNC(ctx.ctr.u32);
-	return;
-}
-
 DEFINE_REX_FUNC(sub_82B90D98) {
 	REX_FUNC_PROLOGUE();
 	PPCRegister temp{};
@@ -28237,6 +28222,23 @@ DEFINE_REX_FUNC(sub_82BF1DD8) {
 	ctx.r7.u64 = ctx.r8.u64;
 	// b 0x82c11a18
 	sub_82C11A18(ctx, base);
+	return;
+}
+
+DEFINE_REX_FUNC(sub_82BF1F50) {
+	REX_FUNC_PROLOGUE();
+	// mr r3,r4
+	ctx.r3.u64 = ctx.r4.u64;
+	// mr r4,r5
+	ctx.r4.u64 = ctx.r5.u64;
+	// mr r7,r8
+	ctx.r7.u64 = ctx.r8.u64;
+	// mr r8,r9
+	ctx.r8.u64 = ctx.r9.u64;
+	// mr r5,r6
+	ctx.r5.u64 = ctx.r6.u64;
+	// b 0x82c1de08
+	sub_82C1DE08(ctx, base);
 	return;
 }
 

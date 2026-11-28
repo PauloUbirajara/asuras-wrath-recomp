@@ -8921,6 +8921,69 @@ loc_822851B4:
 	return;
 }
 
+DEFINE_REX_FUNC(sub_8243C7E8) {
+	REX_FUNC_PROLOGUE();
+	PPCRegister temp{};
+	// lwz r10,40(r3)
+	ctx.r10.u64 = REX_LOAD_U32(ctx.r3.u32 + 40);
+	// cmpwi cr6,r4,0
+	ctx.cr6.compare<int32_t>(ctx.r4.s32, 0, ctx.xer);
+	// blt cr6,0x8243c84c
+	if (ctx.cr6.lt) goto loc_8243C84C;
+	// lwz r11,672(r10)
+	ctx.r11.u64 = REX_LOAD_U32(ctx.r10.u32 + 672);
+	// cmpw cr6,r4,r11
+	ctx.cr6.compare<int32_t>(ctx.r4.s32, ctx.r11.s32, ctx.xer);
+	// bge cr6,0x8243c84c
+	if (!ctx.cr6.lt) goto loc_8243C84C;
+	// lwz r9,668(r10)
+	ctx.r9.u64 = REX_LOAD_U32(ctx.r10.u32 + 668);
+	// rlwinm r11,r4,3,0,28
+	ctx.r11.u64 = __builtin_rotateleft64(ctx.r4.u32 | (ctx.r4.u64 << 32), 3) & 0xFFFFFFF8;
+	// add r9,r9,r11
+	ctx.r9.u64 = ctx.r9.u64 + ctx.r11.u64;
+	// lwz r11,0(r9)
+	ctx.r11.u64 = REX_LOAD_U32(ctx.r9.u32 + 0);
+	// cmpwi cr6,r11,0
+	ctx.cr6.compare<int32_t>(ctx.r11.s32, 0, ctx.xer);
+	// blt cr6,0x8243c84c
+	if (ctx.cr6.lt) goto loc_8243C84C;
+	// lwz r8,660(r10)
+	ctx.r8.u64 = REX_LOAD_U32(ctx.r10.u32 + 660);
+	// cmpw cr6,r11,r8
+	ctx.cr6.compare<int32_t>(ctx.r11.s32, ctx.r8.s32, ctx.xer);
+	// bge cr6,0x8243c84c
+	if (!ctx.cr6.lt) goto loc_8243C84C;
+	// lwz r10,656(r10)
+	ctx.r10.u64 = REX_LOAD_U32(ctx.r10.u32 + 656);
+	// rlwinm r8,r11,2,0,29
+	ctx.r8.u64 = __builtin_rotateleft64(ctx.r11.u32 | (ctx.r11.u64 << 32), 2) & 0xFFFFFFFC;
+	// lwzx r7,r8,r10
+	ctx.r7.u64 = REX_LOAD_U32(ctx.r8.u32 + ctx.r10.u32);
+	// rotlwi r4,r7,0
+	ctx.r4.u64 = __builtin_rotateleft32(ctx.r7.u32, 0);
+	// addic r3,r4,-1
+	ctx.xer.ca = ctx.r4.u32 > 0;
+	ctx.r3.s64 = ctx.r4.s64 + -1;
+	// stw r7,0(r5)
+	REX_STORE_U32(ctx.r5.u32 + 0, ctx.r7.u32);
+	// lbz r6,4(r9)
+	ctx.r6.u64 = REX_LOAD_U8(ctx.r9.u32 + 4);
+	// subfe r3,r3,r4
+	temp.u8 = (~ctx.r3.u32 + ctx.r4.u32 < ~ctx.r3.u32) | (~ctx.r3.u32 + ctx.r4.u32 + ctx.xer.ca < ctx.xer.ca);
+	ctx.r3.u64 = ~ctx.r3.u64 + ctx.r4.u64 + ctx.xer.ca;
+	ctx.xer.ca = temp.u8;
+	// stw r6,4(r5)
+	REX_STORE_U32(ctx.r5.u32 + 4, ctx.r6.u32);
+	// blr 
+	return;
+loc_8243C84C:
+	// li r3,0
+	ctx.r3.s64 = 0;
+	// blr 
+	return;
+}
+
 DEFINE_REX_FUNC(sub_82493AE8) {
 	REX_FUNC_PROLOGUE();
 	uint32_t ea{};

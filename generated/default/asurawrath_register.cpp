@@ -80,6 +80,7 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x82224938, sub_82224938);
   registrar->SetFunction(0x822249F8, sub_822249F8);
   registrar->SetFunction(0x82224A78, sub_82224A78);
+  registrar->SetFunction(0x82224A88, sub_82224A88);
   registrar->SetFunction(0x82224AA8, sub_82224AA8);
   registrar->SetFunction(0x82224AF0, sub_82224AF0);
   registrar->SetFunction(0x82224B48, sub_82224B48);
@@ -566,6 +567,7 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x8223F7E0, sub_8223F7E0);
   registrar->SetFunction(0x8223F858, sub_8223F858);
   registrar->SetFunction(0x8223F880, sub_8223F880);
+  registrar->SetFunction(0x8223F8A8, sub_8223F8A8);
   registrar->SetFunction(0x8223F8D0, sub_8223F8D0);
   registrar->SetFunction(0x8223FA68, sub_8223FA68);
   registrar->SetFunction(0x8223FC00, sub_8223FC00);
@@ -3347,6 +3349,7 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x8230D600, sub_8230D600);
   registrar->SetFunction(0x8230D610, sub_8230D610);
   registrar->SetFunction(0x8230D690, sub_8230D690);
+  registrar->SetFunction(0x8230D6B0, sub_8230D6B0);
   registrar->SetFunction(0x8230D6C0, sub_8230D6C0);
   registrar->SetFunction(0x8230D6D0, sub_8230D6D0);
   registrar->SetFunction(0x8230D750, sub_8230D750);
@@ -3365,6 +3368,7 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x8230DA18, sub_8230DA18);
   registrar->SetFunction(0x8230DA28, sub_8230DA28);
   registrar->SetFunction(0x8230DAA8, sub_8230DAA8);
+  registrar->SetFunction(0x8230DAC8, sub_8230DAC8);
   registrar->SetFunction(0x8230DAD8, sub_8230DAD8);
   registrar->SetFunction(0x8230DAE8, sub_8230DAE8);
   registrar->SetFunction(0x8230DB68, sub_8230DB68);
@@ -4165,7 +4169,8 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x82336BE8, sub_82336BE8);
   registrar->SetFunction(0x82336C20, sub_82336C20);
   registrar->SetFunction(0x82336C98, sub_82336C98);
-  registrar->SetFunction(0x82336CE8, sub_82336CE8);
+  registrar->SetFunction(0x82336CA8, sub_82336CA8);
+  registrar->SetFunction(0x82336CB8, sub_82336CB8);
   registrar->SetFunction(0x82336CF0, sub_82336CF0);
   registrar->SetFunction(0x82336D18, sub_82336D18);
   registrar->SetFunction(0x82336D78, sub_82336D78);
@@ -5610,6 +5615,7 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x82373678, sub_82373678);
   registrar->SetFunction(0x823736A8, sub_823736A8);
   registrar->SetFunction(0x82373708, sub_82373708);
+  registrar->SetFunction(0x82373718, sub_82373718);
   registrar->SetFunction(0x82373758, sub_82373758);
   registrar->SetFunction(0x82373840, sub_82373840);
   registrar->SetFunction(0x82373868, sub_82373868);
@@ -6988,6 +6994,7 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x823C4678, sub_823C4678);
   registrar->SetFunction(0x823C4710, sub_823C4710);
   registrar->SetFunction(0x823C4718, sub_823C4718);
+  registrar->SetFunction(0x823C4720, sub_823C4720);
   registrar->SetFunction(0x823C4728, sub_823C4728);
   registrar->SetFunction(0x823C47F8, sub_823C47F8);
   registrar->SetFunction(0x823C4870, sub_823C4870);
@@ -7864,6 +7871,7 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x823F1760, sub_823F1760);
   registrar->SetFunction(0x823F17C8, sub_823F17C8);
   registrar->SetFunction(0x823F1830, sub_823F1830);
+  registrar->SetFunction(0x823F1A28, sub_823F1A28);
   registrar->SetFunction(0x823F1A38, sub_823F1A38);
   registrar->SetFunction(0x823F1B10, sub_823F1B10);
   registrar->SetFunction(0x823F1B88, sub_823F1B88);
@@ -7939,7 +7947,7 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x823F9920, sub_823F9920);
   registrar->SetFunction(0x823F9B08, sub_823F9B08);
   registrar->SetFunction(0x823F9CE0, sub_823F9CE0);
-  registrar->SetFunction(0x823F9DB0, sub_823F9DB0);
+  registrar->SetFunction(0x823F9D80, sub_823F9D80);
   registrar->SetFunction(0x823F9DD8, sub_823F9DD8);
   registrar->SetFunction(0x823F9E68, sub_823F9E68);
   registrar->SetFunction(0x823F9F18, sub_823F9F18);
@@ -8884,7 +8892,7 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x8243C368, sub_8243C368);
   registrar->SetFunction(0x8243C458, sub_8243C458);
   registrar->SetFunction(0x8243C798, sub_8243C798);
-  registrar->SetFunction(0x8243C84C, sub_8243C84C);
+  registrar->SetFunction(0x8243C7E8, sub_8243C7E8);
   registrar->SetFunction(0x8243C858, sub_8243C858);
   registrar->SetFunction(0x8243CA38, sub_8243CA38);
   registrar->SetFunction(0x8243CB38, sub_8243CB38);
@@ -9056,6 +9064,8 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x82447CC0, sub_82447CC0);
   registrar->SetFunction(0x82447D58, sub_82447D58);
   registrar->SetFunction(0x82447E90, sub_82447E90);
+  registrar->SetFunction(0x82447EA0, sub_82447EA0);
+  registrar->SetFunction(0x82447EB0, sub_82447EB0);
   registrar->SetFunction(0x82447EB8, sub_82447EB8);
   registrar->SetFunction(0x82447F88, sub_82447F88);
   registrar->SetFunction(0x824480B0, sub_824480B0);
@@ -9108,6 +9118,7 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x82449A78, sub_82449A78);
   registrar->SetFunction(0x82449B00, sub_82449B00);
   registrar->SetFunction(0x82449B18, sub_82449B18);
+  registrar->SetFunction(0x82449B90, sub_82449B90);
   registrar->SetFunction(0x82449BD8, sub_82449BD8);
   registrar->SetFunction(0x82449CA8, sub_82449CA8);
   registrar->SetFunction(0x82449D78, sub_82449D78);
@@ -12599,6 +12610,7 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x82529238, sub_82529238);
   registrar->SetFunction(0x82529450, sub_82529450);
   registrar->SetFunction(0x82529468, sub_82529468);
+  registrar->SetFunction(0x82529478, sub_82529478);
   registrar->SetFunction(0x82529488, sub_82529488);
   registrar->SetFunction(0x82529520, sub_82529520);
   registrar->SetFunction(0x825295E8, sub_825295E8);
@@ -21727,6 +21739,7 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x828188E8, sub_828188E8);
   registrar->SetFunction(0x828188F0, sub_828188F0);
   registrar->SetFunction(0x828188F8, sub_828188F8);
+  registrar->SetFunction(0x82818900, sub_82818900);
   registrar->SetFunction(0x82818908, sub_82818908);
   registrar->SetFunction(0x82818910, sub_82818910);
   registrar->SetFunction(0x82818918, sub_82818918);
@@ -22250,6 +22263,7 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x8283BA58, sub_8283BA58);
   registrar->SetFunction(0x8283BA70, sub_8283BA70);
   registrar->SetFunction(0x8283BAF8, sub_8283BAF8);
+  registrar->SetFunction(0x8283BB18, sub_8283BB18);
   registrar->SetFunction(0x8283BB40, sub_8283BB40);
   registrar->SetFunction(0x8283BB90, sub_8283BB90);
   registrar->SetFunction(0x8283BBE8, sub_8283BBE8);
@@ -23209,7 +23223,7 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x82876220, sub_82876220);
   registrar->SetFunction(0x828762C0, sub_828762C0);
   registrar->SetFunction(0x82876318, sub_82876318);
-  registrar->SetFunction(0x82876550, sub_82876550);
+  registrar->SetFunction(0x82876508, sub_82876508);
   registrar->SetFunction(0x82876558, sub_82876558);
   registrar->SetFunction(0x828765A0, sub_828765A0);
   registrar->SetFunction(0x828765F8, sub_828765F8);
@@ -25289,9 +25303,13 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x829080B8, sub_829080B8);
   registrar->SetFunction(0x82908108, sub_82908108);
   registrar->SetFunction(0x82908208, sub_82908208);
+  registrar->SetFunction(0x82908228, sub_82908228);
+  registrar->SetFunction(0x82908248, sub_82908248);
   registrar->SetFunction(0x82908270, sub_82908270);
   registrar->SetFunction(0x82908298, sub_82908298);
   registrar->SetFunction(0x829082C0, sub_829082C0);
+  registrar->SetFunction(0x829082D8, sub_829082D8);
+  registrar->SetFunction(0x829082F0, sub_829082F0);
   registrar->SetFunction(0x82908310, sub_82908310);
   registrar->SetFunction(0x82908348, sub_82908348);
   registrar->SetFunction(0x82908360, sub_82908360);
@@ -25428,6 +25446,7 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x829100B0, sub_829100B0);
   registrar->SetFunction(0x82910120, sub_82910120);
   registrar->SetFunction(0x82910308, sub_82910308);
+  registrar->SetFunction(0x82910310, sub_82910310);
   registrar->SetFunction(0x82910318, sub_82910318);
   registrar->SetFunction(0x82910360, sub_82910360);
   registrar->SetFunction(0x82910468, sub_82910468);
@@ -26907,6 +26926,7 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x8294F168, sub_8294F168);
   registrar->SetFunction(0x8294F200, sub_8294F200);
   registrar->SetFunction(0x8294F2C8, sub_8294F2C8);
+  registrar->SetFunction(0x8294F358, sub_8294F358);
   registrar->SetFunction(0x8294F380, sub_8294F380);
   registrar->SetFunction(0x8294F450, sub_8294F450);
   registrar->SetFunction(0x8294F4A8, sub_8294F4A8);
@@ -27031,6 +27051,7 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x82953A30, sub_82953A30);
   registrar->SetFunction(0x82953B00, sub_82953B00);
   registrar->SetFunction(0x82953C48, sub_82953C48);
+  registrar->SetFunction(0x82953C60, sub_82953C60);
   registrar->SetFunction(0x82953C78, sub_82953C78);
   registrar->SetFunction(0x82953D48, sub_82953D48);
   registrar->SetFunction(0x82953E18, sub_82953E18);
@@ -28698,6 +28719,7 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x829BD1E0, sub_829BD1E0);
   registrar->SetFunction(0x829BD1E8, sub_829BD1E8);
   registrar->SetFunction(0x829BD210, sub_829BD210);
+  registrar->SetFunction(0x829BD218, sub_829BD218);
   registrar->SetFunction(0x829BD220, sub_829BD220);
   registrar->SetFunction(0x829BD228, sub_829BD228);
   registrar->SetFunction(0x829BD230, sub_829BD230);
@@ -28795,9 +28817,12 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x829C4690, sub_829C4690);
   registrar->SetFunction(0x829C4698, sub_829C4698);
   registrar->SetFunction(0x829C4730, sub_829C4730);
+  registrar->SetFunction(0x829C4738, sub_829C4738);
   registrar->SetFunction(0x829C4740, sub_829C4740);
   registrar->SetFunction(0x829C4748, sub_829C4748);
+  registrar->SetFunction(0x829C4750, sub_829C4750);
   registrar->SetFunction(0x829C4758, sub_829C4758);
+  registrar->SetFunction(0x829C47B0, sub_829C47B0);
   registrar->SetFunction(0x829C47B8, sub_829C47B8);
   registrar->SetFunction(0x829C47C0, sub_829C47C0);
   registrar->SetFunction(0x829C47C8, sub_829C47C8);
@@ -28908,7 +28933,14 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x829C9B60, sub_829C9B60);
   registrar->SetFunction(0x829C9B68, sub_829C9B68);
   registrar->SetFunction(0x829C9B78, sub_829C9B78);
+  registrar->SetFunction(0x829C9B80, sub_829C9B80);
+  registrar->SetFunction(0x829C9B88, sub_829C9B88);
   registrar->SetFunction(0x829C9B90, sub_829C9B90);
+  registrar->SetFunction(0x829C9B98, sub_829C9B98);
+  registrar->SetFunction(0x829C9BA0, sub_829C9BA0);
+  registrar->SetFunction(0x829C9BA8, sub_829C9BA8);
+  registrar->SetFunction(0x829C9BB0, sub_829C9BB0);
+  registrar->SetFunction(0x829C9BB8, sub_829C9BB8);
   registrar->SetFunction(0x829C9BC0, sub_829C9BC0);
   registrar->SetFunction(0x829C9CB8, sub_829C9CB8);
   registrar->SetFunction(0x829C9D10, sub_829C9D10);
@@ -28938,7 +28970,13 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x829CAF18, sub_829CAF18);
   registrar->SetFunction(0x829CAF20, sub_829CAF20);
   registrar->SetFunction(0x829CAF28, sub_829CAF28);
+  registrar->SetFunction(0x829CAF30, sub_829CAF30);
+  registrar->SetFunction(0x829CAF38, sub_829CAF38);
   registrar->SetFunction(0x829CAF40, sub_829CAF40);
+  registrar->SetFunction(0x829CAF48, sub_829CAF48);
+  registrar->SetFunction(0x829CAF50, sub_829CAF50);
+  registrar->SetFunction(0x829CAF58, sub_829CAF58);
+  registrar->SetFunction(0x829CAF60, sub_829CAF60);
   registrar->SetFunction(0x829CAF68, sub_829CAF68);
   registrar->SetFunction(0x829CB068, sub_829CB068);
   registrar->SetFunction(0x829CB0C0, sub_829CB0C0);
@@ -28952,6 +28990,7 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x829CB5B8, sub_829CB5B8);
   registrar->SetFunction(0x829CB5F0, sub_829CB5F0);
   registrar->SetFunction(0x829CB6A0, sub_829CB6A0);
+  registrar->SetFunction(0x829CB6A8, sub_829CB6A8);
   registrar->SetFunction(0x829CB6B0, sub_829CB6B0);
   registrar->SetFunction(0x829CB6B8, sub_829CB6B8);
   registrar->SetFunction(0x829CB740, sub_829CB740);
@@ -28999,7 +29038,7 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x829CE4B0, sub_829CE4B0);
   registrar->SetFunction(0x829CE4F8, sub_829CE4F8);
   registrar->SetFunction(0x829CE590, sub_829CE590);
-  registrar->SetFunction(0x829CE674, sub_829CE674);
+  registrar->SetFunction(0x829CE648, sub_829CE648);
   registrar->SetFunction(0x829CE680, sub_829CE680);
   registrar->SetFunction(0x829CE6E0, sub_829CE6E0);
   registrar->SetFunction(0x829CE850, sub_829CE850);
@@ -29062,6 +29101,7 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x829D0910, sub_829D0910);
   registrar->SetFunction(0x829D0918, sub_829D0918);
   registrar->SetFunction(0x829D0940, sub_829D0940);
+  registrar->SetFunction(0x829D0948, sub_829D0948);
   registrar->SetFunction(0x829D0950, sub_829D0950);
   registrar->SetFunction(0x829D0958, sub_829D0958);
   registrar->SetFunction(0x829D0960, sub_829D0960);
@@ -29319,7 +29359,9 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x829EE440, sub_829EE440);
   registrar->SetFunction(0x829EE4A8, sub_829EE4A8);
   registrar->SetFunction(0x829EE4B8, sub_829EE4B8);
+  registrar->SetFunction(0x829EE4C0, sub_829EE4C0);
   registrar->SetFunction(0x829EE4C8, sub_829EE4C8);
+  registrar->SetFunction(0x829EE4D0, sub_829EE4D0);
   registrar->SetFunction(0x829EE4D8, sub_829EE4D8);
   registrar->SetFunction(0x829EE4E0, sub_829EE4E0);
   registrar->SetFunction(0x829EE4E8, sub_829EE4E8);
@@ -29368,9 +29410,11 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x829EFCA8, sub_829EFCA8);
   registrar->SetFunction(0x829EFCB0, sub_829EFCB0);
   registrar->SetFunction(0x829EFCC0, sub_829EFCC0);
+  registrar->SetFunction(0x829EFCD0, sub_829EFCD0);
   registrar->SetFunction(0x829EFCD8, sub_829EFCD8);
   registrar->SetFunction(0x829EFCE0, sub_829EFCE0);
   registrar->SetFunction(0x829EFCE8, sub_829EFCE8);
+  registrar->SetFunction(0x829EFCF0, sub_829EFCF0);
   registrar->SetFunction(0x829EFCF8, sub_829EFCF8);
   registrar->SetFunction(0x829EFD60, sub_829EFD60);
   registrar->SetFunction(0x829EFDC0, sub_829EFDC0);
@@ -29869,6 +29913,8 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x82A17A38, sub_82A17A38);
   registrar->SetFunction(0x82A17A98, sub_82A17A98);
   registrar->SetFunction(0x82A17AF8, sub_82A17AF8);
+  registrar->SetFunction(0x82A17B10, sub_82A17B10);
+  registrar->SetFunction(0x82A17B28, sub_82A17B28);
   registrar->SetFunction(0x82A17B40, sub_82A17B40);
   registrar->SetFunction(0x82A17BC0, sub_82A17BC0);
   registrar->SetFunction(0x82A17C08, sub_82A17C08);
@@ -30346,7 +30392,10 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x82A2D248, sub_82A2D248);
   registrar->SetFunction(0x82A2D2A8, sub_82A2D2A8);
   registrar->SetFunction(0x82A2D2C8, sub_82A2D2C8);
+  registrar->SetFunction(0x82A2D2E8, sub_82A2D2E8);
   registrar->SetFunction(0x82A2D310, sub_82A2D310);
+  registrar->SetFunction(0x82A2D330, sub_82A2D330);
+  registrar->SetFunction(0x82A2D350, sub_82A2D350);
   registrar->SetFunction(0x82A2D368, sub_82A2D368);
   registrar->SetFunction(0x82A2D380, sub_82A2D380);
   registrar->SetFunction(0x82A2D398, sub_82A2D398);
@@ -30720,6 +30769,7 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x82A3EFD0, sub_82A3EFD0);
   registrar->SetFunction(0x82A3EFE0, sub_82A3EFE0);
   registrar->SetFunction(0x82A3F040, sub_82A3F040);
+  registrar->SetFunction(0x82A3F050, sub_82A3F050);
   registrar->SetFunction(0x82A3F060, sub_82A3F060);
   registrar->SetFunction(0x82A3F080, sub_82A3F080);
   registrar->SetFunction(0x82A3F0E0, sub_82A3F0E0);
@@ -31137,7 +31187,14 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x82A50A20, sub_82A50A20);
   registrar->SetFunction(0x82A50A28, sub_82A50A28);
   registrar->SetFunction(0x82A50A30, sub_82A50A30);
+  registrar->SetFunction(0x82A50A48, sub_82A50A48);
   registrar->SetFunction(0x82A50A60, sub_82A50A60);
+  registrar->SetFunction(0x82A50A78, sub_82A50A78);
+  registrar->SetFunction(0x82A50A90, sub_82A50A90);
+  registrar->SetFunction(0x82A50AA8, sub_82A50AA8);
+  registrar->SetFunction(0x82A50AC0, sub_82A50AC0);
+  registrar->SetFunction(0x82A50AD8, sub_82A50AD8);
+  registrar->SetFunction(0x82A50AF0, sub_82A50AF0);
   registrar->SetFunction(0x82A50B08, sub_82A50B08);
   registrar->SetFunction(0x82A50BB8, sub_82A50BB8);
   registrar->SetFunction(0x82A50C68, sub_82A50C68);
@@ -31626,6 +31683,7 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x82A70F70, sub_82A70F70);
   registrar->SetFunction(0x82A70F78, sub_82A70F78);
   registrar->SetFunction(0x82A70F88, sub_82A70F88);
+  registrar->SetFunction(0x82A70F90, sub_82A70F90);
   registrar->SetFunction(0x82A70F98, sub_82A70F98);
   registrar->SetFunction(0x82A70FA0, sub_82A70FA0);
   registrar->SetFunction(0x82A70FB8, sub_82A70FB8);
@@ -32466,7 +32524,7 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x82AA6F98, sub_82AA6F98);
   registrar->SetFunction(0x82AA7010, sub_82AA7010);
   registrar->SetFunction(0x82AA71F0, sub_82AA71F0);
-  registrar->SetFunction(0x82AA7234, sub_82AA7234);
+  registrar->SetFunction(0x82AA71F8, sub_82AA71F8);
   registrar->SetFunction(0x82AA7240, sub_82AA7240);
   registrar->SetFunction(0x82AA72C8, sub_82AA72C8);
   registrar->SetFunction(0x82AA7320, sub_82AA7320);
@@ -33312,10 +33370,13 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x82AD57C0, sub_82AD57C0);
   registrar->SetFunction(0x82AD57C8, sub_82AD57C8);
   registrar->SetFunction(0x82AD57D0, sub_82AD57D0);
+  registrar->SetFunction(0x82AD5838, sub_82AD5838);
   registrar->SetFunction(0x82AD5860, sub_82AD5860);
+  registrar->SetFunction(0x82AD5870, sub_82AD5870);
   registrar->SetFunction(0x82AD5878, sub_82AD5878);
   registrar->SetFunction(0x82AD5890, sub_82AD5890);
   registrar->SetFunction(0x82AD58B8, sub_82AD58B8);
+  registrar->SetFunction(0x82AD58D0, sub_82AD58D0);
   registrar->SetFunction(0x82AD58E8, sub_82AD58E8);
   registrar->SetFunction(0x82AD5930, sub_82AD5930);
   registrar->SetFunction(0x82AD59A0, sub_82AD59A0);
@@ -33623,6 +33684,7 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x82AE2D98, sub_82AE2D98);
   registrar->SetFunction(0x82AE2DF8, sub_82AE2DF8);
   registrar->SetFunction(0x82AE2E08, sub_82AE2E08);
+  registrar->SetFunction(0x82AE2E10, sub_82AE2E10);
   registrar->SetFunction(0x82AE2E18, sub_82AE2E18);
   registrar->SetFunction(0x82AE2E20, sub_82AE2E20);
   registrar->SetFunction(0x82AE2EE8, sub_82AE2EE8);
@@ -34701,6 +34763,7 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x82B24160, sub_82B24160);
   registrar->SetFunction(0x82B241F0, sub_82B241F0);
   registrar->SetFunction(0x82B24238, sub_82B24238);
+  registrar->SetFunction(0x82B24258, sub_82B24258);
   registrar->SetFunction(0x82B24270, sub_82B24270);
   registrar->SetFunction(0x82B24338, sub_82B24338);
   registrar->SetFunction(0x82B24398, sub_82B24398);
@@ -36264,6 +36327,7 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x82B7835C, sub_82B7835C);
   registrar->SetFunction(0x82B78384, sub_82B78384);
   registrar->SetFunction(0x82B783D8, sub_82B783D8);
+  registrar->SetFunction(0x82B78BFC, sub_82B78BFC);
   registrar->SetFunction(0x82B78C20, sub_82B78C20);
   registrar->SetFunction(0x82B78C40, sub_82B78C40);
   registrar->SetFunction(0x82B78C84, sub_82B78C84);
@@ -36596,10 +36660,8 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x82B8FF98, sub_82B8FF98);
   registrar->SetFunction(0x82B90058, sub_82B90058);
   registrar->SetFunction(0x82B90290, sub_82B90290);
-  registrar->SetFunction(0x82B90438, sub_82B90438);
-  registrar->SetFunction(0x82B90474, sub_82B90474);
-  registrar->SetFunction(0x82B904F0, sub_82B904F0);
-  registrar->SetFunction(0x82B9050C, sub_82B9050C);
+  registrar->SetFunction(0x82B90328, sub_82B90328);
+  registrar->SetFunction(0x82B90488, sub_82B90488);
   registrar->SetFunction(0x82B90520, sub_82B90520);
   registrar->SetFunction(0x82B90680, sub_82B90680);
   registrar->SetFunction(0x82B907E0, sub_82B907E0);
@@ -37580,6 +37642,7 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x82BBD7B0, sub_82BBD7B0);
   registrar->SetFunction(0x82BBD7D0, sub_82BBD7D0);
   registrar->SetFunction(0x82BBD808, sub_82BBD808);
+  registrar->SetFunction(0x82BBD828, sub_82BBD828);
   registrar->SetFunction(0x82BBD848, sub_82BBD848);
   registrar->SetFunction(0x82BBD8B0, sub_82BBD8B0);
   registrar->SetFunction(0x82BBD8C0, sub_82BBD8C0);
@@ -38072,6 +38135,7 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x82BEDDD8, sub_82BEDDD8);
   registrar->SetFunction(0x82BEDDE0, sub_82BEDDE0);
   registrar->SetFunction(0x82BEE040, sub_82BEE040);
+  registrar->SetFunction(0x82BEE060, sub_82BEE060);
   registrar->SetFunction(0x82BEE090, sub_82BEE090);
   registrar->SetFunction(0x82BEE0B8, sub_82BEE0B8);
   registrar->SetFunction(0x82BEE0E0, sub_82BEE0E0);
@@ -38135,6 +38199,7 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x82BF1B30, sub_82BF1B30);
   registrar->SetFunction(0x82BF1B38, sub_82BF1B38);
   registrar->SetFunction(0x82BF1B48, sub_82BF1B48);
+  registrar->SetFunction(0x82BF1B58, sub_82BF1B58);
   registrar->SetFunction(0x82BF1B68, sub_82BF1B68);
   registrar->SetFunction(0x82BF1B78, sub_82BF1B78);
   registrar->SetFunction(0x82BF1B88, sub_82BF1B88);
@@ -38142,9 +38207,11 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x82BF1B98, sub_82BF1B98);
   registrar->SetFunction(0x82BF1BA0, sub_82BF1BA0);
   registrar->SetFunction(0x82BF1BA8, sub_82BF1BA8);
+  registrar->SetFunction(0x82BF1BB8, sub_82BF1BB8);
   registrar->SetFunction(0x82BF1BC8, sub_82BF1BC8);
   registrar->SetFunction(0x82BF1BD8, sub_82BF1BD8);
   registrar->SetFunction(0x82BF1BE0, sub_82BF1BE0);
+  registrar->SetFunction(0x82BF1BE8, sub_82BF1BE8);
   registrar->SetFunction(0x82BF1BF8, sub_82BF1BF8);
   registrar->SetFunction(0x82BF1C00, sub_82BF1C00);
   registrar->SetFunction(0x82BF1C08, sub_82BF1C08);
@@ -38153,24 +38220,50 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x82BF1C20, sub_82BF1C20);
   registrar->SetFunction(0x82BF1C28, sub_82BF1C28);
   registrar->SetFunction(0x82BF1C30, sub_82BF1C30);
+  registrar->SetFunction(0x82BF1C38, sub_82BF1C38);
+  registrar->SetFunction(0x82BF1C40, sub_82BF1C40);
+  registrar->SetFunction(0x82BF1C48, sub_82BF1C48);
+  registrar->SetFunction(0x82BF1C50, sub_82BF1C50);
+  registrar->SetFunction(0x82BF1C60, sub_82BF1C60);
+  registrar->SetFunction(0x82BF1C70, sub_82BF1C70);
+  registrar->SetFunction(0x82BF1C80, sub_82BF1C80);
+  registrar->SetFunction(0x82BF1C90, sub_82BF1C90);
+  registrar->SetFunction(0x82BF1CA0, sub_82BF1CA0);
+  registrar->SetFunction(0x82BF1CB0, sub_82BF1CB0);
+  registrar->SetFunction(0x82BF1CC0, sub_82BF1CC0);
+  registrar->SetFunction(0x82BF1CD0, sub_82BF1CD0);
   registrar->SetFunction(0x82BF1CE8, sub_82BF1CE8);
   registrar->SetFunction(0x82BF1CF8, sub_82BF1CF8);
   registrar->SetFunction(0x82BF1D00, sub_82BF1D00);
   registrar->SetFunction(0x82BF1D08, sub_82BF1D08);
+  registrar->SetFunction(0x82BF1D10, sub_82BF1D10);
+  registrar->SetFunction(0x82BF1D18, sub_82BF1D18);
+  registrar->SetFunction(0x82BF1D20, sub_82BF1D20);
+  registrar->SetFunction(0x82BF1D28, sub_82BF1D28);
   registrar->SetFunction(0x82BF1D30, sub_82BF1D30);
   registrar->SetFunction(0x82BF1D38, sub_82BF1D38);
   registrar->SetFunction(0x82BF1D40, sub_82BF1D40);
   registrar->SetFunction(0x82BF1D48, sub_82BF1D48);
+  registrar->SetFunction(0x82BF1D50, sub_82BF1D50);
   registrar->SetFunction(0x82BF1D60, sub_82BF1D60);
   registrar->SetFunction(0x82BF1D70, sub_82BF1D70);
   registrar->SetFunction(0x82BF1D80, sub_82BF1D80);
+  registrar->SetFunction(0x82BF1DA0, sub_82BF1DA0);
+  registrar->SetFunction(0x82BF1DB8, sub_82BF1DB8);
   registrar->SetFunction(0x82BF1DD8, sub_82BF1DD8);
+  registrar->SetFunction(0x82BF1DF0, sub_82BF1DF0);
   registrar->SetFunction(0x82BF1E08, sub_82BF1E08);
+  registrar->SetFunction(0x82BF1E20, sub_82BF1E20);
+  registrar->SetFunction(0x82BF1E38, sub_82BF1E38);
+  registrar->SetFunction(0x82BF1E50, sub_82BF1E50);
   registrar->SetFunction(0x82BF1E70, sub_82BF1E70);
+  registrar->SetFunction(0x82BF1E88, sub_82BF1E88);
+  registrar->SetFunction(0x82BF1EA0, sub_82BF1EA0);
   registrar->SetFunction(0x82BF1EB8, sub_82BF1EB8);
   registrar->SetFunction(0x82BF1ED0, sub_82BF1ED0);
   registrar->SetFunction(0x82BF1F18, sub_82BF1F18);
   registrar->SetFunction(0x82BF1F30, sub_82BF1F30);
+  registrar->SetFunction(0x82BF1F50, sub_82BF1F50);
   registrar->SetFunction(0x82BF1F68, sub_82BF1F68);
   registrar->SetFunction(0x82BF1F80, sub_82BF1F80);
   registrar->SetFunction(0x82BF1FA0, sub_82BF1FA0);
@@ -39094,7 +39187,7 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x82C31258, sub_82C31258);
   registrar->SetFunction(0x82C312A0, sub_82C312A0);
   registrar->SetFunction(0x82C31320, sub_82C31320);
-  registrar->SetFunction(0x82C31368, sub_82C31368);
+  registrar->SetFunction(0x82C31330, sub_82C31330);
   registrar->SetFunction(0x82C31378, sub_82C31378);
   registrar->SetFunction(0x82C31498, sub_82C31498);
   registrar->SetFunction(0x82C314B0, sub_82C314B0);
@@ -39150,6 +39243,7 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x82C32F60, sub_82C32F60);
   registrar->SetFunction(0x82C33018, sub_82C33018);
   registrar->SetFunction(0x82C33108, sub_82C33108);
+  registrar->SetFunction(0x82C33118, sub_82C33118);
   registrar->SetFunction(0x82C33130, sub_82C33130);
   registrar->SetFunction(0x82C33140, sub_82C33140);
   registrar->SetFunction(0x82C33280, sub_82C33280);
@@ -39247,6 +39341,7 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x82C36DD0, sub_82C36DD0);
   registrar->SetFunction(0x82C36DD8, sub_82C36DD8);
   registrar->SetFunction(0x82C36DE8, sub_82C36DE8);
+  registrar->SetFunction(0x82C36DF8, sub_82C36DF8);
   registrar->SetFunction(0x82C36E00, sub_82C36E00);
   registrar->SetFunction(0x82C36E60, sub_82C36E60);
   registrar->SetFunction(0x82C36E78, sub_82C36E78);
@@ -40491,6 +40586,7 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x82C7F8F0, sub_82C7F8F0);
   registrar->SetFunction(0x82C7F930, sub_82C7F930);
   registrar->SetFunction(0x82C7F970, sub_82C7F970);
+  registrar->SetFunction(0x82C7F978, sub_82C7F978);
   registrar->SetFunction(0x82C7F988, sub_82C7F988);
   registrar->SetFunction(0x82C7F9E0, sub_82C7F9E0);
   registrar->SetFunction(0x82C7FAC8, sub_82C7FAC8);
@@ -40527,6 +40623,7 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x82C81190, sub_82C81190);
   registrar->SetFunction(0x82C811D0, sub_82C811D0);
   registrar->SetFunction(0x82C81210, sub_82C81210);
+  registrar->SetFunction(0x82C81218, sub_82C81218);
   registrar->SetFunction(0x82C81228, sub_82C81228);
   registrar->SetFunction(0x82C81280, sub_82C81280);
   registrar->SetFunction(0x82C81328, sub_82C81328);
@@ -40559,6 +40656,7 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x82C82680, sub_82C82680);
   registrar->SetFunction(0x82C826C0, sub_82C826C0);
   registrar->SetFunction(0x82C82700, sub_82C82700);
+  registrar->SetFunction(0x82C82708, sub_82C82708);
   registrar->SetFunction(0x82C82718, sub_82C82718);
   registrar->SetFunction(0x82C82770, sub_82C82770);
   registrar->SetFunction(0x82C82780, sub_82C82780);
@@ -40590,6 +40688,7 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x82C83380, sub_82C83380);
   registrar->SetFunction(0x82C833C0, sub_82C833C0);
   registrar->SetFunction(0x82C83400, sub_82C83400);
+  registrar->SetFunction(0x82C83408, sub_82C83408);
   registrar->SetFunction(0x82C83418, sub_82C83418);
   registrar->SetFunction(0x82C83470, sub_82C83470);
   registrar->SetFunction(0x82C83480, sub_82C83480);
@@ -40622,6 +40721,7 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x82C84248, sub_82C84248);
   registrar->SetFunction(0x82C84288, sub_82C84288);
   registrar->SetFunction(0x82C842C8, sub_82C842C8);
+  registrar->SetFunction(0x82C842D0, sub_82C842D0);
   registrar->SetFunction(0x82C842E0, sub_82C842E0);
   registrar->SetFunction(0x82C84338, sub_82C84338);
   registrar->SetFunction(0x82C84348, sub_82C84348);
@@ -40658,6 +40758,7 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x82C853D8, sub_82C853D8);
   registrar->SetFunction(0x82C85418, sub_82C85418);
   registrar->SetFunction(0x82C85458, sub_82C85458);
+  registrar->SetFunction(0x82C85460, sub_82C85460);
   registrar->SetFunction(0x82C85470, sub_82C85470);
   registrar->SetFunction(0x82C854C8, sub_82C854C8);
   registrar->SetFunction(0x82C85688, sub_82C85688);
@@ -40694,6 +40795,7 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x82C874F8, sub_82C874F8);
   registrar->SetFunction(0x82C87538, sub_82C87538);
   registrar->SetFunction(0x82C87578, sub_82C87578);
+  registrar->SetFunction(0x82C87580, sub_82C87580);
   registrar->SetFunction(0x82C87590, sub_82C87590);
   registrar->SetFunction(0x82C875E8, sub_82C875E8);
   registrar->SetFunction(0x82C875F8, sub_82C875F8);
@@ -40726,6 +40828,7 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x82C882C0, sub_82C882C0);
   registrar->SetFunction(0x82C88300, sub_82C88300);
   registrar->SetFunction(0x82C88340, sub_82C88340);
+  registrar->SetFunction(0x82C88348, sub_82C88348);
   registrar->SetFunction(0x82C88358, sub_82C88358);
   registrar->SetFunction(0x82C883B0, sub_82C883B0);
   registrar->SetFunction(0x82C88488, sub_82C88488);
@@ -40771,6 +40874,7 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x82C8ADD8, sub_82C8ADD8);
   registrar->SetFunction(0x82C8AE18, sub_82C8AE18);
   registrar->SetFunction(0x82C8AE58, sub_82C8AE58);
+  registrar->SetFunction(0x82C8AE60, sub_82C8AE60);
   registrar->SetFunction(0x82C8AE70, sub_82C8AE70);
   registrar->SetFunction(0x82C8AEC8, sub_82C8AEC8);
   registrar->SetFunction(0x82C8AED8, sub_82C8AED8);
@@ -41553,10 +41657,13 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x82CB6850, sub_82CB6850);
   registrar->SetFunction(0x82CB6858, sub_82CB6858);
   registrar->SetFunction(0x82CB6860, sub_82CB6860);
+  registrar->SetFunction(0x82CB6868, sub_82CB6868);
+  registrar->SetFunction(0x82CB6870, sub_82CB6870);
   registrar->SetFunction(0x82CB6878, sub_82CB6878);
   registrar->SetFunction(0x82CB68C0, sub_82CB68C0);
   registrar->SetFunction(0x82CB68D0, sub_82CB68D0);
   registrar->SetFunction(0x82CB6938, sub_82CB6938);
+  registrar->SetFunction(0x82CB6948, sub_82CB6948);
   registrar->SetFunction(0x82CB6958, sub_82CB6958);
   registrar->SetFunction(0x82CB69D0, sub_82CB69D0);
   registrar->SetFunction(0x82CB69EC, sub_82CB69EC);
@@ -41569,6 +41676,11 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x82CB6AA0, sub_82CB6AA0);
   registrar->SetFunction(0x82CB6B70, sub_82CB6B70);
   registrar->SetFunction(0x82CB6CD0, sub_82CB6CD0);
+  registrar->SetFunction(0x82CB6CE8, sub_82CB6CE8);
+  registrar->SetFunction(0x82CB6D00, sub_82CB6D00);
+  registrar->SetFunction(0x82CB6D18, sub_82CB6D18);
+  registrar->SetFunction(0x82CB6D30, sub_82CB6D30);
+  registrar->SetFunction(0x82CB6D48, sub_82CB6D48);
   registrar->SetFunction(0x82CB6D50, sub_82CB6D50);
   registrar->SetFunction(0x82CB6DC0, sub_82CB6DC0);
   registrar->SetFunction(0x82CB6DC8, sub_82CB6DC8);
@@ -41635,6 +41747,7 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x82CB8DC8, sub_82CB8DC8);
   registrar->SetFunction(0x82CB8FB0, sub_82CB8FB0);
   registrar->SetFunction(0x82CB9068, sub_82CB9068);
+  registrar->SetFunction(0x82CB9090, sub_82CB9090);
   registrar->SetFunction(0x82CB9098, sub_82CB9098);
   registrar->SetFunction(0x82CB90A0, sub_82CB90A0);
   registrar->SetFunction(0x82CB90A8, sub_82CB90A8);
@@ -42360,6 +42473,7 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x82CD67E0, sub_82CD67E0);
   registrar->SetFunction(0x82CD6828, sub_82CD6828);
   registrar->SetFunction(0x82CD6870, sub_82CD6870);
+  registrar->SetFunction(0x82CD68A0, sub_82CD68A0);
   registrar->SetFunction(0x82CD68C8, sub_82CD68C8);
   registrar->SetFunction(0x82CD6928, sub_82CD6928);
   registrar->SetFunction(0x82CD69F8, sub_82CD69F8);
@@ -42988,6 +43102,7 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x82CF3238, sub_82CF3238);
   registrar->SetFunction(0x82CF3BB8, sub_82CF3BB8);
   registrar->SetFunction(0x82CF4208, sub_82CF4208);
+  registrar->SetFunction(0x82CF4218, sub_82CF4218);
   registrar->SetFunction(0x82CF4220, sub_82CF4220);
   registrar->SetFunction(0x82CF4228, sub_82CF4228);
   registrar->SetFunction(0x82CF4230, sub_82CF4230);
@@ -43240,6 +43355,7 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x82D01A28, sub_82D01A28);
   registrar->SetFunction(0x82D01A68, sub_82D01A68);
   registrar->SetFunction(0x82D01A88, sub_82D01A88);
+  registrar->SetFunction(0x82D01A98, sub_82D01A98);
   registrar->SetFunction(0x82D01AA0, sub_82D01AA0);
   registrar->SetFunction(0x82D01B08, sub_82D01B08);
   registrar->SetFunction(0x82D01B10, sub_82D01B10);
@@ -43276,7 +43392,9 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x82D03C70, sub_82D03C70);
   registrar->SetFunction(0x82D03CA0, sub_82D03CA0);
   registrar->SetFunction(0x82D03CC8, sub_82D03CC8);
+  registrar->SetFunction(0x82D03D00, sub_82D03D00);
   registrar->SetFunction(0x82D03D28, sub_82D03D28);
+  registrar->SetFunction(0x82D03D60, sub_82D03D60);
   registrar->SetFunction(0x82D03D88, sub_82D03D88);
   registrar->SetFunction(0x82D03EA0, sub_82D03EA0);
   registrar->SetFunction(0x82D03FB8, sub_82D03FB8);
@@ -43341,6 +43459,7 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x82D07368, sub_82D07368);
   registrar->SetFunction(0x82D07370, sub_82D07370);
   registrar->SetFunction(0x82D07388, sub_82D07388);
+  registrar->SetFunction(0x82D073C0, sub_82D073C0);
   registrar->SetFunction(0x82D073E8, sub_82D073E8);
   registrar->SetFunction(0x82D07440, sub_82D07440);
   registrar->SetFunction(0x82D07530, sub_82D07530);
@@ -43396,11 +43515,16 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x82D0B8A0, sub_82D0B8A0);
   registrar->SetFunction(0x82D0B8B8, sub_82D0B8B8);
   registrar->SetFunction(0x82D0B8C0, sub_82D0B8C0);
+  registrar->SetFunction(0x82D0B8E0, sub_82D0B8E0);
+  registrar->SetFunction(0x82D0B900, sub_82D0B900);
   registrar->SetFunction(0x82D0B938, sub_82D0B938);
   registrar->SetFunction(0x82D0B970, sub_82D0B970);
   registrar->SetFunction(0x82D0B9A8, sub_82D0B9A8);
   registrar->SetFunction(0x82D0B9D8, sub_82D0B9D8);
   registrar->SetFunction(0x82D0BA18, sub_82D0BA18);
+  registrar->SetFunction(0x82D0BA48, sub_82D0BA48);
+  registrar->SetFunction(0x82D0BA78, sub_82D0BA78);
+  registrar->SetFunction(0x82D0BAA8, sub_82D0BAA8);
   registrar->SetFunction(0x82D0BAC0, sub_82D0BAC0);
   registrar->SetFunction(0x82D0BB88, sub_82D0BB88);
   registrar->SetFunction(0x82D0BC28, sub_82D0BC28);
@@ -43761,6 +43885,7 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x82D34C30, sub_82D34C30);
   registrar->SetFunction(0x82D34C68, sub_82D34C68);
   registrar->SetFunction(0x82D34E40, sub_82D34E40);
+  registrar->SetFunction(0x82D34E50, sub_82D34E50);
   registrar->SetFunction(0x82D34E58, sub_82D34E58);
   registrar->SetFunction(0x82D34EF8, sub_82D34EF8);
   registrar->SetFunction(0x82D35188, sub_82D35188);
@@ -44256,6 +44381,7 @@ void asurawrath_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
   registrar->SetFunction(0x82D5CEC0, sub_82D5CEC0);
   registrar->SetFunction(0x82D5CED8, sub_82D5CED8);
   registrar->SetFunction(0x82D5CF18, sub_82D5CF18);
+  registrar->SetFunction(0x82D5CF48, sub_82D5CF48);
   registrar->SetFunction(0x82D5CF80, sub_82D5CF80);
   registrar->SetFunction(0x82D5CFA0, sub_82D5CFA0);
   registrar->SetFunction(0x82D5CFC0, sub_82D5CFC0);

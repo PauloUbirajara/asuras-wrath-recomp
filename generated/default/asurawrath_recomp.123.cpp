@@ -29845,20 +29845,6 @@ DEFINE_REX_FUNC(sub_82C30D50) {
 	return;
 }
 
-DEFINE_REX_FUNC(sub_82C31368) {
-	REX_FUNC_PROLOGUE();
-	PPCRegister temp{};
-	// addic r10,r11,-1
-	ctx.xer.ca = ctx.r11.u32 > 0;
-	ctx.r10.s64 = ctx.r11.s64 + -1;
-	// subfe r3,r10,r11
-	temp.u8 = (~ctx.r10.u32 + ctx.r11.u32 < ~ctx.r10.u32) | (~ctx.r10.u32 + ctx.r11.u32 + ctx.xer.ca < ctx.xer.ca);
-	ctx.r3.u64 = ~ctx.r10.u64 + ctx.r11.u64 + ctx.xer.ca;
-	ctx.xer.ca = temp.u8;
-	// blr 
-	return;
-}
-
 DEFINE_REX_FUNC(sub_82C31DE0) {
 	REX_FUNC_PROLOGUE();
 	// lwz r3,8(r3)

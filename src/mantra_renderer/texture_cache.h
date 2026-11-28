@@ -78,6 +78,8 @@ class TextureCache {
     uint64_t failures = 0;        // creation/staging failures (placeholder)
     uint64_t volatile_marks = 0;  // textures switched from page watching to hashing
     uint64_t volatile_hashes = 0; // guest data hashes of volatile textures
+    uint64_t evictions = 0;       // textures freed by Trim (over budget)
+    uint64_t evicted_bytes = 0;
     // Time spent in loads from guest memory (whole load, and its steps).
     uint64_t load_ns = 0, watch_ns = 0, hash_ns = 0, swap_ns = 0, untile_ns = 0;
   };
@@ -93,8 +95,18 @@ class TextureCache {
   // surface until the CPU writes the memory.
   void NoteResolve(uint32_t address, uint32_t length);
 
+  // Once per guest frame, outside any draw: frees retired images the GPU is
+  // done with, and evicts the least recently used textures while the cache
+  // is over its memory budget (MANTRA_TEXTURE_BUDGET_MB; smaller on Android,
+  // and halved while the system is low on memory). Mali shares system RAM:
+  // an unbounded cache ran a 3.7 GB phone out of memory (device lost).
+  void Trim(uint64_t completed_submission, uint64_t current_submission);
+
   const Stats& stats() const { return stats_; }
   size_t size() const { return textures_.size(); }
+  uint64_t bytes() const { return texture_bytes_; }
+  uint64_t retired_bytes() const { return retired_bytes_; }
+  uint64_t budget() const { return budget_; }
   uint32_t sampler_count() const { return uint32_t(samplers_.size()); }
 
  private:
@@ -148,6 +160,8 @@ class TextureCache {
     VkImage resolved_image = VK_NULL_HANDLE;
     uint64_t resolved_writes = 0;
     std::unordered_map<uint32_t, VkImageView> views;  // by packed swizzle
+    uint64_t bytes = 0;      // device memory of `image`
+    uint64_t last_used = 0;  // submission that last bound it
   };
   struct ResolveRecord {
     uint32_t length = 0;
@@ -182,13 +196,21 @@ class TextureCache {
   ResolvedSurfaces* resolved_ = nullptr;
   std::unordered_map<Key, std::unique_ptr<Texture>, KeyHash> textures_;
   // Images replaced when a texture changes between a resolve copy (render
-  // scale) and memory (1x); in-flight frames may still use them, so they
-  // are freed at shutdown (once per texture and change of source).
+  // scale) and memory (1x); in-flight frames may still use them, so Trim
+  // frees them once `submission` has completed.
   struct RetiredImage {
     VkImage image;
     VkDeviceMemory memory;
     std::vector<VkImageView> views;
+    uint64_t bytes;
+    uint64_t submission;
   };
+  void DestroyImage(VkImage image, VkDeviceMemory memory, const std::vector<VkImageView>& views);
+  uint64_t current_submission_ = 0;  // as of the last Get
+  uint64_t texture_bytes_ = 0, retired_bytes_ = 0;
+  uint64_t budget_ = 0;  // bytes; 0 until Initialize
+  uint64_t next_memory_check_ = 0;  // submission of the next system memory check
+  bool low_memory_ = false;
   std::vector<RetiredImage> retired_images_;
   void RetireImage(Texture& texture);
   std::unordered_map<uint64_t, VkSampler> samplers_;

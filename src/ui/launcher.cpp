@@ -4661,9 +4661,9 @@ bool LauncherDialog::StartDlcShaderUpdate() {
 }
 
 bool LauncherDialog::InstallDlc(const std::filesystem::path& path) {
-  std::vector<std::filesystem::path> packages, folders;
-  FindDlcPackages(path, &packages, &folders);
-  if (packages.empty() && folders.empty()) return false;
+  std::vector<std::filesystem::path> packages, folders, zips;
+  FindDlcPackages(path, &packages, &folders, &zips);
+  if (packages.empty() && folders.empty() && zips.empty()) return false;
   page_ = Page::kSaves;
   saves_tab_request_ = kSavesDlc;
   // The game reads them while it runs.
@@ -4682,7 +4682,7 @@ bool LauncherDialog::InstallDlc(const std::filesystem::path& path) {
   dlc_job_.state = DlcJob::kRunning;
   dlc_message_.clear();
   const std::filesystem::path files = platform::FilesDir();
-  dlc_job_.worker = std::thread([this, files, packages, folders] {
+  dlc_job_.worker = std::thread([this, files, packages, folders, zips] {
     int installed = 0;
     std::string errors;
     auto one = [&](const std::filesystem::path& p, bool folder) {
@@ -4705,6 +4705,19 @@ bool LauncherDialog::InstallDlc(const std::filesystem::path& path) {
     };
     for (const auto& p : packages) one(p, false);
     for (const auto& p : folders) one(p, true);
+    // Zips: the packages anywhere in them, unpacked one at a time.
+    for (const auto& zip : zips) {
+      if (dlc_job_.progress.cancel) break;
+      std::string error;
+      const auto step = [this](const std::string& name) {
+        std::lock_guard<std::mutex> lock(dlc_job_.mutex);
+        dlc_job_.current = name;
+      };
+      if (!InstallDlcZip(files, zip, &dlc_job_.progress, step, &installed, &error)) {
+        if (!errors.empty()) errors += "\n";
+        errors += zip.filename().string() + ": " + error;
+      }
+    }
     std::lock_guard<std::mutex> lock(dlc_job_.mutex);
     dlc_job_.current.clear();
     char text[128];
@@ -4725,9 +4738,9 @@ void LauncherDialog::DrawDlc(float scale) {
     dlcs_checked_at_ = now;
   }
   ImGui::PushTextWrapPos(0);
-  HintText("%s", T("The add-on episodes from the Xbox 360 (Xbox LIVE Marketplace). Add the package "
-                   "files (the 42-character names, also inside the .zip files) or a folder holding "
-                   "them: drop them on this window, or use the buttons. Each is extracted once; "
+  HintText("%s", T("The add-on episodes from the Xbox 360 (Xbox LIVE Marketplace). Add their .zip "
+                   "files as they are, the package files (the 42-character names) or a folder "
+                   "holding them: drop them on this window, or use the buttons. Each is extracted once; "
                    "the game loads them when it starts."));
   ImGui::PopTextWrapPos();
 

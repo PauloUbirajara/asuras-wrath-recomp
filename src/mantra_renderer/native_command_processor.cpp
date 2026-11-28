@@ -870,12 +870,15 @@ void NativeCommandProcessor::LogGpuMemory(bool error_level) {
   }
 #endif
   log(fmt::format("gpu memory: mantra holds {} allocations, {:.1f} MB (peak {} / {:.1f} MB; "
-                  "{} made, {} freed; device limit {} allocations); textures {} cached, render "
+                  "{} made, {} freed; device limit {} allocations); textures {} cached "
+                  "({:.1f} MB of a {} MB budget, {:.1f} MB retired, {} evicted), render "
                   "targets {}, resolved surfaces {}, buffer blocks {}; {}system available {} MB; "
                   "{}",
                   totals.count, totals.bytes / 1048576.0, totals.peak_count,
                   totals.peak_bytes / 1048576.0, totals.allocated, totals.freed, max_allocations,
-                  texture_cache_.size(), render_targets_.size(), resolved_surfaces_.size(),
+                  texture_cache_.size(), texture_cache_.bytes() / 1048576.0,
+                  texture_cache_.budget() >> 20, texture_cache_.retired_bytes() / 1048576.0,
+                  texture_cache_.stats().evictions, render_targets_.size(), resolved_surfaces_.size(),
                   buffer_cache_.blocks_in_use(), process,
                   asura::platform::AvailableMemoryBytes() >> 20, heaps));
 }
@@ -1964,6 +1967,11 @@ void NativeCommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontb
   }
   last_color_rscale_ = mantra::RenderScaleUnits();
   g_guest_swaps.fetch_add(1, std::memory_order_relaxed);
+  // Between frames, nothing of a draw is half-recorded: free what the GPU is
+  // done with and keep the texture cache within its budget.
+  if (!device_lost_) {
+    texture_cache_.Trim(submission_completed_, submission_current_);
+  }
   // The traced frame (TracingThisFrame) is the one after swap trace_swap_ - 1:
   // its lines go to a file of their own (mantra::TraceLine).
   if (!trace_file_.empty() && swap_stats_.swaps >= trace_swap_) {

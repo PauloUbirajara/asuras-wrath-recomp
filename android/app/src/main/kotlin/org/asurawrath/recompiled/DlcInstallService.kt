@@ -27,7 +27,7 @@ import java.util.zip.ZipInputStream
 /**
  * Adds downloadable content on the phone, as the desktop launcher's Game data
  * > DLC does: each picked document is an add-on package (the 42-character
- * file) or a .zip holding them (43430817/00000002/<package>), extracted into
+ * file) or a .zip holding them (anywhere in it, zips in it too), extracted into
  * the Files folder (Dlc). A package inside a .zip is inflated to a temporary
  * file first: the package format needs random access.
  *
@@ -151,55 +151,82 @@ class DlcInstallService : Service() {
     }
 
     private fun installZip(uri: Uri, zipName: String, files: File): Int {
-        var count = 0
-        var found = false
         val dir = Dlc.folder(files)
         dir.mkdirs()
         val input = contentResolver.openInputStream(uri) ?: throw IOException(getString(R.string.dlc_not_package))
-        ZipInputStream(input.buffered(1 shl 20)).use { zip ->
-            while (true) {
-                if (cancel) throw Dlc.Stopped()
-                val entry = zip.nextEntry ?: break
-                val base = entry.name.substringAfterLast('/').substringAfterLast('\\')
-                if (entry.isDirectory || !Dlc.isPackageName(base)) continue
-                found = true
-                // The inflated package next to where it goes; twice its size
-                // is needed until it is extracted.
-                if (entry.size > 0) {
-                    val free = StatFs(dir.absolutePath).availableBytes
-                    if (free < entry.size * 2) {
-                        throw IOException(getString(R.string.dlc_no_space, (entry.size * 2).toGiB(), free.toGiB()))
-                    }
-                }
-                val temp = File(dir, "$base.download")
-                try {
-                    publish(status.copy(line = getString(R.string.dlc_unzipping, base.take(8)), doneBytes = 0,
-                        totalBytes = entry.size.coerceAtLeast(0)))
-                    temp.outputStream().use { out ->
-                        val buffer = ByteArray(1 shl 20)
-                        var done = 0L
-                        while (true) {
-                            if (cancel) throw Dlc.Stopped()
-                            val n = zip.read(buffer)
-                            if (n < 0) break
-                            out.write(buffer, 0, n)
-                            done += n
-                            publishProgress(done)
-                        }
-                    }
-                    RandomAccessFile(temp, "r").use { raf ->
-                        val channel = raf.channel
-                        val info = Dlc.readHeader(Dlc.head(channel), messages)
-                        publish(status.copy(line = info.displayName, doneBytes = 0, totalBytes = 0))
-                        Dlc.install(files, base.uppercase(), channel, info, Tracker())
-                        count++
-                    }
-                } finally {
-                    temp.delete()
-                }
-            }
+        var found = false
+        val count = ZipInputStream(input.buffered(1 shl 20)).use { zip ->
+            installFromZip(zip, files, dir, depth = 3) { found = true }
         }
         if (!found) throw IOException(getString(R.string.dlc_zip_empty))
+        return count
+    }
+
+    /**
+     * The packages anywhere in a zip: entries that start like one (whatever
+     * their name), and zips inside it, read in place.
+     */
+    private fun installFromZip(zip: ZipInputStream, files: File, dir: File, depth: Int, onFound: () -> Unit): Int {
+        var count = 0
+        while (true) {
+            if (cancel) throw Dlc.Stopped()
+            val entry = zip.nextEntry ?: break
+            if (entry.isDirectory) continue
+            val base = entry.name.substringAfterLast('/').substringAfterLast('\\')
+            if (base.endsWith(".zip", ignoreCase = true)) {
+                if (depth > 0) {
+                    // Not closed: that would close the outer zip.
+                    count += installFromZip(ZipInputStream(zip), files, dir, depth - 1, onFound)
+                }
+                continue
+            }
+            val magic = ByteArray(4)
+            var got = 0
+            while (got < 4) {
+                val n = zip.read(magic, got, 4 - got)
+                if (n < 0) break
+                got += n
+            }
+            val text = String(magic, 0, got, Charsets.ISO_8859_1)
+            if (got < 4 || (text != "LIVE" && text != "PIRS" && text != "CON ")) continue
+            onFound()
+            // The inflated package next to where it goes; twice its size
+            // is needed until it is extracted.
+            if (entry.size > 0) {
+                val free = StatFs(dir.absolutePath).availableBytes
+                if (free < entry.size * 2) {
+                    throw IOException(getString(R.string.dlc_no_space, (entry.size * 2).toGiB(), free.toGiB()))
+                }
+            }
+            val temp = File(dir.parentFile, "unzip.download")
+            try {
+                publish(status.copy(line = getString(R.string.dlc_unzipping, base.take(8)), doneBytes = 0,
+                    totalBytes = entry.size.coerceAtLeast(0)))
+                temp.outputStream().use { out ->
+                    out.write(magic)
+                    val buffer = ByteArray(1 shl 20)
+                    var done = 4L
+                    while (true) {
+                        if (cancel) throw Dlc.Stopped()
+                        val n = zip.read(buffer)
+                        if (n < 0) break
+                        out.write(buffer, 0, n)
+                        done += n
+                        publishProgress(done)
+                    }
+                }
+                RandomAccessFile(temp, "r").use { raf ->
+                    val channel = raf.channel
+                    val info = Dlc.readHeader(Dlc.head(channel), messages)
+                    val pkg = packageName(base, info)
+                    publish(status.copy(line = info.displayName, doneBytes = 0, totalBytes = 0))
+                    Dlc.install(files, pkg, channel, info, Tracker())
+                    count++
+                }
+            } finally {
+                temp.delete()
+            }
+        }
         return count
     }
 

@@ -365,9 +365,9 @@ class AsuraWrathApp : public rex::ReXApp {
     notice_.reset();
   }
   static bool InstallDlcFrom(const std::filesystem::path& files, const std::filesystem::path& from) {
-    std::vector<std::filesystem::path> packages, folders;
-    asura::ui::FindDlcPackages(from, &packages, &folders);
-    if (packages.empty() && folders.empty()) {
+    std::vector<std::filesystem::path> packages, folders, zips;
+    asura::ui::FindDlcPackages(from, &packages, &folders, &zips);
+    if (packages.empty() && folders.empty() && zips.empty()) {
       std::fprintf(stderr, "DLC: no add-on packages in %s\n", from.string().c_str());
       return false;
     }
@@ -384,6 +384,17 @@ class AsuraWrathApp : public rex::ReXApp {
       const bool done = asura::ui::InstallDlcFolder(files, folder, nullptr, &error);
       std::fprintf(stderr, "DLC: %s: %s\n", folder.filename().string().c_str(),
                    done ? "installed" : error.c_str());
+      ok &= done;
+    }
+    for (const auto& zip : zips) {
+      std::string error;
+      int installed = 0;
+      const bool done = asura::ui::InstallDlcZip(
+          files, zip, nullptr,
+          [](const std::string& name) { std::fprintf(stderr, "DLC: unpacking %s\n", name.c_str()); },
+          &installed, &error);
+      std::fprintf(stderr, "DLC: %s: %d installed%s%s\n", zip.filename().string().c_str(), installed,
+                   done ? "" : "; ", done ? "" : error.c_str());
       ok &= done;
     }
     return ok;

@@ -15,6 +15,7 @@
 #include <atomic>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -65,9 +66,11 @@ bool ReadDlcPackageHeader(const std::filesystem::path& file, std::string* displa
 // every package in a folder, its subfolders included (an unpacked zip holds
 // 43430817/00000002/<package>), `depth` levels down. Folders that are
 // already extracted packages (a folder named like a package with files in it)
-// go to `folders`.
+// go to `folders`, and .zip files with a package anywhere in them (or another
+// zip) to `zips`.
 void FindDlcPackages(const std::filesystem::path& path, std::vector<std::filesystem::path>* files,
-                     std::vector<std::filesystem::path>* folders, int depth = 4);
+                     std::vector<std::filesystem::path>* folders,
+                     std::vector<std::filesystem::path>* zips = nullptr, int depth = 4);
 
 struct DlcProgress {
   std::atomic<uint64_t> done{0};
@@ -84,6 +87,15 @@ bool InstallDlcPackage(const std::filesystem::path& files, const std::filesystem
 // Installs an extracted package folder: copies it into the DLC folder.
 bool InstallDlcFolder(const std::filesystem::path& files, const std::filesystem::path& folder,
                       DlcProgress* progress, std::string* error);
+
+// Installs the packages in a .zip, wherever they are in it (zips inside it
+// too): each is unpacked to a temporary file beside the DLC folder, installed,
+// and removed. `on_step` gets the name of what is being unpacked. Adds the
+// number installed to *installed; false, with every problem in *error (one
+// per line), if any failed or none was found.
+bool InstallDlcZip(const std::filesystem::path& files, const std::filesystem::path& zip,
+                   DlcProgress* progress, const std::function<void(const std::string&)>& on_step,
+                   int* installed, std::string* error);
 
 // When downloadable content was last added (the newest content header), or
 // nullopt with none. Each add-on brings shaders of its own, so a shader

@@ -1,10 +1,13 @@
 #include "ui/dlc.h"
 
+#include "ui/zip_reader.h"
+
 #include <algorithm>
 #include <array>
 #include <cctype>
 #include <cstdio>
 #include <fstream>
+#include <functional>
 #include <memory>
 #include <queue>
 #include <span>
@@ -176,17 +179,17 @@ std::vector<DlcEntry> ScanDlcs(const fs::path& files) {
   return result;
 }
 
-bool ReadDlcPackageHeader(const fs::path& file, std::string* display_name, std::string* error) {
+namespace {
+
+// The header check on the first bytes of a package (kHeaderRead of them).
+bool CheckDlcHeader(const uint8_t* header, size_t size, std::string* display_name,
+                    std::string* error) {
   auto fail = [&](const std::string& why) {
     if (error) *error = why;
     return false;
   };
-  std::ifstream in(file, std::ios::binary);
-  std::array<uint8_t, kHeaderRead> header{};
-  if (!in.read(reinterpret_cast<char*>(header.data()), header.size())) {
-    return fail("not an Xbox 360 package");
-  }
-  const std::string magic(reinterpret_cast<const char*>(header.data()), 4);
+  if (size < kHeaderRead) return fail("not an Xbox 360 package");
+  const std::string magic(reinterpret_cast<const char*>(header), 4);
   if (magic != "LIVE" && magic != "PIRS" && magic != "CON ") {
     return fail("not an Xbox 360 package");
   }
@@ -210,11 +213,89 @@ bool ReadDlcPackageHeader(const fs::path& file, std::string* display_name, std::
   return true;
 }
 
+bool IsStfsMagic(const uint8_t* p, size_t size) {
+  if (size < 4) return false;
+  const std::string magic(reinterpret_cast<const char*>(p), 4);
+  return magic == "LIVE" || magic == "PIRS" || magic == "CON ";
+}
+
+bool EndsWithZip(const std::string& name) {
+  if (name.size() < 4) return false;
+  std::string ext = name.substr(name.size() - 4);
+  std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return std::tolower(c); });
+  return ext == ".zip";
+}
+
+std::string BaseName(const std::string& zip_path) {
+  const size_t slash = zip_path.find_last_of('/');
+  return slash == std::string::npos ? zip_path : zip_path.substr(slash + 1);
+}
+
+// An entry that may be a package: STFS files have no file type extension
+// (a title update's name ends in ".0000000000085"), and are large. (Checking
+// every entry's first bytes would inflate each.)
+bool MaybePackage(const ZipFileEntry& entry) {
+  if (entry.directory() || entry.size < kHeaderRead) return false;
+  const std::string name = BaseName(entry.name);
+  if (IsPackageName(name)) return true;
+  const size_t dot = name.find_last_of('.');
+  if (dot == std::string::npos) return true;
+  const std::string ext = name.substr(dot + 1);
+  return ext.empty() || ext.size() > 4 ||
+         !std::all_of(ext.begin(), ext.end(), [](unsigned char c) { return std::isalpha(c); });
+}
+
+// The first kHeaderRead bytes of an entry.
+std::vector<uint8_t> ZipHead(const fs::path& zip, const ZipFileEntry& entry) {
+  std::vector<uint8_t> head;
+  head.reserve(kHeaderRead);
+  ReadZipEntry(
+      zip, entry,
+      [&](const uint8_t* data, size_t size) {
+        head.insert(head.end(), data, data + std::min(size, kHeaderRead - head.size()));
+        return head.size() < kHeaderRead;
+      },
+      nullptr);
+  return head;
+}
+
+// Whether a zip holds a package (of any kind: a title update gets its reason
+// in the DLC tab) or another zip.
+bool ZipHasPackages(const fs::path& zip) {
+  std::vector<ZipFileEntry> entries;
+  if (!ListZip(zip, &entries, nullptr)) return false;
+  int checked = 0;
+  for (const ZipFileEntry& entry : entries) {
+    if (!entry.directory() && EndsWithZip(entry.name)) return true;
+    if (!MaybePackage(entry)) continue;
+    if (++checked > 64) break;
+    const auto head = ZipHead(zip, entry);
+    if (IsStfsMagic(head.data(), head.size())) return true;
+  }
+  return false;
+}
+
+}  // namespace
+
+bool ReadDlcPackageHeader(const fs::path& file, std::string* display_name, std::string* error) {
+  std::ifstream in(file, std::ios::binary);
+  std::array<uint8_t, kHeaderRead> header{};
+  if (!in.read(reinterpret_cast<char*>(header.data()), header.size())) {
+    if (error) *error = "not an Xbox 360 package";
+    return false;
+  }
+  return CheckDlcHeader(header.data(), header.size(), display_name, error);
+}
+
 void FindDlcPackages(const fs::path& path, std::vector<fs::path>* files,
-                     std::vector<fs::path>* folders, int depth) {
+                     std::vector<fs::path>* folders, std::vector<fs::path>* zips, int depth) {
   std::error_code ec;
   if (fs::is_regular_file(path, ec)) {
-    if (ReadDlcPackageHeader(path, nullptr, nullptr)) files->push_back(path);
+    if (ReadDlcPackageHeader(path, nullptr, nullptr)) {
+      files->push_back(path);
+    } else if (zips && IsZipFile(path) && ZipHasPackages(path)) {
+      zips->push_back(path);
+    }
     return;
   }
   if (!fs::is_directory(path, ec) || depth <= 0) return;
@@ -235,10 +316,13 @@ void FindDlcPackages(const fs::path& path, std::vector<fs::path>* files,
   std::sort(children.begin(), children.end());
   for (const fs::path& child : children) {
     if (fs::is_directory(child, ec)) {
-      FindDlcPackages(child, files, folders, depth - 1);
+      FindDlcPackages(child, files, folders, zips, depth - 1);
     } else if (fs::file_size(child, ec) >= kHeaderRead &&
                ReadDlcPackageHeader(child, nullptr, nullptr)) {
       files->push_back(child);
+    } else if (zips && EndsWithZip(child.filename().string()) && IsZipFile(child) &&
+               ZipHasPackages(child)) {
+      zips->push_back(child);
     }
   }
 }
@@ -405,6 +489,158 @@ bool InstallDlcFolder(const fs::path& files, const fs::path& source, DlcProgress
   if (display_name.empty()) display_name = name;
   if (!WriteContentHeader(files, name, display_name, error)) return false;
   REXLOG_INFO("DLC: installed {} from the folder {}", display_name, source.string());
+  return true;
+}
+
+namespace {
+
+// Unpacks one zip entry into a file; progress counts its bytes.
+bool UnzipEntry(const fs::path& zip, const ZipFileEntry& entry, const fs::path& dest,
+                DlcProgress* progress, std::string* error) {
+  std::FILE* out = rex::filesystem::OpenFile(dest, "wb");
+  if (!out) {
+    if (error) *error = "can't write " + dest.string();
+    return false;
+  }
+  if (progress) {
+    progress->done = 0;
+    progress->total = entry.size;
+  }
+  uint64_t done = 0;
+  bool write_failed = false, cancelled = false;
+  const bool ok = ReadZipEntry(
+      zip, entry,
+      [&](const uint8_t* data, size_t size) {
+        if (progress && progress->cancel) {
+          cancelled = true;
+          return false;
+        }
+        if (std::fwrite(data, 1, size, out) != size) {
+          write_failed = true;
+          return false;
+        }
+        done += size;
+        if (progress) progress->done = done;
+        return true;
+      },
+      error);
+  std::fclose(out);
+  if (ok && !cancelled && !write_failed) return true;
+  std::error_code ec;
+  fs::remove(dest, ec);
+  if (error && cancelled) *error = "cancelled";
+  if (error && write_failed) *error = "can't write " + dest.string() + " (disk full?)";
+  return false;
+}
+
+bool InstallDlcZipAt(const fs::path& files, const fs::path& zip, const fs::path& temp,
+                     DlcProgress* progress, const std::function<void(const std::string&)>& on_step,
+                     int depth, int* installed, std::string* errors) {
+  auto add_error = [&](const std::string& why) {
+    if (!errors->empty()) *errors += "\n";
+    *errors += why;
+  };
+  std::vector<ZipFileEntry> entries;
+  std::string error;
+  if (!ListZip(zip, &entries, &error)) {
+    add_error(zip.filename().string() + ": " + error);
+    return false;
+  }
+  std::error_code ec;
+  bool found = false;
+  for (const ZipFileEntry& entry : entries) {
+    if (progress && progress->cancel) {
+      add_error("cancelled");
+      return found;
+    }
+    if (entry.directory()) continue;
+    const std::string base = BaseName(entry.name);
+    // A zip inside the zip: unpacked next to the others, then searched too.
+    if (EndsWithZip(base) && depth > 0) {
+      const fs::path inner = temp / ("nested-" + std::to_string(depth) + ".zip");
+      if (on_step) on_step(base);
+      if (fs::space(temp, ec).available < entry.size + (64u << 20)) {
+        add_error(base + ": not enough free space to unpack it");
+        continue;
+      }
+      if (!UnzipEntry(zip, entry, inner, progress, &error)) {
+        add_error(base + ": " + error);
+        continue;
+      }
+      found |= InstallDlcZipAt(files, inner, temp, progress, on_step, depth - 1, installed, errors);
+      fs::remove(inner, ec);
+      continue;
+    }
+    if (!MaybePackage(entry)) continue;
+    const auto head = ZipHead(zip, entry);
+    if (!IsStfsMagic(head.data(), head.size())) continue;
+    found = true;
+    std::string display_name;
+    if (!CheckDlcHeader(head.data(), head.size(), &display_name, &error)) {
+      add_error(base + ": " + error);
+      continue;
+    }
+    // Its own name, or (renamed) the known add-on with that display name.
+    std::string package = IsPackageName(base) ? base : std::string();
+    if (package.empty()) {
+      for (const KnownDlc& known : KnownDlcs()) {
+        if (display_name == known.name) package = known.package;
+      }
+    }
+    if (package.empty()) {
+      add_error(base + ": the package's file name was changed (it must be the 42-character "
+                       "name it came with)");
+      continue;
+    }
+    // The unpacked package, then its extracted files.
+    const auto space = fs::space(temp, ec);
+    if (!ec && space.available < entry.size * 2 + (64u << 20)) {
+      add_error(fmt::format("{}: not enough free space (needs {} MB)", display_name,
+                            (entry.size * 2) >> 20));
+      continue;
+    }
+    if (on_step) on_step(display_name);
+    const fs::path unpacked = temp / package;
+    if (!UnzipEntry(zip, entry, unpacked, progress, &error)) {
+      add_error(display_name + ": " + error);
+      continue;
+    }
+    if (InstallDlcPackage(files, unpacked, progress, &error)) {
+      ++*installed;
+    } else {
+      add_error(display_name + ": " + error);
+    }
+    fs::remove(unpacked, ec);
+  }
+  return found;
+}
+
+}  // namespace
+
+bool InstallDlcZip(const fs::path& files, const fs::path& zip, DlcProgress* progress,
+                   const std::function<void(const std::string&)>& on_step, int* installed,
+                   std::string* error) {
+  // Next to the DLC folder, not in it (the game lists everything there).
+  const fs::path temp = DlcFolder(files).parent_path() / "unzip.partial";
+  std::error_code ec;
+  fs::remove_all(temp, ec);
+  fs::create_directories(temp, ec);
+  if (ec) {
+    if (error) *error = "can't create " + temp.string() + ": " + ec.message();
+    return false;
+  }
+  int count = 0;
+  std::string errors;
+  const bool found =
+      InstallDlcZipAt(files, zip, temp, progress, on_step, /*depth=*/3, &count, &errors);
+  fs::remove_all(temp, ec);
+  if (installed) *installed += count;
+  if (!found && errors.empty()) errors = "no add-on packages in it";
+  if (!errors.empty()) {
+    REXLOG_WARN("DLC: {}: {}", zip.string(), errors);
+    if (error) *error = errors;
+    return false;
+  }
   return true;
 }
 

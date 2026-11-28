@@ -7,7 +7,11 @@
 #                                    from APPIMAGETOOL=<path>, PATH, or
 #                                    ../appimagetool/appimagetool next to the repo
 #                                    (APPIMAGE_RUNTIME=<file> for an offline
-#                                    runtime; otherwise appimagetool fetches it)
+#                                    runtime; otherwise appimagetool fetches it).
+#                                    On x86-64 this also packages the Linux ARM64
+#                                    build (./build.sh --arm64): its .tar.gz and
+#                                    AppImage (APPIMAGE_RUNTIME_AARCH64=<file>
+#                                    for its offline runtime); --no-arm64 skips it
 #   tools/package.sh --build-dir D   package another build directory
 #   tools/package.sh --no-strip      keep symbols (for profiling)
 #   tools/package.sh --version V     name the files with V (default: the git tag
@@ -40,6 +44,7 @@ CLEAN=false
 WINDOWS=false
 ANDROID=false
 ARM64=false
+NO_ARM64=false
 ALL=false
 PASS=()  # options handed to each package of --all
 BUILD_DIR_SET=false
@@ -52,10 +57,11 @@ while [ $# -gt 0 ]; do
     --windows) WINDOWS=true ;;
     --android) ANDROID=true ;;
     --arm64) ARM64=true ;;
+    --no-arm64) NO_ARM64=true ;;
     --all) ALL=true ;;
     --version) VERSION="$2"; shift ;;
     --clean) CLEAN=true ;;
-    -h|--help) sed -n '2,32p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,36p' "$0"; exit 0 ;;
     *) echo "[!] Unknown argument: $1" >&2; exit 1 ;;
   esac
   shift
@@ -320,3 +326,16 @@ fi
 # --- Checksums -----------------------------------------------------------------
 (cd "$OUT" && sha256sum "$BASE".tar.gz $([ -f "$BASE.AppImage" ] && echo "$BASE.AppImage") > "SHA256SUMS-linux$([ "$ARCH" = aarch64 ] && echo -aarch64)")
 echo "[+] $OUT/SHA256SUMS-linux$([ "$ARCH" = aarch64 ] && echo -aarch64)"
+
+# --- Linux ARM64 too (--appimage on x86-64) --------------------------------------
+# The same packages of the ARM64 cross build, by a second run of this script.
+if $APPIMAGE && [ "$ARCH" = x86_64 ] && ! $NO_ARM64 && ! $BUILD_DIR_SET &&
+  [ -z "${ASURA_PACKAGE_ALL:-}" ]; then
+  echo "[+] --- Linux ARM64 ---"
+  rm -rf "$WORK"  # this run's staging: the next run makes its own
+  if ! APPIMAGE_RUNTIME="${APPIMAGE_RUNTIME_AARCH64:-}" ASURA_PACKAGE_ALL=1 \
+    "$0" --arm64 --appimage --version "$VERSION" "${PASS[@]}"; then
+    echo "[!] The x86-64 packages are made; the ARM64 ones are not (see above, or --no-arm64)" >&2
+    exit 1
+  fi
+fi

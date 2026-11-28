@@ -80,6 +80,7 @@ set(ASURAWRATH_SOURCES
     src/ui/game_toast.cpp
     src/ui/controller_setup.cpp
     src/ui/dlc.cpp
+    src/ui/zip_reader.cpp
     src/ui/launcher.cpp
     src/ui/launcher_text.cpp
     src/ui/notice_toast.cpp

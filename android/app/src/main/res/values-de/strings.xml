@@ -235,6 +235,7 @@
     <string name="turbo">Turbo</string>
     <string name="turbo_hint">Eine angehakte Taste gedrückt halten, statt sie zu hämmern (nur Controller).</string>
     <string name="section_graphics">Grafik</string>
+    <string name="quality_off">Aus</string>
     <string name="quality_low">Niedrig</string>
     <string name="quality_medium">Mittel</string>
     <string name="quality_high">Hoch</string>
@@ -248,19 +249,18 @@
     <string name="quality_draw_distance">Sichtweite</string>
     <string name="quality_draw_distance_hint">Ab welcher Entfernung Objekte nicht mehr gezeichnet werden. Hoch ist wie im Spiel, Ultra zeichnet sie doppelt so weit.</string>
     <string name="quality_shadows">Schattenqualität</string>
-    <string name="quality_shadows_hint">Auflösung und Glättung der dynamischen Schatten. Hoch ist wie im Spiel.</string>
+    <string name="quality_shadows_hint">Auflösung und Glättung der dynamischen Schatten. Hoch ist wie im Spiel. Aus lässt nur die in die Level eingebackenen Schatten.</string>
     <string name="graphics_default">Wie im Spiel</string>
     <plurals name="graphics_changed">
         <item quantity="one">%d Einstellung geändert</item>
         <item quantity="other">%d Einstellungen geändert</item>
     </plurals>
     <string name="effects">Effekte</string>
-    <string name="effects_hint">Ausgeschaltete Effekte entlasten das Handy oder machen das Bild klarer. In die Level eingebackene Schatten bleiben. Gilt ab dem nächsten Spielstart.</string>
+    <string name="effects_hint">Ausgeschaltete Effekte entlasten das Handy oder machen das Bild klarer. Gilt ab dem nächsten Spielstart.</string>
     <string name="fx_bloom">Bloom</string>
     <string name="fx_depth_of_field">Tiefenschärfe (Hintergrundunschärfe)</string>
     <string name="fx_motion_blur">Bewegungsunschärfe</string>
     <string name="fx_radial_blur">Radiale Unschärfe</string>
-    <string name="fx_shadows">Dynamische Schatten</string>
     <string name="fx_ambient_occlusion">Umgebungsverdeckung</string>
     <string name="fx_light_shafts">Lichtstrahlen</string>
     <string name="fx_lens_flares">Linsenreflexe</string>

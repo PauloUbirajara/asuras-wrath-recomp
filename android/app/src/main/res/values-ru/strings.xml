@@ -240,6 +240,7 @@
     <string name="turbo">Турбо</string>
     <string name="turbo_hint">Удерживайте отмеченную кнопку вместо того, чтобы долбить её (только контроллер).</string>
     <string name="section_graphics">Графика</string>
+    <string name="quality_off">Выкл.</string>
     <string name="quality_low">Низкое</string>
     <string name="quality_medium">Среднее</string>
     <string name="quality_high">Высокое</string>
@@ -253,7 +254,7 @@
     <string name="quality_draw_distance">Дальность прорисовки</string>
     <string name="quality_draw_distance_hint">На каком расстоянии объекты перестают отрисовываться. Высокое — как в игре; Ультра — вдвое дальше.</string>
     <string name="quality_shadows">Качество теней</string>
-    <string name="quality_shadows_hint">Разрешение и сглаживание динамических теней. Высокое — как в игре.</string>
+    <string name="quality_shadows_hint">Разрешение и сглаживание динамических теней. Высокое — как в игре. Выкл. оставляет только тени, запечённые в уровни.</string>
     <string name="graphics_default">Как в игре</string>
     <plurals name="graphics_changed">
         <item quantity="one">%d настройка изменена</item>
@@ -262,12 +263,11 @@
         <item quantity="other">%d настройки изменены</item>
     </plurals>
     <string name="effects">Эффекты</string>
-    <string name="effects_hint">Отключение эффектов облегчает игру для телефона или делает картинку чище. Тени, запечённые в уровни, остаются. Действует со следующего запуска игры.</string>
+    <string name="effects_hint">Отключение эффектов облегчает игру для телефона или делает картинку чище. Действует со следующего запуска игры.</string>
     <string name="fx_bloom">Свечение (bloom)</string>
     <string name="fx_depth_of_field">Глубина резкости (размытие фона)</string>
     <string name="fx_motion_blur">Размытие движения</string>
     <string name="fx_radial_blur">Радиальное размытие</string>
-    <string name="fx_shadows">Динамические тени</string>
     <string name="fx_ambient_occlusion">Затенение окружения (AO)</string>
     <string name="fx_light_shafts">Лучи света</string>
     <string name="fx_lens_flares">Блики объектива</string>

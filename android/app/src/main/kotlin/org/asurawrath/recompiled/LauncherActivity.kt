@@ -1678,6 +1678,7 @@ open class LauncherActivity : AppCompatActivity() {
                 findViewById<Chip>(qualityChip(key, level)).setOnClickListener {
                     if (!binding) {
                         config["quality_$key"] = level
+                        if (key == "shadows") config.remove("fx_shadows")
                         save()
                     }
                 }
@@ -1770,7 +1771,7 @@ open class LauncherActivity : AppCompatActivity() {
         // Effects (src/game/graphics_effects.h kGraphicsEffects: the same keys).
         R.id.fx_bloom to "fx_bloom", R.id.fx_depth_of_field to "fx_depth_of_field",
         R.id.fx_motion_blur to "fx_motion_blur", R.id.fx_radial_blur to "fx_radial_blur",
-        R.id.fx_shadows to "fx_shadows", R.id.fx_ambient_occlusion to "fx_ambient_occlusion",
+        R.id.fx_ambient_occlusion to "fx_ambient_occlusion",
         R.id.fx_light_shafts to "fx_light_shafts", R.id.fx_lens_flares to "fx_lens_flares",
         R.id.fx_distortion to "fx_distortion",
         // Touch controls (TouchControlsView).
@@ -1786,7 +1787,7 @@ open class LauncherActivity : AppCompatActivity() {
     private val switchDefaults = mapOf(
         "show_fps" to false, "skip_intro" to false, "toasts" to true, "detailed_logs" to false, "log_files" to true, "trace_picture" to true,
         "fx_bloom" to true, "fx_depth_of_field" to true, "fx_motion_blur" to true, "fx_radial_blur" to true,
-        "fx_shadows" to true, "fx_ambient_occlusion" to true, "fx_light_shafts" to true, "fx_lens_flares" to true,
+        "fx_ambient_occlusion" to true, "fx_light_shafts" to true, "fx_lens_flares" to true,
         "fx_distortion" to true, "touch_show" to true, "touch_hide_with_pad" to true,
     )
 
@@ -1807,17 +1808,19 @@ open class LauncherActivity : AppCompatActivity() {
     // Settings › Graphics quality levels (src/game/graphics_effects.h
     // kGraphicsQualities: the same keys and levels; "high" is the game's).
     private val qualityChips = mapOf(
-        "textures" to listOf(R.id.quality_textures_low, R.id.quality_textures_medium, R.id.quality_textures_high),
-        "filtering" to listOf(R.id.quality_filtering_low, R.id.quality_filtering_medium, R.id.quality_filtering_high, R.id.quality_filtering_ultra),
-        "models" to listOf(R.id.quality_models_low, R.id.quality_models_medium, R.id.quality_models_high),
-        "draw_distance" to listOf(R.id.quality_draw_distance_low, R.id.quality_draw_distance_medium, R.id.quality_draw_distance_high, R.id.quality_draw_distance_ultra),
-        "shadows" to listOf(R.id.quality_shadows_low, R.id.quality_shadows_medium, R.id.quality_shadows_high, R.id.quality_shadows_ultra),
+        "textures" to listOf("low" to R.id.quality_textures_low, "medium" to R.id.quality_textures_medium, "high" to R.id.quality_textures_high),
+        "filtering" to listOf("low" to R.id.quality_filtering_low, "medium" to R.id.quality_filtering_medium, "high" to R.id.quality_filtering_high, "ultra" to R.id.quality_filtering_ultra),
+        "models" to listOf("low" to R.id.quality_models_low, "medium" to R.id.quality_models_medium, "high" to R.id.quality_models_high),
+        "draw_distance" to listOf("low" to R.id.quality_draw_distance_low, "medium" to R.id.quality_draw_distance_medium, "high" to R.id.quality_draw_distance_high, "ultra" to R.id.quality_draw_distance_ultra),
+        "shadows" to listOf("off" to R.id.quality_shadows_off, "low" to R.id.quality_shadows_low, "medium" to R.id.quality_shadows_medium, "high" to R.id.quality_shadows_high, "ultra" to R.id.quality_shadows_ultra),
     )
-    private val qualities = qualityChips.mapValues { QUALITY_LEVELS.take(it.value.size) }.toList()
+    private val qualities = qualityChips.mapValues { chips -> chips.value.map { it.first } }.toList()
     private fun qualityChip(key: String, level: String) =
-        qualityChips.getValue(key)[QUALITY_LEVELS.indexOf(level)]
+        qualityChips.getValue(key).first { it.first == level }.second
     private fun quality(c: LauncherConfig, key: String) =
-        c["quality_$key"]?.takeIf { it in QUALITY_LEVELS } ?: "high"
+        c["quality_$key"]?.takeIf { it in QUALITY_LEVELS }
+            // Dynamic shadows was an effect before Shadow quality had Off.
+            ?: if (key == "shadows" && !c.bool("fx_shadows", true)) "off" else "high"
 
     /** The Graphics line: how many settings and effects differ from the game's. */
     private fun graphicsSummary(): String {
@@ -2248,7 +2251,7 @@ open class LauncherActivity : AppCompatActivity() {
     companion object {
         private const val KEY_PAGE = "page"
         private const val KEY_SECTION = "section"
-        private val QUALITY_LEVELS = listOf("low", "medium", "high", "ultra")
+        private val QUALITY_LEVELS = listOf("off", "low", "medium", "high", "ultra")
         private const val FPS_UNLIMITED_SLOT = 245  // the frame rate slider's far end
     }
 }

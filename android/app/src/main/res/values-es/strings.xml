@@ -235,6 +235,7 @@
     <string name="turbo">Turbo</string>
     <string name="turbo_hint">Mantén pulsado un botón marcado en vez de machacarlo (solo mando).</string>
     <string name="section_graphics">Gráficos</string>
+    <string name="quality_off">Desactivada</string>
     <string name="quality_low">Bajo</string>
     <string name="quality_medium">Medio</string>
     <string name="quality_high">Alto</string>
@@ -248,19 +249,18 @@
     <string name="quality_draw_distance">Distancia de dibujado</string>
     <string name="quality_draw_distance_hint">A qué distancia dejan de dibujarse los objetos. Alto es el del juego; Ultra los dibuja el doble de lejos.</string>
     <string name="quality_shadows">Calidad de sombras</string>
-    <string name="quality_shadows_hint">La resolución y el suavizado de las sombras dinámicas. Alto es el del juego.</string>
+    <string name="quality_shadows_hint">La resolución y el suavizado de las sombras dinámicas. Alto es el del juego. Desactivada deja solo las sombras integradas en los niveles.</string>
     <string name="graphics_default">Como en el juego</string>
     <plurals name="graphics_changed">
         <item quantity="one">%d ajuste cambiado</item>
         <item quantity="other">%d ajustes cambiados</item>
     </plurals>
     <string name="effects">Efectos</string>
-    <string name="effects_hint">Desactivar efectos aligera el juego en el móvil, o deja la imagen más limpia. Las sombras integradas en los niveles se mantienen. Se aplica al volver a iniciar el juego.</string>
+    <string name="effects_hint">Desactivar efectos aligera el juego en el móvil, o deja la imagen más limpia. Se aplica al volver a iniciar el juego.</string>
     <string name="fx_bloom">Resplandor (bloom)</string>
     <string name="fx_depth_of_field">Profundidad de campo (desenfoque del fondo)</string>
     <string name="fx_motion_blur">Desenfoque de movimiento</string>
     <string name="fx_radial_blur">Desenfoque radial</string>
-    <string name="fx_shadows">Sombras dinámicas</string>
     <string name="fx_ambient_occlusion">Oclusión ambiental</string>
     <string name="fx_light_shafts">Haces de luz</string>
     <string name="fx_lens_flares">Destellos de lente</string>

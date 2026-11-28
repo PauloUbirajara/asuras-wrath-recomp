@@ -232,6 +232,7 @@
     <string name="turbo">連射</string>
     <string name="turbo_hint">チェックしたボタンは、連打せずに押し続けるだけで連射されます（コントローラーのみ）。</string>
     <string name="section_graphics">グラフィック</string>
+    <string name="quality_off">オフ</string>
     <string name="quality_low">低</string>
     <string name="quality_medium">中</string>
     <string name="quality_high">高</string>
@@ -245,19 +246,18 @@
     <string name="quality_draw_distance">描画距離</string>
     <string name="quality_draw_distance_hint">どこまで遠くの物を描画するか。高がゲーム標準、最高では2倍の距離まで描画します。</string>
     <string name="quality_shadows">影の品質</string>
-    <string name="quality_shadows_hint">動的な影の解像度とぼかし。高がゲーム標準です。</string>
+    <string name="quality_shadows_hint">動的な影の解像度とぼかし。高がゲーム標準です。オフにするとステージに焼き込まれた影だけが残ります。</string>
     <string name="graphics_default">ゲーム標準のまま</string>
     <plurals name="graphics_changed">
         <item quantity="one">%d 個の設定を変更</item>
         <item quantity="other">%d 個の設定を変更</item>
     </plurals>
     <string name="effects">エフェクト</string>
-    <string name="effects_hint">エフェクトをオフにすると、スマートフォンでの負荷が下がり、画面もすっきりします。ステージに焼き込まれた影は残ります。次にゲームを起動したときに反映されます。</string>
+    <string name="effects_hint">エフェクトをオフにすると、スマートフォンでの負荷が下がり、画面もすっきりします。次にゲームを起動したときに反映されます。</string>
     <string name="fx_bloom">ブルーム</string>
     <string name="fx_depth_of_field">被写界深度（背景のぼかし）</string>
     <string name="fx_motion_blur">モーションブラー</string>
     <string name="fx_radial_blur">放射状ブラー</string>
-    <string name="fx_shadows">動的な影</string>
     <string name="fx_ambient_occlusion">アンビエントオクルージョン</string>
     <string name="fx_light_shafts">光芒</string>
     <string name="fx_lens_flares">レンズフレア</string>

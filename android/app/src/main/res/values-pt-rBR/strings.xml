@@ -272,6 +272,7 @@
     <string name="turbo">Turbo</string>
     <string name="turbo_hint">Segure um botão marcado em vez de apertá-lo várias vezes (só no controle).</string>
     <string name="section_graphics">Gráficos</string>
+    <string name="quality_off">Desligada</string>
     <string name="quality_low">Baixa</string>
     <string name="quality_medium">Média</string>
     <string name="quality_high">Alta</string>
@@ -285,19 +286,18 @@
     <string name="quality_draw_distance">Distância de desenho</string>
     <string name="quality_draw_distance_hint">A que distância os objetos deixam de ser desenhados. Alta é a do jogo; Ultra desenha o dobro da distância.</string>
     <string name="quality_shadows">Qualidade das sombras</string>
-    <string name="quality_shadows_hint">A resolução e a suavização das sombras dinâmicas. Alta é a do jogo.</string>
+    <string name="quality_shadows_hint">A resolução e a suavização das sombras dinâmicas. Alta é a do jogo. Desligada deixa só as sombras fixas das fases.</string>
     <string name="graphics_default">Como no jogo</string>
     <plurals name="graphics_changed">
         <item quantity="one">%d configuração alterada</item>
         <item quantity="other">%d configurações alteradas</item>
     </plurals>
     <string name="effects">Efeitos</string>
-    <string name="effects_hint">Desligar efeitos deixa o jogo mais leve para o celular, ou a imagem mais limpa. As sombras fixas das fases continuam. Vale no próximo início do jogo.</string>
+    <string name="effects_hint">Desligar efeitos deixa o jogo mais leve para o celular, ou a imagem mais limpa. Vale no próximo início do jogo.</string>
     <string name="fx_bloom">Bloom</string>
     <string name="fx_depth_of_field">Profundidade de campo (desfoque do fundo)</string>
     <string name="fx_motion_blur">Desfoque de movimento</string>
     <string name="fx_radial_blur">Desfoque radial</string>
-    <string name="fx_shadows">Sombras dinâmicas</string>
     <string name="fx_ambient_occlusion">Oclusão de ambiente</string>
     <string name="fx_light_shafts">Feixes de luz</string>
     <string name="fx_lens_flares">Reflexos de lente</string>

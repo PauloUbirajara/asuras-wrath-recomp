@@ -235,6 +235,7 @@
     <string name="turbo">Turbo</string>
     <string name="turbo_hint">Maintenez un bouton coché au lieu de le marteler (manette uniquement).</string>
     <string name="section_graphics">Graphismes</string>
+    <string name="quality_off">Désactivée</string>
     <string name="quality_low">Faible</string>
     <string name="quality_medium">Moyenne</string>
     <string name="quality_high">Élevée</string>
@@ -248,19 +249,18 @@
     <string name="quality_draw_distance">Distance d\'affichage</string>
     <string name="quality_draw_distance_hint">La distance à laquelle les objets ne sont plus affichés. Élevée est celle du jeu ; Ultra les affiche deux fois plus loin.</string>
     <string name="quality_shadows">Qualité des ombres</string>
-    <string name="quality_shadows_hint">La résolution et le lissage des ombres dynamiques. Élevée est celle du jeu.</string>
+    <string name="quality_shadows_hint">La résolution et le lissage des ombres dynamiques. Élevée est celle du jeu. Désactivée ne garde que les ombres intégrées aux niveaux.</string>
     <string name="graphics_default">Comme dans le jeu</string>
     <plurals name="graphics_changed">
         <item quantity="one">%d paramètre modifié</item>
         <item quantity="other">%d paramètres modifiés</item>
     </plurals>
     <string name="effects">Effets</string>
-    <string name="effects_hint">Désactiver des effets allège le jeu pour le téléphone, ou rend l’image plus nette. Les ombres intégrées aux niveaux restent. S’applique au prochain lancement du jeu.</string>
+    <string name="effects_hint">Désactiver des effets allège le jeu pour le téléphone, ou rend l’image plus nette. S’applique au prochain lancement du jeu.</string>
     <string name="fx_bloom">Flou lumineux (bloom)</string>
     <string name="fx_depth_of_field">Profondeur de champ (flou d’arrière-plan)</string>
     <string name="fx_motion_blur">Flou de mouvement</string>
     <string name="fx_radial_blur">Flou radial</string>
-    <string name="fx_shadows">Ombres dynamiques</string>
     <string name="fx_ambient_occlusion">Occlusion ambiante</string>
     <string name="fx_light_shafts">Rayons de lumière</string>
     <string name="fx_lens_flares">Reflets d’objectif</string>

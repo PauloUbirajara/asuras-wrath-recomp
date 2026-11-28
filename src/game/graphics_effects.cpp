@@ -60,6 +60,11 @@ std::string QualityValue(size_t setting, uint8_t level, std::string_view key,
     return {};
   }
   if (name == "shadows") {
+    if (level == kQualityOff) {
+      const bool off = key == "DynamicShadows" || key == "LightEnvironmentShadows" ||
+                       key == "bAllowWholeSceneDominantShadows";
+      return off ? "False" : "";
+    }
     if (key == "MaxShadowResolution") return pick("512", "768", "2048");
     if (key == "MaxWholeSceneDominantShadowResolution") return pick("640", "1024", "2048");
     if (key == "ShadowFilterQualityBias") return pick("-1", "", "1");

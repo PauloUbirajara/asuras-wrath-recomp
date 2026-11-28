@@ -235,6 +235,7 @@
     <string name="turbo">Turbo</string>
     <string name="turbo_hint">Tieni premuto un pulsante spuntato invece di premerlo a ripetizione (solo controller).</string>
     <string name="section_graphics">Grafica</string>
+    <string name="quality_off">Disattivata</string>
     <string name="quality_low">Bassa</string>
     <string name="quality_medium">Media</string>
     <string name="quality_high">Alta</string>
@@ -248,19 +249,18 @@
     <string name="quality_draw_distance">Distanza di visualizzazione</string>
     <string name="quality_draw_distance_hint">A che distanza gli oggetti smettono di essere disegnati. Alta è quella del gioco; Ultra li disegna al doppio della distanza.</string>
     <string name="quality_shadows">Qualità delle ombre</string>
-    <string name="quality_shadows_hint">La risoluzione e l\'ammorbidimento delle ombre dinamiche. Alta è quella del gioco.</string>
+    <string name="quality_shadows_hint">La risoluzione e l\'ammorbidimento delle ombre dinamiche. Alta è quella del gioco. Disattivata lascia solo le ombre integrate nei livelli.</string>
     <string name="graphics_default">Come nel gioco</string>
     <plurals name="graphics_changed">
         <item quantity="one">%d impostazione cambiata</item>
         <item quantity="other">%d impostazioni cambiate</item>
     </plurals>
     <string name="effects">Effetti</string>
-    <string name="effects_hint">Disattivare gli effetti alleggerisce il gioco sul telefono, o rende l’immagine più pulita. Le ombre integrate nei livelli restano. Vale dal prossimo avvio del gioco.</string>
+    <string name="effects_hint">Disattivare gli effetti alleggerisce il gioco sul telefono, o rende l’immagine più pulita. Vale dal prossimo avvio del gioco.</string>
     <string name="fx_bloom">Bloom</string>
     <string name="fx_depth_of_field">Profondità di campo (sfocatura dello sfondo)</string>
     <string name="fx_motion_blur">Sfocatura di movimento</string>
     <string name="fx_radial_blur">Sfocatura radiale</string>
-    <string name="fx_shadows">Ombre dinamiche</string>
     <string name="fx_ambient_occlusion">Occlusione ambientale</string>
     <string name="fx_light_shafts">Raggi di luce</string>
     <string name="fx_lens_flares">Riflessi dell’obiettivo</string>

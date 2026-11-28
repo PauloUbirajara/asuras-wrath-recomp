@@ -386,6 +386,10 @@ bool LauncherSettings::Load(const std::filesystem::path& path) {
     else if (key == "hide_cursor") hide_cursor = on;
     else if (key == "mute_background") mute_background = on;
     else if (key == "skip_intro") skip_intro = on;
+    // Dynamic shadows was an effect before Shadow quality had Off.
+    else if (key == "fx_shadows") {
+      if (!on) graphics.quality[game::kShadowQuality] = game::kQualityOff;
+    }
     else if (key.rfind("fx_", 0) == 0) {
       for (size_t e = 0; e < game::kGraphicsEffectCount; ++e) {
         if (key.compare(3, std::string::npos, game::kGraphicsEffects[e].key) != 0) continue;
@@ -396,7 +400,8 @@ bool LauncherSettings::Load(const std::filesystem::path& path) {
     else if (key.rfind("quality_", 0) == 0) {
       for (size_t q = 0; q < game::kGraphicsQualityCount; ++q) {
         if (key.compare(8, std::string::npos, game::kGraphicsQualities[q].key) != 0) continue;
-        for (uint8_t l = 0; l < game::kGraphicsQualities[q].levels; ++l) {
+        const game::GraphicsQuality& quality = game::kGraphicsQualities[q];
+        for (uint8_t l = quality.min_level; l <= quality.max_level; ++l) {
           if (value == game::kQualityNames[l]) graphics.quality[q] = l;
         }
       }
@@ -2299,6 +2304,9 @@ float LauncherDialog::DrawPanel(const ImVec2& pos, const ImVec2& size, float sca
   ImGui::PushStyleColor(ImGuiCol_SliderGrabActive, kAccent);
   ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8 * scale, 5 * scale));
   ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(10 * scale, 9 * scale));
+  // Popups (dropdown lists, tooltips) need padding: the launcher window's 0
+  // would otherwise reach them, and clip a list's first and last items.
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8 * scale, 6 * scale));
   // The game font draws smaller than ImGui's for the same size.
   ImGui::PushFont(font_, (font_ ? 18.0f : 15.0f) * scale);
   if (ImGui::BeginChild("##panel", ImVec2(content_max.x - content_min.x - 2 * side,
@@ -2316,7 +2324,7 @@ float LauncherDialog::DrawPanel(const ImVec2& pos, const ImVec2& size, float sca
   }
   ImGui::EndChild();
   ImGui::PopFont();
-  ImGui::PopStyleVar(2);
+  ImGui::PopStyleVar(3);
   ImGui::PopStyleColor(26);
   return band;
 }
@@ -3924,13 +3932,14 @@ void LauncherDialog::DrawSettings(float scale) {
   for (size_t q = 0; q < game::kGraphicsQualityCount; ++q) {
     const game::GraphicsQuality& quality = game::kGraphicsQualities[q];
     restart_label(T(quality.label));
-    const char* levels[4];
-    for (uint8_t l = 0; l < quality.levels; ++l) levels[l] = T(game::kQualityLabels[l]);
-    int level = graphics.quality[q];
+    const char* levels[std::size(game::kQualityLabels)];
+    const int count = quality.max_level - quality.min_level + 1;
+    for (int l = 0; l < count; ++l) levels[l] = T(game::kQualityLabels[quality.min_level + l]);
+    int level = graphics.quality[q] - quality.min_level;
     ImGui::SetNextItemWidth(260 * scale);
     ImGui::PushID(int(q));
-    if (ImGui::Combo("##quality", &level, levels, quality.levels)) {
-      graphics.quality[q] = uint8_t(level);
+    if (ImGui::Combo("##quality", &level, levels, count)) {
+      graphics.quality[q] = uint8_t(quality.min_level + level);
       changed = true;
     }
     ImGui::PopID();
@@ -3952,7 +3961,7 @@ void LauncherDialog::DrawSettings(float scale) {
     }
   }
   hint(T("Turning effects off makes the game lighter for weak graphics cards and phones, or "
-         "the picture cleaner. Shadows baked into the levels stay."));
+         "the picture cleaner."));
   restart_legend();
   if (ResetButton("graphics")) {
     graphics = {};

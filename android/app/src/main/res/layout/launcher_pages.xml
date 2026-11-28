@@ -863,6 +863,8 @@
             <com.google.android.material.chip.ChipGroup
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 app:singleSelection="true" app:selectionRequired="true">
+                <com.google.android.material.chip.Chip android:id="@+id/quality_shadows_off" style="@style/Widget.Paper.Chip"
+                    android:text="@string/quality_off" />
                 <com.google.android.material.chip.Chip android:id="@+id/quality_shadows_low" style="@style/Widget.Paper.Chip"
                     android:text="@string/quality_low" />
                 <com.google.android.material.chip.Chip android:id="@+id/quality_shadows_medium" style="@style/Widget.Paper.Chip"
@@ -890,8 +892,6 @@
                 style="@style/Widget.Paper.Switch" android:text="@string/fx_motion_blur" />
             <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/fx_radial_blur"
                 style="@style/Widget.Paper.Switch" android:text="@string/fx_radial_blur" />
-            <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/fx_shadows"
-                style="@style/Widget.Paper.Switch" android:text="@string/fx_shadows" />
             <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/fx_ambient_occlusion"
                 style="@style/Widget.Paper.Switch" android:text="@string/fx_ambient_occlusion" />
             <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/fx_light_shafts"

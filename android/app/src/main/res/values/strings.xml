@@ -278,6 +278,7 @@
     <string name="turbo">Turbo</string>
     <string name="turbo_hint">Hold a ticked button instead of mashing it (controller only).</string>
     <string name="section_graphics">Graphics</string>
+    <string name="quality_off">Off</string>
     <string name="quality_low">Low</string>
     <string name="quality_medium">Medium</string>
     <string name="quality_high">High</string>
@@ -291,19 +292,18 @@
     <string name="quality_draw_distance">Draw distance</string>
     <string name="quality_draw_distance_hint">How far away objects stop being drawn. High is the game\'s; Ultra draws them twice as far.</string>
     <string name="quality_shadows">Shadow quality</string>
-    <string name="quality_shadows_hint">The resolution and smoothing of the dynamic shadows. High is the game\'s.</string>
+    <string name="quality_shadows_hint">The resolution and smoothing of the dynamic shadows. High is the game\'s. Off leaves only the shadows baked into the levels.</string>
     <string name="graphics_default">As the game has them</string>
     <plurals name="graphics_changed">
         <item quantity="one">%d setting changed</item>
         <item quantity="other">%d settings changed</item>
     </plurals>
     <string name="effects">Effects</string>
-    <string name="effects_hint">Turning effects off makes the game lighter for the phone, or the picture cleaner. Shadows baked into the levels stay. Applies the next time the game starts.</string>
+    <string name="effects_hint">Turning effects off makes the game lighter for the phone, or the picture cleaner. Applies the next time the game starts.</string>
     <string name="fx_bloom">Bloom</string>
     <string name="fx_depth_of_field">Depth of field (background blur)</string>
     <string name="fx_motion_blur">Motion blur</string>
     <string name="fx_radial_blur">Radial blur</string>
-    <string name="fx_shadows">Dynamic shadows</string>
     <string name="fx_ambient_occlusion">Ambient occlusion</string>
     <string name="fx_light_shafts">Light shafts</string>
     <string name="fx_lens_flares">Lens flares</string>

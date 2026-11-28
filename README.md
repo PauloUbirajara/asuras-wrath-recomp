@@ -262,13 +262,15 @@ The launcher opens first:
 | **Game data** | Game folder or `.iso` (drop it on the window), *Files folder* (saves, cache, logs), shader cache (build, import, add missing), DLC (drop the `.zip`s or packages), saves and progress |
 | **Controls** | Button test, remapping, deadzones, vibration, Turbo, keyboard/mouse, *Setup* for controllers read wrongly |
 | **Achievements** | List or grid, unlocked / locked |
-| **Settings** | Language (incl. fan translations: PT-BR, Russian), display and resolution, effects, frame rate limit, skip intro |
+| **Settings** | Language (incl. fan translations: PT-BR, Russian), display and resolution, graphics (texture, filtering, model, draw distance and shadow quality; effects on/off), frame rate limit, skip intro |
 | **Report an issue** | Frame traces, logs, and one `.zip` with what a bug report needs |
 | **About** | Version and system details (*Copy*) |
 
 **Play** starts the game; **Esc** in game opens the launcher over it (*Resume*, or *Restart* for settings that need it). Keys (rebindable in *Controls > Keyboard*): F3 trace a frame, F4 settings, F7 achievements, `` ` `` console.
 
 The launcher's fonts and achievement icons come from your game files, cached in the *Files folder*. Before a game folder is set it uses Noto Serif from `assets/ui` (SIL Open Font License, `assets/ui/OFL.txt`); `NotoSerifJP-Launcher.awf` holds the Japanese characters of the launcher's text (rerun `tools/make_launcher_font.py` after adding Japanese text).
+
+*Settings > Graphics* changes the game's own Unreal Engine settings (applied at the next start): texture detail, texture filtering, model and particle detail, draw distance and shadow quality (Low, Medium, High = the Xbox 360's, and Ultra where the game has more to give; shadows also have Off), plus effects that can be turned off (bloom, depth of field, motion blur, radial blur, ambient occlusion, light shafts, lens flares, heat haze). Textures and models have no Ultra: the disc's world textures have their largest sizes stripped, and the models already use their most detailed versions.
 
 The render resolution is also `MANTRA_RENDER_SCALE` (a factor such as `1.5`, or a height such as `1080`).
 
@@ -281,7 +283,7 @@ Runs on Android 10+ with an arm64 (or x86_64) CPU and Vulkan 1.1. On-screen touc
 3. **Shader cache**: build it on the phone (slow; keep it charging), or build it on a computer (**Game data > Shaders**) and **Import** the `.mshc` (the same file works on every platform).
 4. **Play**. In game, Back opens the in-game menu: the launcher's own pages (controls, button remap, controller setup, achievements, settings) with Resume, Restart and Quit. The desktop's in-game menu isn't used on Android.
 
-What to expect: it is slow on mid-range phones (well below 30 fps on a Snapdragon 695 / Adreno 619 class device), and some character voices can drop out in cutscenes when the frame rate is low. Lowering *Render resolution* and turning off some *Effects* (both under *Settings > Display*) helps. Logs and frame traces (under *Game data*) are welcome in bug reports. More details: [android/README.md](android/README.md).
+What to expect: it is slow on mid-range phones (well below 30 fps on a Snapdragon 695 / Adreno 619 class device), and some character voices can drop out in cutscenes when the frame rate is low. Lowering *Render resolution* (*Settings > Display*), and lowering the qualities or turning off some effects in *Settings > Graphics*, helps. Logs and frame traces (under *Game data*) are welcome in bug reports. More details: [android/README.md](android/README.md).
 
 ## 6. Custom Run Flags
 

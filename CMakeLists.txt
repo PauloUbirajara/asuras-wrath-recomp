@@ -61,10 +61,13 @@ endif()
 # Sources
 set(ASURAWRATH_SOURCES
     src/main.cpp
+    src/debug/fault_report.cpp
     src/game/frame_rate.cpp
+    src/game/script_frame_scale.cpp
     src/game/skip_intro.cpp
     src/game/game_files.cpp
     src/game/graphics_effects.cpp
+    src/game/button_prompts.cpp
     src/game/translation.cpp
     src/platform/gpu_driver.cpp
     src/input/controller_mappings.cpp
@@ -76,9 +79,12 @@ set(ASURAWRATH_SOURCES
     src/ui/fps_counter.cpp
     src/ui/game_toast.cpp
     src/ui/controller_setup.cpp
+    src/ui/dlc.cpp
+    src/ui/zip_reader.cpp
     src/ui/launcher.cpp
     src/ui/launcher_text.cpp
     src/ui/notice_toast.cpp
+    src/ui/report_bundle.cpp
     src/ui/save_data.cpp
     src/ui/translation.cpp
     src/ui/window_icon.cpp
@@ -151,7 +157,14 @@ elseif(ASURA_BUILD_SHADERGEN AND ANDROID)
   add_subdirectory(tools/mantra_shadergen)  # the launcher's on-phone build
 endif()
 
-rexglue_setup_target(asura_wrath GPU_PLUGINS xenos mantra)
+# Windows on ARM: mantra only. The SDK's xenos renderer doesn't build there
+# (Vulkan's header #undefs MemoryBarrier, which simde's sfence needs).
+set(ASURA_GPU_PLUGINS xenos mantra)
+if(WIN32 AND CMAKE_SYSTEM_PROCESSOR MATCHES "ARM64|aarch64")
+  set(ASURA_GPU_PLUGINS mantra)
+  set_target_properties(rexgpu-xenos PROPERTIES EXCLUDE_FROM_ALL TRUE)
+endif()
+rexglue_setup_target(asura_wrath GPU_PLUGINS ${ASURA_GPU_PLUGINS})
 
 # The SDK writes librexruntime.so (rexruntime.dll) into its own out/ dir;
 # stage it next to the executable so the $ORIGIN RUNPATH, the Windows DLL

@@ -32308,6 +32308,44 @@ DEFINE_REX_FUNC(sub_82D5B9D8) {
 	return;
 }
 
+DEFINE_REX_FUNC(sub_82D5CF48) {
+	REX_FUNC_PROLOGUE();
+	uint32_t ea{};
+	// li r9,9
+	ctx.r9.s64 = 9;
+	// mr r11,r4
+	ctx.r11.u64 = ctx.r4.u64;
+	// addi r4,r3,208
+	ctx.r4.s64 = ctx.r3.s64 + 208;
+	// addi r11,r11,-4
+	ctx.r11.s64 = ctx.r11.s64 + -4;
+	// addi r10,r4,-4
+	ctx.r10.s64 = ctx.r4.s64 + -4;
+	// mtctr r9
+	ctx.ctr.u64 = ctx.r9.u64;
+loc_82D5CF60:
+	// lwzu r9,4(r11)
+	ea = 4 + ctx.r11.u32;
+	ctx.r9.u64 = REX_LOAD_U32(ea);
+	ctx.r11.u32 = ea;
+	// stwu r9,4(r10)
+	ea = 4 + ctx.r10.u32;
+	REX_STORE_U32(ea, ctx.r9.u32);
+	ctx.r10.u32 = ea;
+	// bdnz 0x82d5cf60
+	--ctx.ctr.u64;
+	if (ctx.ctr.u32 != 0) goto loc_82D5CF60;
+	// lwz r11,0(r3)
+	ctx.r11.u64 = REX_LOAD_U32(ctx.r3.u32 + 0);
+	// lwz r10,16(r11)
+	ctx.r10.u64 = REX_LOAD_U32(ctx.r11.u32 + 16);
+	// mtctr r10
+	ctx.ctr.u64 = ctx.r10.u64;
+	// bctr 
+	REX_CALL_INDIRECT_FUNC(ctx.ctr.u32);
+	return;
+}
+
 DEFINE_REX_FUNC(sub_82D5D040) {
 	REX_FUNC_PROLOGUE();
 	PPCRegister temp{};

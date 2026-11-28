@@ -42,14 +42,18 @@
 
 #include <rex/input/input_system.h>
 
+#include "debug/fault_report.h"
 #include "debug/script_input.h"
 #include "game/frame_rate.h"
 #include "game/game_files.h"
 #include "game/skip_intro.h"
 #include "game/translation.h"
+#include "game/button_prompts.h"
 #include "game/graphics_effects.h"
 #include "input/controller_mappings.h"
 #include "input/pad_remap.h"
+#include "ui/about_info.h"
+#include "ui/dlc.h"
 #include "ui/game_assets.h"
 #include "ui/game_font.h"
 #include "ui/fps_counter.h"
@@ -95,13 +99,53 @@ class AsuraWrathApp : public rex::ReXApp {
     }
     log_dir_ = config.log_dir;
     log_name_prefix_ = config.app_name + "_";
+    // Report an issue > Logs > Write log files off: no numbered file (an explicit
+    // --log_file still writes one); messages go to the terminal and the
+    // in-game console's memory.
+    log_files_ = launcher_settings_.log_files || rex::cvar::HasNonDefaultValue("log_file");
+    if (!log_files_) {
+      config.app_name.clear();
+      config.log_to_console = true;
+    }
   }
   // This process's log: the given --log_file, else the numbered file the SDK
   // just created (the newest <app>_NNN.log). For Graphics > Logs and the name
   // of the game's log when Play starts it.
   void OnPostInitLogging() override {
+    // Again now that the loggers exist (InitLogging rebuilt them) and the
+    // config TOML is loaded: sets the gpu category's level.
+    asura::ui::ApplyDetailedLogs(launcher_settings_.detailed_logs);
+    // Which build this is, first in every log (Settings > About's values).
+    {
+      const asura::ui::BuildInfo& build = asura::ui::GetBuildInfo();
+#if defined(__aarch64__) || defined(_M_ARM64)
+      constexpr const char* kArch = "arm64";
+#elif defined(__x86_64__) || defined(_M_X64)
+      constexpr const char* kArch = "x86_64";
+#else
+      constexpr const char* kArch = "unknown";
+#endif
+#if defined(__ANDROID__)
+      constexpr const char* kTarget = "Android";
+#elif defined(_WIN32)
+      constexpr const char* kTarget = "Windows";
+#else
+      constexpr const char* kTarget = "Linux";
+#endif
+      REXLOG_INFO("Asura's Wrath recomp {} ({} {}), commit {} on {} ({}), built {} with {}",
+                  build.version, kTarget, kArch, build.commit.empty() ? "?" : build.commit,
+                  build.branch.empty() ? "?" : build.branch, build.commit_date, build.build_date,
+                  build.compiler);
+      std::string system;
+      for (const auto& [label, value] : asura::ui::SystemInfo()) {
+        system += (system.empty() ? "" : ", ") + label + ": " + value;
+      }
+      REXLOG_INFO("System: {}", system);
+    }
     std::filesystem::path file;
-    if (rex::cvar::HasNonDefaultValue("log_file")) {
+    if (!log_files_) {
+      // No file: Play passes none, and the game skips its own as well.
+    } else if (rex::cvar::HasNonDefaultValue("log_file")) {
       file = std::filesystem::absolute(std::string(REXCVAR_GET(log_file)));
     } else {
       std::error_code ec;
@@ -140,6 +184,12 @@ class AsuraWrathApp : public rex::ReXApp {
 #ifdef __ANDROID__
     // Settings > GPU driver (Android: a custom one: before the GPU is set up).
     asura::platform::LoadCustomGpuDriver(launcher_settings_.gpu_driver);
+    // Audio queued ahead of the output: the SDK's 8 frames (~43 ms) run dry
+    // at every phone hitch (a pipeline build, a load) and the gaps crackle;
+    // 32 (~170 ms) ride them out.
+    if (rex::cvar::GetFlagSource("audio_maxqframes") == rex::cvar::Source::kDefault) {
+      rex::cvar::SetFlagByName("audio_maxqframes", "32");
+    }
 #endif
     // The launcher opens in a window; Play applies the fullscreen setting.
     if (LauncherWanted()) {
@@ -158,6 +208,11 @@ class AsuraWrathApp : public rex::ReXApp {
   // void OnLoadXexImage(std::string& xex_image) override {}
   // void OnPostLoadXexImage() override {}
   void OnPostSetup() override {
+    asura::debug::InstallFaultReport(runtime());
+    asura::debug::InstallDeviceLostHandler();
+#ifdef __ANDROID__
+    REXLOG_INFO("audio threads at audio priority: {}", asura::platform::RaiseAudioThreadPriority());
+#endif
     // The F3 overlay's FPS (mantra's swap count).
     SetGuestFrameStats(asura::ui::GuestFrameStats);
     // Debug: ASURA_INPUT_SCRIPT drives a scripted gamepad (debug/script_input.h).
@@ -169,7 +224,21 @@ class AsuraWrathApp : public rex::ReXApp {
     }
   }
   // void OnCreateDialogs(rex::ui::ImGuiDrawer* drawer) override {}
-  // std::unique_ptr<rex::ui::ImGuiDialog> CreateAchievementsOverlay() override;
+
+  // bind_achievements (F7): the launcher's Achievements page (over the game in
+  // game) instead of the SDK's overlay; F7 again closes it, as Esc. On
+  // Android, the app's menu (as Back).
+  std::unique_ptr<rex::ui::ImGuiDialog> CreateAchievementsOverlay() override {
+    if (launcher_ && launcher_->ShowingAchievements()) {
+      if (game_running_) launcher_->Back();
+    } else if (launcher_) {
+      launcher_->ShowAchievements();
+    } else {
+      ToggleLauncherInGame();
+      if (launcher_) launcher_->ShowAchievements();
+    }
+    return nullptr;  // nothing for the SDK to keep: F7 always comes here
+  }
 
   // Achievement toast in the game's look (ui/game_toast.h): the game's serif
   // bitmap font (from the game data, see ui/game_font.h), optional
@@ -235,9 +304,37 @@ class AsuraWrathApp : public rex::ReXApp {
   void OnPreLaunchModule() override {
     asura::game::ApplyTranslation(runtime(), launcher_settings_.language);
     if (launcher_settings_.skip_intro) asura::game::SkipIntroMovies(runtime());
-    asura::game::ApplyGraphicsEffects(runtime(), launcher_settings_.effects_off,
+    asura::game::ApplyGraphicsEffects(runtime(), launcher_settings_.graphics,
                                       launcher_settings_.language);
+    asura::game::ApplyButtonPrompts(runtime(), launcher_settings_.button_prompts);
     asura::game::FixGameToc(runtime());  // after all the replacements
+    UseProfileAchievements();
+  }
+  // Achievement unlocks in the profile's folder, next to its saves
+  // (game_assets.h ProfileAchievementFile), as on the console: deleting the
+  // profile resets them. The SDK's shared file is moved there the first time.
+  void UseProfileAchievements() {
+    rex::system::KernelState* kernel = runtime() ? runtime()->kernel_state() : nullptr;
+    if (!kernel || !kernel->user_profile()) return;
+    const std::filesystem::path files = runtime()->user_data_root();
+    if (files.empty()) return;
+    const uint32_t title = kernel->title_id();
+    const auto file = asura::ui::ProfileAchievementFile(files, kernel->user_profile()->xuid(), title);
+    const auto shared = asura::ui::SharedAchievementFile(files, title);
+    std::error_code ec;
+    if (!std::filesystem::exists(file, ec) && std::filesystem::is_regular_file(shared, ec)) {
+      std::filesystem::create_directories(file.parent_path(), ec);
+      std::filesystem::rename(shared, file, ec);
+      if (ec) {
+        REXLOG_WARN("Achievements: can't move {} to {}: {}", shared.string(), file.string(),
+                    ec.message());
+        return;  // the SDK's file, as before
+      }
+      REXLOG_INFO("Achievements: moved the unlocks to the profile ({})", file.string());
+      std::filesystem::remove(shared.parent_path(), ec);  // only if empty now
+    }
+    kernel->achievements().SetUnlockSavePath(file);
+    kernel->achievements().LoadUnlockState();
   }
   // Debug: ASURA_TEST_TOAST=N shows the game's first N achievements as toasts
   // (4.5 s each) once the title is running.
@@ -267,6 +364,41 @@ class AsuraWrathApp : public rex::ReXApp {
     trace_watcher_ = {};  // stops and joins
     notice_.reset();
   }
+  static bool InstallDlcFrom(const std::filesystem::path& files, const std::filesystem::path& from) {
+    std::vector<std::filesystem::path> packages, folders, zips;
+    asura::ui::FindDlcPackages(from, &packages, &folders, &zips);
+    if (packages.empty() && folders.empty() && zips.empty()) {
+      std::fprintf(stderr, "DLC: no add-on packages in %s\n", from.string().c_str());
+      return false;
+    }
+    bool ok = true;
+    for (const auto& package : packages) {
+      std::string error;
+      const bool done = asura::ui::InstallDlcPackage(files, package, nullptr, &error);
+      std::fprintf(stderr, "DLC: %s: %s\n", package.filename().string().c_str(),
+                   done ? "installed" : error.c_str());
+      ok &= done;
+    }
+    for (const auto& folder : folders) {
+      std::string error;
+      const bool done = asura::ui::InstallDlcFolder(files, folder, nullptr, &error);
+      std::fprintf(stderr, "DLC: %s: %s\n", folder.filename().string().c_str(),
+                   done ? "installed" : error.c_str());
+      ok &= done;
+    }
+    for (const auto& zip : zips) {
+      std::string error;
+      int installed = 0;
+      const bool done = asura::ui::InstallDlcZip(
+          files, zip, nullptr,
+          [](const std::string& name) { std::fprintf(stderr, "DLC: unpacking %s\n", name.c_str()); },
+          &installed, &error);
+      std::fprintf(stderr, "DLC: %s: %d installed%s%s\n", zip.filename().string().c_str(), installed,
+                   done ? "" : "; ", done ? "" : error.c_str());
+      ok &= done;
+    }
+    return ok;
+  }
   void OnConfigurePaths(rex::PathConfig& paths) override {
     MigrateLegacyFolders(paths);
     // launcher.cfg next to the launcher (it names the Files folder, so it
@@ -293,6 +425,11 @@ class AsuraWrathApp : public rex::ReXApp {
     }
     MoveLegacyCache();
     user_data_root_path_ = paths.user_data_root;
+    // ASURA_INSTALL_DLC=<package file or folder>: installs the add-ons in it
+    // (as Game data > DLC does) and exits. For scripts and tests.
+    if (const char* dlc = std::getenv("ASURA_INSTALL_DLC"); dlc && *dlc) {
+      std::exit(InstallDlcFrom(files, dlc) ? 0 : 1);
+    }
     // The config TOML next to the executable if there is one (portable
     // installs), else in the Files folder (the AppImage's folder is
     // read-only).
@@ -300,18 +437,18 @@ class AsuraWrathApp : public rex::ReXApp {
     if (!std::filesystem::exists(paths.config_path, ec)) {
       paths.config_path = paths.user_data_root / paths.config_path.filename();
     }
-    // Game data > Traces: the file that makes mantra trace the next frame
+    // Report an issue > Traces: the file that makes mantra trace the next frame
     // (one set in the shell wins). The game Play starts inherits it.
     if (const char* trigger = std::getenv("MANTRA_TRACE_TRIGGER"); !trigger || !*trigger) {
       if (const auto dir = asura::platform::CacheDir(); !dir.empty()) {
         asura::platform::SetEnv("MANTRA_TRACE_TRIGGER", (dir / "trace.now").string().c_str());
       }
     }
-    // Each traced frame's file (Game data > Traces), not the log.
+    // Each traced frame's file (Report an issue > Traces), not the log.
     if (const auto traces = asura::ui::TraceDirectory(); !traces.empty()) {
       asura::platform::SetEnv("MANTRA_TRACE_DIR", traces.string().c_str());
     }
-    // Game data > Logs > Detailed logs (off: the default level stays).
+    // Report an issue > Logs > Detailed logs (off: the default level stays).
     if (launcher_settings_.detailed_logs) asura::ui::ApplyDetailedLogs(true);
     if (rex::cvar::GetFlagSource("game_data_root") == rex::cvar::Source::kDefault) {
       if (launcher_settings_.game_data.empty()) {
@@ -356,7 +493,7 @@ class AsuraWrathApp : public rex::ReXApp {
     // Controls › Controller setup (the app's menu, ControllerSetup.kt).
     asura::input::ApplyAndroidControllerSetup(AndroidControllerSetupFile());
 #endif
-    // F3 in game: trace the next frame (Game data > Traces). The SDK's
+    // F3 in game: trace the next frame (Report an issue > Traces). The SDK's
     // performance overlay, F3 by default, gets no key (ApplyLauncherDefaults).
     rex::ui::RegisterBind("bind_trace", "F3", "Trace the next frame (in game)", [this] {
       // In the game; or in the launcher's window while the game Play
@@ -677,7 +814,7 @@ class AsuraWrathApp : public rex::ReXApp {
   std::unique_ptr<asura::ui::GameToastDialog> launcher_toast_;  // examples before the game runs
 
   // "Frame N traced" at the top of the screen when mantra finishes a trace
-  // (F3 or Game data > Traces): <trigger>.done is rewritten with its number.
+  // (F3 or Report an issue > Traces): <trigger>.done is rewritten with its number.
   void StartTraceWatcher() {
     const std::filesystem::path done = asura::ui::TraceDoneFile();
     if (done.empty() || !imgui_drawer() || trace_watcher_.joinable()) return;
@@ -750,6 +887,7 @@ class AsuraWrathApp : public rex::ReXApp {
   std::filesystem::path launcher_settings_path_;
   std::filesystem::path log_dir_;
   std::string log_name_prefix_;
+  bool log_files_ = true;  // Report an issue > Logs > Write log files (or an explicit --log_file)
   std::unique_ptr<asura::ui::LauncherDialog> launcher_;
   std::unique_ptr<asura::ui::FpsCounterDialog> fps_counter_;
 #ifdef __ANDROID__

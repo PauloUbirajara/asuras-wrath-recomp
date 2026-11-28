@@ -27,6 +27,8 @@ class ControllerSetup {
 
   // The tab's contents.
   void Draw(float scale);
+  // PlayStation 3 button prompts chosen: the PlayStation names.
+  void SetPlayStation(bool ps) { ps_ = ps; }
   // Escape / Back: stops listening. True if it was.
   bool Back();
   bool Listening() const { return listening_ >= 0; }
@@ -55,6 +57,9 @@ class ControllerSetup {
   std::array<std::string, kSteps> inputs_;  // per step: "b0", "h0.1", "+a2", "a5", "" unset
   std::string extra_;                       // the mapping's other fields (guide, platform, ...)
   int listening_ = -1;                      // the step listened for
+  bool ps_ = false;                         // PlayStation names
+  const char* StepLabel(int step) const;    // English; T() translates
+  const char* StepPrompt(int step) const;
   bool sequence_ = false;                   // Start setup: then the next step
   uint64_t listen_since_ = 0;
   bool armed_ = false;                      // everything let go since listening began

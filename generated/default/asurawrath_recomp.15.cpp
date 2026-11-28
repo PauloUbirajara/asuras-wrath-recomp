@@ -5698,14 +5698,6 @@ loc_824287B4:
 	return;
 }
 
-DEFINE_REX_FUNC(sub_8243C84C) {
-	REX_FUNC_PROLOGUE();
-	// li r3,0
-	ctx.r3.s64 = 0;
-	// blr 
-	return;
-}
-
 DEFINE_REX_FUNC(sub_8243CC88) {
 	REX_FUNC_PROLOGUE();
 	PPCRegister temp{};

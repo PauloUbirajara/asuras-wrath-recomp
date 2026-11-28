@@ -41,7 +41,7 @@ class Reader:
         if n > 0:
             s = self.d[self.p:self.p + n].rstrip(b'\0').decode('latin-1'); self.p += n
         else:
-            s = self.d[self.p:self.p - n * 2].decode('utf-16-be').rstrip('\0'); self.p += -n * 2
+            s = self.d[self.p:self.p - n * 2].decode('utf-16-be', 'replace').rstrip('\0'); self.p += -n * 2
         return s
 
 

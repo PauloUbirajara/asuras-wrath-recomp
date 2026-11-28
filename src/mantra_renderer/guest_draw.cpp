@@ -438,6 +438,8 @@ static bool DebugNullSlot(const MantraShader* ps, uint32_t slot) {
 void NativeCommandProcessor::PrepareTextures(const MantraShader* vs, const MantraShader* ps,
                                              TextureBindings& out) {
   std::memset(&out, 0, sizeof(out));
+  draw_textures_ = 0;
+  draw_max_texture_ = 0;
   uint32_t mask = 0;
   if (vs && vs->cache_entry) mask |= vs->cache_entry->texture_slot_mask;
   if (ps && ps->cache_entry) mask |= ps->cache_entry->texture_slot_mask;
@@ -452,6 +454,11 @@ void NativeCommandProcessor::PrepareTextures(const MantraShader* vs, const Mantr
       continue;
     }
     const mantra::TextureCache::Binding binding = texture_cache_.Get(fetch, *this);
+    ++draw_textures_;
+    if (uint64_t(binding.width) * binding.height >
+        uint64_t(draw_max_texture_ >> 16) * (draw_max_texture_ & 0xFFFF)) {
+      draw_max_texture_ = (std::min(binding.width, 0xFFFFu) << 16) | std::min(binding.height, 0xFFFFu);
+    }
     if (DebugNullSlot(ps, slot)) {
       out.samplers[slot] = binding.sampler;
       continue;  // leave the view null: the placeholder (transparent black)
@@ -724,6 +731,20 @@ bool NativeCommandProcessor::BeginDrawRendering(VkCommandBuffer cmd, uint32_t co
   pass.extent = {host_width, host_height};  // the smallest image (covers the area)
   GpuMarkHere(GpuMarkKind::kSetup);
   gpu_profiler_.pass_draws = 0;
+  {
+    Crumb crumb;
+    crumb.kind = CrumbKind::kPass;
+    const mantra::RenderTarget* rt = color_count && color_rts[0] ? color_rts[0] : depth_rt;
+    crumb.base = rt ? rt->key.base_tiles : 0xFFFF;
+    crumb.format = color_count && color_rts[0] ? uint32_t(colors[0].host_format) : 0;
+    crumb.flags = depth_rt ? kCrumbDepth : 0;
+    crumb.textures = uint8_t(color_count);  // color attachments
+    crumb.count = pass_rscale;              // render scale units (40 = 1x)
+    crumb.width = uint16_t(std::min(pass.area.extent.width, 0xFFFFu));
+    crumb.height = uint16_t(std::min(pass.area.extent.height, 0xFFFFu));
+    crumb.extra = (std::min(pass.extent.width, 0xFFFFu) << 16) | std::min(pass.extent.height, 0xFFFFu);
+    AddCrumb(crumb);
+  }
   rendering_backend_->Begin(cmd, pass);
   ++guest_draw_stats_.render_passes;
 
@@ -1312,6 +1333,168 @@ NativeCommandProcessor::DrawResult NativeCommandProcessor::UploadGeometry(
   return DrawResult::kDrawn;
 }
 
+NativeCommandProcessor::DrawResult NativeCommandProcessor::UploadRectListFallback(
+    const MantraShader& vs, uint32_t index_count, IndexBufferInfo* index_buffer_info,
+    mantra::PipelineKey& key, GeometryUpload& upload, uint32_t& spec_constants) {
+  const RegisterFile& regs = *register_file_;
+  using VF = xenos::VertexFormat;
+  const uint32_t rects = index_count / 3;
+  const uint32_t inputs = uint32_t(std::min<size_t>(vs.vertex_inputs.size(),
+                                                    mantra::kMaxVertexAttributes));
+  if (!rects || !inputs || vs.vertex_index_divisor > 1) {
+    return DrawResult::kSkipped;
+  }
+  const uint32_t stride = inputs * 16;
+  const uint64_t size = uint64_t(rects) * 6 * stride;
+  if (size > kMaxVertexUpload) {
+    MANTRA_WARN_ONCE("rectangle list with {} bytes of vertex data, skipping", size);
+    return DrawResult::kSkipped;
+  }
+
+  // The guest vertex indices.
+  const uint32_t index_base = regs[XE_GPU_REG_VGT_INDX_OFFSET] & 0xFFFFFF;
+  std::vector<uint32_t>& indices = rect_indices_scratch_;
+  indices.resize(size_t(rects) * 3);
+  if (index_buffer_info && index_buffer_info->guest_base) {
+    const bool is_32 = index_buffer_info->format == xenos::IndexFormat::kInt32;
+    const uint8_t* src = memory_->TranslatePhysical<const uint8_t*>(
+        index_buffer_info->guest_base & kGuestPhysicalMemoryMask);
+    if (!src) return DrawResult::kSkipped;
+    for (uint32_t i = 0; i < rects * 3; ++i) {
+      uint32_t v;
+      if (is_32) {
+        std::memcpy(&v, src + i * 4, 4);
+        v = xenos::GpuSwap(v, index_buffer_info->endianness);
+      } else {
+        uint16_t h;
+        std::memcpy(&h, src + i * 2, 2);
+        v = xenos::GpuSwap(h, index_buffer_info->endianness);
+      }
+      indices[i] = (v + index_base) & 0xFFFFFF;
+    }
+  } else {
+    for (uint32_t i = 0; i < rects * 3; ++i) indices[i] = index_base + i;
+  }
+
+  // Each input decoded per guest vertex as a float4 (uint4 inputs: the float
+  // bits, or the raw word of a packed normal the shader decodes itself).
+  auto runtime_packed = [](const MantraShader::VertexInput& in) {
+    return in.valid && (in.format == VF::k_10_11_11 || in.format == VF::k_11_11_10);
+  };
+  auto shader_decodes = [&](const MantraShader::VertexInput& in) {
+    return in.container_packed >= 0 ? in.container_packed == 1 : runtime_packed(in);
+  };
+  bool decode_mismatch = false;
+  for (const MantraShader::VertexInput& in : vs.vertex_inputs) {
+    if (in.valid && in.is_uint && shader_decodes(in) && !runtime_packed(in)) decode_mismatch = true;
+  }
+  int position = -1;
+  bool raw[mantra::kMaxVertexAttributes] = {};
+  for (uint32_t a = 0; a < inputs; ++a) {
+    const MantraShader::VertexInput& in = vs.vertex_inputs[a];
+    raw[a] = in.is_uint && runtime_packed(in) && !decode_mismatch && shader_decodes(in);
+    if (raw[a]) spec_constants |= 1u << 0;  // SPEC_CONSTANT_R11G11B10_NORMAL
+    if (position < 0 && !in.is_uint && in.valid &&
+        (in.usage == mantra::shader_cache::DeclUsage::kPosition ||
+         in.usage == mantra::shader_cache::DeclUsage::kPositionT)) {
+      position = int(a);
+    }
+  }
+  if (position < 0) position = 0;
+  const uint32_t* membase = memory_->TranslatePhysical<const uint32_t*>(0);
+  std::vector<float>& decoded = expanded_scratch_;
+  decoded.assign(size_t(rects) * 3 * inputs * 4, 0.0f);
+  for (uint32_t a = 0; a < inputs; ++a) {
+    const MantraShader::VertexInput& in = vs.vertex_inputs[a];
+    const auto fetch = in.valid ? regs.GetVertexFetch(in.fetch_constant)
+                                : xenos::xe_gpu_vertex_fetch_t{};
+    const uint32_t element_words = VertexElementWords(in.format);
+    if (!in.valid || fetch.type != xenos::FetchConstantType::kVertex || in.offset_words < 0 ||
+        !element_words) {
+      continue;  // zeros, as UploadGeometry feeds them
+    }
+    for (uint32_t v = 0; v < rects * 3; ++v) {
+      const uint64_t word = uint64_t(indices[v]) * in.stride_words + uint64_t(in.offset_words);
+      uint32_t words[4] = {};
+      for (uint32_t i = 0; i < element_words; ++i) {
+        if (word + i < fetch.size) {
+          const uint32_t address =
+              ((uint32_t(fetch.address) + uint32_t(word + i)) << 2) & kGuestPhysicalMemoryMask;
+          words[i] = xenos::GpuSwap(membase[address >> 2], fetch.endian);
+        }
+      }
+      float* out = &decoded[(size_t(v) * inputs + a) * 4];
+      if (raw[a]) {
+        std::memcpy(out, words, 4);
+      } else {
+        DecodeVertexElement(in, words, out);
+      }
+    }
+  }
+
+  uint32_t offset;
+  auto* dest = reinterpret_cast<float*>(shader_interface_.Allocate(uint32_t(size), offset));
+  if (!dest) {
+    return DrawResult::kFailed;  // ring full; the caller submits and retries
+  }
+  // As the geometry shader (shaders/rect_list.geom): the vertex opposite the
+  // longest edge is the corner c between the given edges; the fourth is
+  // a + b - c. Triangles (c, a, b) and (b, a, d) keep the input's winding.
+  std::vector<float>& out = rect_out_scratch_;
+  out.resize(size_t(rects) * 6 * inputs * 4);
+  for (uint32_t r = 0; r < rects; ++r) {
+    const float* v[3];
+    for (int i = 0; i < 3; ++i) v[i] = &decoded[size_t(r * 3 + i) * inputs * 4];
+    auto p = [&](int i) { return v[i] + position * 4; };
+    auto dist = [&](int i, int j) {
+      const float dx = p(i)[0] - p(j)[0], dy = p(i)[1] - p(j)[1];
+      return dx * dx + dy * dy;
+    };
+    const float d01 = dist(0, 1), d12 = dist(1, 2), d20 = dist(2, 0);
+    const int c = (d01 >= d12 && d01 >= d20) ? 2 : (d12 >= d20 ? 0 : 1);
+    const int a = (c + 1) % 3, b = (c + 2) % 3;
+    float* o = &out[size_t(r) * 6 * inputs * 4];
+    const size_t vertex_floats = size_t(inputs) * 4;
+    std::memcpy(o + 0 * vertex_floats, v[c], vertex_floats * 4);
+    std::memcpy(o + 1 * vertex_floats, v[a], vertex_floats * 4);
+    std::memcpy(o + 2 * vertex_floats, v[b], vertex_floats * 4);
+    std::memcpy(o + 3 * vertex_floats, v[b], vertex_floats * 4);
+    std::memcpy(o + 4 * vertex_floats, v[a], vertex_floats * 4);
+    float* d = o + 5 * vertex_floats;
+    for (uint32_t in = 0; in < inputs; ++in) {
+      for (uint32_t comp = 0; comp < 4; ++comp) {
+        const size_t i = size_t(in) * 4 + comp;
+        // Packed raw words can't be added: the corner a's.
+        d[i] = raw[in] ? v[a][i] : v[a][i] + v[b][i] - v[c][i];
+      }
+    }
+  }
+  std::memcpy(dest, out.data(), size_t(size));
+  guest_draw_stats_.vertex_bytes += size;
+  ++guest_draw_stats_.rect_fallback_draws;
+
+  key.binding_count = 1;
+  key.binding_strides[0] = stride;
+  key.attribute_count = uint8_t(inputs);
+  key.primitive_restart = 0;
+  for (uint32_t a = 0; a < inputs; ++a) {
+    auto& attr = key.attributes[a];
+    attr.location = uint8_t(vs.vertex_inputs[a].location);
+    attr.binding = 0;
+    attr.format = uint32_t(vs.vertex_inputs[a].is_uint ? VK_FORMAT_R32G32B32A32_UINT
+                                                       : VK_FORMAT_R32G32B32A32_SFLOAT);
+    attr.offset = uint16_t(a * 16);
+  }
+  upload.binding_count = 1;
+  upload.binding_buffers[0] = shader_interface_.ring_buffer();
+  upload.binding_offsets[0] = offset;
+  upload.indexed = false;
+  upload.draw_count = rects * 6;
+  upload.vertex_offset = 0;
+  upload.vertex_index_base = 0;
+  return DrawResult::kDrawn;
+}
+
 // --- Draw -------------------------------------------------------------------------
 
 NativeCommandProcessor::DrawResult NativeCommandProcessor::DrawGuest(
@@ -1362,6 +1545,7 @@ NativeCommandProcessor::DrawResult NativeCommandProcessor::DrawGuest(
 
   // Primitive type.
   bool restart_allowed = false;
+  bool rect_fallback = false;
   switch (prim_type) {
     case xenos::PrimitiveType::kPointList: key.topology = VK_PRIMITIVE_TOPOLOGY_POINT_LIST; break;
     case xenos::PrimitiveType::kLineList: key.topology = VK_PRIMITIVE_TOPOLOGY_LINE_LIST; break;
@@ -1385,12 +1569,12 @@ NativeCommandProcessor::DrawResult NativeCommandProcessor::DrawGuest(
       restart_allowed = true;
       break;
     case xenos::PrimitiveType::kRectangleList:
-      if (!draw_pipelines_.rect_lists_supported()) {
-        ++guest_draw_stats_.skipped_primitive;
-        return DrawResult::kSkipped;
-      }
       key.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
-      key.rect_list = 1;
+      if (draw_pipelines_.rect_lists_supported()) {
+        key.rect_list = 1;
+      } else {
+        rect_fallback = true;  // expanded on the CPU (UploadRectListFallback)
+      }
       break;
     default:
       ++guest_draw_stats_.skipped_primitive;
@@ -1412,7 +1596,7 @@ NativeCommandProcessor::DrawResult NativeCommandProcessor::DrawGuest(
   // Rasterizer.
   const auto mode = regs.Get<reg::PA_SU_SC_MODE_CNTL>();
   key.polygon_mode = VK_POLYGON_MODE_FILL;
-  if (polygonal && !key.rect_list) {
+  if (polygonal && !key.rect_list && !rect_fallback) {
     key.cull_mode = (mode.cull_front ? VK_CULL_MODE_FRONT_BIT : 0) |
                     (mode.cull_back ? VK_CULL_MODE_BACK_BIT : 0);
     key.front_face = mode.face ? VK_FRONT_FACE_CLOCKWISE : VK_FRONT_FACE_COUNTER_CLOCKWISE;
@@ -1539,8 +1723,11 @@ NativeCommandProcessor::DrawResult NativeCommandProcessor::DrawGuest(
     DrawResult geometry;
     {
       PhaseNs phase{frame_timing_.phase_ns[1]};
-      geometry = UploadGeometry(*vs, prim_type, index_count, index_buffer_info, restart_allowed,
-                                key, upload, attempt_spec);
+      geometry = rect_fallback
+                     ? UploadRectListFallback(*vs, index_count, index_buffer_info, key, upload,
+                                              attempt_spec)
+                     : UploadGeometry(*vs, prim_type, index_count, index_buffer_info,
+                                      restart_allowed, key, upload, attempt_spec);
     }
     if (geometry == DrawResult::kSkipped) {
       ++guest_draw_stats_.skipped_geometry;
@@ -1713,6 +1900,27 @@ NativeCommandProcessor::DrawResult NativeCommandProcessor::DrawGuest(
         uint32_t(stencil_front.stencilref), uint32_t(stencil_front.stencilmask),
         uint32_t(stencil_front.stencilwritemask), uint32_t(key.alpha_to_coverage),
         upload.draw_count, upload.vertex_offset, uint32_t(upload.indexed));
+  }
+
+  {
+    Crumb crumb;
+    crumb.kind = CrumbKind::kDraw;
+    crumb.prim = uint8_t(prim_type);
+    crumb.flags = (upload.indexed ? kCrumbIndexed : 0) | (rect_fallback ? kCrumbRectCpu : 0) |
+                  (key.rect_list ? kCrumbRectGs : 0) | (use_depth ? kCrumbDepth : 0) |
+                  (key.color_count && key.blend[0].enable ? kCrumbBlend : 0);
+    crumb.textures = uint8_t(std::min(draw_textures_, 255u));
+    crumb.count = upload.draw_count;
+    crumb.vs = vs->ucode_data_hash();
+    crumb.ps = ps ? ps->ucode_data_hash() : 0;
+    const mantra::RenderTarget* rt = rendering_.color[0] ? rendering_.color[0] : rendering_.depth;
+    crumb.base = rt ? rt->key.base_tiles : 0xFFFF;
+    crumb.format = uint32_t(rendering_.color_format[0]);
+    crumb.width = uint16_t(std::min(vk_scissor.extent.width, 0xFFFFu));
+    crumb.height = uint16_t(std::min(vk_scissor.extent.height, 0xFFFFu));
+    crumb.extra = draw_max_texture_;
+    crumb.bytes = rect_fallback ? upload.draw_count * key.binding_strides[0] : 0;
+    AddCrumb(crumb);
   }
 
   // Geometry.

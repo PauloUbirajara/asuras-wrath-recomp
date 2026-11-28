@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
+#include <string>
 
 #include <xxhash.h>
 
@@ -35,12 +36,27 @@ bool DrawPipelines::Initialize(const rex::ui::vulkan::VulkanDevice* device,
   device_ = device;
   rendering_ = rendering;
   layout_ = layout;
-  if (device->properties().geometryShader) {
+  // Debug: MANTRA_NO_GEOMETRY_SHADER=1 runs as on a GPU without geometry
+  // shaders (Mali).
+  const char* no_gs = std::getenv("MANTRA_NO_GEOMETRY_SHADER");
+  if (device->properties().geometryShader && !(no_gs && *no_gs == '1')) {
     rect_list_gs_ =
         rex::ui::vulkan::util::CreateShaderModule(device, kRectListGs, sizeof(kRectListGs));
   }
-  if (!rect_list_gs_) {
-    MANTRA_WARN("no geometry shaders: rectangle-list draws will be skipped");
+  // Features the SDK's device check wants but mantra works without (Mali,
+  // PanVK): named once in the log, so reports from such GPUs stand out.
+  const auto& features = device->properties();
+  std::string missing;
+  auto note = [&](bool have, const char* name) {
+    if (!have) missing += std::string(missing.empty() ? "" : ", ") + name;
+  };
+  note(rect_list_gs_ != VK_NULL_HANDLE, "geometryShader");
+  note(features.vertexPipelineStoresAndAtomics, "vertexPipelineStoresAndAtomics");
+  note(features.fillModeNonSolid, "fillModeNonSolid");
+  if (!missing.empty()) {
+    MANTRA_WARN("experimental: the GPU lacks {}; running with fallbacks (rectangle lists "
+                "expanded on the CPU, wireframe drawn solid)",
+                missing);
   }
   const char* env = std::getenv("MANTRA_ASYNC_PIPELINES");
   async_enabled_ = !(env && *env == '0');

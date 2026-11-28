@@ -62,6 +62,9 @@
         <org.asurawrath.recompiled.MenuButton android:id="@+id/menu_settings"
             android:layout_width="match_parent" android:layout_height="48dp"
             android:text="@string/page_settings" />
+        <org.asurawrath.recompiled.MenuButton android:id="@+id/menu_report"
+            android:layout_width="match_parent" android:layout_height="48dp"
+            android:text="@string/page_report" />
         <org.asurawrath.recompiled.MenuButton android:id="@+id/menu_about"
             android:layout_width="match_parent" android:layout_height="48dp"
             android:text="@string/page_about" />

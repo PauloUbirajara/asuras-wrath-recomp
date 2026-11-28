@@ -3,6 +3,8 @@
 #include "buffer_cache.h"
 #include "mantra_log.h"
 #include "render_targets.h"
+#include "vk_image.h"
+#include "../platform/platform.h"
 
 #include <algorithm>
 #include <chrono>
@@ -408,6 +410,18 @@ bool TextureCache::Initialize(const rex::ui::vulkan::VulkanDevice* device, Buffe
   device_ = device;
   watcher_ = watcher;
   resolved_ = resolved;
+  {
+#if defined(__ANDROID__)
+    uint64_t budget_mb = 256;  // BC is usually decoded to RGBA8 there (4-8x larger)
+#else
+    uint64_t budget_mb = 1024;
+#endif
+    if (const char* env = std::getenv("MANTRA_TEXTURE_BUDGET_MB"); env && *env) {
+      budget_mb = std::max<uint64_t>(std::strtoull(env, nullptr, 10), 16);
+    }
+    budget_ = budget_mb << 20;
+    MANTRA_INFO("textures: {} MB cache budget", budget_mb);
+  }
   // Not in the SDK's device function table.
   cmd_copy_image_ = reinterpret_cast<PFN_vkCmdCopyImage>(
       device->vulkan_instance()->functions().vkGetDeviceProcAddr(device->device(),
@@ -445,19 +459,101 @@ void TextureCache::Shutdown() {
   for (auto& [key, texture] : textures_) {
     for (auto& [swizzle, view] : texture->views) dfn.vkDestroyImageView(device, view, nullptr);
     if (texture->image) dfn.vkDestroyImage(device, texture->image, nullptr);
-    if (texture->memory) dfn.vkFreeMemory(device, texture->memory, nullptr);
+    FreeDeviceMemory(device_, texture->memory);
   }
   textures_.clear();
-  for (auto& retired : retired_images_) {
-    for (VkImageView view : retired.views) dfn.vkDestroyImageView(device, view, nullptr);
-    if (retired.image) dfn.vkDestroyImage(device, retired.image, nullptr);
-    if (retired.memory) dfn.vkFreeMemory(device, retired.memory, nullptr);
-  }
+  for (auto& retired : retired_images_) DestroyImage(retired.image, retired.memory, retired.views);
   retired_images_.clear();
+  texture_bytes_ = retired_bytes_ = 0;
   for (auto& [key, sampler] : samplers_) dfn.vkDestroySampler(device, sampler, nullptr);
   samplers_.clear();
   resolves_.clear();
   device_ = nullptr;
+}
+
+void TextureCache::DestroyImage(VkImage image, VkDeviceMemory memory,
+                                const std::vector<VkImageView>& views) {
+  const auto& dfn = device_->functions();
+  const VkDevice device = device_->device();
+  for (VkImageView view : views) dfn.vkDestroyImageView(device, view, nullptr);
+  if (image) dfn.vkDestroyImage(device, image, nullptr);
+  FreeDeviceMemory(device_, memory);
+}
+
+void TextureCache::Trim(uint64_t completed, uint64_t current) {
+  if (!device_) {
+    return;
+  }
+  // Retired images the GPU no longer reads.
+  if (!retired_images_.empty()) {
+    auto keep = retired_images_.begin();
+    for (auto& retired : retired_images_) {
+      if (retired.submission <= completed) {
+        DestroyImage(retired.image, retired.memory, retired.views);
+        retired_bytes_ -= std::min(retired_bytes_, retired.bytes);
+      } else {
+        *keep++ = std::move(retired);
+      }
+    }
+    retired_images_.erase(keep, retired_images_.end());
+  }
+
+  // System memory (Mali and most phone GPUs use it for textures): read about
+  // every half second; below the threshold the budget is halved.
+  if (current >= next_memory_check_) {
+    next_memory_check_ = current + 30;
+#if defined(__ANDROID__)
+    constexpr uint64_t kLowMemory = 600ull << 20;
+#else
+    constexpr uint64_t kLowMemory = 400ull << 20;
+#endif
+    const uint64_t available = asura::platform::AvailableMemoryBytes();
+    const bool low = available && available < kLowMemory;
+    if (low != low_memory_) {
+      low_memory_ = low;
+      MANTRA_INFO("textures: system memory {} ({} MB available, cache {:.1f} MB in {} textures)",
+                  low ? "low, halving the cache budget" : "recovered", available >> 20,
+                  texture_bytes_ / 1048576.0, textures_.size());
+    }
+  }
+  const uint64_t budget = low_memory_ ? budget_ / 2 : budget_;
+  if (texture_bytes_ <= budget) {
+    return;
+  }
+  // Evict down to 7/8 of the budget, least recently used first, never a
+  // texture bound in the last kMinIdle submissions (the frames in flight and
+  // the working set of the current scene).
+  constexpr uint64_t kMinIdle = 60;
+  std::vector<std::pair<uint64_t, const Key*>> candidates;
+  candidates.reserve(textures_.size());
+  for (const auto& [key, texture] : textures_) {
+    if (texture->last_used <= completed && texture->last_used + kMinIdle <= current) {
+      candidates.emplace_back(texture->last_used, &key);
+    }
+  }
+  std::sort(candidates.begin(), candidates.end(),
+            [](const auto& a, const auto& b) { return a.first < b.first; });
+  const uint64_t target = budget - budget / 8;
+  uint64_t freed = 0, count = 0;
+  for (const auto& [last_used, key] : candidates) {
+    if (texture_bytes_ <= target) break;
+    auto it = textures_.find(*key);
+    Texture& texture = *it->second;
+    std::vector<VkImageView> views;
+    for (auto& [swizzle, view] : texture.views) views.push_back(view);
+    DestroyImage(texture.image, texture.memory, views);
+    texture_bytes_ -= std::min(texture_bytes_, texture.bytes);
+    freed += texture.bytes;
+    ++count;
+    textures_.erase(it);
+  }
+  if (count) {
+    stats_.evictions += count;
+    stats_.evicted_bytes += freed;
+    MANTRA_DEBUG("textures: evicted {} ({:.1f} MB) over the {} MB budget; {} left, {:.1f} MB",
+                 count, freed / 1048576.0, budget >> 20, textures_.size(),
+                 texture_bytes_ / 1048576.0);
+  }
 }
 
 uint64_t TextureCache::GuestDataHash(const Texture& texture) const {
@@ -498,6 +594,8 @@ TextureCache::Binding TextureCache::Get(const xenos::xe_gpu_texture_fetch_t& fet
     it->second = std::make_unique<Texture>();
   }
   Texture& texture = *it->second;
+  current_submission_ = host.CurrentSubmission();
+  texture.last_used = current_submission_;
   if (inserted) {
     HostFormat host_format = GetHostFormat(fetch, bc_support_);
     {
@@ -635,6 +733,8 @@ TextureCache::Binding TextureCache::Get(const xenos::xe_gpu_texture_fetch_t& fet
   }
   binding.view = direct ? GetSurfaceView(*direct, texture, fetch.swizzle)
                         : GetView(texture, fetch.swizzle);
+  binding.width = direct ? direct->image.width : texture.width;
+  binding.height = direct ? direct->image.height : texture.height;
   if (from_resolve) {
     using F = xenos::TextureFormat;
     const F base = rex::graphics::GetBaseFormat(fetch.format);
@@ -652,7 +752,7 @@ TextureCache::Binding TextureCache::Get(const xenos::xe_gpu_texture_fetch_t& fet
                                (uint32_t(fetch.sign_y) << 4) | (uint32_t(fetch.sign_z) << 2) |
                                uint32_t(fetch.sign_w);
       if (logged.insert(log_key).second) {
-        MANTRA_INFO("fixed16 resolve read {:08X} fmt {} sign {}{}{}{} -> {}", base_address,
+        MANTRA_DEBUG("fixed16 resolve read {:08X} fmt {} sign {}{}{}{} -> {}", base_address,
                     uint32_t(fetch.format), uint32_t(fetch.sign_x), uint32_t(fetch.sign_y),
                     uint32_t(fetch.sign_z), uint32_t(fetch.sign_w), snorm ? "snorm" : "unorm");
       }
@@ -664,9 +764,12 @@ TextureCache::Binding TextureCache::Get(const xenos::xe_gpu_texture_fetch_t& fet
 // --- Loading ----------------------------------------------------------------
 
 void TextureCache::RetireImage(Texture& texture) {
-  RetiredImage retired{texture.image, texture.memory, {}};
+  RetiredImage retired{texture.image, texture.memory, {}, texture.bytes, current_submission_};
   for (auto& [swizzle, view] : texture.views) retired.views.push_back(view);
   retired_images_.push_back(std::move(retired));
+  texture_bytes_ -= std::min(texture_bytes_, texture.bytes);
+  retired_bytes_ += texture.bytes;
+  texture.bytes = 0;
   texture.image = VK_NULL_HANDLE;
   texture.memory = VK_NULL_HANDLE;
   texture.views.clear();
@@ -694,6 +797,12 @@ bool TextureCache::CreateImage(Texture& texture) {
                      texture.height, int32_t(texture.format));
     return false;
   }
+  NoteImageMemory(device_, texture.image, texture.memory);
+  VkMemoryRequirements requirements = {};
+  device_->functions().vkGetImageMemoryRequirements(device_->device(), texture.image,
+                                                    &requirements);
+  texture.bytes = requirements.size;
+  texture_bytes_ += texture.bytes;
   return true;
 }
 

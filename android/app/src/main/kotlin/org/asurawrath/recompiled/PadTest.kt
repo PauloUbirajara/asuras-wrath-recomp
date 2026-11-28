@@ -323,10 +323,10 @@ class PadTestView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             canvas.drawText(String.format("%s %+.2f %+.2f", label, sx, sy), x, top + radius * 2 + text.textSize + 4 * density, text)
             x += radius * 2 + gap
         }
-        trigger(mappedTrigger(PadState.LT), "LT")
+        trigger(mappedTrigger(PadState.LT), labels[PadState.LT])
         stick(state.lx, state.ly, deadzoneLeft, "L")
         stick(state.rx, state.ry, deadzoneRight, "R")
-        trigger(mappedTrigger(PadState.RT), "RT")
+        trigger(mappedTrigger(PadState.RT), labels[PadState.RT])
 
         // The buttons, after the remap.
         val chipGap = 6 * density

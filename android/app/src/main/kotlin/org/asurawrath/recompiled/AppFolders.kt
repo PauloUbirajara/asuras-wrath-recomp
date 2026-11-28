@@ -10,7 +10,8 @@ import java.io.File
  * (Android/data/org.asurawrath.recompiled/files), reachable over USB.
  *
  *   launcher.cfg          the launcher's settings (the game reads them too)
- *   extracted/            a place to copy the game to, found by default
+ *   extracted/            a place to copy the game to, found by default (a disc
+ *                         image is extracted into the Files folder instead)
  *   asura_wrath_recomp/   the default Files folder: saves, cache/ (shader cache), logs/
  *   assets/               the launcher's art and the fan translations, unpacked from the APK
  */
@@ -33,7 +34,11 @@ class AppFolders(private val context: Context) {
 
     /** A fan translation's unpacked files (src/ui/translation.h), null if `language` isn't one. */
     fun translation(language: Int): File? =
-        if (language == LANGUAGE_PT_BR) File(root, "assets/translations/pt-BR") else null
+        when (language) {
+            LANGUAGE_PT_BR -> File(root, "assets/translations/pt-BR")
+            LANGUAGE_RU -> File(root, "assets/translations/ru")
+            else -> null
+        }
 
     /**
      * Folders, the environment the native code reads, and the unpacked art.
@@ -56,9 +61,10 @@ class AppFolders(private val context: Context) {
         unpackAssets()
     }
 
-    // The APK's assets/ui and assets/translations (the repo's assets/ folder)
-    // as files, once per install: the fan translations' game files take the
-    // place of the game's own (src/game/translation.cpp).
+    // The APK's assets/ui, assets/translations and assets/buttons (the repo's
+    // assets/ folder) as files, once per install: the fan translations' game
+    // files take the place of the game's own (src/game/translation.cpp), the
+    // PS3 QTE prompts the Xbox ones (src/game/button_prompts.cpp).
     private fun unpackAssets() {
         val stamp = File(root, "assets/.installed")
         val version = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime.toString()
@@ -67,6 +73,8 @@ class AppFolders(private val context: Context) {
             copyAssetDir("ui", File(root, "assets/ui"))
             File(root, "assets/translations").deleteRecursively()
             copyAssetDir("translations", File(root, "assets/translations"))
+            File(root, "assets/buttons").deleteRecursively()
+            copyAssetDir("buttons", File(root, "assets/buttons"))
             stamp.writeText(version)
         } catch (e: Exception) {
             Log.e(TAG, "unpacking the assets failed", e)
@@ -88,5 +96,7 @@ class AppFolders(private val context: Context) {
         const val TAG = "AsurasWrath"
         /** launcher.cfg language= for Português (Brasil), the fan translation (src/ui/translation.h). */
         const val LANGUAGE_PT_BR = 9
+        /** launcher.cfg language= for Русский, void2012's translation of the PS3 release. */
+        const val LANGUAGE_RU = 12
     }
 }

@@ -259,6 +259,69 @@
             "cacheVariables": {
                 "CMAKE_BUILD_TYPE": "RelWithDebInfo"
             }
+        },
+        {
+            "name": "win-arm64-release-cross",
+            "displayName": "Windows ARM64 Release (from Linux)",
+            "inherits": "windows-cross-base",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Release",
+                "WINDOWS_CROSS_ARCH": "ARM64"
+            }
+        },
+        {
+            "name": "win-arm64-debug-cross",
+            "displayName": "Windows ARM64 Debug (from Linux)",
+            "inherits": "windows-cross-base",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Debug",
+                "WINDOWS_CROSS_ARCH": "ARM64"
+            }
+        },
+        {
+            "name": "win-arm64-relwithdebinfo-cross",
+            "displayName": "Windows ARM64 RelWithDebInfo (from Linux)",
+            "inherits": "windows-cross-base",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+                "WINDOWS_CROSS_ARCH": "ARM64"
+            }
+        },
+        {
+            "name": "linux-arm64-cross-base",
+            "hidden": true,
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/out/build/${presetName}",
+            "toolchainFile": "${sourceDir}/cmake/linux-arm64-cross.cmake",
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Linux"
+            }
+        },
+        {
+            "name": "linux-arm64-release-cross",
+            "displayName": "Linux ARM64 Release (from Linux x86-64)",
+            "inherits": "linux-arm64-cross-base",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Release"
+            }
+        },
+        {
+            "name": "linux-arm64-debug-cross",
+            "displayName": "Linux ARM64 Debug (from Linux x86-64)",
+            "inherits": "linux-arm64-cross-base",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Debug"
+            }
+        },
+        {
+            "name": "linux-arm64-relwithdebinfo-cross",
+            "displayName": "Linux ARM64 RelWithDebInfo (from Linux x86-64)",
+            "inherits": "linux-arm64-cross-base",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "RelWithDebInfo"
+            }
         }
     ],
     "buildPresets": [
@@ -345,6 +408,30 @@
         {
             "name": "win-amd64-relwithdebinfo-cross",
             "configurePreset": "win-amd64-relwithdebinfo-cross"
+        },
+        {
+            "name": "win-arm64-release-cross",
+            "configurePreset": "win-arm64-release-cross"
+        },
+        {
+            "name": "win-arm64-debug-cross",
+            "configurePreset": "win-arm64-debug-cross"
+        },
+        {
+            "name": "win-arm64-relwithdebinfo-cross",
+            "configurePreset": "win-arm64-relwithdebinfo-cross"
+        },
+        {
+            "name": "linux-arm64-release-cross",
+            "configurePreset": "linux-arm64-release-cross"
+        },
+        {
+            "name": "linux-arm64-debug-cross",
+            "configurePreset": "linux-arm64-debug-cross"
+        },
+        {
+            "name": "linux-arm64-relwithdebinfo-cross",
+            "configurePreset": "linux-arm64-relwithdebinfo-cross"
         }
     ]
 }

@@ -6,7 +6,8 @@ import java.io.File
  * The Achievements page's list, as the desktop's LoadAchievements: names
  * and icons from <Files>/cache/achievements (achievements.tsv, <id>.png,
  * written by the game at start from default.xex, in the game's language),
- * unlocks from <Files>/achievements/43430817.toml.
+ * unlocks from the profile's <Files>/<xuid>/achievements/43430817.toml
+ * (game_assets.h ProfileAchievementFile: deleting the profile resets them).
  */
 object Achievements {
     class Achievement(
@@ -20,6 +21,15 @@ object Achievements {
     }
 
     fun cacheDir(files: File) = File(files, "cache/achievements")
+
+    /** Each profile's unlock file, else the SDK's shared one (a game not started since the move). */
+    private fun unlockFiles(files: File): List<File> {
+        val profiles = files.listFiles { f -> f.isDirectory && f.name.length == 16 && f.name.all { it in "0123456789abcdefABCDEF" } }
+            ?: emptyArray()
+        val found = profiles.map { File(it, "achievements/43430817.toml") }.filter { it.isFile }
+        if (found.isNotEmpty()) return found
+        return listOf(File(files, "achievements/43430817.toml")).filter { it.isFile }
+    }
 
     /** The language the list is in (XLanguage), 0 if there is none yet. */
     fun cachedLanguage(files: File): Int {
@@ -46,22 +56,28 @@ object Achievements {
             val locked = get(cLocked).takeUnless { it.isEmpty() || it.startsWith("<") } ?: description
             Achievement(id, get(cGs).toIntOrNull() ?: 0, get(cName), description, locked, File(dir, "$id.png"))
         }
-        // [unlocked.<id>] / filetime = <FILETIME>
-        var current: Achievement? = null
-        try {
-            File(files, "achievements/43430817.toml").forEachLine { raw ->
-                val line = raw.trim()
-                val unlocked = Regex("""^\[unlocked\.(\d+)]""").find(line)
-                if (unlocked != null) {
-                    val id = unlocked.groupValues[1].toInt()
-                    current = list.firstOrNull { it.id == id }?.also { it.unlockedFiletime = 1 }
-                } else {
-                    Regex("""^filetime\s*=\s*(\d+)""").find(line)?.let { m ->
-                        current?.unlockedFiletime = m.groupValues[1].toLongOrNull()?.takeIf { it != 0L } ?: 1
+        // [unlocked.<id>] / filetime = <FILETIME>, from each profile's file
+        // (one in practice; with several, an achievement any unlocked, earliest).
+        for (file in unlockFiles(files)) {
+            var current: Achievement? = null
+            try {
+                file.forEachLine { raw ->
+                    val line = raw.trim()
+                    val unlocked = Regex("""^\[unlocked\.(\d+)]""").find(line)
+                    if (unlocked != null) {
+                        val id = unlocked.groupValues[1].toInt()
+                        current = list.firstOrNull { it.id == id }?.also { if (it.unlockedFiletime == 0L) it.unlockedFiletime = 1 }
+                    } else {
+                        Regex("""^filetime\s*=\s*(\d+)""").find(line)?.let { m ->
+                            val time = m.groupValues[1].toLongOrNull() ?: 0L
+                            current?.let { a ->
+                                if (time > 1 && (a.unlockedFiletime <= 1 || time < a.unlockedFiletime)) a.unlockedFiletime = time
+                            }
+                        }
                     }
                 }
+            } catch (e: Exception) {
             }
-        } catch (e: Exception) {
         }
         // Most recent unlocks first (unknown dates after them), then the
         // locked ones in the game's order.

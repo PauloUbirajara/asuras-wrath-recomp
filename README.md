@@ -2,7 +2,7 @@
 
 PC port of Asura's Wrath (`default.xex`, Title ID `43430817`) via Xbox 360 static PowerPC recompilation to C++23, rendered by the in-repo Vulkan renderer `mantra`.
 
-> Note: made and tested on Linux. A Windows build can be made (natively or cross-compiled from Linux). An **experimental Android** build exists (arm64; touch controls or a controller; see [Android](#android-experimental)).
+> Note: made and tested on Linux. Windows (x64, ARM64) and Linux ARM64 builds are cross-compiled from Linux, less tested. An **experimental Android** build exists (arm64; touch controls or a controller; see [Android](#android-experimental)).
 
 <a href="https://www.youtube.com/playlist?list=PLVyuezqTsTB0">
         <img alt="cover" src="https://github.com/user-attachments/assets/339f7f1b-85d4-48ac-9b5f-ac4fad276dad" />
@@ -17,12 +17,11 @@ https://www.youtube.com/playlist?list=PLVyuezqTsTB0
 ## TL;DR (first run)
 
 1. Have your copy of the game ISO ready.
-2. Build (`./build.sh`, see [Build](#3-build)) and start `asura_wrath`: the launcher opens.
-3. **Game data > Folders**: drop the `.iso` on the window (or pick it with *Disc image...*) and let it extract.
-4. **Game data > Shaders**: build the shader cache (about 10 minutes, once).
-5. **Play**.
-
-On Android: install the APK, copy the extracted game to the phone, pick it in the launcher, build or import the shader cache, then **Play** (see [Android](#android-experimental)).
+2. Download your platform's build from [Releases](https://github.com/PauloUbirajara/asuras-wrath-recomp/releases) (or [build it](#3-build)).
+3. Start `asura_wrath` (`asura_wrath.exe` on Windows, the APK on Android): the launcher opens.
+4. **Game data > Folders**: drop the `.iso` on the window and let it extract (Android: **Game › Extract an .iso…**).
+5. **Game data > Shaders**: build the shader cache (about 10 minutes, once), or **Import** `mantra_shaders.mshc` from the release.
+6. **Play**.
 
 ---
 
@@ -179,9 +178,9 @@ The launcher (first window when starting the game) finds `extracted/` in the cur
 # Or extract the game ISO yourself
 mkdir -p extracted/
 extract-xiso -x asura_wrath.iso -d extracted/
-
-# (Optional) Install DLC Content (Not supported/tested yet)
 ```
+
+DLC: **Game data > DLC**, drop the DLC `.zip`s (or the package files) on the window.
 
 If extracted game is somewhere else, it can also be specified via the `--game_data_root` argument:
 
@@ -258,26 +257,20 @@ asura_wrath
 
 The launcher opens first:
 
-- **Game data**
-  - *Folders*: the game folder or `.iso`, and the *Files folder* where the cache, logs and traces go (files already made can be moved there in one click).
-  - *Shaders*: build the shader cache, or add only the shaders seen while playing.
-  - *Logs*: the log files, newest first. *Detailed logs* (off by default) adds debug messages for bug reports; the logs get much larger.
-  - *Traces*: *Trace the next frame* (or F3 in game) writes everything mantra does for one frame to `<Files folder>/traces/<date>_<time>_frame<N>.log`, for picture bugs. The newest 30 are kept.
-  - *Info* / *Progress*: your save, achievements and the episodes reached (later ones stay hidden).
-- **Controls**: a live button test, controller remapping, deadzones, vibration and Turbo buttons, keyboard and mouse, key rebinding.
-  - *Setup*: for a controller the game reads wrongly (a trigger moving the camera, a stick doing nothing). Each control (buttons, triggers, D-pad, every stick direction) is a row, named with both the Xbox and PlayStation labels where they differ (LT / L2, LB / L1, L3): *Set* waits up to 10 seconds for you to press it on the controller, and *Start setup* goes through them all in turn. Each answer is saved at once as an SDL mapping for that controller, in `controller_mappings.txt` next to `launcher.cfg`. On Android it's *Controls > Controller setup* (saved in `controller_setup_android.txt`).
-- **Achievements**: list or grid, filtered by unlocked / locked.
-- **Settings**
-  - *System*: language (game, achievements and launcher), achievement pop-ups. *Português (Brasil) - joao13* is a fan translation shipped with the launcher (see Credits).
-  - *Display*: GPU, VSync, display mode, monitor, resolution, *Higher resolution* (experimental), how 16:9 fills other screens, and *Effects* (bloom, depth of field, motion and radial blur, shadows, ambient occlusion, light shafts, lens flares, distortion; turning some off helps slow GPUs, applies at the next start).
-  - *Enhancements*: FPS counter, frame rate limit (above 30 is experimental), skip the intro logos, hide the cursor, mute in the background.
-- **About**: version, this computer's details with a *Copy* button for bug reports.
+| Page | What's there |
+|---|---|
+| **Game data** | Game folder or `.iso` (drop it on the window), *Files folder* (saves, cache, logs), shader cache (build, import, add missing), DLC (drop the `.zip`s or packages), saves and progress |
+| **Controls** | Button test, remapping, deadzones, vibration, Turbo, keyboard/mouse, *Setup* for controllers read wrongly |
+| **Achievements** | List or grid, unlocked / locked |
+| **Settings** | Language (incl. fan translations: PT-BR, Russian), display and resolution, graphics (texture, filtering, model, draw distance and shadow quality; effects on/off), frame rate limit, skip intro |
+| **Report an issue** | Frame traces, logs, and one `.zip` with what a bug report needs |
+| **About** | Version and system details (*Copy*) |
 
-**Play** starts the game as a separate process and becomes **Stop**. Settings changed meanwhile apply on the next start. In game, **Esc** opens the launcher over the running game: *Resume* applies most changes at once; ones that need a fresh start turn it into *Restart* (progress since the last save is lost).
-
-In game: F3 traces a frame, F4 settings, F7 achievements, `` ` `` console, Esc the launcher (all rebindable under *Controls > Keyboard*).
+**Play** starts the game; **Esc** in game opens the launcher over it (*Resume*, or *Restart* for settings that need it). Keys (rebindable in *Controls > Keyboard*): F3 trace a frame, F4 settings, F7 achievements, `` ` `` console.
 
 The launcher's fonts and achievement icons come from your game files, cached in the *Files folder*. Before a game folder is set it uses Noto Serif from `assets/ui` (SIL Open Font License, `assets/ui/OFL.txt`); `NotoSerifJP-Launcher.awf` holds the Japanese characters of the launcher's text (rerun `tools/make_launcher_font.py` after adding Japanese text).
+
+*Settings > Graphics* changes the game's own Unreal Engine settings (applied at the next start): texture detail, texture filtering, model and particle detail, draw distance and shadow quality (Low, Medium, High = the Xbox 360's, and Ultra where the game has more to give; shadows also have Off), plus effects that can be turned off (bloom, depth of field, motion blur, radial blur, ambient occlusion, light shafts, lens flares, heat haze). Textures and models have no Ultra: the disc's world textures have their largest sizes stripped, and the models already use their most detailed versions.
 
 The render resolution is also `MANTRA_RENDER_SCALE` (a factor such as `1.5`, or a height such as `1080`).
 
@@ -290,7 +283,7 @@ Runs on Android 10+ with an arm64 (or x86_64) CPU and Vulkan 1.1. On-screen touc
 3. **Shader cache**: build it on the phone (slow; keep it charging), or build it on a computer (**Game data > Shaders**) and **Import** the `.mshc` (the same file works on every platform).
 4. **Play**. In game, Back opens the in-game menu: the launcher's own pages (controls, button remap, controller setup, achievements, settings) with Resume, Restart and Quit. The desktop's in-game menu isn't used on Android.
 
-What to expect: it is slow on mid-range phones (well below 30 fps on a Snapdragon 695 / Adreno 619 class device), and some character voices can drop out in cutscenes when the frame rate is low. Lowering *Render resolution* and turning off some *Effects* (both under *Settings > Display*) helps. Logs and frame traces (under *Game data*) are welcome in bug reports. More details: [android/README.md](android/README.md).
+What to expect: it is slow on mid-range phones (well below 30 fps on a Snapdragon 695 / Adreno 619 class device), and some character voices can drop out in cutscenes when the frame rate is low. Lowering *Render resolution* (*Settings > Display*), and lowering the qualities or turning off some effects in *Settings > Graphics*, helps. Logs and frame traces (under *Game data*) are welcome in bug reports. More details: [android/README.md](android/README.md).
 
 ## 6. Custom Run Flags
 
@@ -352,7 +345,8 @@ At the default `info` level the renderer logs a `frame times` line every 5 secon
 - Powered by **ReXGlue** (https://github.com/rexglue/rexglue-sdk), an open-source static recompilation framework for Xbox 360 software.
 - Shader translation by **XenosRecomp** (https://github.com/hedge-dev/XenosRecomp), © hedge-dev and contributors, MIT License (`thirdparty/XenosRecomp/LICENSE.md`): `mantra_shadergen` uses it to turn the game's Xenos shaders into the shader cache.
 - Brazilian Portuguese translation (*Settings > System > Language > Português (Brasil) - joao13*) by **XEX Brasil** and **Brazilian Warriors** (Xujozer, Angel Forgotten, Sergio-F), revised by JMC360, published at https://joao13traducoes.com/2021/07/x360-asura-wrath-xex-brasil-e-brazilian-warriors/. It ships in `assets/translations/pt-BR` (`CREDITS.txt` there), with the few lines it left in Spanish or untranslated completed; `tools/make_ptbr_pack.py` rebuilds it from the downloaded patch. Its translated images (title menu, Game Over, end screens) are included; the launcher gives the game a table of contents (`Xbox360TOC.txt`) with their new sizes, as the patch does.
-- UI touch controls made possible by using **kenney.nl** Xbox gamepad assets (https://kenney.nl/assets/input-prompts)
+- Russian translation (*Settings > System > Language > Русский - void2012*) by **void2012**, a fan translation of the PS3 release from Russian forums. It ships in `assets/translations/ru` (`CREDITS.txt` there): its text and its redrawn fonts (the patch draws Cyrillic in place of Latin-1 letters), converted to the Xbox 360's files by `tools/make_ru_pack.py` from the translated PS3 game's `COOKEDPS3` folder, with "True Episode 18" translated as well. The menus' pictures stay in English, as in the patch. The Episode 19-22 DLC's subtitles are not translated: the patch left them in English, and they come with the DLC.
+- UI touch controls made possible by using **kenney.nl** Xbox and PlayStation gamepad assets (https://kenney.nl/assets/input-prompts)
 - *Asura's Wrath* and its artwork are © **CAPCOM** (https://www.capcom.com). The launcher and pop-up images in `assets/ui` come from the game, with some parts edited by hand for the launcher. The game itself, its fonts and other assets are not included: they are read from your own copy.
 - Fallback fonts: **Noto Serif** and **Noto Serif CJK JP** (https://notofonts.github.io), © The Noto Project Authors and Google, under the SIL Open Font License 1.1 (`assets/ui/OFL.txt`). `NotoSerifJP-Launcher.awf` is a subset rendered from Noto Serif CJK JP.
 
@@ -366,18 +360,21 @@ At the default `info` level the renderer logs a `frame times` line every 5 secon
 
 ## 9. Issues
 
-- Episodes are still being tested: Episode 1 seems playable with some minor visual issues, the others are still to be tested.
-- Android is experimental: slow on mid-range phones, character voices can drop out at low frame rates.
+- Most episodes seem to work, though might not reflect 1:1 with console.
+- There is a cutscene in episode 11 that has a minor visual inconsistency when fps > 30 (might happen in other episodes that I did not look)
+- Android is experimental: slow on mid-range phones.
+- (DLC) Did not test the animation episodes
+- (DLC) Did not test dlc upload/playthrough on phone
 
 ---
 
 ## 10. TODO
 
 - [ ] Port to Android (experimental build available; needs performance work)
-- [x] Add touch controls for Android
 - [ ] Test all episodes
 - [ ] Improve performance
-- [ ] Make DLCs work
+- [x] Add touch controls for Android
+- [x] Make DLCs work
 - [x] Port to Windows (natively or cross-compiled from Linux;)
 - [x] Make consistent builds
 - [x] Make it easier to build & run

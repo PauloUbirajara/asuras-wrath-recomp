@@ -3280,6 +3280,19 @@ loc_8233051C:
 	return;
 }
 
+DEFINE_REX_FUNC(sub_82336CA8) {
+	REX_FUNC_PROLOGUE();
+	// lwz r11,0(r3)
+	ctx.r11.u64 = REX_LOAD_U32(ctx.r3.u32 + 0);
+	// lwz r10,8(r11)
+	ctx.r10.u64 = REX_LOAD_U32(ctx.r11.u32 + 8);
+	// mtctr r10
+	ctx.ctr.u64 = ctx.r10.u64;
+	// bctr 
+	REX_CALL_INDIRECT_FUNC(ctx.ctr.u32);
+	return;
+}
+
 DEFINE_REX_FUNC(sub_82341A20) {
 	REX_FUNC_PROLOGUE();
 	// lwz r11,120(r3)
@@ -22553,6 +22566,15 @@ loc_8299FE40:
 	return;
 }
 
+DEFINE_REX_FUNC(sub_829C4738) {
+	REX_FUNC_PROLOGUE();
+	// addi r3,r3,-4
+	ctx.r3.s64 = ctx.r3.s64 + -4;
+	// b 0x829c4668
+	sub_829C4668(ctx, base);
+	return;
+}
+
 DEFINE_REX_FUNC(sub_829CA508) {
 	REX_FUNC_PROLOGUE();
 	// lwz r11,4(r3)
@@ -22585,6 +22607,15 @@ loc_829CA538:
 	// rlwinm r3,r11,20,24,31
 	ctx.r3.u64 = __builtin_rotateleft64(ctx.r11.u32 | (ctx.r11.u64 << 32), 20) & 0xFF;
 	// blr 
+	return;
+}
+
+DEFINE_REX_FUNC(sub_829CAF60) {
+	REX_FUNC_PROLOGUE();
+	// addi r3,r3,-4
+	ctx.r3.s64 = ctx.r3.s64 + -4;
+	// b 0x829caf08
+	sub_829CAF08(ctx, base);
 	return;
 }
 
@@ -25495,6 +25526,45 @@ loc_82AA4BC0:
 	ctx.r1.s64 = ctx.r1.s64 + 144;
 	// b 0x82b58f58
 	__restgprlr_28(ctx, base);
+	return;
+}
+
+DEFINE_REX_FUNC(sub_82AA71F8) {
+	REX_FUNC_PROLOGUE();
+	// lwz r11,52(r3)
+	ctx.r11.u64 = REX_LOAD_U32(ctx.r3.u32 + 52);
+	// cmplw cr6,r4,r11
+	ctx.cr6.compare<uint32_t>(ctx.r4.u32, ctx.r11.u32, ctx.xer);
+	// bge cr6,0x82aa7234
+	if (!ctx.cr6.lt) goto loc_82AA7234;
+	// lwz r8,48(r3)
+	ctx.r8.u64 = REX_LOAD_U32(ctx.r3.u32 + 48);
+	// rlwinm r9,r4,3,0,28
+	ctx.r9.u64 = __builtin_rotateleft64(ctx.r4.u32 | (ctx.r4.u64 << 32), 3) & 0xFFFFFFF8;
+	// lwz r10,56(r3)
+	ctx.r10.u64 = REX_LOAD_U32(ctx.r3.u32 + 56);
+	// addi r11,r3,40
+	ctx.r11.s64 = ctx.r3.s64 + 40;
+	// add r11,r10,r9
+	ctx.r11.u64 = ctx.r10.u64 + ctx.r9.u64;
+	// lwz r10,0(r8)
+	ctx.r10.u64 = REX_LOAD_U32(ctx.r8.u32 + 0);
+	// add r11,r10,r11
+	ctx.r11.u64 = ctx.r10.u64 + ctx.r11.u64;
+	// lbz r10,1(r11)
+	ctx.r10.u64 = REX_LOAD_U8(ctx.r11.u32 + 1);
+	// lbz r11,0(r11)
+	ctx.r11.u64 = REX_LOAD_U8(ctx.r11.u32 + 0);
+	// rotlwi r10,r10,8
+	ctx.r10.u64 = __builtin_rotateleft32(ctx.r10.u32, 8);
+	// or r3,r10,r11
+	ctx.r3.u64 = ctx.r10.u64 | ctx.r11.u64;
+	// blr 
+	return;
+loc_82AA7234:
+	// li r3,-1
+	ctx.r3.s64 = -1;
+	// blr 
 	return;
 }
 

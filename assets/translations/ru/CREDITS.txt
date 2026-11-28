@@ -1,0 +1,7 @@
+Asura's Wrath - русский перевод (PS3)
+Перевод: void2012
+
+Russian fan translation of the PS3 release by void2012, found on Russian
+forums. Used by Asura's Wrath Recompiled as the launcher's "Русский"
+language: the text and the redrawn fonts, converted to the Xbox 360's
+files (tools/make_ru_pack.py). The Episode 19-22 DLC was not translated.

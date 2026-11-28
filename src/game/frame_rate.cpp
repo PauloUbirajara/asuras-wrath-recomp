@@ -1,5 +1,7 @@
 #include "frame_rate.h"
 
+#include "script_frame_scale.h"
+
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -30,12 +32,21 @@ std::atomic<bool> g_stop{false};
 // Min/MaxSmoothedFrameRate; with another cap the chosen rate is returned
 // whenever the original asks for a wait at all.
 void GetMaxTickRateHook(PPCContext& ctx, uint8_t* base) {
+  using Clock = std::chrono::steady_clock;
+  const int cap = g_cap.load(std::memory_order_relaxed);
+  // The frame's length, for the script steps made for 30 fps: the time since
+  // the last call (once per frame). Not DeltaTime: the loop passes the time
+  // the frame took before its wait, a fraction of the frame on a fast PC.
+  static Clock::time_point last_frame;
+  const Clock::time_point frame = Clock::now();
+  if (last_frame != Clock::time_point{}) {
+    SetScriptFrameTime(std::chrono::duration<double>(frame - last_frame).count(), cap != 30);
+  }
+  last_frame = frame;
   if (PPCFunc* original = g_original.load()) original(ctx, base);
   const double asked = ctx.f1.f64;
-  const int cap = g_cap.load(std::memory_order_relaxed);
   if (cap != 30 && asked > 0.0) ctx.f1.f64 = cap > 0 ? double(cap) : 0.0;
   // What the game asks for and what it gets, on a change (at most every 2 s).
-  using Clock = std::chrono::steady_clock;
   static Clock::time_point last_log;
   static int last_asked = -1, last_used = -1;
   const int asked_fps = int(asked + 0.5), used_fps = int(ctx.f1.f64 + 0.5);
@@ -70,7 +81,7 @@ void StartFrameRateHook(rex::Runtime* runtime) {
   auto* dispatcher = runtime->function_dispatcher();
   if (!memory || !dispatcher) return;
   g_stop = false;
-  g_installer = std::thread([memory, dispatcher] {
+  g_installer = std::thread([runtime, memory, dispatcher] {
     // GEngine is created during the engine's start (a few seconds in).
     while (!g_stop) {
       const uint32_t engine = LoadGuest32(memory, kGEngine);
@@ -86,6 +97,7 @@ void StartFrameRateHook(rex::Runtime* runtime) {
         dispatcher->SetFunction(function, &GetMaxTickRateHook);
         REXLOG_INFO("Frame rate limit: hooked GetMaxTickRate at {:08X} (GEngine {:08X})", function,
                     engine);
+        StartScriptFrameScale(runtime);
         return;
       }
       std::this_thread::sleep_for(std::chrono::milliseconds(100));

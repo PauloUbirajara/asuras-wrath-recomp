@@ -22266,14 +22266,6 @@ DEFINE_REX_FUNC(sub_829CE488) {
 	return;
 }
 
-DEFINE_REX_FUNC(sub_829CE674) {
-	REX_FUNC_PROLOGUE();
-	// li r3,0
-	ctx.r3.s64 = 0;
-	// blr 
-	return;
-}
-
 DEFINE_REX_FUNC(sub_829CE8D0) {
 	REX_FUNC_PROLOGUE();
 	// addi r3,r3,-32

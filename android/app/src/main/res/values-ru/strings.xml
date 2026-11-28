@@ -437,8 +437,10 @@
 
     <!-- Game data › DLC (Dlc, DlcInstallService). -->
     <string name="section_dlc">DLC</string>
-    <string name="dlc_hint">Дополнительные эпизоды Xbox 360 (Xbox LIVE Marketplace). Добавьте файлы пакетов (с именами из 42 символов) или содержащие их файлы .zip. Каждый распаковывается один раз; игра загружает их при запуске, а их шейдеры добавляются в кэш шейдеров.</string>
+    <string name="dlc_hint">Дополнительные эпизоды Xbox 360 (Xbox LIVE Marketplace). Добавьте файлы пакетов (с именами из 42 символов) или содержащие их файлы .zip. Каждый распаковывается один раз; игра загружает их при запуске.</string>
     <string name="dlc_add">Добавить пакеты или файлы .zip…</string>
+    <string name="dlc_shaders_auto">Пересобирать кэш шейдеров после добавления DLC</string>
+    <string name="dlc_shaders_auto_hint">Добавляет шейдеры нового DLC в кэш после распаковки. Если выключено, добавьте их в «Данные игры › Кэш шейдеров»; до этого его сцены могут быть чёрными.</string>
     <string name="dlc_summary">Добавлено: %1$d из %2$d</string>
     <string name="dlc_about_115">Дополнительный эпизод между эпизодами 11 и 12.</string>
     <string name="dlc_about_155">Дополнительный эпизод между эпизодами 15 и 16.</string>

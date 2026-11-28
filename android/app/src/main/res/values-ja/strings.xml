@@ -424,8 +424,10 @@
 
     <!-- Game data › DLC (Dlc, DlcInstallService). -->
     <string name="section_dlc">DLC</string>
-    <string name="dlc_hint">Xbox 360 の追加エピソード（Xbox LIVE マーケットプレース）。パッケージファイル（42 文字の名前のもの）か、それを含む .zip ファイルを追加します。それぞれ一度だけ展開され、ゲームは起動時に読み込みます。シェーダーもシェーダーキャッシュに追加されます。</string>
+    <string name="dlc_hint">Xbox 360 の追加エピソード（Xbox LIVE マーケットプレース）。パッケージファイル（42 文字の名前のもの）か、それを含む .zip ファイルを追加します。それぞれ一度だけ展開され、ゲームは起動時に読み込みます。</string>
     <string name="dlc_add">パッケージか .zip を追加…</string>
+    <string name="dlc_shaders_auto">DLC の追加後にシェーダーキャッシュを再構築</string>
+    <string name="dlc_shaders_auto_hint">展開が終わると、新しい DLC のシェーダーをキャッシュに追加します。オフの場合はゲームデータ › シェーダーキャッシュで追加してください。それまではそのシーンが黒く表示されることがあります。</string>
     <string name="dlc_summary">%1$d / %2$d 追加済み</string>
     <string name="dlc_about_115">エピソード 11 と 12 の間の追加エピソード。</string>
     <string name="dlc_about_155">エピソード 15 と 16 の間の追加エピソード。</string>

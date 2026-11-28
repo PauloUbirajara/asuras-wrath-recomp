@@ -386,6 +386,7 @@ bool LauncherSettings::Load(const std::filesystem::path& path) {
     else if (key == "hide_cursor") hide_cursor = on;
     else if (key == "mute_background") mute_background = on;
     else if (key == "skip_intro") skip_intro = on;
+    else if (key == "dlc_shaders") dlc_shaders = on;
     // Dynamic shadows was an effect before Shadow quality had Off.
     else if (key == "fx_shadows") {
       if (!on) graphics.quality[game::kShadowQuality] = game::kQualityOff;
@@ -473,6 +474,7 @@ std::string LauncherSettings::Serialize() const {
       << "\ntrace_notice=" << trace_notice << "\ntrace_notice_position=" << trace_notice_position
       << "\nhide_cursor=" << hide_cursor
       << "\nmute_background=" << mute_background << "\nskip_intro=" << skip_intro
+      << "\ndlc_shaders=" << dlc_shaders
       << "\ndetailed_logs=" << detailed_logs << "\nlog_files=" << log_files;
   for (size_t e = 0; e < game::kGraphicsEffectCount; ++e) {
     out << "\nfx_" << game::kGraphicsEffects[e].key << "=" << !(graphics.effects_off & (1u << e));
@@ -4876,10 +4878,18 @@ void LauncherDialog::DrawDlc(float scale) {
       dlcs_checked_at_ = -10.0;
       // The add-ons bring shaders of their own: add them to the cache now
       // (only the new ones are translated).
-      if (added && StartDlcShaderUpdate()) {
+      if (added && settings_.dlc_shaders && StartDlcShaderUpdate()) {
         dlc_message_ += std::string("\n") + T("Adding its shaders to the shader cache (Game data > Shaders).");
       }
     }
+    if (ImGui::Checkbox(T("Rebuild the shader cache after adding DLC"), &settings_.dlc_shaders)) {
+      SaveSettings();
+    }
+    ImGui::PushTextWrapPos(0);
+    HintText("%s", T("Adds the new DLC's shaders to the cache once it's extracted. When off, add them "
+                     "on Game data > Shaders; until then, its scenes can draw black."));
+    ImGui::PopTextWrapPos();
+    ImGui::Spacing();
     ImGui::BeginDisabled(game_.Running() || OverGame());
     if (ImGui::Button(T("Add a package..."))) Pick(PickFor::kDlcPackage);
     ImGui::SameLine();

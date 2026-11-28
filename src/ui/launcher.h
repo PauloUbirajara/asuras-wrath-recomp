@@ -84,6 +84,7 @@ struct LauncherSettings {
   int fps_corner = 0;                        // 0 top left, 1 top right, 2 bottom left, 3 bottom right
   int fps_cap = 30;                          // frame rate limit, 30 = the game's, 0 = unlimited
   bool skip_intro = false;                   // skip the logos and the autosave notice at start
+  bool dlc_shaders = false;                  // Game data > DLC: add a DLC's shaders to the cache once it's added
   game::GraphicsOptions graphics;            // Settings > Graphics: quality_<key>=, fx_<key>= (game/graphics_effects.h)
   bool detailed_logs = false;                // Report an issue > Logs: log_level debug, for bug reports
   bool log_files = true;                     // Report an issue > Logs: off = no log files (memory/console only)

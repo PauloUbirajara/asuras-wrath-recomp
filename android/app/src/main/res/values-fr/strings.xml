@@ -427,8 +427,10 @@
 
     <!-- Game data › DLC (Dlc, DlcInstallService). -->
     <string name="section_dlc">DLC</string>
-    <string name="dlc_hint">Les épisodes supplémentaires de la Xbox 360 (Xbox LIVE Marketplace). Ajoutez les fichiers de paquet (les noms de 42 caractères) ou les .zip qui les contiennent. Chacun est extrait une fois ; le jeu les charge au démarrage, et leurs shaders sont ajoutés au cache de shaders.</string>
+    <string name="dlc_hint">Les épisodes supplémentaires de la Xbox 360 (Xbox LIVE Marketplace). Ajoutez les fichiers de paquet (les noms de 42 caractères) ou les .zip qui les contiennent. Chacun est extrait une fois ; le jeu les charge au démarrage.</string>
     <string name="dlc_add">Ajouter des paquets ou des .zip…</string>
+    <string name="dlc_shaders_auto">Reconstruire le cache de shaders après l\'ajout d\'un DLC</string>
+    <string name="dlc_shaders_auto_hint">Ajoute les shaders du nouveau DLC au cache une fois qu\'il est extrait. Si désactivé, ajoutez-les dans Données du jeu › Cache des shaders ; d\'ici là, ses scènes peuvent s\'afficher en noir.</string>
     <string name="dlc_summary">%1$d sur %2$d ajoutés</string>
     <string name="dlc_about_115">Un épisode supplémentaire entre les épisodes 11 et 12.</string>
     <string name="dlc_about_155">Un épisode supplémentaire entre les épisodes 15 et 16.</string>

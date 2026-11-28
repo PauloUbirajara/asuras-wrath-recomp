@@ -44,6 +44,11 @@ inline std::atomic<uint64_t> g_guest_swaps{0};
 // (<trace>.png): -1 = not set yet ($MANTRA_TRACE_CAPTURE, default on), else
 // set by the app (Settings > Frame traces) through mantra_set_trace_capture.
 inline std::atomic<int> g_trace_capture{-1};
+// Called once, on the GPU thread, after a VK_ERROR_DEVICE_LOST has been
+// logged (the app shows the player a message and exits). Set through
+// mantra_set_device_lost_handler (plugin_main.cpp).
+using DeviceLostHandler = void (*)(const char* message);
+inline std::atomic<DeviceLostHandler> g_device_lost_handler{nullptr};
 
 
 // A guest shader plus its offline translation (if the cache has one).
@@ -530,6 +535,46 @@ class NativeCommandProcessor : public CommandProcessor, private mantra::TextureC
   std::vector<VkShaderModule> retired_modules_;  // replaced, maybe still in flight
 
   const ui::vulkan::VulkanDevice* vulkan_device_ = nullptr;
+
+  // Breadcrumbs: the last commands recorded into each submission (draws with
+  // their shaders and targets, passes, resolves, fills, presents), kept per
+  // frame slot so a VK_ERROR_DEVICE_LOST can say what the GPU was running.
+  // Cheap: a fixed ring per slot, reset when the slot starts recording.
+  enum class CrumbKind : uint8_t { kDraw, kPass, kResolve, kFill, kPresent, kConvert, kCount };
+  struct Crumb {
+    CrumbKind kind = CrumbKind::kDraw;
+    uint8_t prim = 0;    // draws: xenos::PrimitiveType
+    uint8_t flags = 0;   // draws: kCrumb* bits
+    uint8_t textures = 0;  // draws: bound texture slots
+    uint32_t count = 0;  // draws: host vertices / indices; passes: draws in it
+    uint64_t vs = 0, ps = 0;  // draws: shader hashes (cache exact hash or ucode hash)
+    uint32_t base = 0;   // EDRAM base of color 0 (or depth); resolves: dest address
+    uint32_t format = 0; // VkFormat of color 0; resolves: copy_src_select
+    uint16_t width = 0, height = 0;  // host pixels (render area / scissor / copy)
+    uint32_t extra = 0;  // draws: largest texture (w << 16 | h) in guest texels
+    uint32_t bytes = 0;  // draws: vertex bytes expanded on the CPU (rect lists)
+  };
+  static constexpr uint8_t kCrumbIndexed = 1, kCrumbRectCpu = 2, kCrumbRectGs = 4,
+                           kCrumbDepth = 8, kCrumbBlend = 16;
+  static constexpr uint32_t kCrumbsPerSlot = 48;
+  struct SlotCrumbs {
+    Crumb ring[kCrumbsPerSlot];
+    uint64_t total = 0;  // crumbs recorded (the ring keeps the last kCrumbsPerSlot)
+    uint32_t by_kind[size_t(CrumbKind::kCount)] = {};
+    uint32_t submits = 0;  // vkQueueSubmit calls of the slot's submission (always 1)
+    std::chrono::steady_clock::time_point submitted{};
+  };
+  SlotCrumbs crumbs_[kFrameSlots];
+  void AddCrumb(const Crumb& crumb);
+  void LogCrumbs(uint32_t slot_index, const char* label);
+  // Largest texture and texture count of the last PrepareTextures (crumbs).
+  uint32_t draw_textures_ = 0, draw_max_texture_ = 0;
+  // Set at the first VK_ERROR_DEVICE_LOST: nothing is recorded or submitted
+  // after it (the device can't recover) and the player is told.
+  bool device_lost_ = false;
+  void OnDeviceLost(const char* where, VkResult result, int64_t failed_slot);
+  void LogGpuMemory(bool error_level);
+  uint64_t slow_fence_waits_ = 0;
 
   FrameSlot frame_slots_[kFrameSlots];
   // Debug: MANTRA_FENCE_WATCHDOG=1 logs submissions the GPU never finishes.

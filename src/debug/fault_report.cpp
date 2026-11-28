@@ -12,6 +12,9 @@
 #include <rex/system/thread_state.h>
 #include <rex/system/xmemory.h>
 #include <rex/system/xthread.h>
+#include <SDL3/SDL_messagebox.h>
+
+#include "platform/platform.h"
 
 #if !defined(_WIN32)
 #include <dlfcn.h>
@@ -144,6 +147,30 @@ void InstallFaultReport(rex::Runtime* runtime) {
   // After the SDK's own handler (installed with guest memory), so this only
   // sees faults it declined.
   rex::arch::ExceptionHandler::Install(&OnFault, nullptr);
+}
+
+void InstallDeviceLostHandler() {
+  using Handler = void (*)(const char*);
+  using SetHandler = void (*)(Handler);
+  auto set = reinterpret_cast<SetHandler>(
+      platform::LoadedLibrarySymbol("rexgpu-mantra", "mantra_set_device_lost_handler"));
+  if (!set) return;  // another renderer (or an older mantra)
+  set([](const char* message) {
+    // ASURA_DEVICE_LOST_STAY=1: keep the (frozen) game running, for debugging.
+    static const bool stay = [] {
+      const char* env = std::getenv("ASURA_DEVICE_LOST_STAY");
+      return env && *env && *env != '0';
+    }();
+    REXLOG_ERROR("Stopping: the GPU device was lost{}", stay ? " (ASURA_DEVICE_LOST_STAY set: staying)" : "");
+    rex::FlushLogging();
+    if (stay) return;
+    if (!SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Asura's Wrath Recompiled", message,
+                                  nullptr)) {
+      REXLOG_ERROR("device lost: no message box ({})", SDL_GetError());
+    }
+    rex::FlushLogging();
+    std::_Exit(3);
+  });
 }
 
 }  // namespace asura::debug

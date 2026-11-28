@@ -411,6 +411,9 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   void DrawDlc(float scale);
   // Installs the add-on packages in `path` (a package, or a folder holding
   // packages or extracted ones). False when there are none.
+  // After adding DLC: translate its shaders into the existing cache (false
+  // when that can't start now: no cache, a build running, the game running).
+  bool StartDlcShaderUpdate();
   bool InstallDlc(const std::filesystem::path& path);
   void DrawGameFolder(float label_w, float scale);
   // Game data > Folders: where the game's files go (shader cache, logs...).
@@ -502,6 +505,7 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   uint32_t pad_capture_held_ = 0;   // controls already down when it started
   ShaderBuild& shader_build_ = SharedShaderBuild();
   size_t shaders_not_in_cache_ = 0;
+  bool dlc_shaders_missing_ = false;  // DLC added after the cache was built
   double shaders_checked_at_ = -10.0;
   // Settings > Logs, newest first (read every 2 s while shown).
   struct LogEntry {

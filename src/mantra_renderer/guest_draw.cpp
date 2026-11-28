@@ -438,6 +438,8 @@ static bool DebugNullSlot(const MantraShader* ps, uint32_t slot) {
 void NativeCommandProcessor::PrepareTextures(const MantraShader* vs, const MantraShader* ps,
                                              TextureBindings& out) {
   std::memset(&out, 0, sizeof(out));
+  draw_textures_ = 0;
+  draw_max_texture_ = 0;
   uint32_t mask = 0;
   if (vs && vs->cache_entry) mask |= vs->cache_entry->texture_slot_mask;
   if (ps && ps->cache_entry) mask |= ps->cache_entry->texture_slot_mask;
@@ -452,6 +454,11 @@ void NativeCommandProcessor::PrepareTextures(const MantraShader* vs, const Mantr
       continue;
     }
     const mantra::TextureCache::Binding binding = texture_cache_.Get(fetch, *this);
+    ++draw_textures_;
+    if (uint64_t(binding.width) * binding.height >
+        uint64_t(draw_max_texture_ >> 16) * (draw_max_texture_ & 0xFFFF)) {
+      draw_max_texture_ = (std::min(binding.width, 0xFFFFu) << 16) | std::min(binding.height, 0xFFFFu);
+    }
     if (DebugNullSlot(ps, slot)) {
       out.samplers[slot] = binding.sampler;
       continue;  // leave the view null: the placeholder (transparent black)
@@ -724,6 +731,20 @@ bool NativeCommandProcessor::BeginDrawRendering(VkCommandBuffer cmd, uint32_t co
   pass.extent = {host_width, host_height};  // the smallest image (covers the area)
   GpuMarkHere(GpuMarkKind::kSetup);
   gpu_profiler_.pass_draws = 0;
+  {
+    Crumb crumb;
+    crumb.kind = CrumbKind::kPass;
+    const mantra::RenderTarget* rt = color_count && color_rts[0] ? color_rts[0] : depth_rt;
+    crumb.base = rt ? rt->key.base_tiles : 0xFFFF;
+    crumb.format = color_count && color_rts[0] ? uint32_t(colors[0].host_format) : 0;
+    crumb.flags = depth_rt ? kCrumbDepth : 0;
+    crumb.textures = uint8_t(color_count);  // color attachments
+    crumb.count = pass_rscale;              // render scale units (40 = 1x)
+    crumb.width = uint16_t(std::min(pass.area.extent.width, 0xFFFFu));
+    crumb.height = uint16_t(std::min(pass.area.extent.height, 0xFFFFu));
+    crumb.extra = (std::min(pass.extent.width, 0xFFFFu) << 16) | std::min(pass.extent.height, 0xFFFFu);
+    AddCrumb(crumb);
+  }
   rendering_backend_->Begin(cmd, pass);
   ++guest_draw_stats_.render_passes;
 
@@ -1879,6 +1900,27 @@ NativeCommandProcessor::DrawResult NativeCommandProcessor::DrawGuest(
         uint32_t(stencil_front.stencilref), uint32_t(stencil_front.stencilmask),
         uint32_t(stencil_front.stencilwritemask), uint32_t(key.alpha_to_coverage),
         upload.draw_count, upload.vertex_offset, uint32_t(upload.indexed));
+  }
+
+  {
+    Crumb crumb;
+    crumb.kind = CrumbKind::kDraw;
+    crumb.prim = uint8_t(prim_type);
+    crumb.flags = (upload.indexed ? kCrumbIndexed : 0) | (rect_fallback ? kCrumbRectCpu : 0) |
+                  (key.rect_list ? kCrumbRectGs : 0) | (use_depth ? kCrumbDepth : 0) |
+                  (key.color_count && key.blend[0].enable ? kCrumbBlend : 0);
+    crumb.textures = uint8_t(std::min(draw_textures_, 255u));
+    crumb.count = upload.draw_count;
+    crumb.vs = vs->ucode_data_hash();
+    crumb.ps = ps ? ps->ucode_data_hash() : 0;
+    const mantra::RenderTarget* rt = rendering_.color[0] ? rendering_.color[0] : rendering_.depth;
+    crumb.base = rt ? rt->key.base_tiles : 0xFFFF;
+    crumb.format = uint32_t(rendering_.color_format[0]);
+    crumb.width = uint16_t(std::min(vk_scissor.extent.width, 0xFFFFu));
+    crumb.height = uint16_t(std::min(vk_scissor.extent.height, 0xFFFFu));
+    crumb.extra = draw_max_texture_;
+    crumb.bytes = rect_fallback ? upload.draw_count * key.binding_strides[0] : 0;
+    AddCrumb(crumb);
   }
 
   // Geometry.

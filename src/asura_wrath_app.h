@@ -209,6 +209,7 @@ class AsuraWrathApp : public rex::ReXApp {
   // void OnPostLoadXexImage() override {}
   void OnPostSetup() override {
     asura::debug::InstallFaultReport(runtime());
+    asura::debug::InstallDeviceLostHandler();
 #ifdef __ANDROID__
     REXLOG_INFO("audio threads at audio priority: {}", asura::platform::RaiseAudioThreadPriority());
 #endif

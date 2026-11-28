@@ -108,6 +108,22 @@ const std::vector<KnownDlc>& KnownDlcs() {
   return kList;
 }
 
+std::optional<fs::file_time_type> LatestDlcInstall(const fs::path& files) {
+  std::optional<fs::file_time_type> latest;
+  std::error_code ec;
+  const fs::path headers = HeaderPath(files, "x").parent_path();
+  for (auto it = fs::directory_iterator(headers, ec); !ec && it != fs::directory_iterator();
+       it.increment(ec)) {
+    const std::string name = it->path().stem().string();
+    if (it->path().extension() != ".header" || !IsPackageName(name)) continue;
+    std::error_code ec2;
+    if (!fs::is_directory(DlcFolder(files) / name, ec2)) continue;  // not extracted
+    const auto time = it->last_write_time(ec2);
+    if (!ec2 && (!latest || time > *latest)) latest = time;
+  }
+  return latest;
+}
+
 fs::path DlcFolder(const fs::path& files) {
   return files / "0000000000000000" / fmt::format("{:08X}", kGameTitleId) /
          fmt::format("{:08X}", kMarketplaceContent);

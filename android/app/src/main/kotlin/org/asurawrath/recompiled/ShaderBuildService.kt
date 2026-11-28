@@ -57,13 +57,14 @@ class ShaderBuildService : Service() {
                     File(intent.getStringExtra(EXTRA_GAME)!!),
                     File(intent.getStringExtra(EXTRA_OUT)!!),
                     intent.getBooleanExtra(EXTRA_FRESH, false),
+                    intent.getBooleanExtra(EXTRA_UPDATE, false),
                 )
             }
         }
         return START_NOT_STICKY
     }
 
-    private fun start(game: File, out: File, fresh: Boolean) {
+    private fun start(game: File, out: File, fresh: Boolean, update: Boolean) {
         this.out = out
         out.parentFile?.mkdirs()
         File(out.path + ".stop").delete()
@@ -78,6 +79,14 @@ class ShaderBuildService : Service() {
             "--dumps", File(out.parentFile, "shader_dumps").absolutePath,
         )
         if (fresh) args += "--fresh"
+        // Keep the cache's shaders, translate only the new ones (added DLC).
+        if (update) args += "--update"
+        // Installed downloadable content brings shaders of its own (the cache
+        // is <Files>/cache/mantra_shaders.mshc).
+        out.parentFile?.parentFile?.let { files ->
+            val dlc = Dlc.folder(files)
+            if (dlc.isDirectory) args += listOf("--dlc", dlc.absolutePath)
+        }
         publish(Status(State.RUNNING, line = getString(R.string.shaders_build_starting)))
         startForeground()
         wakeLock = (getSystemService(Context.POWER_SERVICE) as PowerManager)
@@ -215,6 +224,7 @@ class ShaderBuildService : Service() {
         private const val EXTRA_GAME = "game"
         private const val EXTRA_OUT = "out"
         private const val EXTRA_FRESH = "fresh"
+        private const val EXTRA_UPDATE = "update"
         private const val CHANNEL = "shaders"
         private const val NOTIFICATION_RUNNING = 1
         private const val NOTIFICATION_DONE = 2
@@ -228,12 +238,13 @@ class ShaderBuildService : Service() {
         /** Called on the main thread when the status changes. */
         var listener: ((Status) -> Unit)? = null
 
-        fun start(context: Context, game: File, out: File, fresh: Boolean) {
+        fun start(context: Context, game: File, out: File, fresh: Boolean, update: Boolean = false) {
             context.startForegroundService(
                 Intent(context, ShaderBuildService::class.java).setAction(ACTION_START)
                     .putExtra(EXTRA_GAME, game.absolutePath)
                     .putExtra(EXTRA_OUT, out.absolutePath)
-                    .putExtra(EXTRA_FRESH, fresh),
+                    .putExtra(EXTRA_FRESH, fresh)
+                    .putExtra(EXTRA_UPDATE, update),
             )
         }
 

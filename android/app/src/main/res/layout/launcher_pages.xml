@@ -81,6 +81,40 @@
         </LinearLayout>
     </LinearLayout>
 
+    <!-- Game data › DLC: the add-ons, whether each is there, adding them (Dlc, DlcInstallService). -->
+    <LinearLayout
+        android:id="@+id/section_dlc"
+        style="@style/Section">
+        <TextView style="@style/Text.Paper.Hint"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/dlc_hint" />
+        <LinearLayout android:id="@+id/dlc_list"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:showDividers="middle"
+            android:divider="@drawable/section_gap" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <com.google.android.material.progressindicator.LinearProgressIndicator
+                android:id="@+id/dlc_progress"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="10dp" android:visibility="gone"
+                app:indicatorColor="@color/accent" app:trackColor="@color/field" />
+            <TextView android:id="@+id/dlc_status" style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="4dp" android:visibility="gone" />
+            <Button android:id="@+id/dlc_add" style="@style/Widget.Paper.Button"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/dlc_add" />
+            <TextView style="@style/Text.Paper.Label"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/folder" />
+            <TextView android:id="@+id/dlc_path" style="@style/Text.Paper.Path"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:textIsSelectable="true" />
+        </LinearLayout>
+    </LinearLayout>
+
     <!-- Game data › Shader cache: build it here or import one. -->
     <LinearLayout
         android:id="@+id/section_shaders"

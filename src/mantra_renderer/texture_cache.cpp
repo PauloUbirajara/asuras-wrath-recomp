@@ -3,6 +3,7 @@
 #include "buffer_cache.h"
 #include "mantra_log.h"
 #include "render_targets.h"
+#include "vk_image.h"
 
 #include <algorithm>
 #include <chrono>
@@ -445,13 +446,13 @@ void TextureCache::Shutdown() {
   for (auto& [key, texture] : textures_) {
     for (auto& [swizzle, view] : texture->views) dfn.vkDestroyImageView(device, view, nullptr);
     if (texture->image) dfn.vkDestroyImage(device, texture->image, nullptr);
-    if (texture->memory) dfn.vkFreeMemory(device, texture->memory, nullptr);
+    FreeDeviceMemory(device_, texture->memory);
   }
   textures_.clear();
   for (auto& retired : retired_images_) {
     for (VkImageView view : retired.views) dfn.vkDestroyImageView(device, view, nullptr);
     if (retired.image) dfn.vkDestroyImage(device, retired.image, nullptr);
-    if (retired.memory) dfn.vkFreeMemory(device, retired.memory, nullptr);
+    FreeDeviceMemory(device_, retired.memory);
   }
   retired_images_.clear();
   for (auto& [key, sampler] : samplers_) dfn.vkDestroySampler(device, sampler, nullptr);
@@ -635,6 +636,8 @@ TextureCache::Binding TextureCache::Get(const xenos::xe_gpu_texture_fetch_t& fet
   }
   binding.view = direct ? GetSurfaceView(*direct, texture, fetch.swizzle)
                         : GetView(texture, fetch.swizzle);
+  binding.width = direct ? direct->image.width : texture.width;
+  binding.height = direct ? direct->image.height : texture.height;
   if (from_resolve) {
     using F = xenos::TextureFormat;
     const F base = rex::graphics::GetBaseFormat(fetch.format);
@@ -694,6 +697,7 @@ bool TextureCache::CreateImage(Texture& texture) {
                      texture.height, int32_t(texture.format));
     return false;
   }
+  NoteImageMemory(device_, texture.image, texture.memory);
   return true;
 }
 

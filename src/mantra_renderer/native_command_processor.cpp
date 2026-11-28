@@ -605,9 +605,32 @@ void NativeCommandProcessor::AwaitSlot(FrameSlot& slot) {
   }
   const auto& dfn = vulkan_device_->functions();
   const VkDevice device = vulkan_device_->device();
+  if (device_lost_) {
+    slot.pending = false;  // never signalled now; nothing to wait for
+    return;
+  }
+  VkResult wait_result;
+  const auto wait_start = std::chrono::steady_clock::now();
   {
     ScopedNs timer{frame_timing_.fence_ns};
-    dfn.vkWaitForFences(device, 1, &slot.fence, VK_TRUE, UINT64_MAX);
+    wait_result = dfn.vkWaitForFences(device, 1, &slot.fence, VK_TRUE, UINT64_MAX);
+  }
+  if (wait_result != VK_SUCCESS) {
+    OnDeviceLost("vkWaitForFences", wait_result, &slot - frame_slots_);
+    slot.pending = false;
+    return;
+  }
+  // A submission the GPU needed over a second for: Mali's kernel driver
+  // stops jobs that run for a few seconds (device lost), so log the slow ones.
+  if (const double ms = std::chrono::duration<double, std::milli>(
+                            std::chrono::steady_clock::now() - wait_start).count();
+      ms > 1000.0 && slow_fence_waits_++ < 20) {
+    MANTRA_WARN("slow GPU submission: waited {:.0f} ms for submission {} ({} draws, {} passes, "
+                "{} resolves, {} fills)",
+                ms, slot.submission, crumbs_[&slot - frame_slots_].by_kind[0],
+                crumbs_[&slot - frame_slots_].by_kind[1], crumbs_[&slot - frame_slots_].by_kind[2],
+                crumbs_[&slot - frame_slots_].by_kind[3]);
+    LogCrumbs(uint32_t(&slot - frame_slots_), "slow submission");
   }
   dfn.vkResetFences(device, 1, &slot.fence);
   slot.pending = false;
@@ -635,12 +658,21 @@ VkCommandBuffer NativeCommandProcessor::BeginCommands() {
   if (recording_) {
     return slot.command_buffer;
   }
-  if (!vulkan_device_ || !slot.command_buffer) {
+  if (!vulkan_device_ || !slot.command_buffer || device_lost_) {
     return VK_NULL_HANDLE;
   }
   const auto& dfn = vulkan_device_->functions();
   const VkDevice device = vulkan_device_->device();
   AwaitSlot(slot);
+  if (device_lost_) {
+    return VK_NULL_HANDLE;
+  }
+  {
+    SlotCrumbs& crumbs = crumbs_[submission_current_ % kFrameSlots];
+    crumbs.total = 0;
+    std::fill(std::begin(crumbs.by_kind), std::end(crumbs.by_kind), 0u);
+    crumbs.submits = 0;
+  }
   dfn.vkResetCommandPool(device, slot.command_pool, 0);
   dfn.vkResetDescriptorPool(device, slot.descriptor_pool, 0);
   slot.descriptor_sets_used = 0;
@@ -678,8 +710,12 @@ bool NativeCommandProcessor::SubmitCommands() {
   FrameSlot& slot = CurrentSlot();
   const auto& dfn = vulkan_device_->functions();
   shader_interface_.FlushSlot();
-  if (dfn.vkEndCommandBuffer(slot.command_buffer) != VK_SUCCESS) {
-    MANTRA_ERROR("vkEndCommandBuffer failed");
+  if (const VkResult end_result = dfn.vkEndCommandBuffer(slot.command_buffer);
+      end_result != VK_SUCCESS) {
+    MANTRA_ERROR("vkEndCommandBuffer failed ({})", int32_t(end_result));
+    if (end_result == VK_ERROR_DEVICE_LOST) {
+      OnDeviceLost("vkEndCommandBuffer", end_result, int64_t(submission_current_ % kFrameSlots));
+    }
     return false;
   }
   VkSubmitInfo submit_info = {VK_STRUCTURE_TYPE_SUBMIT_INFO};
@@ -692,12 +728,195 @@ bool NativeCommandProcessor::SubmitCommands() {
     result = dfn.vkQueueSubmit(queue_acquisition.queue(), 1, &submit_info, slot.fence);
   }
   if (result != VK_SUCCESS) {
-    MANTRA_ERROR("vkQueueSubmit failed ({})", int32_t(result));
+    // Out of memory and the like: once per error (a failed submit is
+    // dropped; the frame goes on). A lost device stops everything.
+    if (result == VK_ERROR_DEVICE_LOST) {
+      OnDeviceLost("vkQueueSubmit", result, int64_t(submission_current_ % kFrameSlots));
+    } else {
+      static std::unordered_set<int32_t> logged;
+      if (logged.insert(int32_t(result)).second) {
+        MANTRA_ERROR("vkQueueSubmit failed ({}), submission {}", int32_t(result),
+                     submission_current_);
+        LogCrumbs(uint32_t(submission_current_ % kFrameSlots), "failed submission");
+        LogGpuMemory(true);
+      }
+    }
     return false;
   }
+  crumbs_[submission_current_ % kFrameSlots].submitted = std::chrono::steady_clock::now();
+  ++crumbs_[submission_current_ % kFrameSlots].submits;
   slot.submission = submission_current_++;
   slot.pending = true;
   return true;
+}
+
+void NativeCommandProcessor::AddCrumb(const Crumb& crumb) {
+  if (!recording_) return;
+  SlotCrumbs& crumbs = crumbs_[submission_current_ % kFrameSlots];
+  crumbs.ring[crumbs.total % kCrumbsPerSlot] = crumb;
+  ++crumbs.total;
+  ++crumbs.by_kind[size_t(crumb.kind)];
+}
+
+void NativeCommandProcessor::LogCrumbs(uint32_t slot_index, const char* label) {
+  const SlotCrumbs& crumbs = crumbs_[slot_index];
+  const FrameSlot& slot = frame_slots_[slot_index];
+  const bool recording = recording_ && slot_index == submission_current_ % kFrameSlots;
+  const uint64_t submission = recording ? submission_current_ : slot.submission;
+  const double age_ms =
+      crumbs.submitted.time_since_epoch().count() && !recording
+          ? std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() -
+                                                      crumbs.submitted).count()
+          : 0.0;
+  MANTRA_ERROR("  {} (slot {}): submission {} {}{}: {} draws, {} passes, {} resolves, {} fills, "
+               "{} presents, {} 7e3 conversions; last {} of {} commands:",
+               label, slot_index, submission,
+               recording ? "being recorded" : slot.pending ? "in flight" : "finished",
+               age_ms > 0.0 ? fmt::format(" (submitted {:.0f} ms ago)", age_ms) : std::string(),
+               crumbs.by_kind[0], crumbs.by_kind[1], crumbs.by_kind[2], crumbs.by_kind[3],
+               crumbs.by_kind[4], crumbs.by_kind[5],
+               std::min<uint64_t>(crumbs.total, kCrumbsPerSlot), crumbs.total);
+  const uint64_t first = crumbs.total > kCrumbsPerSlot ? crumbs.total - kCrumbsPerSlot : 0;
+  for (uint64_t i = first; i < crumbs.total; ++i) {
+    const Crumb& c = crumbs.ring[i % kCrumbsPerSlot];
+    switch (c.kind) {
+      case CrumbKind::kDraw:
+        MANTRA_ERROR("    #{} draw prim {} n {}{}{}{}{} vs {:016X} ps {:016X} rt base {} vkfmt {} "
+                     "scissor {}x{} textures {} (largest {}x{}){}{}",
+                     i, uint32_t(c.prim), c.count, (c.flags & kCrumbIndexed) ? " indexed" : "",
+                     (c.flags & kCrumbRectCpu) ? " rect-list-cpu" : "",
+                     (c.flags & kCrumbRectGs) ? " rect-list-gs" : "",
+                     (c.flags & kCrumbDepth) ? " depth" : "", c.vs, c.ps, c.base, c.format,
+                     c.width, c.height, uint32_t(c.textures), c.extra >> 16, c.extra & 0xFFFF,
+                     (c.flags & kCrumbBlend) ? " blend" : "",
+                     c.bytes ? fmt::format(" cpu vertices {} B", c.bytes) : std::string());
+        break;
+      case CrumbKind::kPass:
+        MANTRA_ERROR("    #{} pass rt base {} vkfmt {} colors {}{} area {}x{} images {}x{} scale "
+                     "{}/40",
+                     i, c.base, c.format, uint32_t(c.textures), (c.flags & kCrumbDepth) ? " +depth" : "",
+                     c.width, c.height, c.extra >> 16, c.extra & 0xFFFF, c.count);
+        break;
+      case CrumbKind::kResolve:
+        MANTRA_ERROR("    #{} resolve src {} to {:08X}", i, c.format, c.base);
+        break;
+      case CrumbKind::kFill:
+        MANTRA_ERROR("    #{} solid fill rt {:X}", i, c.base);
+        break;
+      case CrumbKind::kPresent:
+        MANTRA_ERROR("    #{} present {}x{}", i, c.width, c.height);
+        break;
+      case CrumbKind::kConvert:
+        MANTRA_ERROR("    #{} 7e3 conversion base {} rows {}", i, c.base, c.height);
+        break;
+      default:
+        break;
+    }
+  }
+}
+
+void NativeCommandProcessor::LogGpuMemory(bool error_level) {
+  const auto log = [&](const std::string& line) {
+    if (error_level) {
+      MANTRA_ERROR("{}", line);
+    } else {
+      MANTRA_DEBUG("{}", line);
+    }
+  };
+  const mantra::DeviceMemoryTotals totals = mantra::DeviceMemoryInUse();
+  uint32_t max_allocations = 0;
+  std::string heaps;
+  if (vulkan_device_) {
+    const auto* instance = vulkan_device_->vulkan_instance();
+    const auto& ifn = instance->functions();
+    const VkPhysicalDevice physical = vulkan_device_->physical_device();
+    VkPhysicalDeviceProperties properties = {};
+    ifn.vkGetPhysicalDeviceProperties(physical, &properties);
+    max_allocations = properties.limits.maxMemoryAllocationCount;
+    VkPhysicalDeviceMemoryBudgetPropertiesEXT budget = {
+        VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT};
+    VkPhysicalDeviceMemoryProperties2 memory2 = {
+        VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2};
+    const bool have_budget = vulkan_device_->extensions().ext_EXT_memory_budget &&
+                             ifn.vkGetPhysicalDeviceMemoryProperties2;
+    if (have_budget) {
+      memory2.pNext = &budget;
+      ifn.vkGetPhysicalDeviceMemoryProperties2(physical, &memory2);
+    } else {
+      ifn.vkGetPhysicalDeviceMemoryProperties(physical, &memory2.memoryProperties);
+    }
+    const VkPhysicalDeviceMemoryProperties& mp = memory2.memoryProperties;
+    for (uint32_t i = 0; i < mp.memoryHeapCount; ++i) {
+      heaps += fmt::format("{}heap {}: {} MB{}", i ? "; " : "", i, mp.memoryHeaps[i].size >> 20,
+                           (mp.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT)
+                               ? " device-local" : "");
+      if (have_budget) {
+        heaps += fmt::format(", used {} MB of a {} MB budget", budget.heapUsage[i] >> 20,
+                             budget.heapBudget[i] >> 20);
+      }
+    }
+    if (!have_budget) heaps += " (no VK_EXT_memory_budget)";
+  }
+  std::string process;
+#if !defined(_WIN32)
+  if (std::FILE* status = std::fopen("/proc/self/status", "r")) {
+    char line[256];
+    unsigned long long kb = 0;
+    while (std::fgets(line, sizeof(line), status)) {
+      if (std::sscanf(line, "VmRSS: %llu kB", &kb) == 1) break;
+    }
+    std::fclose(status);
+    process = fmt::format("process RSS {} MB, ", kb >> 10);
+  }
+#endif
+  log(fmt::format("gpu memory: mantra holds {} allocations, {:.1f} MB (peak {} / {:.1f} MB; "
+                  "{} made, {} freed; device limit {} allocations); textures {} cached, render "
+                  "targets {}, resolved surfaces {}, buffer blocks {}; {}system available {} MB; "
+                  "{}",
+                  totals.count, totals.bytes / 1048576.0, totals.peak_count,
+                  totals.peak_bytes / 1048576.0, totals.allocated, totals.freed, max_allocations,
+                  texture_cache_.size(), render_targets_.size(), resolved_surfaces_.size(),
+                  buffer_cache_.blocks_in_use(), process,
+                  asura::platform::AvailableMemoryBytes() >> 20, heaps));
+}
+
+void NativeCommandProcessor::OnDeviceLost(const char* where, VkResult result,
+                                          int64_t failed_slot) {
+  if (device_lost_) return;
+  device_lost_ = true;
+  MANTRA_ERROR("GPU device lost ({} returned {}) at guest swap {}, submission {} being recorded, "
+               "{} completed. The GPU stopped (a GPU fault, a job that ran too long, or the "
+               "driver ran out of memory); nothing more is submitted. What it was running:",
+               where, int32_t(result), swap_stats_.swaps, submission_current_,
+               submission_completed_);
+  // Oldest in-flight submission first: the GPU runs them in order, so the
+  // first unfinished one is the likeliest culprit.
+  std::vector<uint32_t> order;
+  for (uint32_t i = 0; i < kFrameSlots; ++i) {
+    if (frame_slots_[i].pending || int64_t(i) == failed_slot) order.push_back(i);
+  }
+  std::sort(order.begin(), order.end(), [&](uint32_t a, uint32_t b) {
+    const auto key = [&](uint32_t i) {
+      return frame_slots_[i].pending ? frame_slots_[i].submission : submission_current_;
+    };
+    return key(a) < key(b);
+  });
+  for (uint32_t i : order) {
+    LogCrumbs(i, int64_t(i) == failed_slot && !frame_slots_[i].pending ? "failing submission"
+                                                                       : "in-flight submission");
+  }
+  LogGpuMemory(true);
+  const auto& g = guest_draw_stats_;
+  MANTRA_ERROR("  totals: {} draws ({} rect lists on the CPU), {} render passes, render scale "
+               "{}/40, {} pipelines, {} textures loaded ({:.1f} MB)",
+               g.drawn, g.rect_fallback_draws, g.render_passes, mantra::RenderScaleUnits(),
+               draw_pipelines_.size(), texture_cache_.stats().loads,
+               texture_cache_.stats().load_bytes / 1048576.0);
+  rex::FlushLogging();
+  if (auto handler = g_device_lost_handler.load()) {
+    handler("The graphics driver stopped responding (Vulkan device lost), so the game can't "
+            "continue. The log has the details: please send it with your report.");
+  }
 }
 
 VkDescriptorPool NativeCommandProcessor::ReserveDescriptorSet() {
@@ -773,6 +992,11 @@ mantra::RenderTarget* NativeCommandProcessor::GetColorTarget(
                              rt->image.rscale, from->image.rscale)) {
     ++draw_stats_.float7e3_conversions;
     GpuMarkHere(GpuMarkKind::kConvert, base_tiles, (uint64_t(to_32) << 32) | rect.height);
+    Crumb crumb;
+    crumb.kind = CrumbKind::kConvert;
+    crumb.base = base_tiles;
+    crumb.height = uint16_t(std::min(rect.height, 0xFFFFu));
+    AddCrumb(crumb);
     if (FirstRoute((uint64_t(base_tiles) << 40) ^ (uint64_t(pitch_px) << 20) ^ (to_32 ? 7 : 3) ^
                    (uint64_t(0x7E3) << 52))) {
       MANTRA_DEBUG("edram: 7e3 {} 32bpp at base {} pitch {} ({}x{})", to_32 ? "->" : "<-",
@@ -836,7 +1060,7 @@ void NativeCommandProcessor::DestroySwapResources() {
     staging_buffer_ = VK_NULL_HANDLE;
   }
   if (staging_memory_ != VK_NULL_HANDLE) {
-    dfn.vkFreeMemory(device, staging_memory_, nullptr);
+    mantra::FreeDeviceMemory(vulkan_device_, staging_memory_);
     staging_memory_ = VK_NULL_HANDLE;
   }
   staging_buffer_size_ = 0;
@@ -856,11 +1080,12 @@ bool NativeCommandProcessor::EnsureStagingBuffer(VkDeviceSize size) {
     MANTRA_ERROR("failed to create a {}-byte swap staging buffer", size);
     return false;
   }
+  mantra::NoteDeviceMemory(staging_memory_, staging_memory_size_);
   if (dfn.vkMapMemory(device, staging_memory_, 0, VK_WHOLE_SIZE, 0, &staging_mapping_) !=
       VK_SUCCESS) {
     MANTRA_ERROR("failed to map the swap staging buffer");
     dfn.vkDestroyBuffer(device, staging_buffer_, nullptr);
-    dfn.vkFreeMemory(device, staging_memory_, nullptr);
+    mantra::FreeDeviceMemory(vulkan_device_, staging_memory_);
     staging_buffer_ = VK_NULL_HANDLE;
     staging_memory_ = VK_NULL_HANDLE;
     staging_mapping_ = nullptr;
@@ -964,6 +1189,9 @@ const std::vector<PsConstOverride>& PsConstOverrides() {
 
 bool NativeCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, uint32_t index_count,
                                        IndexBufferInfo* index_buffer_info, bool) {
+  if (device_lost_) {
+    return true;  // nothing reaches the GPU any more (OnDeviceLost)
+  }
   ScopedNs timer{frame_timing_.draw_ns};
   // Debug constant overrides, restored when the draw returns.
   struct SavedConstant {
@@ -1093,6 +1321,10 @@ bool NativeCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, uint32_t 
     }
   } else {
     GpuMarkHere(GpuMarkKind::kFill, (*register_file_)[XE_GPU_REG_RB_COLOR_INFO] & 0xFFF);
+    Crumb crumb;
+    crumb.kind = CrumbKind::kFill;
+    crumb.base = (*register_file_)[XE_GPU_REG_RB_COLOR_INFO] & 0xFFF;
+    AddCrumb(crumb);
   }
   // MANTRA_TRACE_PS=hash: also trace the first few draws with that pixel shader.
   static const uint64_t trace_ps = [] {
@@ -1163,6 +1395,13 @@ bool NativeCommandProcessor::IssueCopy() {
   }
   GpuMarkHere(GpuMarkKind::kResolve, register_file_->Get<reg::RB_COPY_CONTROL>().copy_src_select,
               (*register_file_)[XE_GPU_REG_RB_COPY_DEST_BASE]);
+  {
+    Crumb crumb;
+    crumb.kind = CrumbKind::kResolve;
+    crumb.format = register_file_->Get<reg::RB_COPY_CONTROL>().copy_src_select;
+    crumb.base = (*register_file_)[XE_GPU_REG_RB_COPY_DEST_BASE];
+    AddCrumb(crumb);
+  }
   // A failed resolve is dropped; it must not abort the command stream.
   return true;
 }
@@ -1774,6 +2013,19 @@ void NativeCommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontb
     }
   }
   ReportSwapStats();
+  // Debug: MANTRA_TEST_DEVICE_LOST=<swap> runs the device-lost report and
+  // handler at that swap (the GPU keeps working; nothing is submitted after).
+  static const uint64_t test_lost_swap = [] {
+    const char* env = std::getenv("MANTRA_TEST_DEVICE_LOST");
+    return env ? std::strtoull(env, nullptr, 10) : 0;
+  }();
+  if (test_lost_swap && swap_stats_.swaps == test_lost_swap) {
+    OnDeviceLost("MANTRA_TEST_DEVICE_LOST", VK_ERROR_DEVICE_LOST, -1);
+  }
+  if (device_lost_) {
+    ++swap_stats_.skipped;
+    return;
+  }
   if (!graphics_system_ || !vulkan_device_) {
     MANTRA_WARN_ONCE("IssueSwap before the Vulkan device was set up, skipping present");
     ++swap_stats_.skipped;
@@ -1986,6 +2238,13 @@ bool NativeCommandProcessor::PresentResolvedSurface(mantra::ResolvedSurface& sur
                                 ui::vulkan::VulkanPresenter::kGuestOutputInternalStageMask,
                                 ui::vulkan::VulkanPresenter::kGuestOutputInternalAccessMask);
         GpuMarkHere(GpuMarkKind::kPresent);
+        {
+          Crumb crumb;
+          crumb.kind = CrumbKind::kPresent;
+          crumb.width = uint16_t(std::min(width, 0xFFFFu));
+          crumb.height = uint16_t(std::min(height, 0xFFFFu));
+          AddCrumb(crumb);
+        }
         // Submit now: the presenter may paint the image as soon as this
         // returns, and its submission must come after ours.
         return SubmitCommands() && recorded;
@@ -2534,6 +2793,7 @@ void NativeCommandProcessor::ReportSwapStats() {
               tc.volatile_marks, tc.volatile_hashes, g.texture_sets, g.texture_sets_reused,
               tc.load_ns / 1e6, tc.watch_ns / 1e6, tc.hash_ns / 1e6, tc.swap_ns / 1e6,
               tc.untile_ns / 1e6);
+  LogGpuMemory(false);
   swap_stats_.last_report_time = now;
   swap_stats_.swaps_at_last_report = swap_stats_.swaps;
   // The draw census every 30 seconds.

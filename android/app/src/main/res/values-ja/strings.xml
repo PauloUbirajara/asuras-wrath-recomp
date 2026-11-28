@@ -401,4 +401,41 @@
     <string name="report_done">%1$s（%2$s）</string>
     <string name="report_failed">報告を書き込めませんでした: %1$s</string>
     <string name="report_frame_trace">フレーム記録</string>
+
+    <!-- Game data › DLC (Dlc, DlcInstallService). -->
+    <string name="section_dlc">DLC</string>
+    <string name="dlc_hint">Xbox 360 の追加エピソード（Xbox LIVE マーケットプレース）。パッケージファイル（42 文字の名前のもの）か、それを含む .zip ファイルを追加します。それぞれ一度だけ展開され、ゲームは起動時に読み込みます。シェーダーもシェーダーキャッシュに追加されます。</string>
+    <string name="dlc_add">パッケージか .zip を追加…</string>
+    <string name="dlc_summary">%1$d / %2$d 追加済み</string>
+    <string name="dlc_about_115">エピソード 11 と 12 の間の追加エピソード。</string>
+    <string name="dlc_about_155">エピソード 15 と 16 の間の追加エピソード。</string>
+    <string name="dlc_about_part4">エピソード 19〜22：真のエンディング。</string>
+    <string name="dlc_about_lost1">アスラ vs. リュウ（ストリートファイター）。</string>
+    <string name="dlc_about_lost2">アスラ vs. 豪鬼（ストリートファイター）。</string>
+    <string name="dlc_not_added">未追加</string>
+    <string name="dlc_not_extracted">未展開</string>
+    <string name="dlc_empty">空のフォルダー</string>
+    <string name="dlc_installed">追加済み：ゲームと一緒に読み込まれます（%1$s）</string>
+    <string name="dlc_remove">削除</string>
+    <string name="dlc_remove_confirm">もう一度タップで削除</string>
+    <string name="dlc_removed">削除しました。</string>
+    <string name="dlc_remove_failed">削除できませんでした。</string>
+    <string name="dlc_reading">読み込み中…</string>
+    <string name="dlc_unzipping">%1$s を .zip から展開中…</string>
+    <string name="dlc_progress">%1$d%% · %2$s</string>
+    <string name="dlc_stopped">停止しました</string>
+    <string name="dlc_channel">ダウンロードコンテンツを追加中</string>
+    <string name="dlc_title">ダウンロードコンテンツ</string>
+    <string name="dlc_not_package">Xbox 360 のパッケージではありません</string>
+    <string name="dlc_title_update">タイトルアップデートで、追加コンテンツではありません（不要：再コンパイル版には独自の修正があります）</string>
+    <string name="dlc_other_game">別のゲームのパッケージです（%1$s）</string>
+    <string name="dlc_not_add_on">追加コンテンツではありません（コンテンツタイプ %1$s）</string>
+    <string name="dlc_bad_name">不明なファイル名：パッケージの 42 文字の名前のままにしてください</string>
+    <string name="dlc_zip_empty">この .zip に追加コンテンツのパッケージがありません</string>
+    <string name="dlc_no_space">空き容量が足りません: %1$s 必要、空き %2$s</string>
+    <string name="dlc_shaders_missing">キャッシュ作成後にダウンロードコンテンツが追加されました：そのシェーダーを追加してください。追加しないと、その場面が黒く表示されます。</string>
+    <string name="dlc_shaders_add">DLCのシェーダーを追加</string>
+    <plurals name="dlc_added">
+        <item quantity="other">%d 件追加しました。</item>
+    </plurals>
 </resources>

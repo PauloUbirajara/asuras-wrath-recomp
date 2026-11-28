@@ -690,6 +690,16 @@ size_t ShadersNotInCache() {
   return count;
 }
 
+// Downloadable content added after the cache was built (its shaders aren't in
+// it). False without a cache: a build then takes them anyway.
+bool DlcShadersMissing() {
+  std::error_code ec;
+  const auto built = std::filesystem::last_write_time(ShaderCachePath(), ec);
+  if (ec) return false;
+  const auto added = LatestDlcInstall(platform::FilesDir());
+  return added && *added > built;
+}
+
 namespace {
 std::filesystem::path g_log_dir, g_log_file;
 bool g_logs_follow_files = false;  // the logs are in <Files folder>/logs (no --log_dir)
@@ -791,6 +801,11 @@ void LauncherDialog::ShaderBuild::Start(const std::filesystem::path& tool,
   std::vector<std::string> args = {tool.string(), "--game", game.string(), "--out", out.string(),
                                    "--parent", std::to_string(platform::ProcessId())};
   if (fresh) args.push_back("--fresh");
+  // Installed downloadable content: its shaders too.
+  if (const auto dlc = DlcFolder(platform::FilesDir()); std::filesystem::is_directory(dlc, ec)) {
+    args.push_back("--dlc");
+    args.push_back(dlc.string());
+  }
   for (const auto& dir : dumps) {
     args.push_back("--dumps");
     args.push_back(dir.string());
@@ -4182,6 +4197,15 @@ void LauncherDialog::DrawShaders(float scale) {
     if (now - shaders_checked_at_ > 1.0) {
       shaders_checked_at_ = now;
       shaders_not_in_cache_ = ShadersNotInCache();
+      dlc_shaders_missing_ = DlcShadersMissing();
+    }
+    if (dlc_shaders_missing_) {
+      ImGui::SetCursorPosX(label_w);
+      ImGui::PushTextWrapPos(0);
+      ImGui::TextColored(kRestartMark, "%s",
+                         T("Downloadable content was added after the cache was built: add its "
+                           "shaders, or its scenes draw black."));
+      ImGui::PopTextWrapPos();
     }
     if (shaders_not_in_cache_) {
       ImGui::SetCursorPosX(label_w);
@@ -4199,11 +4223,15 @@ void LauncherDialog::DrawShaders(float scale) {
                        iso_extract_.state == IsoExtract::kRunning || game_.Running());
   // New shaders seen while playing, with a cache of the current version: only
   // those are translated (the rest is kept), so it takes seconds.
-  const bool can_update = have_cache && shaders_not_in_cache_ > 0 &&
+  const bool can_update = have_cache && (shaders_not_in_cache_ > 0 || dlc_shaders_missing_) &&
                           ShaderCacheVersion() == mantra::shader_cache::kVersion;
   if (can_update) {
     char text[96];
-    std::snprintf(text, sizeof(text), T("Add the %d new shaders"), int(shaders_not_in_cache_));
+    if (shaders_not_in_cache_ > 0) {
+      std::snprintf(text, sizeof(text), T("Add the %d new shaders"), int(shaders_not_in_cache_));
+    } else {
+      std::snprintf(text, sizeof(text), "%s", T("Add the DLC shaders"));
+    }
     if (ImGui::Button(text)) {
       shader_build_.Start(tool, settings_.game_data, cache, ShaderDumpDirs(), /*update=*/true);
       message_.clear();
@@ -4619,6 +4647,19 @@ void LauncherDialog::DlcJob::Join() {
   if (worker.joinable()) worker.join();
 }
 
+bool LauncherDialog::StartDlcShaderUpdate() {
+  std::error_code ec;
+  const auto tool = ShadergenPath();
+  if (shader_build_.state == ShaderBuild::kRunning || game_.Running() || OverGame() ||
+      !std::filesystem::is_regular_file(tool, ec) || !GameDataValid() ||
+      ShaderCacheVersion() != mantra::shader_cache::kVersion || !DlcShadersMissing()) {
+    return false;
+  }
+  shader_build_.Start(tool, settings_.game_data, ShaderCachePath(), ShaderDumpDirs(),
+                      /*update=*/true);
+  return true;
+}
+
 bool LauncherDialog::InstallDlc(const std::filesystem::path& path) {
   std::vector<std::filesystem::path> packages, folders;
   FindDlcPackages(path, &packages, &folders);
@@ -4715,7 +4756,9 @@ void LauncherDialog::DrawDlc(float scale) {
           break;
         case DlcState::kEmpty: ImGui::TextColored(kRestartMark, "%s", T("Empty folder")); break;
         case DlcState::kInstalled:
+          ImGui::PushTextWrapPos(0);
           ImGui::TextUnformatted(T("Added: loads with the game"));
+          ImGui::PopTextWrapPos();
           HintText("%s", FormatBytes(d.bytes).c_str());
           break;
       }
@@ -4767,8 +4810,14 @@ void LauncherDialog::DrawDlc(float scale) {
     if (state == DlcJob::kDone || state == DlcJob::kFailed) {
       std::lock_guard<std::mutex> lock(dlc_job_.mutex);
       dlc_message_ = dlc_job_.message;
+      const bool added = state == DlcJob::kDone;
       dlc_job_.state = DlcJob::kIdle;
       dlcs_checked_at_ = -10.0;
+      // The add-ons bring shaders of their own: add them to the cache now
+      // (only the new ones are translated).
+      if (added && StartDlcShaderUpdate()) {
+        dlc_message_ += std::string("\n") + T("Adding its shaders to the shader cache (Game data > Shaders).");
+      }
     }
     ImGui::BeginDisabled(game_.Running() || OverGame());
     if (ImGui::Button(T("Add a package..."))) Pick(PickFor::kDlcPackage);

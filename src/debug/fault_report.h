@@ -14,4 +14,9 @@ namespace asura::debug {
 // log reaches the report and the player sees a crash rather than a hang.
 void InstallFaultReport(rex::Runtime* runtime);
 
+// mantra stops rendering at a VK_ERROR_DEVICE_LOST (after logging what the
+// GPU was running); this tells the player in a message box and exits, so the
+// game doesn't sit frozen with sound playing. Call once mantra is loaded.
+void InstallDeviceLostHandler();
+
 }  // namespace asura::debug

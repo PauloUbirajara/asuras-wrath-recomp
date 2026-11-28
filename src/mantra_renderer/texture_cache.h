@@ -63,6 +63,7 @@ class TextureCache {
     // Extra 2^n the shader applies to the fetch (mantraExpAdjust): 16-bit
     // fixed-point resolves are stored / 32 and read back in range.
     int32_t exp_bias = 0;
+    uint32_t width = 0, height = 0;  // guest texels (diagnostics)
   };
 
   struct Stats {

@@ -15,6 +15,7 @@
 #include <atomic>
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -83,6 +84,11 @@ bool InstallDlcPackage(const std::filesystem::path& files, const std::filesystem
 // Installs an extracted package folder: copies it into the DLC folder.
 bool InstallDlcFolder(const std::filesystem::path& files, const std::filesystem::path& folder,
                       DlcProgress* progress, std::string* error);
+
+// When downloadable content was last added (the newest content header), or
+// nullopt with none. Each add-on brings shaders of its own, so a shader
+// cache older than this lacks them (those draws come out black).
+std::optional<std::filesystem::file_time_type> LatestDlcInstall(const std::filesystem::path& files);
 
 // Removes an installed package (folder or file) and its header.
 bool RemoveDlc(const std::filesystem::path& files, const std::string& package, std::string* error);

@@ -95,6 +95,7 @@ open class LauncherActivity : AppCompatActivity() {
     /** A section of a page: its view, its name; `enabled` false: listed, greyed (not on Android yet). */
     private enum class Section(val view: Int, val title: Int, val enabled: Boolean = true) {
         FOLDERS(R.id.section_folders, R.string.section_folders),
+        DLC(R.id.section_dlc, R.string.section_dlc),
         SHADERS(R.id.section_shaders, R.string.section_shaders),
         SAVES(R.id.section_saves, R.string.section_info),
         REPORT(R.id.section_report, R.string.section_report),
@@ -114,7 +115,7 @@ open class LauncherActivity : AppCompatActivity() {
 
     private enum class Page(val menu: Int, val title: Int, val sections: List<Section>, val view: Int = 0) {
         GAME(R.id.menu_game, R.string.page_game,
-            listOf(Section.FOLDERS, Section.SHADERS, Section.SAVES, Section.PROGRESS)),
+            listOf(Section.FOLDERS, Section.DLC, Section.SHADERS, Section.SAVES, Section.PROGRESS)),
         CONTROLS(R.id.menu_controls, R.string.page_controls, listOf(Section.TEST, Section.CONTROLLER, Section.SETUP, Section.TOUCH, Section.TOUCH_LAYOUT)),
         ACHIEVEMENTS(R.id.menu_achievements, R.string.page_achievements, emptyList(), R.id.page_achievements),
         SETTINGS(R.id.menu_settings, R.string.page_settings, listOf(Section.SYSTEM, Section.DISPLAY, Section.ENHANCEMENTS, Section.GPU)),
@@ -147,6 +148,9 @@ open class LauncherActivity : AppCompatActivity() {
     }
     private val pickIso = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(::extractIso)
+    }
+    private val pickDlc = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) addDlc(uris)
     }
     private val pickDriver = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(::installDriver)
@@ -194,7 +198,16 @@ open class LauncherActivity : AppCompatActivity() {
             if (ShaderBuildService.status.state == ShaderBuildService.State.RUNNING) {
                 ShaderBuildService.stop(this)
             } else {
-                buildShaders(fresh = false)
+                // DLC added since the build: only its shaders are translated.
+                buildShaders(fresh = false, update = dlcShadersMissing())
+            }
+        }
+        findViewById<Button>(R.id.dlc_add).setOnClickListener {
+            if (DlcInstallService.status.state == DlcInstallService.State.RUNNING) {
+                DlcInstallService.stop(this)
+            } else {
+                // The packages have no type; .zip files hold them.
+                pickDlc.launch(arrayOf("*/*"))
             }
         }
         findViewById<Button>(R.id.shaders_start_over).setOnClickListener { buildShaders(fresh = true) }
@@ -211,6 +224,22 @@ open class LauncherActivity : AppCompatActivity() {
         ShaderBuildService.listener = { status ->
             showShaderBuild(status)
             if (status.state != ShaderBuildService.State.RUNNING) refresh()
+        }
+        DlcInstallService.listener = { status ->
+            showDlcInstall(status)
+            if (status.state != DlcInstallService.State.RUNNING) {
+                if (section == Section.DLC) refreshDlc()
+                summaries[Section.DLC]?.text = summary(Section.DLC)
+                // Added content brings shaders of its own: add them to the
+                // cache now (once per install; the status stays as it ended).
+                if (status !== dlcHandled && status.installed > 0) {
+                    dlcHandled = status
+                    if (dlcShadersMissing() && ShaderBuildService.status.state != ShaderBuildService.State.RUNNING) {
+                        buildShaders(fresh = false, update = true)
+                    }
+                }
+                refresh()
+            }
         }
         IsoExtractService.listener = { status ->
             showIsoExtract(status)
@@ -239,6 +268,7 @@ open class LauncherActivity : AppCompatActivity() {
     override fun onPause() {
         ShaderBuildService.listener = null
         IsoExtractService.listener = null
+        DlcInstallService.listener = null
         (getSystemService(Context.INPUT_SERVICE) as InputManager).unregisterInputDeviceListener(inputListener)
         super.onPause()
     }
@@ -337,6 +367,7 @@ open class LauncherActivity : AppCompatActivity() {
         drawer?.closeDrawer(GravityCompat.START)
         when (section) {
             Section.SAVES -> refreshSaves()
+            Section.DLC -> refreshDlc()
             Section.PROGRESS -> refreshProgress()
             Section.REPORT -> refreshReport()
             Section.LOGS -> refreshLogs()
@@ -415,6 +446,13 @@ open class LauncherActivity : AppCompatActivity() {
             ShaderBuildService.statusText(this, ShaderBuildService.status)
         } else {
             shaderText(shaderState(folders.shaderCache(config)))
+        }
+        Section.DLC -> if (DlcInstallService.status.state == DlcInstallService.State.RUNNING) {
+            DlcInstallService.statusText(this, DlcInstallService.status)
+        } else {
+            Dlc.scan(folders.files(config)).let { all ->
+                getString(R.string.dlc_summary, all.count { it.state == Dlc.State.INSTALLED }, all.size)
+            }
         }
         Section.SAVES -> scanSaves().maxByOrNull { it.modified }?.let {
             getString(R.string.summary_saves, DateFormat.getDateFormat(this).format(it.modified) + " " +
@@ -545,8 +583,8 @@ open class LauncherActivity : AppCompatActivity() {
         refresh()
     }
 
-    /** Starts the build (a stopped one continues unless `fresh`). */
-    private fun buildShaders(fresh: Boolean) {
+    /** Starts the build (a stopped one continues unless `fresh`; `update`: only shaders not in the cache). */
+    private fun buildShaders(fresh: Boolean, update: Boolean = false) {
         if (IsoExtractService.status.state == IsoExtractService.State.RUNNING) {
             toast(IsoExtractService.statusText(this, IsoExtractService.status))
             return
@@ -566,7 +604,7 @@ open class LauncherActivity : AppCompatActivity() {
         ) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         }
-        ShaderBuildService.start(this, game, folders.shaderCache(config), fresh)
+        ShaderBuildService.start(this, game, folders.shaderCache(config), fresh, update)
     }
 
     // --- Disc image ----------------------------------------------------------------
@@ -636,8 +674,16 @@ open class LauncherActivity : AppCompatActivity() {
         }
         val cache = folders.shaderCache(config)
         val stoppedAt = if (running) 0 else ShaderBuildService.stoppedAt(cache)
+        val dlcMissing = !running && dlcShadersMissing()
+        if (dlcMissing && text.isEmpty()) {
+            findViewById<TextView>(R.id.shaders_build_status).apply {
+                isVisible = true
+                setText(R.string.dlc_shaders_missing)
+            }
+        }
         findViewById<Button>(R.id.shaders_build).text = when {
             running -> getString(R.string.shaders_build_stop)
+            dlcMissing -> getString(R.string.dlc_shaders_add)
             stoppedAt > 0 -> getString(R.string.shaders_build_continue, stoppedAt)
             shaderState(cache).first == ShaderState.MISSING -> getString(R.string.shaders_build)
             else -> getString(R.string.shaders_rebuild)
@@ -655,6 +701,99 @@ open class LauncherActivity : AppCompatActivity() {
             }
         }
         summaries[Section.SHADERS]?.text = summary(Section.SHADERS)
+    }
+
+    // --- Downloadable content -------------------------------------------------------
+
+    private var dlcHandled: DlcInstallService.Status? = null
+    private var dlcConfirm: String? = null  // the package a Remove was tapped for (tap again)
+
+    /** DLC added after the cache was built (a cache of the current format: --update keeps it). */
+    private fun dlcShadersMissing(): Boolean {
+        val cache = folders.shaderCache(config)
+        if (shaderState(cache).second != BuildConfig.SHADER_CACHE_VERSION) return false
+        return Dlc.latestInstall(folders.files(config)) > cache.lastModified()
+    }
+
+    private fun addDlc(uris: List<Uri>) {
+        if (inGame) return  // the game reads the folder
+        if (ShaderBuildService.status.state == ShaderBuildService.State.RUNNING) {
+            toast(getString(R.string.shaders_building))
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+        }
+        DlcInstallService.start(this, uris, folders.files(config))
+        showDlcInstall(DlcInstallService.status)
+    }
+
+    private fun showDlcInstall(s: DlcInstallService.Status) {
+        val running = s.state == DlcInstallService.State.RUNNING
+        val progress = findViewById<LinearProgressIndicator>(R.id.dlc_progress)
+        progress.isVisible = running
+        if (running && s.totalBytes > 0) {
+            progress.isIndeterminate = false
+            progress.max = 1000
+            progress.progress = (s.doneBytes * 1000 / s.totalBytes).toInt()
+        }
+        val text = DlcInstallService.statusText(this, s)
+        findViewById<TextView>(R.id.dlc_status).apply {
+            isVisible = text.isNotEmpty()
+            this.text = text
+        }
+        findViewById<Button>(R.id.dlc_add).apply {
+            setText(if (running) R.string.cancel else R.string.dlc_add)
+            isEnabled = !inGame
+        }
+        if (running) summaries[Section.DLC]?.text = text
+    }
+
+    private fun refreshDlc() {
+        val files = folders.files(config)
+        findViewById<TextView>(R.id.dlc_path).text = Dlc.folder(files).absolutePath
+        showDlcInstall(DlcInstallService.status)
+        val list = findViewById<LinearLayout>(R.id.dlc_list)
+        list.removeAllViews()
+        val running = DlcInstallService.status.state == DlcInstallService.State.RUNNING
+        for (d in Dlc.scan(files)) {
+            val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            card.addView(TextView(this).apply { setTextAppearance(R.style.Text_Paper_Heading); text = d.name })
+            if (d.about != 0) card.addView(hint(getString(d.about)))
+            val state = when (d.state) {
+                Dlc.State.MISSING -> getString(R.string.dlc_not_added)
+                Dlc.State.PACKAGE -> getString(R.string.dlc_not_extracted)
+                Dlc.State.EMPTY -> getString(R.string.dlc_empty)
+                Dlc.State.INSTALLED -> getString(R.string.dlc_installed, Formatter.formatShortFileSize(this, d.bytes))
+            }
+            card.addView(body(state).apply {
+                if (d.state != Dlc.State.MISSING) {
+                    setTextColor(ContextCompat.getColor(this@LauncherActivity,
+                        if (d.state == Dlc.State.INSTALLED) R.color.good else R.color.bad))
+                }
+            })
+            if (d.state != Dlc.State.MISSING) {
+                val armed = dlcConfirm == d.pkg
+                card.addView((LayoutInflater.from(this).inflate(R.layout.paper_button, card, false) as Button).apply {
+                    text = getString(if (armed) R.string.dlc_remove_confirm else R.string.dlc_remove)
+                    isEnabled = !running && !inGame
+                    setOnClickListener {
+                        if (dlcConfirm != d.pkg) {
+                            dlcConfirm = d.pkg
+                        } else {
+                            dlcConfirm = null
+                            toast(getString(if (Dlc.remove(files, d.pkg)) R.string.dlc_removed else R.string.dlc_remove_failed))
+                        }
+                        refreshDlc()
+                        summaries[Section.DLC]?.text = summary(Section.DLC)
+                    }
+                })
+            }
+            list.addView(card)
+        }
+        LauncherArt.applyFonts(list)
     }
 
     // --- Saves -----------------------------------------------------------------

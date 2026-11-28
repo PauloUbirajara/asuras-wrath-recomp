@@ -404,4 +404,43 @@
     <string name="report_done">%1$s (%2$s)</string>
     <string name="report_failed">Impossible d\'écrire le rapport : %1$s</string>
     <string name="report_frame_trace">Trace d\'image</string>
+
+    <!-- Game data › DLC (Dlc, DlcInstallService). -->
+    <string name="section_dlc">DLC</string>
+    <string name="dlc_hint">Les épisodes supplémentaires de la Xbox 360 (Xbox LIVE Marketplace). Ajoutez les fichiers de paquet (les noms de 42 caractères) ou les .zip qui les contiennent. Chacun est extrait une fois ; le jeu les charge au démarrage, et leurs shaders sont ajoutés au cache de shaders.</string>
+    <string name="dlc_add">Ajouter des paquets ou des .zip…</string>
+    <string name="dlc_summary">%1$d sur %2$d ajoutés</string>
+    <string name="dlc_about_115">Un épisode supplémentaire entre les épisodes 11 et 12.</string>
+    <string name="dlc_about_155">Un épisode supplémentaire entre les épisodes 15 et 16.</string>
+    <string name="dlc_about_part4">Épisodes 19 à 22 : la vraie fin.</string>
+    <string name="dlc_about_lost1">Asura contre Ryu (Street Fighter).</string>
+    <string name="dlc_about_lost2">Asura contre Akuma (Street Fighter).</string>
+    <string name="dlc_not_added">Non ajouté</string>
+    <string name="dlc_not_extracted">Pas encore extrait</string>
+    <string name="dlc_empty">Dossier vide</string>
+    <string name="dlc_installed">Ajouté : chargé avec le jeu (%1$s)</string>
+    <string name="dlc_remove">Retirer</string>
+    <string name="dlc_remove_confirm">Touchez à nouveau pour le retirer</string>
+    <string name="dlc_removed">Retiré.</string>
+    <string name="dlc_remove_failed">Impossible de le retirer.</string>
+    <string name="dlc_reading">Lecture…</string>
+    <string name="dlc_unzipping">Décompression de %1$s… depuis le .zip</string>
+    <string name="dlc_progress">%1$d%% · %2$s</string>
+    <string name="dlc_stopped">Arrêté</string>
+    <string name="dlc_channel">Ajout de contenu téléchargeable</string>
+    <string name="dlc_title">Contenu téléchargeable</string>
+    <string name="dlc_not_package">Pas un paquet Xbox 360</string>
+    <string name="dlc_title_update">Une mise à jour du titre, pas un contenu supplémentaire (inutile : le jeu recompilé a ses propres correctifs)</string>
+    <string name="dlc_other_game">Un paquet pour un autre jeu (%1$s)</string>
+    <string name="dlc_not_add_on">Pas un contenu supplémentaire (type de contenu %1$s)</string>
+    <string name="dlc_bad_name">Nom de fichier inconnu : gardez le nom de 42 caractères du paquet</string>
+    <string name="dlc_zip_empty">Aucun paquet de contenu dans ce .zip</string>
+    <string name="dlc_no_space">Espace libre insuffisant : %1$s nécessaires, %2$s libres</string>
+    <string name="dlc_shaders_missing">Du contenu téléchargeable a été ajouté après la création du cache : ajoutez ses shaders, sinon ses scènes s\'affichent en noir.</string>
+    <string name="dlc_shaders_add">Ajouter les shaders du DLC</string>
+    <plurals name="dlc_added">
+        <item quantity="one">%d ajouté.</item>
+        <item quantity="many">%d ajoutés.</item>
+        <item quantity="other">%d ajoutés.</item>
+    </plurals>
 </resources>

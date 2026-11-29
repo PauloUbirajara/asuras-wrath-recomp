@@ -535,6 +535,13 @@ bool RenderScaleFromEnvironment() {
   return from_environment;
 }
 
+// Whether the shell set MANTRA_TEXTURE_RESOLUTION: checked once, before the
+// launcher sets it from its own setting (ApplyLauncherDefaults).
+bool TextureResolutionFromEnvironment() {
+  static const bool from_environment = std::getenv("MANTRA_TEXTURE_RESOLUTION") != nullptr;
+  return from_environment;
+}
+
 
 ToastOptions ToastOptionsFrom(const LauncherSettings& s) {
   ToastOptions o;
@@ -618,9 +625,7 @@ void ApplyLauncherDefaults(const LauncherSettings& s) {
                                                 : nullptr);
   }
   // Read when mantra starts. The shell's value wins, as for the render scale.
-  static const bool texture_res_from_environment =
-      std::getenv("MANTRA_TEXTURE_RESOLUTION") != nullptr;
-  if (!texture_res_from_environment) {
+  if (!TextureResolutionFromEnvironment()) {
     platform::SetEnv("MANTRA_TEXTURE_RESOLUTION",
                      s.texture_resolution ? TextureResolutionName(s.texture_resolution) : nullptr);
   }
@@ -1486,9 +1491,10 @@ bool LauncherDialog::GameProcess::Start(std::string* error) {
   if (const auto traces = TraceDirectory(); !traces.empty()) {
     platform::SetEnv("MANTRA_TRACE_DIR", traces.string().c_str());
   }
-  // The game applies Render resolution itself; only a value from the shell
-  // is passed on.
+  // The game applies Render resolution and Texture resolution itself (from
+  // launcher.cfg); only values from the shell are passed on.
   if (!RenderScaleFromEnvironment()) platform::SetEnv("MANTRA_RENDER_SCALE", nullptr);
+  if (!TextureResolutionFromEnvironment()) platform::SetEnv("MANTRA_TEXTURE_RESOLUTION", nullptr);
   if (std::string why; !process.Start(platform::ExePath(), game_args, false, &why)) {
     *error = std::string(T("Could not start the game: ")) + why;
     return false;
@@ -4037,8 +4043,7 @@ void LauncherDialog::DrawSettings(float scale) {
     ImGui::SetNextItemWidth(360 * scale);
     const char* labels[] = {T("Automatic"), T("Full"), "1/2", "1/4", "1/8"};
     int value = std::clamp(settings_.texture_resolution, 0, 4);
-    ImGui::BeginDisabled(std::getenv("MANTRA_TEXTURE_RESOLUTION") != nullptr &&
-                         settings_.texture_resolution == 0);
+    ImGui::BeginDisabled(TextureResolutionFromEnvironment() && settings_.texture_resolution == 0);
     if (ImGui::Combo("##texture_resolution", &value, labels, IM_ARRAYSIZE(labels))) {
       settings_.texture_resolution = value;
       changed = true;

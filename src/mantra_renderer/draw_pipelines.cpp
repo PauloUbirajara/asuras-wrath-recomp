@@ -36,10 +36,15 @@ bool DrawPipelines::Initialize(const rex::ui::vulkan::VulkanDevice* device,
   device_ = device;
   rendering_ = rendering;
   layout_ = layout;
-  // Debug: MANTRA_NO_GEOMETRY_SHADER=1 runs as on a GPU without geometry
-  // shaders (Mali).
+  // Rectangle lists through a geometry shader, else expanded on the CPU.
+  // Mali has no geometry shader hardware: its driver emulates them (extra
+  // hidden GPU work and memory), so Mali uses the CPU path by default.
+  // MANTRA_NO_GEOMETRY_SHADER=1 forces the CPU path, =0 the geometry shader.
   const char* no_gs = std::getenv("MANTRA_NO_GEOMETRY_SHADER");
-  if (device->properties().geometryShader && !(no_gs && *no_gs == '1')) {
+  constexpr uint32_t kVendorArm = 0x13B5;
+  const bool skip_gs = no_gs && *no_gs ? *no_gs == '1'
+                                       : device->properties().vendorID == kVendorArm;
+  if (device->properties().geometryShader && !skip_gs) {
     rect_list_gs_ =
         rex::ui::vulkan::util::CreateShaderModule(device, kRectListGs, sizeof(kRectListGs));
   }
@@ -50,7 +55,8 @@ bool DrawPipelines::Initialize(const rex::ui::vulkan::VulkanDevice* device,
   auto note = [&](bool have, const char* name) {
     if (!have) missing += std::string(missing.empty() ? "" : ", ") + name;
   };
-  note(rect_list_gs_ != VK_NULL_HANDLE, "geometryShader");
+  note(rect_list_gs_ != VK_NULL_HANDLE,
+       device->properties().geometryShader ? "geometryShader (turned off)" : "geometryShader");
   note(features.vertexPipelineStoresAndAtomics, "vertexPipelineStoresAndAtomics");
   note(features.fillModeNonSolid, "fillModeNonSolid");
   if (!missing.empty()) {

@@ -118,6 +118,10 @@
     <string name="render_resolution">Renderauflösung</string>
     <string name="render_resolution_game">%1$d%% (%2$d × %3$d, Original)</string>
     <string name="render_resolution_hint">Niedriger ist schneller, für schwächere Handys (Menüs und Text bleiben scharf). Über 100 % ist schärfer und experimentell.</string>
+    <string name="texture_resolution">Texturauflösung</string>
+    <string name="texture_resolution_auto">Automatisch</string>
+    <string name="texture_resolution_full">Voll</string>
+    <string name="texture_resolution_hint">Niedriger lädt die Texturen des Spiels in kleinerer Größe: unschärfer, aber jede Stufe braucht nur ein Viertel des Speichers, was Handys hilft, denen er ausgeht. Automatisch nutzt 1/2 auf Handys, die die komprimierten Texturen des Spiels nicht lesen können (die meisten). Gilt ab dem nächsten Spielstart.</string>
     <string name="aspect">Breitbild</string>
     <string name="aspect_screen">Dieser Bildschirm ist %1$s:1; das Spiel ist 16:9 (1,78:1).</string>
     <string name="aspect_fit">Anpassen: 16:9 mit schwarzen Balken</string>

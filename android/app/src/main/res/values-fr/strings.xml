@@ -118,6 +118,10 @@
     <string name="render_resolution">Résolution de rendu</string>
     <string name="render_resolution_game">%1$d%% (%2$d × %3$d, d\'origine)</string>
     <string name="render_resolution_hint">Plus bas est plus rapide, pour les téléphones moins puissants (les menus et le texte restent nets). Au-delà de 100 %, c\'est plus net et expérimental.</string>
+    <string name="texture_resolution">Résolution des textures</string>
+    <string name="texture_resolution_auto">Automatique</string>
+    <string name="texture_resolution_full">Complète</string>
+    <string name="texture_resolution_hint">Plus bas charge les textures du jeu en plus petit : plus floues, mais chaque cran divise la mémoire par quatre, ce qui aide les téléphones qui en manquent. Automatique utilise 1/2 sur les téléphones qui ne lisent pas les textures compressées du jeu (la plupart). S\'applique au prochain lancement du jeu.</string>
     <string name="aspect">Écrans larges</string>
     <string name="aspect_screen">Cet écran est en %1$s:1 ; le jeu est en 16:9 (1,78:1).</string>
     <string name="aspect_fit">Ajuster : 16:9 avec bandes noires</string>

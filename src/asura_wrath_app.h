@@ -166,7 +166,7 @@ class AsuraWrathApp : public rex::ReXApp {
     asura::ui::SetLogLocation(log_dir_, file);
   }
   void OnPreSetup(rex::RuntimeConfig& config) override {
-    // Default to the in-repo mantra renderer; --gpu_plugin=xenos overrides.
+    // The in-repo mantra renderer, the only one built.
     if (config.gpu_plugin.empty()) {
       config.gpu_plugin = "mantra";
     }

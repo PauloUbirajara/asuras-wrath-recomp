@@ -124,6 +124,10 @@
     <string name="render_resolution">Разрешение рендера</string>
     <string name="render_resolution_game">%1$d%% (%2$d × %3$d, игровое)</string>
     <string name="render_resolution_hint">Ниже — быстрее, для слабых телефонов (меню и текст остаются чёткими). Выше 100% — чётче, экспериментально.</string>
+    <string name="texture_resolution">Разрешение текстур</string>
+    <string name="texture_resolution_auto">Автоматически</string>
+    <string name="texture_resolution_full">Полное</string>
+    <string name="texture_resolution_hint">Ниже — текстуры игры загружаются в меньшем размере: размытее, но каждый шаг вчетверо уменьшает память — это помогает телефонам, которым её не хватает. Автоматически включает 1/2 на телефонах, которые не читают сжатые текстуры игры (на большинстве). Применяется при следующем запуске игры.</string>
     <string name="aspect">Широкие экраны</string>
     <string name="aspect_screen">Этот экран — %1$s:1; игра — 16:9 (1.78:1).</string>
     <string name="aspect_fit">Вписать: 16:9 с чёрными полосами</string>

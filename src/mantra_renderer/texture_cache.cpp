@@ -7,12 +7,14 @@
 #include "../platform/platform.h"
 
 #include <algorithm>
+#include <cmath>
 #include <chrono>
 #include <unordered_set>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <string_view>
 
 #include <xxhash.h>
 
@@ -447,6 +449,33 @@ bool TextureCache::Initialize(const rex::ui::vulkan::VulkanDevice* device, Buffe
     MANTRA_INFO("textures: BC formats decoded on load (host support mask {:#x}{})", bc_support_,
                 force && *force && *force != '0' ? ", MANTRA_FORCE_BC_DECODE" : "");
   }
+  // Texture resolution (launcher: Settings > Display): MANTRA_TEXTURE_RESOLUTION
+  // = full, half, quarter, eighth (or 1, 0.5, 0.25, 0.125), or auto (the
+  // default: half where BC is decoded, as decoding makes those textures 4-8x
+  // larger than on the Xbox). Each step loads decoded BC textures from their
+  // next smaller mip level: 4x less memory and upload per step.
+  {
+    const char* res = std::getenv("MANTRA_TEXTURE_RESOLUTION");
+    const std::string_view mode = res && *res ? res : "auto";
+    if (mode == "full") {
+      texture_drop_levels_ = 0;
+    } else if (mode == "half") {
+      texture_drop_levels_ = 1;
+    } else if (mode == "quarter") {
+      texture_drop_levels_ = 2;
+    } else if (mode == "eighth") {
+      texture_drop_levels_ = 3;
+    } else if (const double v = std::strtod(res ? res : "", nullptr); v > 0.0) {
+      texture_drop_levels_ =
+          uint32_t(std::clamp(std::lround(-std::log2(std::min(v, 1.0))), 0L, long(kMaxDropLevels)));
+    } else {
+      texture_drop_levels_ = bc_support_ == 0 ? 1 : 0;  // auto
+    }
+    if (texture_drop_levels_) {
+      MANTRA_INFO("textures: decoded BC textures at 1/{} resolution, down to {} px ({})",
+                  1u << texture_drop_levels_, kDropMinSize, mode);
+    }
+  }
   return true;
 }
 
@@ -839,6 +868,22 @@ bool TextureCache::LoadFromMemory(Texture& texture, const xenos::xe_gpu_texture_
       fetch.dimension, fetch.pitch, width, height, array_size, fetch.tiled, fetch.format,
       fetch.packed_mips, base_page != 0, mip_max);
 
+  // Lower texture resolution: decoded BC textures start levels down (the
+  // guest's own smaller mips), as far as they have them and stay at least
+  // kDropMinSize.
+  const Decode texture_decode = Decode(texture.decode);
+  if (texture_drop_levels_ && texture_decode >= kBC1 && texture_decode <= kDXT3AToR8 &&
+      mip_page) {
+    uint32_t drop = 0;
+    while (drop < texture_drop_levels_ && mip_min + drop < mip_max &&
+           std::max(width >> (mip_min + drop + 1), height >> (mip_min + drop + 1)) >= kDropMinSize) {
+      ++drop;
+    }
+    if (drop) {
+      mip_min += drop;
+      ++stats_.halved;
+    }
+  }
   // Host levels are guest levels mip_min..mip_max.
   const uint32_t host_width = std::max(width >> mip_min, 1u);
   const uint32_t host_height = std::max(height >> mip_min, 1u);

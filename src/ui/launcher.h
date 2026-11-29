@@ -93,6 +93,9 @@ struct LauncherSettings {
   bool mute_background = false;              // no sound while the window isn't focused
   // Internal resolution, % of the game's 1280x720 (5..400, steps of 5).
   int render_scale = 100;
+  // Texture resolution: 0 auto (1/2 on GPUs that can't sample BC textures,
+  // most phones), 1 full, 2 1/2, 3 1/4, 4 1/8 (MANTRA_TEXTURE_RESOLUTION).
+  int texture_resolution = 0;
   bool toasts = true;                        // achievement pop-ups
   // 0 top left, 1 top, 2 top right, 3 left, 4 right, 5 bottom left, 6 bottom,
   // 7 bottom right (toast_position; the older toast_corner is read too).

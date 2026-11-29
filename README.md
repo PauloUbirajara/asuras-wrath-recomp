@@ -221,7 +221,6 @@ Without a cache, mantra can't draw what uses an untranslated shader (the screen 
 ├── extracted/           # .iso contents (or set in the launcher)
 ├── assets/              # launcher / toast art, app icon (assets/ui/icon.png)
 ├── librexgpu-mantra.so  # mantra renderer
-├── librexgpu-xenos.so   # SDK renderer (--gpu_plugin=xenos)
 ├── librexruntime.so
 ├── mantra_shadergen     # shader cache builder
 └── libdxcompiler.so     # used by mantra_shadergen
@@ -233,7 +232,6 @@ Without a cache, mantra can't draw what uses an untranslated shader (the screen 
 ├── extracted/           # .iso contents (or set in the launcher)
 ├── assets/              # launcher / toast art, app icon
 ├── rexgpu-mantra.dll    # mantra renderer
-├── rexgpu-xenos.dll     # SDK renderer (--gpu_plugin=xenos)
 ├── rexruntime.dll
 ├── mantra_shadergen.exe # shader cache builder
 ├── dxcompiler.dll       # used by mantra_shadergen
@@ -290,12 +288,6 @@ What to expect: it is slow on mid-range phones (well below 30 fps on a Snapdrago
 #### Skip the Launcher
 ```bash
 asura_wrath --launcher=false --game_data_root=extracted
-```
-
-#### Custom Renderer
-```bash
-asura_wrath --gpu_plugin=mantra   # default
-asura_wrath --gpu_plugin=xenos    # the SDK's renderer
 ```
 
 #### Custom Resolution

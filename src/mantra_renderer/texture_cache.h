@@ -76,6 +76,7 @@ class TextureCache {
     uint64_t resolve_mismatches = 0;  // resolved surface not copyable (format): memory used
     uint64_t unsupported = 0;     // format/dimension not handled (placeholder)
     uint64_t failures = 0;        // creation/staging failures (placeholder)
+    uint64_t halved = 0;          // loads at a lower resolution (MANTRA_TEXTURE_RESOLUTION)
     uint64_t volatile_marks = 0;  // textures switched from page watching to hashing
     uint64_t volatile_hashes = 0; // guest data hashes of volatile textures
     uint64_t evictions = 0;       // textures freed by Trim (over budget)
@@ -193,6 +194,11 @@ class TextureCache {
   BufferCache* watcher_ = nullptr;
   PFN_vkCmdCopyImage cmd_copy_image_ = nullptr;
   uint8_t bc_support_ = 0;  // BcSupportBits: BC formats sampled as they are
+  // Lower texture resolution (Initialize, MANTRA_TEXTURE_RESOLUTION): decoded
+  // BC textures load this many levels down, never below kDropMinSize.
+  static constexpr uint32_t kMaxDropLevels = 3;
+  static constexpr uint32_t kDropMinSize = 128;
+  uint32_t texture_drop_levels_ = 0;
   ResolvedSurfaces* resolved_ = nullptr;
   std::unordered_map<Key, std::unique_ptr<Texture>, KeyHash> textures_;
   // Images replaced when a texture changes between a resolve copy (render

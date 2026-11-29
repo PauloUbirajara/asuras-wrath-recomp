@@ -109,6 +109,10 @@ class TouchControlsView(context: Context, private val editing: Boolean = false) 
         color = ContextCompat.getColor(context, R.color.accent)
     }
     private val eye = Path()
+    private val zoneRing = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        color = 0x66FFFFFF
+    }
 
     private var shown = true
     private var hideWithPad = true
@@ -292,6 +296,15 @@ class TouchControlsView(context: Context, private val editing: Boolean = false) 
             }
         }
         drawHide(canvas, if (hiddenByUser && !editing) min(alpha, 0.35f) else alpha)
+        // Editing: each button's press zone, faintly.
+        if (editing) {
+            zoneRing.strokeWidth = 1.5f * resources.displayMetrics.density
+            for (b in buttons) {
+                if (b.pad < 0) continue
+                pressZone(b, zone)
+                canvas.drawCircle(zone[0], zone[1], zone[2], zoneRing)
+            }
+        }
         selected?.let { c ->
             val pad = 4 * resources.displayMetrics.density
             canvas.drawRect(c.rect.left - pad, c.rect.top - pad, c.rect.right + pad, c.rect.bottom + pad, selection)
@@ -423,15 +436,38 @@ class TouchControlsView(context: Context, private val editing: Boolean = false) 
         if (pointerButton.values.none { it === b }) b.pressed = false
     }
 
+    /**
+     * Where a button answers: a circle slightly larger than drawn. A thumb's
+     * press lands a little below, and toward the edge it comes from, than the
+     * point aimed at, which on the triggers and bumpers (high up, reached
+     * from below) missed them: theirs sits lower and toward that edge, and
+     * reaches further.
+     */
+    private fun pressZone(b: Control, out: FloatArray) {
+        val w = b.rect.width()
+        if (b.pad == Pad.LB || b.pad == Pad.RB || b.pad == Pad.LT || b.pad == Pad.RT) {
+            val outward = if (b.rect.centerX() < area.centerX()) -1f else 1f
+            out[0] = b.rect.centerX() + outward * w * 0.12f
+            out[1] = b.rect.centerY() + w * 0.18f
+            out[2] = w * 0.8f
+        } else {
+            out[0] = b.rect.centerX()
+            out[1] = b.rect.centerY()
+            out[2] = w * 0.65f
+        }
+    }
+    private val zone = FloatArray(3)
+
     private fun buttonAt(x: Float, y: Float): Control? {
-        // Slightly larger than drawn; the nearest when two overlap.
+        // The nearest (relative to its zone's size) when two zones overlap.
         var best: Control? = null
         var bestDistance = Float.MAX_VALUE
         for (b in buttons) {
             if (b.pad < 0) continue
-            val reach = b.rect.width() * 0.65f
-            val d = hypot(x - b.rect.centerX(), y - b.rect.centerY())
-            if (d <= reach && d < bestDistance) {
+            pressZone(b, zone)
+            val reach = zone[2]
+            val d = hypot(x - zone[0], y - zone[1]) / reach
+            if (d <= 1f && d < bestDistance) {
                 best = b
                 bestDistance = d
             }

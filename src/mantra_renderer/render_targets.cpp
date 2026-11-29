@@ -200,6 +200,13 @@ RenderTarget* RenderTargetPool::GetDepth(VkCommandBuffer cmd, uint32_t base_tile
     rt = it != depth_twins_.end() ? it->second.get() : Create(cmd, key, true);
   } else {
     auto it = targets_.find(key.Hash());
+    if (it != targets_.end() && it->second->image.rscale != ScaleFor(key)) {
+      // The render scale changed (as GetColor): a depth buffer left at the old
+      // scale would be left out of every pass, and models drawn without depth.
+      retired_.emplace_back(frame, std::move(it->second));
+      targets_.erase(it);
+      it = targets_.end();
+    }
     rt = it != targets_.end() ? it->second.get() : Create(cmd, key);
   }
   if (rt) {

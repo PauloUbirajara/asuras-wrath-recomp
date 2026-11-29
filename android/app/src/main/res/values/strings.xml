@@ -150,6 +150,10 @@
     <string name="render_resolution_value" translatable="false">%1$d%% (%2$d × %3$d)</string>
     <string name="render_resolution_game">%1$d%% (%2$d × %3$d, the game\'s)</string>
     <string name="render_resolution_hint">Lower is faster, for weaker phones (the menus and text stay sharp). Above 100% is sharper and experimental.</string>
+    <string name="texture_resolution">Texture resolution</string>
+    <string name="texture_resolution_auto">Automatic</string>
+    <string name="texture_resolution_full">Full</string>
+    <string name="texture_resolution_hint">Lower loads the game\'s textures at a smaller size: blurrier, but each step uses a quarter of the memory, which helps phones that run out of it. Automatic uses 1/2 on phones that can\'t read the game\'s compressed textures (most of them). Takes effect the next time the game starts.</string>
     <string name="aspect">Wide screens</string>
     <string name="aspect_screen">This screen is %1$s:1; the game is 16:9 (1.78:1).</string>
     <string name="aspect_fit">Fit: 16:9 with black bars</string>

@@ -259,6 +259,22 @@ class NativeCommandProcessor : public CommandProcessor, private mantra::TextureC
   uint64_t last_texture_set_submission_ = 0;
   // TextureCache::Host.
   uint8_t* AllocateStaging(uint32_t size, VkBuffer& buffer, VkDeviceSize& offset) override;
+  // Uploads too big for the ring (a 4096x4096 BC texture decoded to RGBA8 on
+  // GPUs without BC support is 64 MB+): a buffer of their own, flushed at
+  // submit and freed once that submission completes.
+  struct OversizedStaging {
+    VkBuffer buffer = VK_NULL_HANDLE;
+    VkDeviceMemory memory = VK_NULL_HANDLE;
+    uint32_t memory_type = UINT32_MAX;
+    VkDeviceSize memory_size = 0;
+    VkDeviceSize size = 0;
+    uint64_t submission = 0;
+    bool flushed = false;
+  };
+  std::vector<OversizedStaging> oversized_staging_;
+  uint8_t* AllocateOversizedStaging(uint32_t size, VkBuffer& buffer, VkDeviceSize& offset);
+  void FlushOversizedStaging();
+  void FreeOversizedStaging(bool all);
   VkCommandBuffer BeginTransferCommands() override;
   uint64_t CurrentSubmission() const override { return submission_current_; }
 
@@ -269,8 +285,15 @@ class NativeCommandProcessor : public CommandProcessor, private mantra::TextureC
     mantra::RenderTarget* depth = nullptr;
     VkRect2D area = {};
     uint32_t rscale = 40;  // kScaleOne; of all the attachments
+    uint64_t vertices = 0;  // drawn in this pass (pass_split_vertices_)
   };
   ActiveRendering rendering_;
+  // A pass with this many vertices drawn ends, and the next draw into the
+  // same targets begins a new one (contents kept: attachments load and store).
+  // Mali's tiler keeps every primitive of a pass until it ends; a scene of
+  // over a million vertices in one pass made the Mali-G52 lose the device.
+  // 0: never. MANTRA_PASS_SPLIT_VERTICES; by default 200000 on Arm GPUs.
+  uint64_t pass_split_vertices_ = 0;
   // Render scale a draw with these targets renders at (see
   // RenderTargetPool::ScaleFor): its first color target's, else the scale.
   uint32_t DrawScaleUnits(uint32_t color_mask) const;
@@ -293,6 +316,7 @@ class NativeCommandProcessor : public CommandProcessor, private mantra::TextureC
     uint64_t expanded_inputs = 0;    // inputs decoded on the CPU (10:11:11 into float)
     uint64_t render_passes = 0;
     uint64_t depth_scale_mismatch = 0;  // depth left out (native HUD pass)
+    uint64_t pass_splits = 0;           // passes ended at pass_split_vertices_
     uint64_t vertex_bytes = 0;
     uint64_t expand_ns = 0;          // decoding those inputs
     uint64_t index_bytes = 0;
@@ -340,6 +364,7 @@ class NativeCommandProcessor : public CommandProcessor, private mantra::TextureC
     uint64_t bytes = 0;
     uint64_t ring_full = 0;      // early submits because the ring filled up
     uint64_t no_translation = 0; // draws with a shader lacking SPIR-V
+    uint64_t no_translation_silent = 0;  // the same, writing nothing anyway
   };
   ConstantStats constant_stats_;
 
@@ -533,6 +558,15 @@ class NativeCommandProcessor : public CommandProcessor, private mantra::TextureC
   };
   std::future<PendingShaderCache> shader_cache_loading_;
   std::vector<VkShaderModule> retired_modules_;  // replaced, maybe still in flight
+  // For bug reports: the cache's state at start (ready / missing / unusable,
+  // a stopped build, shaders waiting for an update), then once a minute the
+  // draws skipped for shaders missing from it, and a total at exit.
+  void LogShaderCacheState(bool loaded) const;
+  void ReportMissingShaders(bool final_report);
+  uint32_t ShadersWithoutTranslation() const;
+  std::chrono::steady_clock::time_point missing_report_time_{};
+  uint64_t missing_report_skipped_ = 0;  // constant_stats_.no_translation at the last report
+  uint64_t missing_report_drawn_ = 0;    // guest_draw_stats_.drawn at the last report
 
   const ui::vulkan::VulkanDevice* vulkan_device_ = nullptr;
 

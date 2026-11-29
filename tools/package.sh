@@ -187,8 +187,10 @@ if $WINDOWS; then
     [ -e "$BUILD_DIR/$f" ] || { echo "[!] Missing $BUILD_DIR/$f" >&2; exit 1; }
     cp -L "$BUILD_DIR/$f" "$STAGE/"
   done
-  # Any other DLL staged next to the executable (the SDK's xenos renderer, SDL3).
+  # Any other DLL staged next to the executable (SDL3).
+  # (rexgpu-xenos.dll: left over from builds before it was dropped.)
   for f in "$BUILD_DIR"/*.dll; do
+    [ "$(basename "$f")" = rexgpu-xenos.dll ] && continue
     [ -e "$STAGE/$(basename "$f")" ] || cp -L "$f" "$STAGE/"
   done
   cp -r "$REPO_ROOT/assets" "$STAGE/assets"
@@ -251,8 +253,6 @@ for f in "${FILES[@]}"; do
   [ -e "$BUILD_DIR/$f" ] || { echo "[!] Missing $BUILD_DIR/$f" >&2; exit 1; }
   cp -L "$BUILD_DIR/$f" "$STAGE/"
 done
-# The SDK's own renderer, for --gpu_plugin=xenos (optional).
-[ -e "$BUILD_DIR/librexgpu-xenos.so" ] && cp -L "$BUILD_DIR/librexgpu-xenos.so" "$STAGE/"
 cp -r "$REPO_ROOT/assets" "$STAGE/assets"
 cat > "$STAGE/README.txt" <<TXT
 Asura's Wrath Recompiled (Linux $ARCH)

@@ -29,6 +29,7 @@
 #include <rex/graphics/xenos.h>
 #include <rex/system/xmemory.h>
 #include <rex/ui/vulkan/device.h>
+#include <rex/ui/vulkan/util.h>
 
 namespace rex::graphics::native {
 
@@ -491,6 +492,11 @@ uint8_t* NativeCommandProcessor::AllocateStaging(uint32_t size, VkBuffer& buffer
   if (!BeginCommands()) {
     return nullptr;
   }
+  // More than half the ring: its own buffer, rather than a submit that may
+  // still not leave room.
+  if (size > mantra::ShaderInterface::kRingBytesPerSlot / 2) {
+    return AllocateOversizedStaging(size, buffer, offset);
+  }
   uint32_t ring_offset;
   uint8_t* data = shader_interface_.Allocate(size, ring_offset);
   if (!data) {
@@ -509,6 +515,58 @@ uint8_t* NativeCommandProcessor::AllocateStaging(uint32_t size, VkBuffer& buffer
   buffer = shader_interface_.ring_buffer();
   offset = ring_offset;
   return data;
+}
+
+uint8_t* NativeCommandProcessor::AllocateOversizedStaging(uint32_t size, VkBuffer& buffer,
+                                                          VkDeviceSize& offset) {
+  namespace util = rex::ui::vulkan::util;
+  const auto& dfn = vulkan_device_->functions();
+  const VkDevice device = vulkan_device_->device();
+  OversizedStaging staging;
+  staging.size = size;
+  staging.submission = submission_current_;
+  if (!util::CreateDedicatedAllocationBuffer(vulkan_device_, size,
+                                             VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+                                             util::MemoryPurpose::kUpload, staging.buffer,
+                                             staging.memory, &staging.memory_type,
+                                             &staging.memory_size)) {
+    MANTRA_WARN("texture upload of {} MB: could not allocate a staging buffer", size >> 20);
+    return nullptr;
+  }
+  void* mapping = nullptr;
+  if (dfn.vkMapMemory(device, staging.memory, 0, VK_WHOLE_SIZE, 0, &mapping) != VK_SUCCESS) {
+    dfn.vkDestroyBuffer(device, staging.buffer, nullptr);
+    dfn.vkFreeMemory(device, staging.memory, nullptr);
+    MANTRA_WARN("texture upload of {} MB: could not map its staging buffer", size >> 20);
+    return nullptr;
+  }
+  MANTRA_DEBUG("texture upload of {:.1f} MB through a staging buffer of its own", size / 1048576.0);
+  oversized_staging_.push_back(staging);
+  buffer = staging.buffer;
+  offset = 0;
+  return static_cast<uint8_t*>(mapping);
+}
+
+void NativeCommandProcessor::FlushOversizedStaging() {
+  for (OversizedStaging& staging : oversized_staging_) {
+    if (staging.flushed) continue;
+    rex::ui::vulkan::util::FlushMappedMemoryRange(vulkan_device_, staging.memory,
+                                                  staging.memory_type, 0, staging.memory_size,
+                                                  staging.size);
+    staging.flushed = true;
+  }
+}
+
+void NativeCommandProcessor::FreeOversizedStaging(bool all) {
+  if (oversized_staging_.empty()) return;
+  const auto& dfn = vulkan_device_->functions();
+  const VkDevice device = vulkan_device_->device();
+  std::erase_if(oversized_staging_, [&](const OversizedStaging& staging) {
+    if (!all && staging.submission > submission_completed_) return false;
+    dfn.vkDestroyBuffer(device, staging.buffer, nullptr);
+    dfn.vkFreeMemory(device, staging.memory, nullptr);  // unmaps it
+    return true;
+  });
 }
 
 VkCommandBuffer NativeCommandProcessor::BeginTransferCommands() { return BeginNonDrawCommands(); }
@@ -603,6 +661,10 @@ bool NativeCommandProcessor::BeginDrawRendering(VkCommandBuffer cmd, uint32_t co
   mantra::RenderTarget* color_rts[mantra::kMaxColorAttachments] = {};
   mantra::RenderTarget* depth_rt = nullptr;
   bool same = rendering_.active;
+  if (same && pass_split_vertices_ && rendering_.vertices >= pass_split_vertices_) {
+    same = false;  // ends below; the same targets begin a new pass
+    ++guest_draw_stats_.pass_splits;
+  }
   auto lookup = [&](bool create) {
     for (uint32_t i = 0; i < color_count; ++i) {
       if (colors[i].host_format == VK_FORMAT_UNDEFINED) continue;
@@ -1508,7 +1570,12 @@ NativeCommandProcessor::DrawResult NativeCommandProcessor::DrawGuest(
     ps = nullptr;
   }
   if (!vs || !vs->module || (ps && !ps->module)) {
-    ++constant_stats_.no_translation;
+    // Draws that write no color and no depth (the game's 1-vertex point
+    // draws, memexport-only ones) lose nothing: not counted as missing.
+    const auto depth = register_file_->Get<reg::RB_DEPTHCONTROL>();
+    const bool writes = (*register_file_)[XE_GPU_REG_RB_COLOR_MASK] != 0 ||
+                        (depth.z_enable && depth.z_write_enable) || depth.stencil_enable;
+    ++(writes ? constant_stats_.no_translation : constant_stats_.no_translation_silent);
     return DrawResult::kSkipped;
   }
   if (!index_count) {
@@ -1934,6 +2001,7 @@ NativeCommandProcessor::DrawResult NativeCommandProcessor::DrawGuest(
   } else {
     dfn.vkCmdDraw(cmd, upload.draw_count, 1, 0, 0);
   }
+  rendering_.vertices += upload.draw_count;
   ++guest_draw_stats_.drawn;
   return DrawResult::kDrawn;
 }

@@ -25,6 +25,7 @@
 #include <unordered_set>
 #include <vector>
 #include <filesystem>
+#include <fstream>
 
 #include <fmt/format.h>
 #include <xxhash.h>
@@ -230,6 +231,16 @@ bool NativeCommandProcessor::SetupContext() {
     });
   }
   rendering_backend_ = mantra::CreateRenderingBackend(vulkan_device_, kFrameSlots);
+  {
+    constexpr uint32_t kVendorArm = 0x13B5;
+    pass_split_vertices_ = vulkan_device_->properties().vendorID == kVendorArm ? 200000 : 0;
+    if (const char* env = std::getenv("MANTRA_PASS_SPLIT_VERTICES"); env && *env) {
+      pass_split_vertices_ = std::strtoull(env, nullptr, 10);
+    }
+    if (pass_split_vertices_) {
+      MANTRA_INFO("render passes split every {} vertices", pass_split_vertices_);
+    }
+  }
   if (!copy_pipelines_.Initialize(vulkan_device_, rendering_backend_.get()) ||
       !render_targets_.Initialize(vulkan_device_, rendering_backend_.get()) ||
       !shader_interface_.Initialize(vulkan_device_, kFrameSlots) ||
@@ -252,15 +263,12 @@ bool NativeCommandProcessor::SetupContext() {
     shader_cache_bytes_ = std::filesystem::file_size(cache_path, ec);
     if (ec) shader_cache_bytes_ = 0;
   }
-  if (!cache_path.empty() && shader_cache_.Load(cache_path)) {
-    MANTRA_INFO("shader cache: {} entries from {}", shader_cache_.size(), cache_path.string());
-    if (mantra::RenderScaleUnits() != mantra::kScaleOne && shader_cache_.version() < 8) {
-      MANTRA_WARN("shader cache v{} predates the render scale: rebuild it (screen-space effects "
-                  "will be misplaced)", shader_cache_.version());
-    }
-  } else {
-    MANTRA_WARN("no shader cache at {}; run mantra_shadergen --game <extracted> --out <path>",
-                cache_path.string());
+  const bool cache_loaded = !cache_path.empty() && shader_cache_.Load(cache_path);
+  LogShaderCacheState(cache_loaded);
+  if (cache_loaded && mantra::RenderScaleUnits() != mantra::kScaleOne &&
+      shader_cache_.version() < 8) {
+    MANTRA_WARN("shader cache v{} predates the render scale: rebuild it (screen-space effects "
+                "will be misplaced)", shader_cache_.version());
   }
   if (mantra::RenderScaleUnits() != mantra::kScaleOne) {
     MANTRA_INFO("render scale {}x", double(mantra::RenderScaleUnits()) / mantra::kScaleOne);
@@ -356,6 +364,7 @@ void NativeCommandProcessor::RecordPipeline(const MantraShader& vs, const Mantra
 }
 
 void NativeCommandProcessor::ShutdownContext() {
+  ReportMissingShaders(true);
   ReportDrawCensus();
   DestroyFrameResources();
 }
@@ -637,6 +646,7 @@ void NativeCommandProcessor::AwaitSlot(FrameSlot& slot) {
   CollectGpuProfile(uint32_t(&slot - frame_slots_));
   submission_completed_ = std::max(submission_completed_, slot.submission);
   buffer_cache_.SubmissionCompleted(submission_completed_);
+  FreeOversizedStaging(false);
 }
 
 void NativeCommandProcessor::AwaitSubmission(uint64_t index) {
@@ -710,6 +720,7 @@ bool NativeCommandProcessor::SubmitCommands() {
   FrameSlot& slot = CurrentSlot();
   const auto& dfn = vulkan_device_->functions();
   shader_interface_.FlushSlot();
+  FlushOversizedStaging();
   if (const VkResult end_result = dfn.vkEndCommandBuffer(slot.command_buffer);
       end_result != VK_SUCCESS) {
     MANTRA_ERROR("vkEndCommandBuffer failed ({})", int32_t(end_result));
@@ -910,9 +921,9 @@ void NativeCommandProcessor::OnDeviceLost(const char* where, VkResult result,
   }
   LogGpuMemory(true);
   const auto& g = guest_draw_stats_;
-  MANTRA_ERROR("  totals: {} draws ({} rect lists on the CPU), {} render passes, render scale "
+  MANTRA_ERROR("  totals: {} draws ({} rect lists on the CPU), {} render passes ({} split), render scale "
                "{}/40, {} pipelines, {} textures loaded ({:.1f} MB)",
-               g.drawn, g.rect_fallback_draws, g.render_passes, mantra::RenderScaleUnits(),
+               g.drawn, g.rect_fallback_draws, g.render_passes, g.pass_splits, mantra::RenderScaleUnits(),
                draw_pipelines_.size(), texture_cache_.stats().loads,
                texture_cache_.stats().load_bytes / 1048576.0);
   rex::FlushLogging();
@@ -1017,6 +1028,7 @@ void NativeCommandProcessor::DestroyFrameResources() {
   for (FrameSlot& slot : frame_slots_) {
     AwaitSlot(slot);
   }
+  FreeOversizedStaging(true);
   DestroySwapResources();
   resolved_surfaces_.Shutdown();
   render_targets_.Shutdown();
@@ -2713,6 +2725,7 @@ void NativeCommandProcessor::ReportSwapStats() {
   if (elapsed < kReportInterval) {
     return;
   }
+  ReportMissingShaders(false);
   const double seconds = std::chrono::duration<double>(elapsed).count();
   const double swaps_per_second =
       double(swap_stats_.swaps - swap_stats_.swaps_at_last_report) / seconds;
@@ -2774,11 +2787,11 @@ void NativeCommandProcessor::ReportSwapStats() {
               draw_pipelines_.async_created(), g.skipped_pending_pipeline,
               draw_pipelines_.creation_failures(), draw_pipelines_.warm_done(),
               draw_pipelines_.warm_total(), draw_pipelines_.warm_hits());
-  MANTRA_DEBUG("guest draws: {} drawn in {} render passes, {} pipelines ({} failed); skipped: "
+  MANTRA_DEBUG("guest draws: {} drawn in {} render passes ({} split), {} pipelines ({} failed); skipped: "
               "primitive {}, no target {}, viewport {}, geometry {}; {} rectangle lists without GS; {} "
               "zero-fed inputs, {} expanded "
               "(decoding {:.0f} ms); streamed {:.1f} MB vertices, {:.1f} MB indices",
-              g.drawn, g.render_passes, draw_pipelines_.size(), draw_pipelines_.creation_failures(),
+              g.drawn, g.render_passes, g.pass_splits, draw_pipelines_.size(), draw_pipelines_.creation_failures(),
               g.skipped_primitive, g.skipped_no_target, g.skipped_viewport, g.skipped_geometry,
               g.rect_fallback_draws, g.missing_inputs, g.expanded_inputs, g.expand_ns / 1e6, g.vertex_bytes / 1048576.0, g.index_bytes / 1048576.0);
   MANTRA_DEBUG("memexport: {} draws, {} vertices, {} elements ({:.1f} MB), {} unsupported",
@@ -2792,11 +2805,11 @@ void NativeCommandProcessor::ReportSwapStats() {
               bc.not_cacheable, bc.volatile_skips, bc.resets);
   const auto& tc = texture_cache_.stats();
   MANTRA_DEBUG("textures: {} cached, {} samplers; {} loads ({} after CPU writes, {:.1f} MB), "
-              "{} from resolves ({} sampled directly, {} copies, {} not copyable), {} unsupported, {} failed; {} volatile "
+              "{} at lower resolution, {} from resolves ({} sampled directly, {} copies, {} not copyable), {} unsupported, {} failed; {} volatile "
               "({} hashes); descriptor sets {} ({} reused); loads took {:.0f} ms (watch {:.0f}, "
               "hash {:.0f}, swap {:.0f}, untile {:.0f})",
               texture_cache_.size(), texture_cache_.sampler_count(), tc.loads, tc.reloads,
-              tc.load_bytes / 1048576.0, tc.resolved_binds, tc.resolved_direct, tc.resolved_copies,
+              tc.load_bytes / 1048576.0, tc.halved, tc.resolved_binds, tc.resolved_direct, tc.resolved_copies,
               tc.resolve_mismatches, tc.unsupported, tc.failures,
               tc.volatile_marks, tc.volatile_hashes, g.texture_sets, g.texture_sets_reused,
               tc.load_ns / 1e6, tc.watch_ns / 1e6, tc.hash_ns / 1e6, tc.swap_ns / 1e6,
@@ -3023,6 +3036,111 @@ void NativeCommandProcessor::ReloadShaderCacheIfChanged() {
   }
   MANTRA_INFO("shader cache rebuilt: {} entries; {} shaders now translated, {} made exact, {} "
               "still missing", shader_cache_.size(), added, improved, waiting);
+}
+
+namespace {
+// "3 days ago" for a file's write time (file_clock has no portable calendar
+// conversion on every toolchain we build with).
+std::string AgeOf(std::filesystem::file_time_type time) {
+  const auto age = std::chrono::duration_cast<std::chrono::minutes>(
+      std::filesystem::file_time_type::clock::now() - time);
+  const int64_t minutes = age.count();
+  if (minutes < 0) return "in the future";
+  if (minutes < 120) return fmt::format("{} min ago", minutes);
+  if (minutes < 48 * 60) return fmt::format("{} h ago", minutes / 60);
+  return fmt::format("{} days ago", minutes / (24 * 60));
+}
+}  // namespace
+
+void NativeCommandProcessor::LogShaderCacheState(bool loaded) const {
+  namespace fs = std::filesystem;
+  namespace sc = mantra::shader_cache;
+  const fs::path& path = shader_cache_path_;
+  std::error_code ec;
+  if (loaded) {
+    MANTRA_INFO("shader cache: ready, {} shaders (format v{}, {:.1f} MB, written {}) at {}",
+                shader_cache_.size(), shader_cache_.version(), shader_cache_bytes_ / 1048576.0,
+                AgeOf(shader_cache_time_), path.string());
+  } else if (!path.empty() && fs::exists(path, ec)) {
+    MANTRA_WARN("shader cache: UNUSABLE ({:.1f} MB at {}, see the warning above); the game "
+                "draws black until it is rebuilt or imported (Game data > Shaders)",
+                shader_cache_bytes_ / 1048576.0, path.string());
+  } else {
+    MANTRA_WARN("shader cache: MISSING at {}; the game draws black until it is built or "
+                "imported (Game data > Shaders)", path.string());
+  }
+  if (path.empty()) return;
+
+  // A build that was stopped (closed, cancelled, killed) keeps its progress
+  // here; the game never reads it, the next build continues from it.
+  const fs::path partial = path.string() + ".partial";
+  if (fs::exists(partial, ec)) {
+    sc::CacheHeader header{};
+    std::ifstream in(partial, std::ios::binary);
+    const bool valid = in.read(reinterpret_cast<char*>(&header), sizeof(header)) &&
+                       std::memcmp(header.magic, sc::kMagic, 4) == 0;
+    const auto time = fs::last_write_time(partial, ec);
+    if (valid && header.version == sc::kVersion) {
+      MANTRA_INFO("shader cache: a stopped build saved {} shaders (written {}) in {}; not used "
+                  "in game, the next build continues from them", header.entry_count,
+                  ec ? std::string("at an unknown time") : AgeOf(time), partial.string());
+    } else {
+      MANTRA_INFO("shader cache: a stopped build from another version left {} (ignored, the "
+                  "next build starts over)", partial.string());
+    }
+  }
+
+  // Shaders the game used that the cache lacked (exactly), waiting for the
+  // launcher's next update.
+  size_t waiting = 0;
+  for (fs::directory_iterator it(path.parent_path() / "shader_dumps", ec), end; !ec && it != end;
+       it.increment(ec)) {
+    waiting += it->path().extension() == ".mc";
+  }
+  if (waiting) {
+    MANTRA_INFO("shader cache: {} shaders seen in earlier runs wait for the next update", waiting);
+  }
+}
+
+uint32_t NativeCommandProcessor::ShadersWithoutTranslation() const {
+  uint32_t count = 0;
+  for (const auto& shaders : shaders_) {
+    for (const auto& [hash, base] : shaders) {
+      count += !static_cast<const MantraShader*>(base.get())->module;
+    }
+  }
+  return count;
+}
+
+void NativeCommandProcessor::ReportMissingShaders(bool final_report) {
+  const auto now = std::chrono::steady_clock::now();
+  if (final_report) {
+    const uint64_t skipped = constant_stats_.no_translation;
+    const uint64_t total = skipped + guest_draw_stats_.drawn;
+    MANTRA_INFO("shader cache at exit: {} ({} shaders); {} of {} draws ({:.1f}%) skipped this "
+                "session for missing shaders; {} shaders still missing",
+                shader_cache_.loaded() ? "loaded" : "none", shader_cache_.size(), skipped, total,
+                total ? 100.0 * double(skipped) / double(total) : 0.0,
+                ShadersWithoutTranslation());
+    return;
+  }
+  if (missing_report_time_.time_since_epoch().count() == 0) {
+    missing_report_time_ = now;
+    return;
+  }
+  if (now - missing_report_time_ < std::chrono::seconds(60)) return;
+  missing_report_time_ = now;
+  const uint64_t skipped = constant_stats_.no_translation - missing_report_skipped_;
+  const uint64_t drawn = guest_draw_stats_.drawn - missing_report_drawn_;
+  missing_report_skipped_ = constant_stats_.no_translation;
+  missing_report_drawn_ = guest_draw_stats_.drawn;
+  if (!skipped) return;
+  MANTRA_WARN("shader cache: {} of {} draws ({:.1f}%) in the last minute skipped for missing "
+              "shaders; {} shaders missing ({})",
+              skipped, skipped + drawn, 100.0 * double(skipped) / double(skipped + drawn),
+              ShadersWithoutTranslation(),
+              shader_cache_.loaded() ? "added after the game closes or in the in-game menu"
+                                     : "no shader cache loaded");
 }
 
 void NativeCommandProcessor::ReportDrawCensus() {

@@ -1728,6 +1728,13 @@ open class LauncherActivity : AppCompatActivity() {
                 save()
             }
         }
+        // Texture resolution (read when the game starts): auto, full or half.
+        for ((key, id) in textureResolutionRows) {
+            findViewById<Chip>(id).setOnClickListener {
+                config["texture_resolution"] = key
+                save()
+            }
+        }
         // Wide screens: a radio list, each option with its ⓘ (tap: the tooltip).
         for ((key, ids) in aspectRows) {
             findViewById<RadioButton>(ids.first).setOnClickListener {
@@ -1832,6 +1839,13 @@ open class LauncherActivity : AppCompatActivity() {
     }
     private val fpsCornerChips = listOf(R.id.fps_corner_0, R.id.fps_corner_1, R.id.fps_corner_2, R.id.fps_corner_3)
     private val fpsChips = listOf(R.id.fps_30 to 30, R.id.fps_60 to 60, R.id.fps_120 to 120, R.id.fps_unlimited to 0)
+    private val textureResolutionRows = mapOf(
+        "auto" to R.id.texture_resolution_auto,
+        "full" to R.id.texture_resolution_full,
+        "half" to R.id.texture_resolution_half,
+        "quarter" to R.id.texture_resolution_quarter,
+        "eighth" to R.id.texture_resolution_eighth,
+    )
     private val aspectRows = mapOf(
         "fit" to (R.id.aspect_fit to R.id.aspect_fit_info),
         "fill" to (R.id.aspect_fill to R.id.aspect_fill_info),
@@ -2028,6 +2042,10 @@ open class LauncherActivity : AppCompatActivity() {
             showScreenPadding(padding)
             val aspect = config["aspect"]?.takeIf { it in aspectRows } ?: "fit"
             for ((key, ids) in aspectRows) findViewById<RadioButton>(ids.first).isChecked = key == aspect
+            val textureResolution = config["texture_resolution"]?.takeIf { it in textureResolutionRows } ?: "auto"
+            for ((key, id) in textureResolutionRows) {
+                findViewById<Chip>(id).isChecked = key == textureResolution
+            }
             for ((id, key) in switches) {
                 findViewById<MaterialSwitch>(id).isChecked = config.bool(key, switchDefaults.getValue(key))
             }

@@ -424,6 +424,9 @@ bool LauncherSettings::Load(const std::filesystem::path& path) {
       render_scale = std::clamp((std::atoi(value.c_str()) + 2) / 5 * 5, 5, 400);
       have_scale = true;
     }
+    else if (key == "texture_resolution")
+      texture_resolution = value == "full" ? 1 : value == "half" ? 2 : value == "quarter" ? 3
+                           : value == "eighth" ? 4 : 0;
     else if (key == "toasts") toasts = on;
     else if (key == "toast_position") {
       toast_position = std::clamp(std::atoi(value.c_str()), 0, 7);
@@ -450,6 +453,12 @@ bool LauncherSettings::Load(const std::filesystem::path& path) {
   return true;
 }
 
+// launcher.cfg's texture_resolution= (and MANTRA_TEXTURE_RESOLUTION's) names.
+const char* TextureResolutionName(int value) {
+  static constexpr const char* kNames[] = {"auto", "full", "half", "quarter", "eighth"};
+  return kNames[std::clamp(value, 0, 4)];
+}
+
 bool LauncherSettings::Save(const std::filesystem::path& path) const {
   std::error_code ec;
   std::filesystem::create_directories(path.parent_path(), ec);
@@ -469,7 +478,8 @@ std::string LauncherSettings::Serialize() const {
       << "\ngame_data=" << game_data << "\ndata_folder=" << data_folder << "\ngpu_driver=" << gpu_driver << "\ndeadzone_left=" << deadzone_left
       << "\ndeadzone_right=" << deadzone_right << "\nvibration=" << vibration
       << "\nbutton_prompts=" << (button_prompts == 1 ? "ps3" : "xbox360")
-      << "\nshow_fps=" << show_fps << "\nfps_corner=" << fps_corner << "\nfps_cap=" << fps_cap << "\nrender_scale=" << render_scale << "\ntoasts=" << toasts << "\ntoast_position=" << toast_position << "\ntoast_size=" << toast_size
+      << "\nshow_fps=" << show_fps << "\nfps_corner=" << fps_corner << "\nfps_cap=" << fps_cap << "\nrender_scale=" << render_scale
+      << "\ntexture_resolution=" << TextureResolutionName(texture_resolution) << "\ntoasts=" << toasts << "\ntoast_position=" << toast_position << "\ntoast_size=" << toast_size
       << "\ntoast_seconds=" << toast_seconds << "\ntrace_picture=" << trace_picture
       << "\ntrace_notice=" << trace_notice << "\ntrace_notice_position=" << trace_notice_position
       << "\nhide_cursor=" << hide_cursor
@@ -599,6 +609,13 @@ void ApplyLauncherDefaults(const LauncherSettings& s) {
     platform::SetEnv("MANTRA_RENDER_SCALE", s.render_scale != 100
                                                 ? std::to_string(RenderScale(s)).c_str()
                                                 : nullptr);
+  }
+  // Read when mantra starts. The shell's value wins, as for the render scale.
+  static const bool texture_res_from_environment =
+      std::getenv("MANTRA_TEXTURE_RESOLUTION") != nullptr;
+  if (!texture_res_from_environment) {
+    platform::SetEnv("MANTRA_TEXTURE_RESOLUTION",
+                     s.texture_resolution ? TextureResolutionName(s.texture_resolution) : nullptr);
   }
   SetToastOptions(ToastOptionsFrom(s));
   SetFpsCorner(s.fps_corner);
@@ -3894,6 +3911,23 @@ void LauncherDialog::DrawSettings(float scale) {
            "100% is sharper and experimental: some effects can show green areas."));
   }
 
+  restart_label(T("Texture resolution"));
+  {
+    ImGui::SetNextItemWidth(360 * scale);
+    const char* labels[] = {T("Automatic"), T("Full"), "1/2", "1/4", "1/8"};
+    int value = std::clamp(settings_.texture_resolution, 0, 4);
+    ImGui::BeginDisabled(std::getenv("MANTRA_TEXTURE_RESOLUTION") != nullptr &&
+                         settings_.texture_resolution == 0);
+    if (ImGui::Combo("##texture_resolution", &value, labels, IM_ARRAYSIZE(labels))) {
+      settings_.texture_resolution = value;
+      changed = true;
+    }
+    ImGui::EndDisabled();
+    hint(T("Lower loads the game's textures at a smaller size: blurrier, but each step uses a "
+           "quarter of the memory. Automatic uses 1/2 only on graphics cards that can't read "
+           "the game's compressed textures (most phones)."));
+  }
+
   label(T("Wide screens"));
   ImGui::SetNextItemWidth(360 * scale);
   const std::string fill = std::string(T("Fill: crop the top and bottom")) + " *";
@@ -3922,6 +3956,7 @@ void LauncherDialog::DrawSettings(float scale) {
     settings_.window_height = defaults.window_height;
     settings_.aspect = defaults.aspect;
     settings_.render_scale = defaults.render_scale;
+    settings_.texture_resolution = defaults.texture_resolution;
     changed = true;
   }
   ImGui::EndChild();  // ##tab_body

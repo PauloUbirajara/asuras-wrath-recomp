@@ -118,6 +118,10 @@
     <string name="render_resolution">内部解像度</string>
     <string name="render_resolution_game">%1$d%%（%2$d × %3$d、標準）</string>
     <string name="render_resolution_hint">低いほど軽くなり、性能の低いスマートフォン向けです（メニューと文字はくっきりしたまま）。100% より上はよりくっきりしますが、テスト中です。</string>
+    <string name="texture_resolution">テクスチャ解像度</string>
+    <string name="texture_resolution_auto">自動</string>
+    <string name="texture_resolution_full">フル</string>
+    <string name="texture_resolution_hint">低くするとゲームのテクスチャを小さいサイズで読み込みます。ぼやけますが、1段階ごとにメモリは4分の1になり、メモリ不足のスマートフォンで役立ちます。自動では、ゲームの圧縮テクスチャを読めないスマートフォン（ほとんど）で1/2を使います。次にゲームを起動したときに反映されます。</string>
     <string name="aspect">ワイド画面の表示</string>
     <string name="aspect_screen">この画面は %1$s:1、ゲームは 16:9（1.78:1）です。</string>
     <string name="aspect_fit">16:9 のまま表示（黒い余白あり）</string>

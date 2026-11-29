@@ -469,4 +469,13 @@
         <item quantity="many">%d aggiunti.</item>
         <item quantity="other">%d aggiunti.</item>
     </plurals>
+    <string name="section_backup">Backup</string>
+    <string name="summary_backup">Esporta o importa le impostazioni</string>
+    <string name="backup_export">Esporta impostazioni</string>
+    <string name="backup_import">Importa impostazioni</string>
+    <string name="backup_hint">Salva le impostazioni del launcher (grafica, comandi, lingua e il resto) in un file, per ripristinarle in seguito o copiarle su un altro telefono o computer. L\'importazione mantiene le cartelle e il driver GPU di questo dispositivo.</string>
+    <string name="backup_exported">Impostazioni esportate</string>
+    <string name="backup_imported">Impostazioni importate</string>
+    <string name="backup_not_settings">Non è un file di impostazioni</string>
+    <string name="backup_failed">Impossibile scrivere il file</string>
 </resources>

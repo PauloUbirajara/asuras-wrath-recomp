@@ -20,6 +20,7 @@
 #include <rex/graphics/util/draw.h>
 #include <rex/graphics/xenos.h>
 #include <rex/system/xmemory.h>
+#include <rex/ui/vulkan/device.h>
 #include <xxhash.h>
 
 namespace rex::graphics::native {
@@ -166,14 +167,27 @@ NativeCommandProcessor::SolidFillResult NativeCommandProcessor::TrySolidFillRect
   }
 
   const auto surface_info = regs.Get<reg::RB_SURFACE_INFO>();
-  VkCommandBuffer cmd = BeginNonDrawCommands();
+  const uint32_t color_mask = regs.Get<reg::RB_COLOR_MASK>().value & 0xF;
+  const bool write_depth = depth_control.z_enable && depth_control.z_write_enable;
+  const bool write_stencil = depth_control.stencil_enable &&
+                             depth_control.stencilzpass == xenos::StencilOp::kReplace &&
+                             regs.Get<reg::RB_STENCILREFMASK>().stencilwritemask == 0xFF;
+  static const bool tint = std::getenv("MANTRA_DEBUG_FILL_TINT") != nullptr;
+  // A fill of the open pass's own targets is cleared inside it
+  // (vkCmdClearAttachments) instead of ending the pass.
+  const bool in_pass = !tint && FillFitsOpenPass(edram_mode, color_mask, write_depth || write_stencil,
+                                                 rect);
+  if (!in_pass && gpu_profiler_.mode && rendering_.active) {
+    gpu_profiler_.end_reason = tint ? "fill: tint" : fill_reject_;
+  }
+  VkCommandBuffer cmd = in_pass ? BeginCommands() : BeginNonDrawCommands();
   if (!cmd) {
     return SolidFillResult::kUnsupported;
   }
   const uint64_t frame = submission_current_;
+  const bool defer_aliases = in_pass || mantra::RenderTargetPool::DeferAliasClears();
 
   bool wrote = false;
-  const uint32_t color_mask = regs.Get<reg::RB_COLOR_MASK>().value & 0xF;
   if (edram_mode == xenos::EdramMode::kColorDepth && color_mask) {
     const auto blend = regs.Get<reg::RB_BLENDCONTROL>(reg::RB_BLENDCONTROL::rt_register_indices[0]);
     const bool overwrite = blend.color_srcblend == xenos::BlendFactor::kOne &&
@@ -190,7 +204,8 @@ NativeCommandProcessor::SolidFillResult NativeCommandProcessor::TrySolidFillRect
     }
     const auto color_info = regs.Get<reg::RB_COLOR_INFO>(reg::RB_COLOR_INFO::rt_register_indices[0]);
     if (mantra::RenderTarget* rt =
-            GetColorTarget(cmd, color_info.color_base, surface_info.surface_pitch,
+            in_pass ? rendering_.color[0]
+                    : GetColorTarget(cmd, color_info.color_base, surface_info.surface_pitch,
                                      surface_info.msaa_samples, color_info.color_format, frame)) {
       const float bias = std::ldexp(1.0f, color_info.color_exp_bias);
       float value[4];
@@ -200,7 +215,6 @@ NativeCommandProcessor::SolidFillResult NativeCommandProcessor::TrySolidFillRect
       // MANTRA_DEBUG_FILL_TINT=1: paint each fill with a color derived from
       // its target and rectangle, to make the fill -> resolve -> present
       // chain visible (the game's own clears are mostly black).
-      static const bool tint = std::getenv("MANTRA_DEBUG_FILL_TINT") != nullptr;
       if (tint) {
         const uint64_t h = XXH3_64bits(&rect, sizeof(rect)) ^ color_info.color_base;
         for (uint32_t c = 0; c < 3; ++c) {
@@ -217,10 +231,17 @@ NativeCommandProcessor::SolidFillResult NativeCommandProcessor::TrySolidFillRect
           value[c] = xenos::LinearToPWLGamma(std::clamp(value[c], 0.0f, 1.0f));
         }
       }
-      render_targets_.ClearColorFloat(cmd, *rt, color_info.color_format, rect, value);
+      if (in_pass) {
+        VkClearValue clear = {};
+        std::memcpy(clear.color.float32, value, sizeof(clear.color.float32));
+        ClearInOpenPass(*rt, 0, VK_IMAGE_ASPECT_COLOR_BIT, rect, clear);
+        render_targets_.MarkWritten(*rt, color_info.color_format);
+      } else {
+        render_targets_.ClearColorFloat(cmd, *rt, color_info.color_format, rect, value);
+      }
       for (const auto& alias : render_targets_.Aliases(*rt, rect)) {
         render_targets_.ClearColorFloat(cmd, *alias.rt, color_info.color_format, alias.rect,
-                                        value, mantra::RenderTargetPool::DeferAliasClears());
+                                        value, defer_aliases);
         render_targets_.MarkWritten(*alias.rt, color_info.color_format);
       }
       uint64_t route = XXH3_64bits(value, sizeof(value)) ^ (uint64_t(color_info.color_base) << 1) ^
@@ -237,38 +258,47 @@ NativeCommandProcessor::SolidFillResult NativeCommandProcessor::TrySolidFillRect
     }
   }
 
-  const bool write_depth = depth_control.z_enable && depth_control.z_write_enable;
-  const bool write_stencil = depth_control.stencil_enable &&
-                             depth_control.stencilzpass == xenos::StencilOp::kReplace &&
-                             regs.Get<reg::RB_STENCILREFMASK>().stencilwritemask == 0xFF;
   if (write_depth || write_stencil) {
     const auto depth_info = regs.Get<reg::RB_DEPTH_INFO>();
     if (mantra::RenderTarget* rt =
-            render_targets_.GetDepth(cmd, depth_info.depth_base, surface_info.surface_pitch,
-                                     surface_info.msaa_samples, frame)) {
+            in_pass ? rendering_.depth
+                    : render_targets_.GetDepth(cmd, depth_info.depth_base,
+                                               surface_info.surface_pitch,
+                                               surface_info.msaa_samples, frame)) {
       float depth = std::clamp(z, 0.0f, 1.0f);
       if (depth_info.depth_format == xenos::DepthRenderTargetFormat::kD24FS8) {
         depth *= 0.5f;  // [0, 2) guest range in [0, 1) host depth
       }
       const uint32_t stencil_ref = regs.Get<reg::RB_STENCILREFMASK>().stencilref;
-      render_targets_.ClearDepthStencil(cmd, *rt, rect, write_depth, depth, write_stencil,
-                                        stencil_ref);
+      if (in_pass) {
+        VkClearValue clear = {};
+        clear.depthStencil.depth = depth;
+        clear.depthStencil.stencil = stencil_ref & 0xFF;
+        ClearInOpenPass(*rt, 0,
+                        (write_depth ? VK_IMAGE_ASPECT_DEPTH_BIT : 0) |
+                            (write_stencil ? VK_IMAGE_ASPECT_STENCIL_BIT : 0),
+                        rect, clear);
+        rt->last_used_frame = frame;
+      } else {
+        render_targets_.ClearDepthStencil(cmd, *rt, rect, write_depth, depth, write_stencil,
+                                          stencil_ref);
+      }
       for (const auto& alias : render_targets_.Aliases(*rt, rect)) {
         render_targets_.ClearDepthStencil(cmd, *alias.rt, alias.rect, write_depth, depth,
                                           write_stencil, stencil_ref,
-                                          mantra::RenderTargetPool::DeferAliasClears());
+                                          defer_aliases);
         // HUD passes below 100% render scale use the alias's native twin
         // (e.g. Scaleform mask stencil cleared at 4x / half pitch).
         if (mantra::RenderTarget* twin = render_targets_.DepthTwin(*alias.rt)) {
           render_targets_.ClearDepthStencil(cmd, *twin, alias.rect, write_depth, depth,
                                             write_stencil, stencil_ref,
-                                            mantra::RenderTargetPool::DeferAliasClears());
+                                            defer_aliases);
         }
       }
       // The native twin used by HUD passes (render scale with a native HUD).
       if (mantra::RenderTarget* twin = render_targets_.DepthTwin(*rt)) {
         render_targets_.ClearDepthStencil(cmd, *twin, rect, write_depth, depth, write_stencil,
-                                          stencil_ref, mantra::RenderTargetPool::DeferAliasClears());
+                                          stencil_ref, defer_aliases);
       }
       // Depth and 32bpp color share EDRAM: a depth clear also overwrites the
       // color data in the same tiles. Games use that to fill color fast
@@ -300,7 +330,7 @@ NativeCommandProcessor::SolidFillResult NativeCommandProcessor::TrySolidFillRect
             continue;
           }
           render_targets_.ClearColor(cmd, *alias.rt, alias.rt->last_format, alias.rect, word,
-                                     mantra::RenderTargetPool::DeferAliasClears());
+                                     defer_aliases);
           render_targets_.MarkWritten(*alias.rt, alias.rt->last_format);
           if (TracingThisFrame()) {
             MANTRA_FRAME_TRACE("fill depth -> color alias base {} pitch {} fmt {} rect {},{} {}x{} "
@@ -328,6 +358,99 @@ NativeCommandProcessor::SolidFillResult NativeCommandProcessor::TrySolidFillRect
     ++draw_stats_.fills_skipped;
   }
   return SolidFillResult::kDone;
+}
+
+// Whether a solid fill only clears attachments of the open pass (same
+// targets, same formats, inside its area) and its alias clears (deferred)
+// touch none of them, so it can run as vkCmdClearAttachments in the pass.
+// MANTRA_FILLS_IN_PASS=0 turns it off.
+bool NativeCommandProcessor::FillFitsOpenPass(xenos::EdramMode edram_mode, uint32_t color_mask,
+                                              bool depth_stencil, const VkRect2D& rect) {
+  static const bool enabled = [] {
+    const char* env = std::getenv("MANTRA_FILLS_IN_PASS");
+    return !env || *env != '0';
+  }();
+  const char*& why = fill_reject_;
+  why = !enabled ? "fill: off" : "fill: no open pass";
+  if (!enabled || !rendering_.active) {
+    return false;
+  }
+  why = "fill: outside the pass area";
+  if (rect.offset.x < 0 || rect.offset.y < 0 ||
+      rect.offset.x + rect.extent.width > rendering_.area.extent.width ||
+      rect.offset.y + rect.extent.height > rendering_.area.extent.height) {
+    return false;
+  }
+  const RegisterFile& regs = *register_file_;
+  const auto surface_info = regs.Get<reg::RB_SURFACE_INFO>();
+  const auto matches = [&](const mantra::RenderTarget* rt, uint32_t base, mantra::RtClass cls) {
+    return rt && rt->key.base_tiles == (base & (xenos::kEdramTileCount - 1)) &&
+           rt->key.pitch_px == surface_info.surface_pitch &&
+           rt->key.msaa == surface_info.msaa_samples && rt->key.cls == cls &&
+           rt->image.rscale == rendering_.rscale;
+  };
+  const auto attached = [&](const mantra::RenderTarget* rt) {
+    if (!rt) return false;
+    if (rt == rendering_.depth) return true;
+    for (const mantra::RenderTarget* c : rendering_.color) {
+      if (c == rt) return true;
+    }
+    return false;
+  };
+  const auto aliases_free = [&](const std::vector<mantra::RenderTargetPool::Alias>& aliases) {
+    for (const auto& alias : aliases) {
+      if (attached(alias.rt) || attached(render_targets_.DepthTwin(*alias.rt))) return false;
+    }
+    return true;
+  };
+  const bool color = edram_mode == xenos::EdramMode::kColorDepth && color_mask;
+  if (color) {
+    const auto info = regs.Get<reg::RB_COLOR_INFO>(reg::RB_COLOR_INFO::rt_register_indices[0]);
+    const mantra::RenderTarget* rt = rendering_.color[0];
+    why = !matches(rt, info.color_base, mantra::RenderTargetPool::HostColorClass(info.color_format))
+              ? "fill: other color target"
+          : rt->last_format != info.color_format ? "fill: other color format"
+                                                 : "fill: color alias attached";
+    if (!matches(rt, info.color_base, mantra::RenderTargetPool::HostColorClass(info.color_format)) ||
+        rendering_.color_format[0] != mantra::RenderTargetPool::HostColorFormat(info.color_format) ||
+        rt->last_format != info.color_format ||
+        !aliases_free(render_targets_.Aliases(*rt, rect))) {
+      return false;
+    }
+  }
+  if (depth_stencil) {
+    const mantra::RenderTarget* rt = rendering_.depth;
+    why = !matches(rt, regs.Get<reg::RB_DEPTH_INFO>().depth_base, mantra::RtClass::kDepth)
+              ? (rt ? "fill: other depth target" : "fill: pass has no depth")
+              : "fill: depth alias attached";
+    if (!matches(rt, regs.Get<reg::RB_DEPTH_INFO>().depth_base, mantra::RtClass::kDepth) ||
+        attached(render_targets_.DepthTwin(*rt)) ||
+        !aliases_free(render_targets_.Aliases(*rt, rect)) ||
+        !aliases_free(render_targets_.Aliases(*rt, rect, mantra::RtClass::kColor32)) ||
+        !aliases_free(render_targets_.Aliases(*rt, rect, mantra::RtClass::kColor64))) {
+      return false;
+    }
+  }
+  return color || depth_stencil;
+}
+
+void NativeCommandProcessor::ClearInOpenPass(mantra::RenderTarget& rt, uint32_t color_index,
+                                             VkImageAspectFlags aspects, const VkRect2D& rect,
+                                             const VkClearValue& value) {
+  rt.NoteWritten(uint32_t(rect.offset.y) + rect.extent.height);
+  VkClearAttachment attachment = {};
+  attachment.aspectMask = aspects;
+  attachment.colorAttachment = color_index;
+  attachment.clearValue = value;
+  VkClearRect clear_rect = {};
+  clear_rect.rect = mantra::HostRect(rect, rendering_.rscale);
+  clear_rect.layerCount = 1;
+  if (!clear_rect.rect.extent.width || !clear_rect.rect.extent.height) {
+    return;
+  }
+  vulkan_device_->functions().vkCmdClearAttachments(CurrentSlot().command_buffer, 1, &attachment,
+                                                    1, &clear_rect);
+  ++draw_stats_.fills_in_pass;
 }
 
 }  // namespace rex::graphics::native

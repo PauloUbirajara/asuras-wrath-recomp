@@ -601,6 +601,18 @@ void NativeCommandProcessor::ReportGpuProfile(double frames) {
                 kNames[std::get<0>(*key)], per_frame(e->ns), double(e->count) / frames,
                 std::get<1>(*key), std::get<2>(*key));
   }
+  {
+    std::vector<std::pair<uint64_t, std::string>> reasons;
+    for (const auto& [reason, count] : p.end_reasons) reasons.push_back({count, reason});
+    std::sort(reasons.rbegin(), reasons.rend());
+    std::string line;
+    for (size_t i = 0; i < std::min<size_t>(reasons.size(), 12); ++i) {
+      line += fmt::format("{}{} {:.1f}", i ? ", " : "", reasons[i].second,
+                          double(reasons[i].first) / frames);
+    }
+    MANTRA_INFO("gpu profile:   pass ends per frame: {}", line);
+    p.end_reasons.clear();
+  }
   p.entries.clear();
   std::fill(std::begin(p.kind_ns), std::end(p.kind_ns), 0);
   p.overflows = 0;
@@ -2760,14 +2772,14 @@ void NativeCommandProcessor::ReportSwapStats() {
   }
   MANTRA_DEBUG("  presented {} from resolves, {} from guest memory; draws {}, resolves {} "
               "(failed {}, color copies {}, depth copies {}, skipped {}, unsupported dest {}), "
-              "clears color {} depth {}; 7e3 conversions {}; solid fills color {} depth {} skipped {}; {} render targets, "
+              "clears color {} depth {}; 7e3 conversions {}; solid fills color {} depth {} skipped {} ({} in the open pass); {} render targets, "
               "{} resolved surfaces",
               swap_stats_.presented_gpu, swap_stats_.presented_cpu, draw_stats_.draws,
               draw_stats_.copy_draws, draw_stats_.resolves_failed, draw_stats_.color_copies,
               draw_stats_.depth_copies, draw_stats_.depth_copies_skipped, draw_stats_.unsupported_dest_format,
               draw_stats_.color_clears, draw_stats_.depth_clears, draw_stats_.float7e3_conversions,
               draw_stats_.fills_color,
-              draw_stats_.fills_depth, draw_stats_.fills_skipped, render_targets_.size(),
+              draw_stats_.fills_depth, draw_stats_.fills_skipped, draw_stats_.fills_in_pass, render_targets_.size(),
               resolved_surfaces_.size());
   MANTRA_DEBUG("shaders: {} loads, {} unique, {} dumped; cache {} exact, {} normalized "
               "({} remapped), {} failed, {} miss; {} modules ({} failed)",
@@ -2787,11 +2799,11 @@ void NativeCommandProcessor::ReportSwapStats() {
               draw_pipelines_.async_created(), g.skipped_pending_pipeline,
               draw_pipelines_.creation_failures(), draw_pipelines_.warm_done(),
               draw_pipelines_.warm_total(), draw_pipelines_.warm_hits());
-  MANTRA_DEBUG("guest draws: {} drawn in {} render passes ({} split), {} pipelines ({} failed); skipped: "
+  MANTRA_DEBUG("guest draws: {} drawn in {} render passes ({} split, {} color-masked draws kept in a color pass), {} pipelines ({} failed); skipped: "
               "primitive {}, no target {}, viewport {}, geometry {}; {} rectangle lists without GS; {} "
               "zero-fed inputs, {} expanded "
               "(decoding {:.0f} ms); streamed {:.1f} MB vertices, {:.1f} MB indices",
-              g.drawn, g.render_passes, g.pass_splits, draw_pipelines_.size(), draw_pipelines_.creation_failures(),
+              g.drawn, g.render_passes, g.pass_splits, g.depth_only_in_pass, draw_pipelines_.size(), draw_pipelines_.creation_failures(),
               g.skipped_primitive, g.skipped_no_target, g.skipped_viewport, g.skipped_geometry,
               g.rect_fallback_draws, g.missing_inputs, g.expanded_inputs, g.expand_ns / 1e6, g.vertex_bytes / 1048576.0, g.index_bytes / 1048576.0);
   MANTRA_DEBUG("memexport: {} draws, {} vertices, {} elements ({:.1f} MB), {} unsupported",

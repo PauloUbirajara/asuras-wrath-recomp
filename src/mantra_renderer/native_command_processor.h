@@ -1,5 +1,7 @@
 #pragma once
 
+#include <source_location>
+
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -234,9 +236,14 @@ class NativeCommandProcessor : public CommandProcessor, private mantra::TextureC
                           mantra::PipelineKey& key, VkRect2D& render_area);
   // Ends the open dynamic rendering, if any; required before any other
   // command (transfers, barriers, clears, copies).
-  void EndRendering();
+  const char* fill_reject_ = "";
+  bool FillFitsOpenPass(xenos::EdramMode edram_mode, uint32_t color_mask, bool depth_stencil,
+                        const VkRect2D& rect);
+  void ClearInOpenPass(mantra::RenderTarget& rt, uint32_t color_index, VkImageAspectFlags aspects,
+                       const VkRect2D& rect, const VkClearValue& value);
+  void EndRendering(std::source_location where = std::source_location::current());
   // BeginCommands + EndRendering, for everything that is not a guest draw.
-  VkCommandBuffer BeginNonDrawCommands();
+  VkCommandBuffer BeginNonDrawCommands(std::source_location where = std::source_location::current());
 
   // Textures: per fetch slot, the view in its dimension's heap and the
   // sampler (null = placeholder).
@@ -282,6 +289,7 @@ class NativeCommandProcessor : public CommandProcessor, private mantra::TextureC
     bool active = false;
     mantra::RenderTarget* color[mantra::kMaxColorAttachments] = {};
     VkFormat color_format[mantra::kMaxColorAttachments] = {};
+    uint32_t color_count = 0;  // the pass's colorAttachmentCount
     mantra::RenderTarget* depth = nullptr;
     VkRect2D area = {};
     uint32_t rscale = 40;  // kScaleOne; of all the attachments
@@ -317,6 +325,7 @@ class NativeCommandProcessor : public CommandProcessor, private mantra::TextureC
     uint64_t render_passes = 0;
     uint64_t depth_scale_mismatch = 0;  // depth left out (native HUD pass)
     uint64_t pass_splits = 0;           // passes ended at pass_split_vertices_
+    uint64_t depth_only_in_pass = 0;    // color-masked draws kept in the open color pass
     uint64_t vertex_bytes = 0;
     uint64_t expand_ns = 0;          // decoding those inputs
     uint64_t index_bytes = 0;
@@ -472,6 +481,9 @@ class NativeCommandProcessor : public CommandProcessor, private mantra::TextureC
     uint64_t kind_ns[size_t(GpuMarkKind::kCount)] = {};
     uint64_t overflows = 0;
     std::map<std::tuple<uint8_t, uint64_t, uint64_t>, GpuProfileEntry> entries;
+    // Why open passes ended (call site, or the target change), this window.
+    std::map<std::string, uint64_t> end_reasons;
+    std::string end_reason;
   };
   GpuProfiler gpu_profiler_;
   void InitializeGpuProfiler();
@@ -504,6 +516,7 @@ class NativeCommandProcessor : public CommandProcessor, private mantra::TextureC
     uint64_t fills_color = 0;  // solid fills executed as clears
     uint64_t fills_depth = 0;
     uint64_t fills_skipped = 0;
+    uint64_t fills_in_pass = 0;
   };
   DrawStats draw_stats_;
   mantra::MemExportStats memexport_stats_;

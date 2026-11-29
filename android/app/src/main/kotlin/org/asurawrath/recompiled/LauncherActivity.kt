@@ -112,6 +112,7 @@ open class LauncherActivity : AppCompatActivity() {
         GRAPHICS(R.id.section_graphics, R.string.section_graphics),
         ENHANCEMENTS(R.id.section_enhancements, R.string.section_enhancements),
         GPU(R.id.section_gpu, R.string.gpu_driver),  // Android only; listed where GpuDrivers.supported
+        BACKUP(R.id.section_backup, R.string.section_backup),
     }
 
     private enum class Page(val menu: Int, val title: Int, val sections: List<Section>, val view: Int = 0) {
@@ -119,7 +120,7 @@ open class LauncherActivity : AppCompatActivity() {
             listOf(Section.FOLDERS, Section.DLC, Section.SHADERS, Section.SAVES, Section.PROGRESS)),
         CONTROLS(R.id.menu_controls, R.string.page_controls, listOf(Section.TEST, Section.CONTROLLER, Section.SETUP, Section.TOUCH, Section.TOUCH_LAYOUT)),
         ACHIEVEMENTS(R.id.menu_achievements, R.string.page_achievements, emptyList(), R.id.page_achievements),
-        SETTINGS(R.id.menu_settings, R.string.page_settings, listOf(Section.SYSTEM, Section.DISPLAY, Section.GRAPHICS, Section.ENHANCEMENTS, Section.GPU)),
+        SETTINGS(R.id.menu_settings, R.string.page_settings, listOf(Section.SYSTEM, Section.DISPLAY, Section.GRAPHICS, Section.ENHANCEMENTS, Section.GPU, Section.BACKUP)),
         REPORT(R.id.menu_report, R.string.page_report, listOf(Section.REPORT, Section.LOGS, Section.TRACES)),
         ABOUT(R.id.menu_about, R.string.page_about, emptyList(), R.id.page_about),
     }
@@ -155,6 +156,13 @@ open class LauncherActivity : AppCompatActivity() {
     }
     private val pickDriver = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(::installDriver)
+    }
+    private val exportSettingsTo = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        uri?.let(::exportSettings)
+    }
+    private val importSettingsFrom = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let(::importSettings)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -484,6 +492,7 @@ open class LauncherActivity : AppCompatActivity() {
             getString(aspectNames.getValue(config["aspect"] ?: "fit")))
         Section.GRAPHICS -> graphicsSummary()
         Section.GPU -> currentDriverLabel()
+        Section.BACKUP -> getString(R.string.summary_backup)
         Section.ENHANCEMENTS -> config.int("fps_cap", 30).let {
             getString(R.string.summary_enhancements, if (it == 0) getString(R.string.fps_unlimited) else it.toString())
         }
@@ -1634,6 +1643,12 @@ open class LauncherActivity : AppCompatActivity() {
         showLanguageCredit()
 
         findViewById<Button>(R.id.gpu_driver_choose).setOnClickListener { chooseDriver() }
+        findViewById<Button>(R.id.backup_export).setOnClickListener {
+            exportSettingsTo.launch("asura_wrath_settings.cfg")
+        }
+        findViewById<Button>(R.id.backup_import).setOnClickListener {
+            importSettingsFrom.launch(arrayOf("*/*"))
+        }
         findViewById<Button>(R.id.gpu_driver_install).setOnClickListener {
             pickDriver.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
         }
@@ -2267,10 +2282,71 @@ open class LauncherActivity : AppCompatActivity() {
 
     private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
 
+    // --- Settings › Backup -------------------------------------------------------
+
+    /** launcher.cfg as it is now, to a file the user picked. */
+    private fun exportSettings(uri: Uri) {
+        try {
+            config.save()
+            contentResolver.openOutputStream(uri, "wt")?.use { it.write(folders.config.readBytes()) }
+                ?: throw java.io.IOException("no stream")
+            toast(getString(R.string.backup_exported))
+        } catch (e: Exception) {
+            Log.e(AppFolders.TAG, "exporting the settings failed", e)
+            toast(getString(R.string.backup_failed))
+        }
+    }
+
+    /**
+     * A launcher.cfg from this or another device (desktop files are the same
+     * format; keys one side doesn't know are ignored there). This device's
+     * folders, GPU and window keys stay as they are: another device's would
+     * point at folders or a GPU this one doesn't have. Keys the file lacks
+     * keep their current values.
+     */
+    private fun importSettings(uri: Uri) {
+        val lines = try {
+            contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                ?.takeIf { it.size < (1 shl 20) }  // not a settings file anyway
+                ?.toString(Charsets.UTF_8)?.lines()?.filter { it.isNotEmpty() }
+        } catch (e: Exception) {
+            Log.e(AppFolders.TAG, "reading the settings failed", e)
+            null
+        }
+        if (lines == null || lines.firstOrNull()?.startsWith(SETTINGS_HEADER) != true) {
+            toast(getString(R.string.backup_not_settings))
+            return
+        }
+        // The file's settings over the current ones: what it doesn't have (a
+        // desktop file has no touch layout) stays as it is.
+        fun key(line: String) = if (line.startsWith("#")) "" else line.substringBefore('=', "")
+        val imported = lines.drop(1).map(::key).filter { it.isNotEmpty() && it !in DEVICE_KEYS }.toSet()
+        val current = folders.config.takeIf { it.isFile }?.readLines()?.filter { it.isNotEmpty() } ?: emptyList()
+        val merged = (listOf(SETTINGS_HEADER) +
+            current.filter { key(it).isNotEmpty() && key(it) !in imported } +
+            lines.drop(1).filter { key(it).isNotEmpty() && key(it) in imported }).toMutableList()
+        try {
+            folders.config.writeText(merged.joinToString("\n", postfix = "\n"))
+        } catch (e: Exception) {
+            Log.e(AppFolders.TAG, "writing the settings failed", e)
+            toast(getString(R.string.backup_failed))
+            return
+        }
+        config = LauncherConfig.load(folders.config)
+        toast(getString(R.string.backup_imported))
+        applyLanguage()
+        recreate()  // every page shows the new values
+    }
+
     companion object {
         private const val KEY_PAGE = "page"
         private const val KEY_SECTION = "section"
         private val QUALITY_LEVELS = listOf("off", "low", "medium", "high", "ultra")
         private const val FPS_UNLIMITED_SLOT = 245  // the frame rate slider's far end
+        // Settings › Backup: a settings file's first line (LauncherConfig,
+        // LauncherSettings::Serialize), and the keys an import leaves alone.
+        private const val SETTINGS_HEADER = "# Asura's Wrath Recompiled launcher settings"
+        private val DEVICE_KEYS = setOf("game_data", "data_folder", "gpu", "gpu_driver", "window",
+            "monitor", "fullscreen", "exclusive")
     }
 }

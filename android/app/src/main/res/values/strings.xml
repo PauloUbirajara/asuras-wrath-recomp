@@ -511,4 +511,13 @@
         <item quantity="one">Added %d.</item>
         <item quantity="other">Added %d.</item>
     </plurals>
+    <string name="section_backup">Backup</string>
+    <string name="summary_backup">Export or import the settings</string>
+    <string name="backup_export">Export settings</string>
+    <string name="backup_import">Import settings</string>
+    <string name="backup_hint">Saves the launcher\'s settings (graphics, controls, language and the rest) to a file, to restore them later or copy them to another phone or computer. Importing keeps this device\'s folders and GPU driver.</string>
+    <string name="backup_exported">Settings exported</string>
+    <string name="backup_imported">Settings imported</string>
+    <string name="backup_not_settings">Not a settings file</string>
+    <string name="backup_failed">Could not write the file</string>
 </resources>

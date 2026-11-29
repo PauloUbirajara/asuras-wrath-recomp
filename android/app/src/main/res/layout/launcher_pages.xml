@@ -954,6 +954,29 @@
         </LinearLayout>
     </LinearLayout>
 
+    <!-- Settings › Backup: launcher.cfg to and from a file (the desktop's
+         Settings › Backup; this device's folders and driver stay). -->
+    <LinearLayout
+        android:id="@+id/section_backup"
+        style="@style/Section">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="horizontal">
+                <Button android:id="@+id/backup_export" style="@style/Widget.Paper.Button"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginEnd="8dp"
+                    android:text="@string/backup_export" />
+                <Button android:id="@+id/backup_import" style="@style/Widget.Paper.Button"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="@string/backup_import" />
+            </LinearLayout>
+            <TextView style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/backup_hint" />
+        </LinearLayout>
+    </LinearLayout>
+
     <!-- Settings › Enhancements: frame rate, intro. -->
     <LinearLayout
         android:id="@+id/section_enhancements"

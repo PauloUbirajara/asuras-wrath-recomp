@@ -464,4 +464,13 @@
     <plurals name="dlc_added">
         <item quantity="other">%d 件追加しました。</item>
     </plurals>
+    <string name="section_backup">バックアップ</string>
+    <string name="summary_backup">設定の書き出し・読み込み</string>
+    <string name="backup_export">設定を書き出す</string>
+    <string name="backup_import">設定を読み込む</string>
+    <string name="backup_hint">ランチャーの設定（グラフィック、操作、言語など）をファイルに保存し、後で復元したり別のスマートフォンやPCにコピーしたりできます。読み込んでも、この端末のフォルダとGPUドライバーはそのままです。</string>
+    <string name="backup_exported">設定を書き出しました</string>
+    <string name="backup_imported">設定を読み込みました</string>
+    <string name="backup_not_settings">設定ファイルではありません</string>
+    <string name="backup_failed">ファイルを書き込めませんでした</string>
 </resources>

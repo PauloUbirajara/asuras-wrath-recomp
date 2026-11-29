@@ -480,4 +480,13 @@
         <item quantity="many">Добавлено %d.</item>
         <item quantity="other">Добавлено %d.</item>
     </plurals>
+    <string name="section_backup">Резервная копия</string>
+    <string name="summary_backup">Экспорт или импорт настроек</string>
+    <string name="backup_export">Экспортировать настройки</string>
+    <string name="backup_import">Импортировать настройки</string>
+    <string name="backup_hint">Сохраняет настройки лаунчера (графика, управление, язык и остальное) в файл, чтобы восстановить их позже или перенести на другой телефон или компьютер. При импорте папки и драйвер GPU этого устройства не меняются.</string>
+    <string name="backup_exported">Настройки экспортированы</string>
+    <string name="backup_imported">Настройки импортированы</string>
+    <string name="backup_not_settings">Это не файл настроек</string>
+    <string name="backup_failed">Не удалось записать файл</string>
 </resources>

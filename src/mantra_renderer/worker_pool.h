@@ -14,6 +14,12 @@
 #include <thread>
 #include <vector>
 
+#if defined(__linux__)
+#include <sys/resource.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+#endif
+
 namespace mantra {
 
 class WorkerPool {
@@ -68,6 +74,11 @@ class WorkerPool {
   }
 
   void Work() {
+#if defined(__linux__)
+    // Below normal priority: the game's own threads (audio above all) come
+    // first; the render thread does its share of each Run anyway.
+    setpriority(PRIO_PROCESS, pid_t(syscall(SYS_gettid)), 5);
+#endif
     uint64_t seen = 0;
     for (;;) {
       const std::function<void(size_t)>* fn;

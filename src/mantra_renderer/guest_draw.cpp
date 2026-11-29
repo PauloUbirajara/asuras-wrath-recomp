@@ -573,15 +573,26 @@ VkCommandBuffer NativeCommandProcessor::BeginTransferCommands() { return BeginNo
 
 // --- Rendering --------------------------------------------------------------------
 
-VkCommandBuffer NativeCommandProcessor::BeginNonDrawCommands() {
+VkCommandBuffer NativeCommandProcessor::BeginNonDrawCommands(std::source_location where) {
   VkCommandBuffer cmd = BeginCommands();
-  EndRendering();
+  EndRendering(where);
   return cmd;
 }
 
-void NativeCommandProcessor::EndRendering() {
+void NativeCommandProcessor::EndRendering(std::source_location where) {
   if (!rendering_.active) {
+    gpu_profiler_.end_reason.clear();
     return;
+  }
+  if (gpu_profiler_.mode) {
+    std::string& reason = gpu_profiler_.end_reason;
+    if (reason.empty()) {
+      const char* file = where.file_name();
+      if (const char* slash = std::strrchr(file, '/')) file = slash + 1;
+      reason = fmt::format("{}:{}", file, where.line());
+    }
+    ++gpu_profiler_.end_reasons[reason];
+    reason.clear();
   }
   rendering_backend_->End(CurrentSlot().command_buffer);
   rendering_.active = false;
@@ -682,13 +693,44 @@ bool NativeCommandProcessor::BeginDrawRendering(VkCommandBuffer cmd, uint32_t co
       depth_rt = render_targets_.GetDepth(cmd, depth_base, pitch, msaa, frame, rscale);
     }
   };
-  if (same) {
-    // Cheap check against the open pass: same images and views.
-    const auto key_matches = [&](const mantra::RenderTarget* rt, uint32_t base,
-                                 mantra::RtClass cls) {
-      return rt && rt->key.base_tiles == (base & (xenos::kEdramTileCount - 1)) &&
-             rt->key.pitch_px == pitch && rt->key.msaa == msaa && rt->key.cls == cls;
-    };
+  // Cheap check against the open pass: same images and views.
+  const auto key_matches = [&](const mantra::RenderTarget* rt, uint32_t base,
+                               mantra::RtClass cls) {
+    return rt && rt->key.base_tiles == (base & (xenos::kEdramTileCount - 1)) &&
+           rt->key.pitch_px == pitch && rt->key.msaa == msaa && rt->key.cls == cls;
+  };
+  // A draw with all color writes off (depth/stencil only: UE3's depth
+  // prepass, occlusion queries, stencil marks) between draws into the same
+  // depth buffer stays in the open pass, its color attachments kept with a
+  // write mask of 0. Ending the pass for it costs a store and load of every
+  // attachment on tiled GPUs (Mali), ~10 times per frame in gameplay.
+  // MANTRA_KEEP_PASS_FOR_DEPTH_ONLY=0 turns it off.
+  static const bool keep_for_depth_only = [] {
+    const char* env = std::getenv("MANTRA_KEEP_PASS_FOR_DEPTH_ONLY");
+    return !env || *env != '0';
+  }();
+  bool borrow_colors = false;
+  if (same && keep_for_depth_only && !color_count && use_depth &&
+      key_matches(rendering_.depth, depth_base, mantra::RtClass::kDepth) &&
+      rendering_.depth->image.rscale == rendering_.rscale) {
+    bool open_colors = false;
+    for (const mantra::RenderTarget* rt : rendering_.color) open_colors |= rt != nullptr;
+    const uint32_t open_count = open_colors ? rendering_.color_count : 0;
+    // Only when the draw stays inside the pass's area (the color targets
+    // can be smaller than the depth buffer).
+    draw_util::Scissor scissor;
+    draw_util::GetScissor(regs, scissor, true);
+    if (open_count && scissor.offset[0] + scissor.extent[0] <= rendering_.area.extent.width &&
+        scissor.offset[1] + scissor.extent[1] <= rendering_.area.extent.height) {
+      borrow_colors = true;
+      color_count = open_count;
+      for (uint32_t i = 0; i < open_count; ++i) {
+        colors[i].host_format = rendering_.color_format[i];
+      }
+      ++guest_draw_stats_.depth_only_in_pass;
+    }
+  }
+  if (same && !borrow_colors) {
     for (uint32_t i = 0; i < mantra::kMaxColorAttachments && same; ++i) {
       const bool wanted = i < color_count && colors[i].host_format != VK_FORMAT_UNDEFINED;
       if (!wanted) {
@@ -709,6 +751,19 @@ bool NativeCommandProcessor::BeginDrawRendering(VkCommandBuffer cmd, uint32_t co
     }
     depth_rt = rendering_.depth;
   } else {
+    if (gpu_profiler_.mode && rendering_.active) {
+      uint32_t open_colors = 0, colors_now = 0;
+      for (const mantra::RenderTarget* rt : rendering_.color) open_colors += rt != nullptr;
+      for (uint32_t i = 0; i < color_count; ++i)
+        colors_now += colors[i].host_format != VK_FORMAT_UNDEFINED;
+      gpu_profiler_.end_reason =
+          !rendering_.active || (same == false && rendering_.vertices >= pass_split_vertices_ &&
+                                 pass_split_vertices_)
+              ? std::string("vertex split")
+              : fmt::format("targets: {} colors{} -> {} colors{}", open_colors,
+                            rendering_.depth ? " + depth" : "", colors_now,
+                            use_depth ? " + depth" : "");
+    }
     EndRendering();
     lookup(true);
   }
@@ -816,6 +871,7 @@ bool NativeCommandProcessor::BeginDrawRendering(VkCommandBuffer cmd, uint32_t co
     rendering_.color[i] = color_rts[i];
     rendering_.color_format[i] = color_rts[i] ? colors[i].host_format : VK_FORMAT_UNDEFINED;
   }
+  rendering_.color_count = color_count;
   rendering_.depth = depth_rt;
   rendering_.area = guest_area;
   rendering_.rscale = pass_rscale;
@@ -1924,8 +1980,10 @@ NativeCommandProcessor::DrawResult NativeCommandProcessor::DrawGuest(
     const float vp_bottom = float(viewport.xy_offset[1]) + float(viewport.xy_extent[1]);
     const uint32_t bottom =
         vp_bottom > 0.0f ? std::min<uint32_t>(y1, uint32_t(std::ceil(vp_bottom)) + 1) : y1;
-    for (mantra::RenderTarget* rt : rendering_.color) {
-      if (rt) rt->NoteWritten(bottom);
+    for (uint32_t i = 0; i < mantra::kMaxColorAttachments; ++i) {
+      if (rendering_.color[i] && i < key.color_count && key.blend[i].write_mask) {
+        rendering_.color[i]->NoteWritten(bottom);
+      }
     }
   }
 

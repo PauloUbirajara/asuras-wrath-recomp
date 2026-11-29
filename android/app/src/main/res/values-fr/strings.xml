@@ -469,4 +469,13 @@
         <item quantity="many">%d ajoutés.</item>
         <item quantity="other">%d ajoutés.</item>
     </plurals>
+    <string name="section_backup">Sauvegarde des paramètres</string>
+    <string name="summary_backup">Exporter ou importer les paramètres</string>
+    <string name="backup_export">Exporter les paramètres</string>
+    <string name="backup_import">Importer les paramètres</string>
+    <string name="backup_hint">Enregistre les paramètres du lanceur (graphismes, commandes, langue, etc.) dans un fichier, pour les restaurer plus tard ou les copier sur un autre téléphone ou un ordinateur. L\'importation conserve les dossiers et le pilote GPU de cet appareil.</string>
+    <string name="backup_exported">Paramètres exportés</string>
+    <string name="backup_imported">Paramètres importés</string>
+    <string name="backup_not_settings">Pas un fichier de paramètres</string>
+    <string name="backup_failed">Impossible d\'écrire le fichier</string>
 </resources>

@@ -469,4 +469,13 @@
         <item quantity="many">%d añadidos.</item>
         <item quantity="other">%d añadidos.</item>
     </plurals>
+    <string name="section_backup">Copia de seguridad</string>
+    <string name="summary_backup">Exportar o importar los ajustes</string>
+    <string name="backup_export">Exportar ajustes</string>
+    <string name="backup_import">Importar ajustes</string>
+    <string name="backup_hint">Guarda los ajustes del lanzador (gráficos, controles, idioma y demás) en un archivo, para restaurarlos más tarde o copiarlos a otro teléfono u ordenador. Al importar se conservan las carpetas y el controlador de GPU de este dispositivo.</string>
+    <string name="backup_exported">Ajustes exportados</string>
+    <string name="backup_imported">Ajustes importados</string>
+    <string name="backup_not_settings">No es un archivo de ajustes</string>
+    <string name="backup_failed">No se pudo escribir el archivo</string>
 </resources>

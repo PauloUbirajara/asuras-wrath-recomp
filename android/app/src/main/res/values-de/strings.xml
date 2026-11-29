@@ -468,4 +468,13 @@
         <item quantity="one">%d hinzugefügt.</item>
         <item quantity="other">%d hinzugefügt.</item>
     </plurals>
+    <string name="section_backup">Sicherung</string>
+    <string name="summary_backup">Einstellungen exportieren oder importieren</string>
+    <string name="backup_export">Einstellungen exportieren</string>
+    <string name="backup_import">Einstellungen importieren</string>
+    <string name="backup_hint">Speichert die Einstellungen des Launchers (Grafik, Steuerung, Sprache und den Rest) in einer Datei, um sie später wiederherzustellen oder auf ein anderes Handy oder einen Computer zu kopieren. Beim Import bleiben Ordner und GPU-Treiber dieses Geräts erhalten.</string>
+    <string name="backup_exported">Einstellungen exportiert</string>
+    <string name="backup_imported">Einstellungen importiert</string>
+    <string name="backup_not_settings">Keine Einstellungsdatei</string>
+    <string name="backup_failed">Die Datei konnte nicht geschrieben werden</string>
 </resources>

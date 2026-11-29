@@ -508,4 +508,13 @@
         <item quantity="many">%d adicionados.</item>
         <item quantity="other">%d adicionados.</item>
     </plurals>
+    <string name="section_backup">Backup</string>
+    <string name="summary_backup">Exportar ou importar as configurações</string>
+    <string name="backup_export">Exportar configurações</string>
+    <string name="backup_import">Importar configurações</string>
+    <string name="backup_hint">Salva as configurações do launcher (gráficos, controles, idioma e o resto) em um arquivo, para restaurá-las depois ou copiá-las para outro celular ou computador. Importar mantém as pastas e o driver de GPU deste aparelho.</string>
+    <string name="backup_exported">Configurações exportadas</string>
+    <string name="backup_imported">Configurações importadas</string>
+    <string name="backup_not_settings">Não é um arquivo de configurações</string>
+    <string name="backup_failed">Não foi possível gravar o arquivo</string>
 </resources>

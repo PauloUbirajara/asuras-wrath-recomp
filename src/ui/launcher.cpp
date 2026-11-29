@@ -3258,10 +3258,17 @@ void LauncherDialog::Pick(PickFor what) {
       break;
     case PickFor::kShaderCache:
     case PickFor::kDlcPackage:
-    case PickFor::kDlcFolder: break;  // the dialog's own default
+    case PickFor::kDlcFolder:
+    case PickFor::kSettingsImport: break;  // the dialog's own default
+    case PickFor::kSettingsExport:
+      if (const char* docs = SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS)) {
+        request->start = (std::filesystem::path(docs) / "asura_wrath_settings.cfg").string();
+      }
+      break;
   }
   std::error_code ec;
-  if (!request->start.empty() && !std::filesystem::is_directory(request->start, ec)) {
+  if (what != PickFor::kSettingsExport && !request->start.empty() &&
+      !std::filesystem::is_directory(request->start, ec)) {
     request->start = std::filesystem::path(request->start).parent_path().string();
   }
   const char* start = request->start.empty() ? nullptr : request->start.c_str();
@@ -3279,6 +3286,13 @@ void LauncherDialog::Pick(PickFor what) {
     SDL_ShowOpenFileDialog(done, request, nullptr, kFilters, 1, start, false);
   } else if (what == PickFor::kDlcPackage) {
     SDL_ShowOpenFileDialog(done, request, nullptr, nullptr, 0, start, false);
+  } else if (what == PickFor::kSettingsExport || what == PickFor::kSettingsImport) {
+    static const SDL_DialogFileFilter kFilters[] = {{"Launcher settings (.cfg)", "cfg"}};
+    if (what == PickFor::kSettingsExport) {
+      SDL_ShowSaveFileDialog(done, request, nullptr, kFilters, 1, start);
+    } else {
+      SDL_ShowOpenFileDialog(done, request, nullptr, kFilters, 1, start, false);
+    }
   } else if (what == PickFor::kShaderCache) {
     static const SDL_DialogFileFilter kFilters[] = {{"Shader cache (.mshc)", "mshc"}};
     SDL_ShowOpenFileDialog(done, request, nullptr, kFilters, 1, start, false);
@@ -3319,6 +3333,8 @@ void LauncherDialog::ApplyPicked() {
                     (path / iso_path_.stem()).string().c_str());
       break;
     case PickFor::kShaderCache: ImportShaderCache(path); break;
+    case PickFor::kSettingsExport: ExportSettings(path); break;
+    case PickFor::kSettingsImport: ImportSettings(path); break;
     case PickFor::kDlcPackage:
     case PickFor::kDlcFolder:
       if (!InstallDlc(path)) {
@@ -3326,6 +3342,53 @@ void LauncherDialog::ApplyPicked() {
       }
       break;
   }
+}
+
+void LauncherDialog::ExportSettings(std::filesystem::path path) {
+  if (!path.has_extension()) path += ".cfg";
+  std::ofstream out(path, std::ios::binary | std::ios::trunc);
+  out << settings_.Serialize();
+  out.close();
+  backup_message_ = out ? T("Settings exported to ") + path.string()
+                        : T("Could not write ") + path.string();
+}
+
+void LauncherDialog::ImportSettings(const std::filesystem::path& path) {
+  if (game_.Running() || OverGame()) {
+    backup_message_ = T("Close the game before importing settings.");
+    return;
+  }
+  // A settings file: its header line, as Serialize writes it (desktop and
+  // Android alike).
+  {
+    std::ifstream in(path);
+    std::string first;
+    if (!std::getline(in, first) || first.rfind("# Asura's Wrath Recompiled launcher settings", 0) != 0) {
+      backup_message_ = T("Not a settings file: ") + path.filename().string();
+      return;
+    }
+  }
+  // Over the current settings: what the file lacks stays as it is.
+  LauncherSettings imported = settings_;
+  if (!imported.Load(path)) {
+    backup_message_ = T("Not a settings file: ") + path.filename().string();
+    return;
+  }
+  // This device's own: folders, graphics card and driver, window and screen
+  // (a file from another computer or a phone names others).
+  imported.game_data = settings_.game_data;
+  imported.data_folder = settings_.data_folder;
+  imported.gpu = settings_.gpu;
+  imported.gpu_driver = settings_.gpu_driver;
+  imported.window_width = settings_.window_width;
+  imported.window_height = settings_.window_height;
+  imported.monitor = settings_.monitor;
+  imported.fullscreen = settings_.fullscreen;
+  imported.exclusive = settings_.exclusive;
+  settings_ = imported;
+  SaveSettings();
+  SetLauncherLanguage(settings_.language);
+  backup_message_ = T("Settings imported from ") + path.filename().string();
 }
 
 void LauncherDialog::ImportShaderCache(const std::filesystem::path& path) {
@@ -3462,6 +3525,26 @@ void LauncherDialog::DrawFilesFolder(float label_w, float scale) {
   if (move_files_.state == MoveFiles::kFailed) {
     ImGui::SetCursorPosX(label_w);
     HintText("%s%s", T("Failed: "), move_files_.Message().c_str());
+  }
+}
+
+void LauncherDialog::DrawBackup(float scale) {
+  SubHeading(HeadingFont(), T("Backup"), scale);
+  ImGui::PushTextWrapPos(0);
+  HintText("%s", T("Save the launcher's settings (graphics, controls, language and the rest) to "
+                   "a file, to restore them later or copy them to another computer or phone. "
+                   "Importing keeps this device's folders, graphics card and window."));
+  ImGui::PopTextWrapPos();
+  ImGui::Spacing();
+  if (ImGui::Button(T("Export settings..."))) Pick(PickFor::kSettingsExport);
+  ImGui::SameLine();
+  ImGui::BeginDisabled(game_.Running() || OverGame());
+  if (ImGui::Button(T("Import settings..."))) Pick(PickFor::kSettingsImport);
+  ImGui::EndDisabled();
+  if (!backup_message_.empty()) {
+    ImGui::PushTextWrapPos(0);
+    HintText("%s", backup_message_.c_str());
+    ImGui::PopTextWrapPos();
   }
 }
 
@@ -4086,6 +4169,12 @@ void LauncherDialog::DrawSettings(float scale) {
   }
   ImGui::EndChild();  // ##tab_body
   ImGui::EndTabItem();
+  }
+
+  if (tab(T("Backup"), kSettingsBackup)) {
+    DrawBackup(scale);
+    ImGui::EndChild();  // ##tab_body
+    ImGui::EndTabItem();
   }
   ImGui::EndTabBar();
 

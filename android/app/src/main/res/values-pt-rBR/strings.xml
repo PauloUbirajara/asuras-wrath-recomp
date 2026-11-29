@@ -5,6 +5,8 @@
 <resources>
     <string name="play">Jogar</string>
     <string name="play_anyway">Jogar mesmo assim</string>
+    <string name="build_and_play">Criar e jogar</string>
+    <string name="shaders_needed_build">O jogo precisa do cache de shaders para desenhar seus gráficos. Crie agora: o jogo começa quando terminar.</string>
     <string name="cancel">Cancelar</string>
     <string name="close">Fechar</string>
     <string name="choose_folder">Escolher pasta…</string>
@@ -148,7 +150,7 @@
     <string name="texture_resolution">Resolução das texturas</string>
     <string name="texture_resolution_auto">Automática</string>
     <string name="texture_resolution_full">Completa</string>
-    <string name="texture_resolution_hint">Menor carrega as texturas do jogo num tamanho menor: mais borradas, mas cada passo usa um quarto da memória, o que ajuda celulares que ficam sem ela. Automática usa 1/2 nos celulares que não leem as texturas comprimidas do jogo (a maioria). Vale na próxima vez que o jogo iniciar.</string>
+    <string name="texture_resolution_hint">Menor carrega as texturas do jogo num tamanho menor: mais borradas, mas cada passo usa um quarto da memória, o que ajuda celulares que ficam sem ela. Automática começa no tamanho cheio e reduz enquanto as texturas não cabem na memória. Vale na próxima vez que o jogo iniciar.</string>
     <string name="aspect">Telas largas</string>
     <string name="aspect_screen">Esta tela é %1$s:1; o jogo é 16:9 (1,78:1).</string>
     <string name="aspect_fit">Ajustar: 16:9 com barras pretas</string>
@@ -171,6 +173,8 @@
     <string name="show_fps">Mostrar a taxa de quadros</string>
     <string name="skip_intro">Pular os logos ao iniciar</string>
     <string name="skip_intro_hint">Vai direto para a tela de título, sem o aviso de salvamento automático.</string>
+    <string name="no_letterbox">Remover as barras pretas das cenas</string>
+    <string name="no_letterbox_hint">As cenas em tempo real preenchem a tela inteira e mostram o que as barras cobriam. Os vídeos pré-renderizados mantêm as suas. Vale no próximo início do jogo.</string>
 
     <!-- About -->
     <string name="about_text">O jogo de Xbox 360, recompilado para rodar nativamente no Android. É necessária a sua própria cópia do jogo.\n\nNo jogo, Voltar abre o menu do jogo (controles, configurações, sair).</string>

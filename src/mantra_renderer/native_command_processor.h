@@ -138,6 +138,10 @@ class NativeCommandProcessor : public CommandProcessor, private mantra::TextureC
   struct FrameSlot {
     VkCommandPool command_pool = VK_NULL_HANDLE;
     VkCommandBuffer command_buffer = VK_NULL_HANDLE;
+    // Texture uploads that run before command_buffer (same submit), so they
+    // don't end its render passes (TextureCache::Host::BeginUploadCommands).
+    VkCommandBuffer upload_buffer = VK_NULL_HANDLE;
+    bool upload_recording = false;
     VkFence fence = VK_NULL_HANDLE;
     VkDescriptorPool descriptor_pool = VK_NULL_HANDLE;
     uint32_t descriptor_sets_used = 0;
@@ -238,7 +242,7 @@ class NativeCommandProcessor : public CommandProcessor, private mantra::TextureC
   // command (transfers, barriers, clears, copies).
   const char* fill_reject_ = "";
   bool FillFitsOpenPass(xenos::EdramMode edram_mode, uint32_t color_mask, bool depth_stencil,
-                        const VkRect2D& rect);
+                        const VkRect2D& rect, mantra::RenderTarget** deferred_depth);
   void ClearInOpenPass(mantra::RenderTarget& rt, uint32_t color_index, VkImageAspectFlags aspects,
                        const VkRect2D& rect, const VkClearValue& value);
   void EndRendering(std::source_location where = std::source_location::current());
@@ -283,6 +287,7 @@ class NativeCommandProcessor : public CommandProcessor, private mantra::TextureC
   void FlushOversizedStaging();
   void FreeOversizedStaging(bool all);
   VkCommandBuffer BeginTransferCommands() override;
+  VkCommandBuffer BeginUploadCommands() override;
   uint64_t CurrentSubmission() const override { return submission_current_; }
 
   struct ActiveRendering {

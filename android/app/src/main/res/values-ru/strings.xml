@@ -3,6 +3,8 @@
 <resources>
     <string name="play">Играть</string>
     <string name="play_anyway">Всё равно играть</string>
+    <string name="build_and_play">Собрать и играть</string>
+    <string name="shaders_needed_build">Игре нужен кэш шейдеров, чтобы рисовать графику. Соберите его сейчас: игра запустится, когда сборка закончится.</string>
     <string name="cancel">Отмена</string>
     <string name="close">Закрыть</string>
     <string name="choose_folder">Выбрать папку…</string>
@@ -127,7 +129,7 @@
     <string name="texture_resolution">Разрешение текстур</string>
     <string name="texture_resolution_auto">Автоматически</string>
     <string name="texture_resolution_full">Полное</string>
-    <string name="texture_resolution_hint">Ниже — текстуры игры загружаются в меньшем размере: размытее, но каждый шаг вчетверо уменьшает память — это помогает телефонам, которым её не хватает. Автоматически включает 1/2 на телефонах, которые не читают сжатые текстуры игры (на большинстве). Применяется при следующем запуске игры.</string>
+    <string name="texture_resolution_hint">Ниже — текстуры игры загружаются в меньшем размере: размытее, но каждый шаг вчетверо уменьшает память — это помогает телефонам, которым её не хватает. Автоматически начинает с полного размера и снижает его, пока текстуры не помещаются в память. Применяется при следующем запуске игры.</string>
     <string name="aspect">Широкие экраны</string>
     <string name="aspect_screen">Этот экран — %1$s:1; игра — 16:9 (1.78:1).</string>
     <string name="aspect_fit">Вписать: 16:9 с чёрными полосами</string>
@@ -148,6 +150,8 @@
     <string name="show_fps">Показывать частоту кадров</string>
     <string name="skip_intro">Пропускать логотипы при запуске</string>
     <string name="skip_intro_hint">Сразу открывает титульный экран, без предупреждения об автосохранении.</string>
+    <string name="no_letterbox">Убрать чёрные полосы в роликах</string>
+    <string name="no_letterbox_hint">Ролики на движке игры заполняют весь экран и показывают то, что закрывали полосы. У заранее записанных видео полосы остаются. Вступит в силу при следующем запуске игры.</string>
     <string name="about_text">Игра для Xbox 360, перекомпилированная для нативной работы на Android. Нужна ваша собственная копия игры.\n\nВ игре кнопка «Назад» открывает игровое меню (управление, настройки, выход).</string>
     <string name="about_repository">Репозиторий</string>
     <string name="about_version_label">Версия</string>

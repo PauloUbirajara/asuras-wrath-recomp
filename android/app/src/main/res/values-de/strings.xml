@@ -3,6 +3,8 @@
 <resources>
     <string name="play">Spielen</string>
     <string name="play_anyway">Trotzdem spielen</string>
+    <string name="build_and_play">Erstellen und spielen</string>
+    <string name="shaders_needed_build">Das Spiel braucht den Shader-Cache, um seine Grafik zu zeichnen. Jetzt erstellen: Das Spiel startet, sobald er fertig ist.</string>
     <string name="cancel">Abbrechen</string>
     <string name="close">Schließen</string>
     <string name="choose_folder">Ordner wählen…</string>
@@ -121,7 +123,7 @@
     <string name="texture_resolution">Texturauflösung</string>
     <string name="texture_resolution_auto">Automatisch</string>
     <string name="texture_resolution_full">Voll</string>
-    <string name="texture_resolution_hint">Niedriger lädt die Texturen des Spiels in kleinerer Größe: unschärfer, aber jede Stufe braucht nur ein Viertel des Speichers, was Handys hilft, denen er ausgeht. Automatisch nutzt 1/2 auf Handys, die die komprimierten Texturen des Spiels nicht lesen können (die meisten). Gilt ab dem nächsten Spielstart.</string>
+    <string name="texture_resolution_hint">Niedriger lädt die Texturen des Spiels in kleinerer Größe: unschärfer, aber jede Stufe braucht nur ein Viertel des Speichers, was Handys hilft, denen er ausgeht. Automatisch beginnt mit voller Größe und senkt sie, solange die Texturen nicht in den Speicher passen. Gilt ab dem nächsten Spielstart.</string>
     <string name="aspect">Breitbild</string>
     <string name="aspect_screen">Dieser Bildschirm ist %1$s:1; das Spiel ist 16:9 (1,78:1).</string>
     <string name="aspect_fit">Anpassen: 16:9 mit schwarzen Balken</string>
@@ -142,6 +144,8 @@
     <string name="show_fps">Bildrate anzeigen</string>
     <string name="skip_intro">Logos beim Start überspringen</string>
     <string name="skip_intro_hint">Geht direkt zum Titelbildschirm, ohne den Autospeicher-Hinweis.</string>
+    <string name="no_letterbox">Schwarze Balken in Zwischensequenzen entfernen</string>
+    <string name="no_letterbox_hint">Zwischensequenzen in Spielgrafik füllen den ganzen Bildschirm und zeigen, was die Balken verdeckt haben. Die vorgerenderten Videos behalten ihre. Wirkt beim nächsten Spielstart.</string>
     <string name="about_text">Das Xbox-360-Spiel, neu kompiliert, um nativ auf Android zu laufen. Du brauchst deine eigene Kopie des Spiels.\n\nIm Spiel öffnet Zurück das Spielmenü (Steuerung, Einstellungen, Beenden).</string>
     <string name="about_repository">Repository</string>
     <string name="about_version_label">Version</string>

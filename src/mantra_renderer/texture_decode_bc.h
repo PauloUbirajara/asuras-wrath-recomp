@@ -18,5 +18,8 @@ void DecodeBC3(const uint8_t* block, uint8_t* out, size_t row_pitch);
 void DecodeBC4(const uint8_t* block, uint8_t* out, size_t row_pitch);
 // BC5 -> R8G8.
 void DecodeBC5(const uint8_t* block, uint8_t* out, size_t row_pitch);
+// BC5 -> R16G16 half floats (`row_pitch` in bytes): normal maps keep the
+// precision a GPU's own BC5 decode has; 8 bits shows as banded lighting.
+void DecodeBC5Half(const uint8_t* block, uint8_t* out, size_t row_pitch);
 
 }  // namespace mantra::bc

@@ -68,6 +68,7 @@ set(ASURAWRATH_SOURCES
     src/game/game_files.cpp
     src/game/graphics_effects.cpp
     src/game/button_prompts.cpp
+    src/game/cutscene_bars.cpp
     src/game/translation.cpp
     src/platform/gpu_driver.cpp
     src/input/controller_mappings.cpp

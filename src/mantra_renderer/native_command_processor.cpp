@@ -187,7 +187,13 @@ bool NativeCommandProcessor::SetupContext() {
     descriptor_info.maxSets = kDescriptorSetsPerSlot;
     descriptor_info.poolSizeCount = 1;
     descriptor_info.pPoolSizes = &pool_size;
-    if (dfn.vkAllocateCommandBuffers(device, &alloc_info, &slot.command_buffer) != VK_SUCCESS ||
+    VkCommandBuffer buffers[2] = {};
+    alloc_info.commandBufferCount = 2;
+    const bool allocated =
+        dfn.vkAllocateCommandBuffers(device, &alloc_info, buffers) == VK_SUCCESS;
+    slot.command_buffer = buffers[0];
+    slot.upload_buffer = buffers[1];
+    if (!allocated ||
         dfn.vkCreateFence(device, &fence_info, nullptr, &slot.fence) != VK_SUCCESS ||
         dfn.vkCreateDescriptorPool(device, &descriptor_info, nullptr, &slot.descriptor_pool) !=
             VK_SUCCESS) {
@@ -696,6 +702,7 @@ VkCommandBuffer NativeCommandProcessor::BeginCommands() {
     crumbs.submits = 0;
   }
   dfn.vkResetCommandPool(device, slot.command_pool, 0);
+  slot.upload_recording = false;
   dfn.vkResetDescriptorPool(device, slot.descriptor_pool, 0);
   slot.descriptor_sets_used = 0;
   // The slot's commands completed: its framebuffers (render pass backend) go.
@@ -741,9 +748,24 @@ bool NativeCommandProcessor::SubmitCommands() {
     }
     return false;
   }
+  VkCommandBuffer buffers[2];
+  uint32_t buffer_count = 0;
+  if (slot.upload_recording) {
+    slot.upload_recording = false;
+    if (const VkResult upload_result = dfn.vkEndCommandBuffer(slot.upload_buffer);
+        upload_result != VK_SUCCESS) {
+      MANTRA_ERROR("vkEndCommandBuffer (uploads) failed ({})", int32_t(upload_result));
+      if (upload_result == VK_ERROR_DEVICE_LOST) {
+        OnDeviceLost("vkEndCommandBuffer", upload_result, int64_t(submission_current_ % kFrameSlots));
+      }
+      return false;
+    }
+    buffers[buffer_count++] = slot.upload_buffer;
+  }
+  buffers[buffer_count++] = slot.command_buffer;
   VkSubmitInfo submit_info = {VK_STRUCTURE_TYPE_SUBMIT_INFO};
-  submit_info.commandBufferCount = 1;
-  submit_info.pCommandBuffers = &slot.command_buffer;
+  submit_info.commandBufferCount = buffer_count;
+  submit_info.pCommandBuffers = buffers;
   VkResult result;
   {
     const auto queue_acquisition =
@@ -2816,12 +2838,12 @@ void NativeCommandProcessor::ReportSwapStats() {
               bc.reuploads, bc.upload_bytes / 1048576.0, buffer_cache_.invalidations(),
               bc.not_cacheable, bc.volatile_skips, bc.resets);
   const auto& tc = texture_cache_.stats();
-  MANTRA_DEBUG("textures: {} cached, {} samplers; {} loads ({} after CPU writes, {:.1f} MB), "
+  MANTRA_DEBUG("textures: {} cached, {} samplers; {} loads ({} ahead of the frame, {} after CPU writes, {:.1f} MB), "
               "{} CPU writes left the data unchanged, "
               "{} at lower resolution, {} from resolves ({} sampled directly, {} copies, {} not copyable), {} unsupported, {} failed; {} volatile "
               "({} hashes); descriptor sets {} ({} reused); loads took {:.0f} ms (watch {:.0f}, "
               "hash {:.0f}, swap {:.0f}, untile {:.0f}, staging wait {:.0f})",
-              texture_cache_.size(), texture_cache_.sampler_count(), tc.loads, tc.reloads,
+              texture_cache_.size(), texture_cache_.sampler_count(), tc.loads, tc.early_loads, tc.reloads,
               tc.load_bytes / 1048576.0, tc.unchanged_writes, tc.halved, tc.resolved_binds, tc.resolved_direct, tc.resolved_copies,
               tc.resolve_mismatches, tc.unsupported, tc.failures,
               tc.volatile_marks, tc.volatile_hashes, g.texture_sets, g.texture_sets_reused,

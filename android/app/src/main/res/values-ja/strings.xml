@@ -3,6 +3,8 @@
 <resources>
     <string name="play">はじめる</string>
     <string name="play_anyway">このままはじめる</string>
+    <string name="build_and_play">作成してはじめる</string>
+    <string name="shaders_needed_build">ゲームのグラフィックの描画にはシェーダーキャッシュが必要です。今作成すると、完了後にゲームが始まります。</string>
     <string name="cancel">やめる</string>
     <string name="close">閉じる</string>
     <string name="choose_folder">フォルダを選ぶ…</string>
@@ -121,7 +123,7 @@
     <string name="texture_resolution">テクスチャ解像度</string>
     <string name="texture_resolution_auto">自動</string>
     <string name="texture_resolution_full">フル</string>
-    <string name="texture_resolution_hint">低くするとゲームのテクスチャを小さいサイズで読み込みます。ぼやけますが、1段階ごとにメモリは4分の1になり、メモリ不足のスマートフォンで役立ちます。自動では、ゲームの圧縮テクスチャを読めないスマートフォン（ほとんど）で1/2を使います。次にゲームを起動したときに反映されます。</string>
+    <string name="texture_resolution_hint">低くするとゲームのテクスチャを小さいサイズで読み込みます。ぼやけますが、1段階ごとにメモリは4分の1になり、メモリ不足のスマートフォンで役立ちます。自動ではフルから始め、テクスチャがメモリに収まらない間は下げます。次にゲームを起動したときに反映されます。</string>
     <string name="aspect">ワイド画面の表示</string>
     <string name="aspect_screen">この画面は %1$s:1、ゲームは 16:9（1.78:1）です。</string>
     <string name="aspect_fit">16:9 のまま表示（黒い余白あり）</string>
@@ -142,6 +144,8 @@
     <string name="show_fps">フレームレートを表示する</string>
     <string name="skip_intro">起動時のロゴをスキップする</string>
     <string name="skip_intro_hint">オートセーブの案内を出さずに、タイトル画面へ直接進みます。</string>
+    <string name="no_letterbox">イベントシーンの黒いバーを消す</string>
+    <string name="no_letterbox_hint">ゲーム中のイベントシーンが画面いっぱいに表示され、バーで隠れていた部分も見えます。プリレンダームービーのバーはそのままです。 次にゲームを起動したときに反映されます。</string>
     <string name="about_text">Xbox 360 のゲームを Android でネイティブに動くよう再コンパイルしたものです。ゲーム本体はご自分のものが必要です。\n\nゲーム中は、戻るでゲーム内メニュー（操作設定、設定、終了）が開きます。</string>
     <string name="about_repository">リポジトリ</string>
     <string name="about_version_label">バージョン</string>

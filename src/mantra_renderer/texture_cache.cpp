@@ -57,7 +57,7 @@ enum Decode : uint8_t {
   kBC2,        // -> RGBA8
   kBC3,        // -> RGBA8
   kBC4,        // -> R8
-  kBC5,        // -> R8G8
+  kBC5,        // -> R16G16 half floats
   kDXT3AToR8,  // DXT3A's 4-bit alpha -> R8
 };
 
@@ -165,9 +165,11 @@ HostFormat GetHostFormat(const xenos::xe_gpu_texture_fetch_t& fetch, uint8_t bc_
       if (bc_support & kBcSupport5) {
         h.format = VK_FORMAT_BC5_UNORM_BLOCK;
       } else {
-        h.format = VK_FORMAT_R8G8_UNORM;
+        // Half floats, not R8G8: these are mostly normal maps, and 8 bits
+        // bands the lighting (skin, hair).
+        h.format = VK_FORMAT_R16G16_SFLOAT;
         h.decode = kBC5;
-        h.host_bpb = 2;
+        h.host_bpb = 4;
       }
       h.component_count = 2;
       break;
@@ -353,7 +355,7 @@ void DecodeBlock(Decode decode, bool is_signed, const uint8_t* src, uint8_t* dst
     case kBC2: bc::DecodeBC2(src, dst, blocks_x * 4); break;
     case kBC3: bc::DecodeBC3(src, dst, blocks_x * 4); break;
     case kBC4: bc::DecodeBC4(src, dst, blocks_x); break;
-    case kBC5: bc::DecodeBC5(src, dst, blocks_x * 2); break;
+    case kBC5: bc::DecodeBC5Half(src, dst, blocks_x * 4); break;
     case kDXT3AToR8:
       // 4 rows of 4 4-bit alphas (as BC2's alpha half).
       for (uint32_t y = 0; y < 4; ++y) {
@@ -431,10 +433,23 @@ bool TextureCache::Initialize(const rex::ui::vulkan::VulkanDevice* device, Buffe
                                                                  "vkCmdCopyImage"));
   // BC formats the GPU samples (most desktop GPUs: all; most Android ones:
   // none). The rest are decoded on load. MANTRA_FORCE_BC_DECODE=1 decodes
-  // all of them, for testing.
+  // all of them, for testing; =bc1,bc5 (any of bc1..bc5) only those.
   const char* force = std::getenv("MANTRA_FORCE_BC_DECODE");
   bc_support_ = 0;
-  if (!(force && *force && *force != '0')) {
+  uint8_t forced = 0;
+  if (force && *force && *force != '0') {
+    const std::string_view list = force;
+    forced = kBcSupport1 | kBcSupport2 | kBcSupport3 | kBcSupport4 | kBcSupport5;
+    if (list.find("bc") != std::string_view::npos) {
+      forced = 0;
+      if (list.find("bc1") != std::string_view::npos) forced |= kBcSupport1;
+      if (list.find("bc2") != std::string_view::npos) forced |= kBcSupport2;
+      if (list.find("bc3") != std::string_view::npos) forced |= kBcSupport3;
+      if (list.find("bc4") != std::string_view::npos) forced |= kBcSupport4;
+      if (list.find("bc5") != std::string_view::npos) forced |= kBcSupport5;
+    }
+  }
+  if (forced != (kBcSupport1 | kBcSupport2 | kBcSupport3 | kBcSupport4 | kBcSupport5)) {
     const auto& ifn = device->vulkan_instance()->functions();
     const std::pair<VkFormat, uint8_t> formats[] = {
         {VK_FORMAT_BC1_RGBA_UNORM_BLOCK, kBcSupport1}, {VK_FORMAT_BC2_UNORM_BLOCK, kBcSupport2},
@@ -445,6 +460,7 @@ bool TextureCache::Initialize(const rex::ui::vulkan::VulkanDevice* device, Buffe
       ifn.vkGetPhysicalDeviceFormatProperties(device->physical_device(), format, &props);
       if (props.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT) bc_support_ |= bit;
     }
+    bc_support_ &= uint8_t(~forced);
   }
   if (bc_support_ != (kBcSupport1 | kBcSupport2 | kBcSupport3 | kBcSupport4 | kBcSupport5)) {
     MANTRA_INFO("textures: BC formats decoded on load (host support mask {:#x}{})", bc_support_,
@@ -452,9 +468,10 @@ bool TextureCache::Initialize(const rex::ui::vulkan::VulkanDevice* device, Buffe
   }
   // Texture resolution (launcher: Settings > Display): MANTRA_TEXTURE_RESOLUTION
   // = full, half, quarter, eighth (or 1, 0.5, 0.25, 0.125), or auto (the
-  // default: half where BC is decoded, as decoding makes those textures 4-8x
-  // larger than on the Xbox). Each step loads decoded BC textures from their
-  // next smaller mip level: 4x less memory and upload per step.
+  // default: full, then lower while the textures don't fit the cache budget;
+  // see auto_drop_). Each step loads decoded BC textures (decoding makes them
+  // 4-8x larger than on the Xbox) from their next smaller mip level: 4x less
+  // memory and upload per step.
   {
     const char* res = std::getenv("MANTRA_TEXTURE_RESOLUTION");
     const std::string_view mode = res && *res ? res : "auto";
@@ -470,7 +487,8 @@ bool TextureCache::Initialize(const rex::ui::vulkan::VulkanDevice* device, Buffe
       texture_drop_levels_ =
           uint32_t(std::clamp(std::lround(-std::log2(std::min(v, 1.0))), 0L, long(kMaxDropLevels)));
     } else {
-      texture_drop_levels_ = bc_support_ == 0 ? 1 : 0;  // auto
+      texture_drop_levels_ = 0;  // auto: full size until the textures don't fit
+      auto_drop_ = true;
     }
     if (texture_drop_levels_) {
       MANTRA_INFO("textures: decoded BC textures at 1/{} resolution, down to {} px ({})",
@@ -562,6 +580,20 @@ void TextureCache::Trim(uint64_t completed, uint64_t current) {
     }
   }
   const uint64_t budget = low_memory_ ? budget_ / 2 : budget_;
+  if (auto_drop_ && texture_drop_levels_ && !low_memory_ && texture_bytes_ < budget / 8) {
+    // Plenty of room for a minute: a level up (4x the memory still fits).
+    if (!roomy_since_) {
+      roomy_since_ = current;
+    } else if (current - roomy_since_ >= 1800 && current >= next_drop_change_) {
+      --texture_drop_levels_;
+      next_drop_change_ = current + 1800;
+      roomy_since_ = 0;
+      MANTRA_INFO("textures: automatic resolution up to 1/{} ({:.1f} MB of {} MB in use)",
+                  1u << texture_drop_levels_, texture_bytes_ / 1048576.0, budget >> 20);
+    }
+  } else {
+    roomy_since_ = 0;
+  }
   if (texture_bytes_ <= budget) {
     return;
   }
@@ -591,6 +623,16 @@ void TextureCache::Trim(uint64_t completed, uint64_t current) {
     freed += texture.bytes;
     ++count;
     textures_.erase(it);
+  }
+  // Still over after evicting all it may: the scene's own textures don't
+  // fit. Automatic: a level down (a quarter of the memory per texture).
+  if (auto_drop_ && texture_bytes_ > target && texture_drop_levels_ < kMaxDropLevels &&
+      current >= next_drop_change_) {
+    ++texture_drop_levels_;
+    next_drop_change_ = current + 300;
+    MANTRA_INFO("textures: automatic resolution down to 1/{} ({:.1f} MB over the {} MB budget{})",
+                1u << texture_drop_levels_, (texture_bytes_ - target) / 1048576.0, budget >> 20,
+                low_memory_ ? ", system memory low" : "");
   }
   if (count) {
     stats_.evictions += count;
@@ -640,6 +682,7 @@ TextureCache::Binding TextureCache::Get(const xenos::xe_gpu_texture_fetch_t& fet
   }
   Texture& texture = *it->second;
   current_submission_ = host.CurrentSubmission();
+  const uint64_t previously_used = texture.last_used;
   texture.last_used = current_submission_;
   if (inserted) {
     HostFormat host_format = GetHostFormat(fetch, bc_support_);
@@ -779,11 +822,29 @@ TextureCache::Binding TextureCache::Get(const xenos::xe_gpu_texture_fetch_t& fet
                    texture.base_start);
     }
   }
-  if (!from_resolve && (stale || cpu_written || !from_memory)) {
+  // Loaded at another texture resolution (auto_drop_): reload, a few per
+  // submission so a change doesn't stall one frame with every texture.
+  bool redrop = false;
+  if (auto_drop_ && from_memory && !stale && !cpu_written && texture.max_drop &&
+      texture.drop != std::min<uint32_t>(texture_drop_levels_, texture.max_drop)) {
+    const uint64_t submission = host.CurrentSubmission();
+    if (drop_reload_submission_ != submission) {
+      drop_reload_submission_ = submission;
+      drop_reloads_ = 0;
+    }
+    if (drop_reloads_ < kDropReloadsPerSubmission) {
+      ++drop_reloads_;
+      redrop = true;
+    }
+  }
+  if (!from_resolve && (stale || cpu_written || redrop || !from_memory)) {
     if (from_memory) {
       ++stats_.reloads;
     }
-    ready = LoadFromMemory(texture, fetch, host);
+    ready = LoadFromMemory(texture, previously_used, fetch, host);
+    // Loading may have submitted: the draw binding it is in this submission.
+    current_submission_ = host.CurrentSubmission();
+    texture.last_used = current_submission_;
   }
   if (!ready) {
     return binding;
@@ -863,8 +924,8 @@ bool TextureCache::CreateImage(Texture& texture) {
   return true;
 }
 
-bool TextureCache::LoadFromMemory(Texture& texture, const xenos::xe_gpu_texture_fetch_t& fetch,
-                                  Host& host) {
+bool TextureCache::LoadFromMemory(Texture& texture, uint64_t previously_used,
+                                  const xenos::xe_gpu_texture_fetch_t& fetch, Host& host) {
   using Clock = std::chrono::steady_clock;
   const auto load_start = Clock::now();
   auto step_start = load_start;
@@ -900,13 +961,18 @@ bool TextureCache::LoadFromMemory(Texture& texture, const xenos::xe_gpu_texture_
   // guest's own smaller mips), as far as they have them and stay at least
   // kDropMinSize.
   const Decode texture_decode = Decode(texture.decode);
-  if (texture_drop_levels_ && texture_decode >= kBC1 && texture_decode <= kDXT3AToR8 &&
-      mip_page) {
-    uint32_t drop = 0;
-    while (drop < texture_drop_levels_ && mip_min + drop < mip_max &&
-           std::max(width >> (mip_min + drop + 1), height >> (mip_min + drop + 1)) >= kDropMinSize) {
-      ++drop;
+  texture.drop = texture.max_drop = 0;
+  if ((texture_drop_levels_ || auto_drop_) && texture_decode >= kBC1 &&
+      texture_decode <= kDXT3AToR8 && mip_page) {
+    uint32_t max_drop = 0;
+    while (max_drop < kMaxDropLevels && mip_min + max_drop < mip_max &&
+           std::max(width >> (mip_min + max_drop + 1), height >> (mip_min + max_drop + 1)) >=
+               kDropMinSize) {
+      ++max_drop;
     }
+    const uint32_t drop = std::min(texture_drop_levels_, max_drop);
+    texture.max_drop = uint8_t(max_drop);
+    texture.drop = uint8_t(drop);
     if (drop) {
       mip_min += drop;
       ++stats_.halved;
@@ -916,7 +982,10 @@ bool TextureCache::LoadFromMemory(Texture& texture, const xenos::xe_gpu_texture_
   const uint32_t host_width = std::max(width >> mip_min, 1u);
   const uint32_t host_height = std::max(height >> mip_min, 1u);
   const uint32_t host_levels = mip_max - mip_min + 1;
-  if (texture.image && texture.rscale != kScaleOne) {
+  // Another scale, or another size (a reload at another texture resolution).
+  if (texture.image && (texture.rscale != kScaleOne || texture.width != host_width ||
+                        texture.height != host_height || texture.levels != host_levels ||
+                        texture.depth != std::max(depth >> mip_min, 1u))) {
     RetireImage(texture);
   }
   if (!texture.image) {
@@ -1202,7 +1271,21 @@ bool TextureCache::LoadFromMemory(Texture& texture, const xenos::xe_gpu_texture_
     }
   }
 
-  VkCommandBuffer cmd = host.BeginTransferCommands();
+  // Not bound yet in this submission: nothing in it samples the old
+  // contents, so the upload can go ahead of all its commands, leaving the
+  // open render pass alone (on a tiler a pass break stores and reloads every
+  // attachment). A texture already bound reloads in order, between passes.
+  // Debug: MANTRA_EARLY_UPLOADS=0 records every upload in order.
+  static const bool early_uploads = [] {
+    const char* value = std::getenv("MANTRA_EARLY_UPLOADS");
+    return !value || *value != '0';
+  }();
+  VkCommandBuffer cmd = VK_NULL_HANDLE;
+  if (early_uploads && previously_used != host.CurrentSubmission()) {
+    cmd = host.BeginUploadCommands();
+    stats_.early_loads += cmd != VK_NULL_HANDLE;
+  }
+  if (!cmd) cmd = host.BeginTransferCommands();
   if (!cmd) {
     ++stats_.failures;
     return false;
@@ -1474,10 +1557,23 @@ VkSampler TextureCache::GetSampler(const xenos::xe_gpu_texture_fetch_t& fetch) {
   info.addressModeW = AddressMode(fetch.clamp_z, props.samplerMirrorClampToEdge);
   info.mipLodBias = float(fetch.lod_bias) / 32.0f;
   const uint32_t aniso = uint32_t(fetch.aniso_filter);
-  if (props.samplerAnisotropy && aniso >= uint32_t(xenos::AnisoFilter::kMax_2_1) &&
-      aniso <= uint32_t(xenos::AnisoFilter::kMax_16_1)) {
+  float anisotropy = aniso >= uint32_t(xenos::AnisoFilter::kMax_2_1) &&
+                            aniso <= uint32_t(xenos::AnisoFilter::kMax_16_1)
+                        ? float(1u << (aniso - 1))
+                        : 1.0f;
+  // MANTRA_ANISOTROPY=N (launcher: Texture filtering): N for every filtered,
+  // mipmapped sampler instead of the game's own (1 = off).
+  static const float anisotropy_override = [] {
+    const char* v = std::getenv("MANTRA_ANISOTROPY");
+    return v && *v ? std::clamp(float(std::atof(v)), 0.0f, 16.0f) : 0.0f;
+  }();
+  if (anisotropy_override >= 1.0f && fetch.min_filter == TF::kLinear &&
+      fetch.mip_filter != TF::kBaseMap) {
+    anisotropy = anisotropy_override;
+  }
+  if (props.samplerAnisotropy && anisotropy > 1.0f) {
     info.anisotropyEnable = VK_TRUE;
-    info.maxAnisotropy = std::min(float(1u << (aniso - 1)), props.maxSamplerAnisotropy);
+    info.maxAnisotropy = std::min(anisotropy, props.maxSamplerAnisotropy);
   }
   info.minLod = 0.0f;
   // Debug: MANTRA_TEXTURE_BASE_ONLY=1 samples only the base level (mip A/B).

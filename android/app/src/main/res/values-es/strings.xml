@@ -3,6 +3,8 @@
 <resources>
     <string name="play">Jugar</string>
     <string name="play_anyway">Jugar de todos modos</string>
+    <string name="build_and_play">Crear y jugar</string>
+    <string name="shaders_needed_build">El juego necesita la caché de shaders para dibujar sus gráficos. Créala ahora: el juego empieza cuando termine.</string>
     <string name="cancel">Cancelar</string>
     <string name="close">Cerrar</string>
     <string name="choose_folder">Elegir carpeta…</string>
@@ -121,7 +123,7 @@
     <string name="texture_resolution">Resolución de texturas</string>
     <string name="texture_resolution_auto">Automática</string>
     <string name="texture_resolution_full">Completa</string>
-    <string name="texture_resolution_hint">Más bajo carga las texturas del juego a menor tamaño: más borrosas, pero cada paso usa una cuarta parte de la memoria, lo que ayuda a los móviles que se quedan sin ella. Automática usa 1/2 en los móviles que no leen las texturas comprimidas del juego (la mayoría). Se aplica la próxima vez que se inicie el juego.</string>
+    <string name="texture_resolution_hint">Más bajo carga las texturas del juego a menor tamaño: más borrosas, pero cada paso usa una cuarta parte de la memoria, lo que ayuda a los móviles que se quedan sin ella. Automática empieza a tamaño completo y lo baja mientras las texturas no caben en memoria. Se aplica la próxima vez que se inicie el juego.</string>
     <string name="aspect">Pantallas anchas</string>
     <string name="aspect_screen">Esta pantalla es %1$s:1; el juego es 16:9 (1,78:1).</string>
     <string name="aspect_fit">Ajustar: 16:9 con bandas negras</string>
@@ -142,6 +144,8 @@
     <string name="show_fps">Mostrar los fotogramas por segundo</string>
     <string name="skip_intro">Saltar los logotipos al inicio</string>
     <string name="skip_intro_hint">Va directamente a la pantalla de título, sin el aviso de autoguardado.</string>
+    <string name="no_letterbox">Quitar las franjas negras de las cinemáticas</string>
+    <string name="no_letterbox_hint">Las cinemáticas en tiempo real llenan toda la pantalla y muestran lo que tapaban las franjas. Los vídeos prerrenderizados mantienen las suyas. Se aplica la próxima vez que inicies el juego.</string>
     <string name="about_text">El juego de Xbox 360, recompilado para funcionar de forma nativa en Android. Necesitas tu propia copia del juego.\n\nDurante el juego, Atrás abre el menú del juego (controles, ajustes, salir).</string>
     <string name="about_repository">Repositorio</string>
     <string name="about_version_label">Versión</string>

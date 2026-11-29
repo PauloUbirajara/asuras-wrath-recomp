@@ -51,6 +51,7 @@
 #include "../input/pad_remap.h"
 #include "../mantra_renderer/render_scale.h"
 #include "../game/button_prompts.h"
+#include "../game/cutscene_bars.h"
 #include "../game/graphics_effects.h"
 #include "../mantra_renderer/shader_cache_format.h"
 #include "../platform/platform.h"
@@ -386,6 +387,7 @@ bool LauncherSettings::Load(const std::filesystem::path& path) {
     else if (key == "hide_cursor") hide_cursor = on;
     else if (key == "mute_background") mute_background = on;
     else if (key == "skip_intro") skip_intro = on;
+    else if (key == "no_letterbox") no_letterbox = on;
     else if (key == "dlc_shaders") dlc_shaders = on;
     // Dynamic shadows was an effect before Shadow quality had Off.
     else if (key == "fx_shadows") {
@@ -484,6 +486,7 @@ std::string LauncherSettings::Serialize() const {
       << "\ntrace_notice=" << trace_notice << "\ntrace_notice_position=" << trace_notice_position
       << "\nhide_cursor=" << hide_cursor
       << "\nmute_background=" << mute_background << "\nskip_intro=" << skip_intro
+      << "\nno_letterbox=" << no_letterbox
       << "\ndlc_shaders=" << dlc_shaders
       << "\ndetailed_logs=" << detailed_logs << "\nlog_files=" << log_files;
   for (size_t e = 0; e < game::kGraphicsEffectCount; ++e) {
@@ -595,6 +598,7 @@ void ApplyLauncherDefaults(const LauncherSettings& s) {
   input::SetVibrationStrength(s.vibration);
   input::SetTurboControls(s.turbo);
   game::SetFrameRateCap(s.fps_cap);
+  game::SetCutsceneBarsRemoved(s.no_letterbox);
   // The game presents every second guest vblank, so above 30 fps the
   // (emulated) display needs twice the cap. The SDK reads the rate once when
   // the GPU starts, so it is the most any cap needs (240 Hz = 120 presents a
@@ -616,6 +620,18 @@ void ApplyLauncherDefaults(const LauncherSettings& s) {
   if (!texture_res_from_environment) {
     platform::SetEnv("MANTRA_TEXTURE_RESOLUTION",
                      s.texture_resolution ? TextureResolutionName(s.texture_resolution) : nullptr);
+  }
+  // Texture filtering: the game's MaxAnisotropy (graphics_effects.cpp) doesn't
+  // reach the samplers it sets up, so mantra applies the level itself
+  // (texture_cache.cpp GetSampler): Low off, Medium 2x, High the game's own,
+  // Ultra 16x. The shell's value wins.
+  static const bool anisotropy_from_environment = std::getenv("MANTRA_ANISOTROPY") != nullptr;
+  if (!anisotropy_from_environment) {
+    const uint8_t filtering = s.graphics.quality[1];  // kGraphicsQualities["filtering"]
+    platform::SetEnv("MANTRA_ANISOTROPY", filtering == game::kQualityLow      ? "1"
+                                          : filtering == game::kQualityMedium ? "2"
+                                          : filtering == game::kQualityUltra  ? "16"
+                                                                              : nullptr);
   }
   SetToastOptions(ToastOptionsFrom(s));
   SetFpsCorner(s.fps_corner);
@@ -654,6 +670,7 @@ void ApplyLiveSettings(const LauncherSettings& s) {
   input::SetVibrationStrength(s.vibration);
   input::SetTurboControls(s.turbo);
   game::SetFrameRateCap(s.fps_cap);
+  // no_letterbox applies at start only (ApplyStartup): NeedsRestart.
   if (!RenderScaleFromEnvironment()) RequestRenderScale(RenderScale(s));
   SetToastOptions(ToastOptionsFrom(s));
   SetFpsCorner(s.fps_corner);
@@ -665,7 +682,7 @@ bool NeedsRestart(const LauncherSettings& before, const LauncherSettings& after)
          before.monitor != after.monitor ||
          (before.fullscreen && before.exclusive) != (after.fullscreen && after.exclusive) ||
          (before.aspect == AspectMode::kFill) != (after.aspect == AspectMode::kFill) ||
-         !(before.graphics == after.graphics);
+         before.no_letterbox != after.no_letterbox || !(before.graphics == after.graphics);
 }
 
 void ApplyOrangeAccent(ImGuiStyle& imgui_style, rex::ui::Style& ui_style) {
@@ -2099,7 +2116,17 @@ void LauncherDialog::DrawSidebar(const ImVec2& pos, const ImVec2& size, float sc
   const bool restart_confirmed = in_game && DrawRestartConfirm(scale);
   // Esc while a confirmation is open closes it (it takes the request).
   const bool esc_resume = std::exchange(resume_requested_, false) && in_game;
-  const bool play = ((clicked && !restart) || restart_confirmed || esc_resume) && !busy;
+  bool play = ((clicked && !restart) || restart_confirmed || esc_resume) && !busy;
+  // Play started the shader build: the game starts once it is done.
+  if (play_after_build_ && shader_build_.state != ShaderBuild::kRunning) {
+    play_after_build_ = false;
+    if (shader_build_.state == ShaderBuild::kDone && !in_game &&
+        ShaderCacheFitFor(settings_) == ShaderCacheFit::kReady) {
+      play = true;
+    } else {
+      message_ = T("The shader cache build didn't finish, so the game wasn't started.");
+    }
+  }
   const bool restart_chosen = restart_confirmed;
   if (cancel) {
     settings_ = opened_settings_;
@@ -2185,17 +2212,20 @@ void LauncherDialog::DrawSidebar(const ImVec2& pos, const ImVec2& size, float sc
       saves_tab_request_ = kSavesFolders;
       return;
     }
-    // Without the shader cache the game stutters on every new shader: build
-    // it first (a second Play starts anyway).
+    // Without the shader cache nothing is drawn (a shader missing from it
+    // isn't built in game): Play builds it first, then starts the game. A
+    // stopped build continues; one for another render resolution starts over.
     const ShaderCacheFit fit = ShaderCacheFitFor(settings_);
-    if (!in_game && fit != ShaderCacheFit::kReady && !play_without_shaders_) {
-      message_ = fit == ShaderCacheFit::kMissing
-                     ? T("Build the shader cache first (or press Play again to start without it).")
-                     : T("Rebuild the shaders for the new render resolution (or press Play again "
-                         "to start anyway).");
+    std::error_code ec;
+    const std::filesystem::path tool = ShadergenPath();
+    if (!in_game && fit != ShaderCacheFit::kReady && !play_without_shaders_ &&
+        std::filesystem::is_regular_file(tool, ec)) {
+      shader_build_.Start(tool, settings_.game_data, ShaderCachePath(), ShaderDumpDirs(),
+                          /*update=*/false, /*fresh=*/fit != ShaderCacheFit::kMissing);
+      play_after_build_ = true;
+      message_ = T("Building the shader cache: the game starts when it is done.");
       page_ = Page::kSaves;
       saves_tab_request_ = kSavesShaders;
-      play_without_shaders_ = true;
       return;
     }
     capture_flag_.clear();
@@ -3374,10 +3404,15 @@ void LauncherDialog::ImportSettings(const std::filesystem::path& path) {
     backup_message_ = T("Not a settings file: ") + path.filename().string();
     return;
   }
-  // This device's own: folders, graphics card and driver, window and screen
-  // (a file from another computer or a phone names others).
-  imported.game_data = settings_.game_data;
-  imported.data_folder = settings_.data_folder;
+  // This device's own: graphics card and driver, window and screen (a file
+  // from another computer or a phone names others). The folders come along
+  // when they exist here (a backup of this device, or the same layout).
+  auto folder_here = [](const std::string& folder) {
+    std::error_code ec;
+    return !folder.empty() && std::filesystem::is_directory(std::filesystem::path(folder), ec);
+  };
+  if (!folder_here(imported.game_data)) imported.game_data = settings_.game_data;
+  if (!folder_here(imported.data_folder)) imported.data_folder = settings_.data_folder;
   imported.gpu = settings_.gpu;
   imported.gpu_driver = settings_.gpu_driver;
   imported.window_width = settings_.window_width;
@@ -4007,8 +4042,9 @@ void LauncherDialog::DrawSettings(float scale) {
     }
     ImGui::EndDisabled();
     hint(T("Lower loads the game's textures at a smaller size: blurrier, but each step uses a "
-           "quarter of the memory. Automatic uses 1/2 only on graphics cards that can't read "
-           "the game's compressed textures (most phones)."));
+           "quarter of the memory. Automatic starts at full and lowers it while the game's "
+           "textures don't fit in memory (on graphics cards that can't read its compressed "
+           "textures, as on most phones)."));
   }
 
   label(T("Wide screens"));
@@ -4147,6 +4183,11 @@ void LauncherDialog::DrawSettings(float scale) {
   changed |= ImGui::Checkbox(T("Skip the logos at start"), &settings_.skip_intro);
   hint(T("Goes straight to the title screen, without the autosave notice."));
 
+  restart_label(T("Cutscenes"));
+  changed |= ImGui::Checkbox(T("Remove the black bars"), &settings_.no_letterbox);
+  hint(T("In-game cutscenes fill the whole screen, showing what the bars covered. The "
+         "pre-rendered movies keep theirs."));
+
   label(T("Mouse cursor"));
   changed |= ImGui::Checkbox(T("Hide it in game while the mouse isn't moving"),
                              &settings_.hide_cursor);
@@ -4163,6 +4204,7 @@ void LauncherDialog::DrawSettings(float scale) {
     settings_.fps_corner = defaults.fps_corner;
     settings_.fps_cap = defaults.fps_cap;
     settings_.skip_intro = defaults.skip_intro;
+    settings_.no_letterbox = defaults.no_letterbox;
     settings_.hide_cursor = defaults.hide_cursor;
     settings_.mute_background = defaults.mute_background;
     changed = true;

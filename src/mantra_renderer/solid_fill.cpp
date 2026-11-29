@@ -175,8 +175,9 @@ NativeCommandProcessor::SolidFillResult NativeCommandProcessor::TrySolidFillRect
   static const bool tint = std::getenv("MANTRA_DEBUG_FILL_TINT") != nullptr;
   // A fill of the open pass's own targets is cleared inside it
   // (vkCmdClearAttachments) instead of ending the pass.
+  mantra::RenderTarget* deferred_depth = nullptr;
   const bool in_pass = !tint && FillFitsOpenPass(edram_mode, color_mask, write_depth || write_stencil,
-                                                 rect);
+                                                 rect, &deferred_depth);
   if (!in_pass && gpu_profiler_.mode && rendering_.active) {
     gpu_profiler_.end_reason = tint ? "fill: tint" : fill_reject_;
   }
@@ -186,6 +187,11 @@ NativeCommandProcessor::SolidFillResult NativeCommandProcessor::TrySolidFillRect
   }
   const uint64_t frame = submission_current_;
   const bool defer_aliases = in_pass || mantra::RenderTargetPool::DeferAliasClears();
+  struct InsideRendering {
+    mantra::RenderTargetPool& pool;
+    InsideRendering(mantra::RenderTargetPool& p, bool on) : pool(p) { pool.set_inside_rendering(on); }
+    ~InsideRendering() { pool.set_inside_rendering(false); }
+  } inside_rendering(render_targets_, in_pass);
 
   bool wrote = false;
   if (edram_mode == xenos::EdramMode::kColorDepth && color_mask) {
@@ -261,7 +267,7 @@ NativeCommandProcessor::SolidFillResult NativeCommandProcessor::TrySolidFillRect
   if (write_depth || write_stencil) {
     const auto depth_info = regs.Get<reg::RB_DEPTH_INFO>();
     if (mantra::RenderTarget* rt =
-            in_pass ? rendering_.depth
+            in_pass ? (deferred_depth ? deferred_depth : rendering_.depth)
                     : render_targets_.GetDepth(cmd, depth_info.depth_base,
                                                surface_info.surface_pitch,
                                                surface_info.msaa_samples, frame)) {
@@ -270,7 +276,13 @@ NativeCommandProcessor::SolidFillResult NativeCommandProcessor::TrySolidFillRect
         depth *= 0.5f;  // [0, 2) guest range in [0, 1) host depth
       }
       const uint32_t stencil_ref = regs.Get<reg::RB_STENCILREFMASK>().stencilref;
-      if (in_pass) {
+      if (deferred_depth) {
+        // Not in this pass: applied when the target is next looked up.
+        render_targets_.ClearDepthStencil(cmd, *rt, rect, write_depth, depth, write_stencil,
+                                          stencil_ref, true);
+        rt->last_used_frame = frame;
+        ++draw_stats_.fills_in_pass;
+      } else if (in_pass) {
         VkClearValue clear = {};
         clear.depthStencil.depth = depth;
         clear.depthStencil.stencil = stencil_ref & 0xFF;
@@ -364,8 +376,12 @@ NativeCommandProcessor::SolidFillResult NativeCommandProcessor::TrySolidFillRect
 // targets, same formats, inside its area) and its alias clears (deferred)
 // touch none of them, so it can run as vkCmdClearAttachments in the pass.
 // MANTRA_FILLS_IN_PASS=0 turns it off.
+// A depth/stencil fill of another existing depth target (the shadow map
+// while the scene pass is open) is deferred instead (`*deferred_depth`).
 bool NativeCommandProcessor::FillFitsOpenPass(xenos::EdramMode edram_mode, uint32_t color_mask,
-                                              bool depth_stencil, const VkRect2D& rect) {
+                                              bool depth_stencil, const VkRect2D& rect,
+                                              mantra::RenderTarget** deferred_depth) {
+  *deferred_depth = nullptr;
   static const bool enabled = [] {
     const char* env = std::getenv("MANTRA_FILLS_IN_PASS");
     return !env || *env != '0';
@@ -376,11 +392,9 @@ bool NativeCommandProcessor::FillFitsOpenPass(xenos::EdramMode edram_mode, uint3
     return false;
   }
   why = "fill: outside the pass area";
-  if (rect.offset.x < 0 || rect.offset.y < 0 ||
-      rect.offset.x + rect.extent.width > rendering_.area.extent.width ||
-      rect.offset.y + rect.extent.height > rendering_.area.extent.height) {
-    return false;
-  }
+  const bool inside_area = rect.offset.x >= 0 && rect.offset.y >= 0 &&
+                           rect.offset.x + rect.extent.width <= rendering_.area.extent.width &&
+                           rect.offset.y + rect.extent.height <= rendering_.area.extent.height;
   const RegisterFile& regs = *register_file_;
   const auto surface_info = regs.Get<reg::RB_SURFACE_INFO>();
   const auto matches = [&](const mantra::RenderTarget* rt, uint32_t base, mantra::RtClass cls) {
@@ -404,6 +418,9 @@ bool NativeCommandProcessor::FillFitsOpenPass(xenos::EdramMode edram_mode, uint3
     return true;
   };
   const bool color = edram_mode == xenos::EdramMode::kColorDepth && color_mask;
+  if (color && !inside_area) {
+    return false;
+  }
   if (color) {
     const auto info = regs.Get<reg::RB_COLOR_INFO>(reg::RB_COLOR_INFO::rt_register_indices[0]);
     const mantra::RenderTarget* rt = rendering_.color[0];
@@ -419,12 +436,33 @@ bool NativeCommandProcessor::FillFitsOpenPass(xenos::EdramMode edram_mode, uint3
     }
   }
   if (depth_stencil) {
-    const mantra::RenderTarget* rt = rendering_.depth;
-    why = !matches(rt, regs.Get<reg::RB_DEPTH_INFO>().depth_base, mantra::RtClass::kDepth)
-              ? (rt ? "fill: other depth target" : "fill: pass has no depth")
-              : "fill: depth alias attached";
-    if (!matches(rt, regs.Get<reg::RB_DEPTH_INFO>().depth_base, mantra::RtClass::kDepth) ||
-        attached(render_targets_.DepthTwin(*rt)) ||
+    const uint32_t depth_base = regs.Get<reg::RB_DEPTH_INFO>().depth_base;
+    mantra::RenderTarget* rt = rendering_.depth;
+    if (!matches(rt, depth_base, mantra::RtClass::kDepth)) {
+      // Another depth target: deferred, if it exists and nothing of it is
+      // in this pass (the color part, if any, must still fit the pass).
+      rt = render_targets_.FindDepth(depth_base, surface_info.surface_pitch,
+                                     surface_info.msaa_samples);
+      if (!rt) {
+        why = "fill: other depth target (new)";
+        return false;
+      }
+      why = attached(rt) ? "fill: other depth target attached"
+            : attached(render_targets_.DepthTwin(*rt)) ? "fill: other depth target's twin attached"
+            : !aliases_free(render_targets_.Aliases(*rt, rect)) ? "fill: other depth target's depth alias attached"
+            : !aliases_free(render_targets_.Aliases(*rt, rect, mantra::RtClass::kColor32))
+                ? "fill: other depth target's 32bpp alias attached"
+            : !aliases_free(render_targets_.Aliases(*rt, rect, mantra::RtClass::kColor64))
+                ? "fill: other depth target's 64bpp alias attached"
+                : nullptr;
+      if (why) {
+        return false;
+      }
+      *deferred_depth = rt;
+      return true;
+    }
+    why = !inside_area ? "fill: outside the pass area" : "fill: depth alias attached";
+    if (!inside_area || attached(render_targets_.DepthTwin(*rt)) ||
         !aliases_free(render_targets_.Aliases(*rt, rect)) ||
         !aliases_free(render_targets_.Aliases(*rt, rect, mantra::RtClass::kColor32)) ||
         !aliases_free(render_targets_.Aliases(*rt, rect, mantra::RtClass::kColor64))) {

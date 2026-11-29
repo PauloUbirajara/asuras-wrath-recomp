@@ -571,6 +571,23 @@ void NativeCommandProcessor::FreeOversizedStaging(bool all) {
 
 VkCommandBuffer NativeCommandProcessor::BeginTransferCommands() { return BeginNonDrawCommands(); }
 
+VkCommandBuffer NativeCommandProcessor::BeginUploadCommands() {
+  if (!BeginCommands()) return VK_NULL_HANDLE;
+  FrameSlot& slot = CurrentSlot();
+  if (!slot.upload_buffer) return VK_NULL_HANDLE;
+  if (!slot.upload_recording) {
+    // Reset with the slot's pool in BeginCommands.
+    VkCommandBufferBeginInfo begin_info = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+    begin_info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    if (vulkan_device_->functions().vkBeginCommandBuffer(slot.upload_buffer, &begin_info) !=
+        VK_SUCCESS) {
+      return VK_NULL_HANDLE;
+    }
+    slot.upload_recording = true;
+  }
+  return slot.upload_buffer;
+}
+
 // --- Rendering --------------------------------------------------------------------
 
 VkCommandBuffer NativeCommandProcessor::BeginNonDrawCommands(std::source_location where) {

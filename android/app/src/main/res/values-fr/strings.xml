@@ -3,6 +3,8 @@
 <resources>
     <string name="play">Jouer</string>
     <string name="play_anyway">Jouer quand même</string>
+    <string name="build_and_play">Créer et jouer</string>
+    <string name="shaders_needed_build">Le jeu a besoin du cache des shaders pour afficher ses graphismes. Créez-le maintenant : le jeu démarre une fois terminé.</string>
     <string name="cancel">Annuler</string>
     <string name="close">Fermer</string>
     <string name="choose_folder">Choisir un dossier…</string>
@@ -121,7 +123,7 @@
     <string name="texture_resolution">Résolution des textures</string>
     <string name="texture_resolution_auto">Automatique</string>
     <string name="texture_resolution_full">Complète</string>
-    <string name="texture_resolution_hint">Plus bas charge les textures du jeu en plus petit : plus floues, mais chaque cran divise la mémoire par quatre, ce qui aide les téléphones qui en manquent. Automatique utilise 1/2 sur les téléphones qui ne lisent pas les textures compressées du jeu (la plupart). S\'applique au prochain lancement du jeu.</string>
+    <string name="texture_resolution_hint">Plus bas charge les textures du jeu en plus petit : plus floues, mais chaque cran divise la mémoire par quatre, ce qui aide les téléphones qui en manquent. Automatique commence en pleine taille et la baisse tant que les textures ne tiennent pas en mémoire. S\'applique au prochain lancement du jeu.</string>
     <string name="aspect">Écrans larges</string>
     <string name="aspect_screen">Cet écran est en %1$s:1 ; le jeu est en 16:9 (1,78:1).</string>
     <string name="aspect_fit">Ajuster : 16:9 avec bandes noires</string>
@@ -142,6 +144,8 @@
     <string name="show_fps">Afficher les images par seconde</string>
     <string name="skip_intro">Passer les logos au démarrage</string>
     <string name="skip_intro_hint">Va directement à l\'écran titre, sans l\'avis de sauvegarde automatique.</string>
+    <string name="no_letterbox">Retirer les bandes noires des cinématiques</string>
+    <string name="no_letterbox_hint">Les cinématiques en temps réel remplissent tout l\'écran et montrent ce que les bandes cachaient. Les vidéos précalculées gardent les leurs. Prend effet au prochain lancement du jeu.</string>
     <string name="about_text">Le jeu Xbox 360, recompilé pour tourner nativement sur Android. Il vous faut votre propre copie du jeu.\n\nEn jeu, Retour ouvre le menu en jeu (commandes, paramètres, quitter).</string>
     <string name="about_repository">Dépôt</string>
     <string name="about_version_label">Version</string>

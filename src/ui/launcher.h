@@ -84,6 +84,7 @@ struct LauncherSettings {
   int fps_corner = 0;                        // 0 top left, 1 top right, 2 bottom left, 3 bottom right
   int fps_cap = 30;                          // frame rate limit, 30 = the game's, 0 = unlimited
   bool skip_intro = false;                   // skip the logos and the autosave notice at start
+  bool no_letterbox = false;                 // realtime cutscenes without black bars (game/cutscene_bars.h)
   bool dlc_shaders = false;                  // Game data > DLC: add a DLC's shaders to the cache once it's added
   game::GraphicsOptions graphics;            // Settings > Graphics: quality_<key>=, fx_<key>= (game/graphics_effects.h)
   bool detailed_logs = false;                // Report an issue > Logs: log_level debug, for bug reports
@@ -547,6 +548,7 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   std::filesystem::file_time_type settings_saved_time_{};  // after our last save
   bool playing_ = false;
   bool play_without_shaders_ = false;  // Play was pressed once without a shader cache
+  bool play_after_build_ = false;  // Play started the shader build: play when it's done
   // Frame limiter (the SDK repaints dialogs continuously).
   std::chrono::steady_clock::time_point last_frame_{}, last_input_{};
   void LimitFrameRate(ImGuiIO& io);

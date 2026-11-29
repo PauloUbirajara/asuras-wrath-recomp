@@ -3,6 +3,8 @@
 <resources>
     <string name="play">Gioca</string>
     <string name="play_anyway">Gioca comunque</string>
+    <string name="build_and_play">Crea e gioca</string>
+    <string name="shaders_needed_build">Il gioco ha bisogno della cache degli shader per disegnare la grafica. Creala ora: il gioco parte quando è pronta.</string>
     <string name="cancel">Annulla</string>
     <string name="close">Chiudi</string>
     <string name="choose_folder">Scegli cartella…</string>
@@ -121,7 +123,7 @@
     <string name="texture_resolution">Risoluzione delle texture</string>
     <string name="texture_resolution_auto">Automatica</string>
     <string name="texture_resolution_full">Piena</string>
-    <string name="texture_resolution_hint">Più bassa carica le texture del gioco a dimensione ridotta: più sfocate, ma ogni passo usa un quarto della memoria, il che aiuta i telefoni che la esauriscono. Automatica usa 1/2 sui telefoni che non leggono le texture compresse del gioco (la maggior parte). Vale dal prossimo avvio del gioco.</string>
+    <string name="texture_resolution_hint">Più bassa carica le texture del gioco a dimensione ridotta: più sfocate, ma ogni passo usa un quarto della memoria, il che aiuta i telefoni che la esauriscono. Automatica parte a dimensione piena e la riduce finché le texture non entrano in memoria. Vale dal prossimo avvio del gioco.</string>
     <string name="aspect">Schermi larghi</string>
     <string name="aspect_screen">Questo schermo è %1$s:1; il gioco è 16:9 (1,78:1).</string>
     <string name="aspect_fit">Adatta: 16:9 con bande nere</string>
@@ -142,6 +144,8 @@
     <string name="show_fps">Mostra il frame rate</string>
     <string name="skip_intro">Salta i loghi all\'avvio</string>
     <string name="skip_intro_hint">Va direttamente alla schermata del titolo, senza l\'avviso di salvataggio automatico.</string>
+    <string name="no_letterbox">Rimuovi le bande nere dai filmati</string>
+    <string name="no_letterbox_hint">I filmati in tempo reale riempiono tutto lo schermo e mostrano ciò che le bande coprivano. I video pre-renderizzati mantengono le loro. Ha effetto al prossimo avvio del gioco.</string>
     <string name="about_text">Il gioco Xbox 360, ricompilato per funzionare in modo nativo su Android. Serve la tua copia del gioco.\n\nIn gioco, Indietro apre il menu di gioco (comandi, impostazioni, esci).</string>
     <string name="about_repository">Repository</string>
     <string name="about_version_label">Versione</string>

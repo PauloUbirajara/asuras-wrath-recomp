@@ -344,12 +344,6 @@ At the default `info` level the renderer logs a `frame times` line every 5 secon
 
 ---
 
-## 8. Links
-
-- Another Asura's Wrath PC port, with better performance than this one: https://github.com/omar2300/asuras-wrath-pc/ (help them out with playthrough issues).
-
----
-
 ## 9. Issues
 
 - Most episodes seem to work, though might not reflect 1:1 with console.

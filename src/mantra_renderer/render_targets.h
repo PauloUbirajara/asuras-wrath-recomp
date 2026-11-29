@@ -188,6 +188,9 @@ class RenderTargetPool {
   // The existing depth target GetDepth(rscale 0) would return, without
   // creating, flushing or touching it; null if it would do any of that.
   RenderTarget* FindDepth(uint32_t base_tiles, uint32_t pitch_px, xenos::MsaaSamples msaa);
+  // The existing color target of class `cls`, or null (no side effects).
+  RenderTarget* FindColor(uint32_t base_tiles, uint32_t pitch_px, xenos::MsaaSamples msaa,
+                          RtClass cls);
   // While set, deferred clears are never applied on the spot (a guest draw's
   // rendering is open in the command buffer).
   void set_inside_rendering(bool inside) { inside_rendering_ = inside; }

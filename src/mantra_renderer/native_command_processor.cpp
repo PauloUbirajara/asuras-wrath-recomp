@@ -981,7 +981,7 @@ VkDescriptorPool NativeCommandProcessor::ReserveDescriptorSet() {
 
 mantra::RenderTarget* NativeCommandProcessor::GetColorTarget(
     VkCommandBuffer cmd, uint32_t base_tiles, uint32_t pitch_px, xenos::MsaaSamples msaa,
-    xenos::ColorRenderTargetFormat format, uint64_t frame) {
+    xenos::ColorRenderTargetFormat format, uint64_t frame, std::source_location where) {
   mantra::RenderTarget* from = nullptr;
   mantra::RenderTarget* rt =
       render_targets_.GetColor(cmd, base_tiles, pitch_px, msaa, format, frame, &from);
@@ -1000,9 +1000,9 @@ mantra::RenderTarget* NativeCommandProcessor::GetColorTarget(
   ++CurrentSlot().descriptor_sets_used;
   const bool to_32 = rt->key.cls == mantra::RtClass::kColor32;
   if (TracingThisFrame()) {
-    MANTRA_FRAME_TRACE("convert 7e3 {} 32bpp at base {} pitch {} (fmt {}, from fmt {})",
-                to_32 ? "->" : "<-", base_tiles, pitch_px, uint32_t(format),
-                uint32_t(from->last_format));
+    MANTRA_FRAME_TRACE("convert 7e3 {} 32bpp at base {} pitch {} (fmt {}, from fmt {}, rows {}) for line {}",
+                       to_32 ? "->" : "<-", base_tiles, pitch_px, uint32_t(format),
+                       uint32_t(from->last_format), from->dirty_rows, where.line());
   }
   const VkFormat float_format = VK_FORMAT_R16G16B16A16_SFLOAT;
   const VkFormat bits_format = VK_FORMAT_A2B10G10R10_UNORM_PACK32;
@@ -1575,8 +1575,33 @@ bool NativeCommandProcessor::Resolve() {
   } else if (info.copy_dest_extent_length) {
     const xenos::ColorFormat dest_format = info.copy_dest_info.copy_dest_format;
     const VkFormat dest_host_format = mantra::ResolvedSurfaces::HostFormat(dest_format);
-    mantra::RenderTarget* rt = GetColorTarget(
-        cmd, info.color_original_base, pitch_px, msaa, color_info.color_format, frame);
+    // The raw 10:10:10:2 bits of a 7e3 target (the game decodes them itself):
+    // encoded from the 7e3 image by the copy, instead of converting the whole
+    // target to 32bpp and back. MANTRA_DIRECT_7E3_RESOLVES=0 turns it off.
+    static const bool direct_7e3 = [] {
+      const char* env = std::getenv("MANTRA_DIRECT_7E3_RESOLVES");
+      return !env || *env != '0';
+    }();
+    mantra::RenderTarget* rt = nullptr;
+    bool from_7e3 = false;
+    if (direct_7e3 && msaa == xenos::MsaaSamples::k1X &&
+        mantra::RenderTargetPool::HostColorFormat(color_info.color_format) ==
+            VK_FORMAT_A2B10G10R10_UNORM_PACK32 &&
+        !mantra::RenderTargetPool::IsFloat7e3(color_info.color_format)) {
+      mantra::RenderTarget* wide = render_targets_.FindColor(
+          info.color_original_base, pitch_px, msaa, mantra::RtClass::kColor64);
+      if (wide && mantra::RenderTargetPool::IsFloat7e3(wide->last_format) &&
+          !render_targets_.CounterpartIsNewer(*wide)) {
+        render_targets_.FlushClears(cmd, *wide);
+        wide->last_used_frame = frame;
+        rt = wide;
+        from_7e3 = true;
+      }
+    }
+    if (!rt) {
+      rt = GetColorTarget(cmd, info.color_original_base, pitch_px, msaa, color_info.color_format,
+                          frame);
+    }
     if (dest_host_format == VK_FORMAT_UNDEFINED) {
       ++draw_stats_.unsupported_dest_format;
       MANTRA_WARN_ONCE("resolve to unsupported format {}, skipping", uint32_t(dest_format));
@@ -1633,8 +1658,10 @@ bool NativeCommandProcessor::Resolve() {
         mantra::TransitionImage(vulkan_device_, cmd, surface->image,
                                 VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                                 mantra::kColorAttachmentStage, mantra::kColorAttachmentAccess);
+        if (from_7e3) constants.mode = 1;  // float -> the 7e3 bits
         const VkImageView src_view = render_targets_.GetView(
-            *rt, mantra::RenderTargetPool::HostColorFormat(color_info.color_format));
+            *rt, from_7e3 ? VK_FORMAT_R16G16B16A16_SFLOAT
+                          : mantra::RenderTargetPool::HostColorFormat(color_info.color_format));
         if (src_view &&
             copy_pipelines_.Record(cmd, descriptor_pool, src_view, msaa != xenos::MsaaSamples::k1X,
                                    surface->view, dest_host_format, surface->image.width,

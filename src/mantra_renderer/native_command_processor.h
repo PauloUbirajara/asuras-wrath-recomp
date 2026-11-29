@@ -165,7 +165,8 @@ class NativeCommandProcessor : public CommandProcessor, private mantra::TextureC
   // for, recorded into `cmd` (outside rendering; never submits).
   mantra::RenderTarget* GetColorTarget(VkCommandBuffer cmd, uint32_t base_tiles,
                                        uint32_t pitch_px, xenos::MsaaSamples msaa,
-                                       xenos::ColorRenderTargetFormat format, uint64_t frame);
+                                       xenos::ColorRenderTargetFormat format, uint64_t frame,
+                                       std::source_location where = std::source_location::current());
   void DestroyFrameResources();
 
   // --- Interim draw path ----------------------------------------------------

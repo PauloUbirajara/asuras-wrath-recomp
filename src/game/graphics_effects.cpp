@@ -1,5 +1,6 @@
 #include "graphics_effects.h"
 
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -90,14 +91,20 @@ class Patcher {
       std::string file = String();
       const int32_t sections = I32();
       for (int32_t s = 0; ok_ && s < sections; ++s) {
-        const bool settings = String() == "SystemSettings";
+        const std::string section = String();
+        const bool settings = section == "SystemSettings";
+        const bool streaming = section == "TextureStreaming";
         const int32_t keys = I32();
         for (int32_t k = 0; ok_ && k < keys; ++k) {
           const std::string key = String();
           const size_t value_at = pos_;
           const std::string value = String();
-          if (!ok_ || !settings) continue;
-          const std::string replacement = Replacement(key, value);
+          if (!ok_ || !(settings || streaming)) continue;
+          const std::string replacement =
+              streaming ? (key == "PoolSize" && options_.texture_pool_mb
+                               ? std::to_string(options_.texture_pool_mb)
+                               : std::string())
+                        : Replacement(key, value);
           if (replacement.empty() || replacement == value) continue;
           // Replace the value just copied, in the same encoding (this
           // game's strings are UTF-16).
@@ -184,9 +191,14 @@ class Patcher {
 
 }  // namespace
 
-void ApplyGraphicsEffects(rex::Runtime* runtime, const GraphicsOptions& options,
+void ApplyGraphicsEffects(rex::Runtime* runtime, const GraphicsOptions& settings,
                           uint32_t language) {
   namespace fs = std::filesystem;
+  GraphicsOptions options = settings;
+  // ASURA_TEXTURE_POOL=<MB>: the game's texture streaming pool (160 MB).
+  if (const char* env = std::getenv("ASURA_TEXTURE_POOL"); env && *env) {
+    options.texture_pool_mb = uint16_t(std::strtoul(env, nullptr, 10));
+  }
   if (options.IsDefault() || !runtime) return;
   const fs::path cooked = runtime->game_data_root() / "BCGame" / "CookedXbox360";
   const fs::path cache = asura::ui::GameCacheRoot();
@@ -231,6 +243,10 @@ void ApplyGraphicsEffects(rex::Runtime* runtime, const GraphicsOptions& options,
     if (options.quality[q] == kQualityHigh) continue;
     names += std::string(names.empty() ? "" : ", ") + kGraphicsQualities[q].key + " " +
              kQualityNames[options.quality[q]];
+  }
+  if (options.texture_pool_mb) {
+    names += std::string(names.empty() ? "" : ", ") + "texture pool " +
+             std::to_string(options.texture_pool_mb) + " MB";
   }
   for (size_t e = 0; e < kGraphicsEffectCount; ++e) {
     if (options.effects_off & (1u << e)) {

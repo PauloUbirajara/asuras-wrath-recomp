@@ -216,6 +216,16 @@ RenderTarget* RenderTargetPool::GetDepth(VkCommandBuffer cmd, uint32_t base_tile
   return rt;
 }
 
+RenderTarget* RenderTargetPool::FindColor(uint32_t base_tiles, uint32_t pitch_px,
+                                          xenos::MsaaSamples msaa, RtClass cls) {
+  RtKey key{base_tiles & (xenos::kEdramTileCount - 1), pitch_px, msaa, cls};
+  auto it = targets_.find(key.Hash());
+  if (it == targets_.end() || it->second->image.rscale != ScaleFor(key)) {
+    return nullptr;
+  }
+  return it->second.get();
+}
+
 RenderTarget* RenderTargetPool::FindDepth(uint32_t base_tiles, uint32_t pitch_px,
                                           xenos::MsaaSamples msaa) {
   RtKey key{base_tiles & (xenos::kEdramTileCount - 1), pitch_px, msaa, RtClass::kDepth};

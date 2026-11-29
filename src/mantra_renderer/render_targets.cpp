@@ -775,11 +775,15 @@ ResolvedSurface* ResolvedSurfaces::Get(uint32_t address, uint32_t pitch, uint32_
   surface->height = height;
   surface->format = format;
   surface->depth = depth;
+  // RGBA8 resolves are often sampled as gamma (sRGB) textures.
+  static const VkFormat srgb_pair[] = {VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R8G8B8A8_SRGB};
+  surface->srgb_views = host_format == VK_FORMAT_R8G8B8A8_UNORM;
   if (!CreateTrackedImage(device_, host_format, VK_IMAGE_ASPECT_COLOR_BIT, pitch, height,
                           VK_SAMPLE_COUNT_1_BIT,
                           VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
                               VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
-                          nullptr, 0, surface->image, rscale)) {
+                          surface->srgb_views ? srgb_pair : nullptr,
+                          surface->srgb_views ? 2u : 0u, surface->image, rscale)) {
     MANTRA_ERROR("failed to create a {}x{} resolved surface (format {})", pitch, height,
                  uint32_t(format));
     return nullptr;

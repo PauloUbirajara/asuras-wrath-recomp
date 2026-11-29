@@ -123,7 +123,6 @@ constexpr BindRow kBindRows[] = {
 // The SDK's overlay keys (rex_app.cpp RegisterBind): one key each, no
 // modifiers, active whether or not the keyboard plays.
 constexpr BindRow kOverlayRows[] = {
-    {"Settings overlay", "bind_settings"},
     {"Achievements overlay", "bind_achievements"},
     {"Console", "bind_console"},
     {"Launcher (in game)", "bind_launcher"},
@@ -241,9 +240,10 @@ std::string FlagDefault(std::string_view name) {
 }
 
 // The launcher's default key for a bind: the SDK's, except the performance
-// overlay, which has none (its F3 traces a frame instead).
+// overlay (its F3 traces a frame instead) and the settings overlay (the
+// launcher has the settings), which have none.
 std::string BindDefault(std::string_view name) {
-  if (name == "bind_debug_overlay") return {};
+  if (name == "bind_debug_overlay" || name == "bind_settings") return {};
   return FlagDefault(name);
 }
 
@@ -588,9 +588,12 @@ void ApplyLauncherDefaults(const LauncherSettings& s) {
   for (const auto& [flag, value] : s.binds) SetIfUnset(flag, value);
   // The SDK's performance overlay gets no key (its F3 traces a frame), even
   // from an older launcher.cfg or the config TOML: it would take the key
-  // first (the SDK runs the first bind that matches).
+  // first (the SDK runs the first bind that matches). Nor does its settings
+  // overlay (F4): the launcher has the settings.
   for (auto& entry : rex::cvar::GetRegistry()) {
-    if (entry.name == "bind_debug_overlay" && entry.setter) entry.setter("");
+    if ((entry.name == "bind_debug_overlay" || entry.name == "bind_settings") && entry.setter) {
+      entry.setter("");
+    }
   }
   SetIfUnset("left_stick_deadzone_percentage", std::to_string(s.deadzone_left));
   SetIfUnset("right_stick_deadzone_percentage", std::to_string(s.deadzone_right));
@@ -2952,9 +2955,9 @@ void LauncherDialog::DrawKeyboard(float scale) {
     SaveSettings();
   }
   ImGui::SameLine();
-  HintText(T("In game: %s trace a frame, %s settings, %s achievements, %s console."),
-                      FlagValue("bind_trace").c_str(), FlagValue("bind_settings").c_str(),
-                      FlagValue("bind_achievements").c_str(), FlagValue("bind_console").c_str());
+  HintText(T("In game: %s trace a frame, %s achievements, %s console."),
+                      FlagValue("bind_trace").c_str(), FlagValue("bind_achievements").c_str(),
+                      FlagValue("bind_console").c_str());
 }
 
 void LauncherDialog::ShowAchievements() {

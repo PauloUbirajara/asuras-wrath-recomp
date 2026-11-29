@@ -1374,12 +1374,15 @@ bool TextureCache::CopyFromResolved(Texture& texture, const xenos::xe_gpu_textur
   texture_util::GetSubresourcesFromFetchConstant(fetch, &width_minus_1, &height_minus_1,
                                                  &depth_minus_1, nullptr, nullptr, nullptr,
                                                  nullptr);
-  // Same format and size: sample the surface itself (normalized coordinates
-  // need the exact size). Saves a full-surface copy per resolve.
+  // Same format (or its sRGB view) and size: sample the surface itself
+  // (normalized coordinates need the exact size). Saves a full-surface copy
+  // per resolve.
   // Debug: MANTRA_RESOLVE_COPY=1 always copies.
   static const bool always_copy = std::getenv("MANTRA_RESOLVE_COPY") != nullptr;
   if (!always_copy && texture.dimension == k2D && !texture.stacked &&
-      surface->image.format == texture.format && surface->image.width == width_minus_1 + 1 &&
+      (surface->image.format == texture.format ||
+       (surface->srgb_views && texture.format == VK_FORMAT_R8G8B8A8_SRGB)) &&
+      surface->image.width == width_minus_1 + 1 &&
       surface->image.height == height_minus_1 + 1) {
     const bool readable = surface->image.layout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL &&
                           !(surface->image.access & ~VK_ACCESS_SHADER_READ_BIT);
@@ -1464,6 +1467,19 @@ bool TextureCache::CopyFromResolved(Texture& texture, const xenos::xe_gpu_textur
                      std::min(HostSize(texture.height, s), surface->image.host_height - src_y), 1};
   }
   ++stats_.resolved_copies;
+  {
+    // Debug log: which resolves are copied, not sampled in place, and why (rate-limited).
+    static std::unordered_map<uint32_t, uint32_t> copies_logged;
+    if ((copies_logged[address]++ % 1000) == 0) {
+      MANTRA_DEBUG("resolve copy {:08X}: surface fmt {} {}x{} (host {}x{}){}, texture fmt {} {}x{}x{} "
+                   "dim {}{} ({} copies)",
+                   address, uint32_t(surface->image.format), surface->image.width,
+                   surface->image.height, surface->image.host_width, surface->image.host_height,
+                   surface->depth ? " depth" : "", uint32_t(texture.format), texture.width,
+                   texture.height, texture.depth, uint32_t(texture.dimension),
+                   texture.stacked ? " stacked" : "", copies_logged[address]);
+    }
+  }
   cmd_copy_image_(cmd, surface->image.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                      texture.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, region_count, regions);
   barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
@@ -1486,6 +1502,7 @@ VkImageView TextureCache::GetSurfaceView(ResolvedSurface& surface, const Texture
   uint32_t key = swizzle & 0xFFF;
   for (uint32_t i = 0; i < 4; ++i) key |= uint32_t(texture.channels[i] & 7) << (12 + i * 3);
   key |= uint32_t(texture.component_count & 7) << 24;
+  key |= uint32_t(texture.format != surface.image.format) << 27;  // the sRGB view
   if (auto it = surface.sample_views.find(key); it != surface.sample_views.end()) {
     return it->second;
   }

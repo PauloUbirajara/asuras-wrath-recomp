@@ -264,7 +264,7 @@ The launcher opens first:
 | **Report an issue** | Frame traces, logs, and one `.zip` with what a bug report needs |
 | **About** | Version and system details (*Copy*) |
 
-**Play** starts the game; **Esc** in game opens the launcher over it (*Resume*, or *Restart* for settings that need it). Keys (rebindable in *Controls > Keyboard*): F3 trace a frame, F4 settings, F7 achievements, `` ` `` console.
+**Play** starts the game; **Esc** in game opens the launcher over it (*Resume*, or *Restart* for settings that need it). Keys (rebindable in *Controls > Keyboard*): F3 trace a frame, F7 achievements, `` ` `` console.
 
 The launcher's fonts and achievement icons come from your game files, cached in the *Files folder*. Before a game folder is set it uses Noto Serif from `assets/ui` (SIL Open Font License, `assets/ui/OFL.txt`); `NotoSerifJP-Launcher.awf` holds the Japanese characters of the launcher's text (rerun `tools/make_launcher_font.py` after adding Japanese text).
 
@@ -328,7 +328,7 @@ asura_wrath --log_file=out/run.log
 
 Without `--log_file`, each start writes `logs/asura_wrath_recomp_NNN.log` in the *Files folder* when one is set, else next to the executable (or under the user data folder if that isn't writable), and the game started by Play writes `asura_wrath_recomp_NNN.game.log` beside it, with the same number. With `--log_file=out/run.log`, the game's log is `out/run-game.log`. **Game data > Logs** lists them, newest first.
 
-At the default `info` level the renderer logs a `frame times` line every 5 seconds and a `hitch:` line for slow frames; the other periodic stats (`cpu:`, shaders, pipelines, textures, draw census) need `--log_level=debug` or *Detailed logs*. Frame traces go to `<Files folder>/traces/` (`MANTRA_TRACE_DIR` to override). `MANTRA_*` environment variables (traces, captures, per-frame stats) are documented where they are read in `src/mantra_renderer/`.
+At the default `info` level the renderer logs a `frame times` line every 5 seconds and a `hitch:` line for slow frames; the other periodic stats (`cpu:`, shaders, pipelines, textures, draw census) need `--log_level=debug` or *Detailed logs*. Frame traces go to `<Files folder>/traces/` (`MANTRA_TRACE_DIR` to override). `MANTRA_*` environment variables (traces, captures, per-frame stats) are documented where they are read in `src/mantra_renderer/`. Two game-side debug switches: `ASURA_TEXTURE_POOL=<MB>` sets UE3's texture streaming pool (the game's is 160), and `ASURA_MEMORY_LOG=<seconds>` logs the free guest memory at that interval.
 
 ---
 

@@ -2647,8 +2647,8 @@ void NativeCommandProcessor::EndFrameTiming() {
   const uint64_t modules = shader_stats_.modules;
   const uint64_t texture_bytes = texture_cache_.stats().load_bytes;
   const auto& tcs = texture_cache_.stats();
-  const uint64_t texture_ns[5] = {tcs.load_ns, tcs.watch_ns, tcs.hash_ns, tcs.swap_ns,
-                                  tcs.untile_ns};
+  const uint64_t texture_ns[6] = {tcs.load_ns,   tcs.watch_ns,  tcs.hash_ns,
+                                  tcs.swap_ns,   tcs.untile_ns, tcs.staging_wait_ns};
   const uint64_t buffer_bytes = buffer_cache_.stats().upload_bytes;
   const uint64_t vertex_bytes = guest_draw_stats_.vertex_bytes;
   const uint64_t expand_ns = guest_draw_stats_.expand_ns;
@@ -2676,7 +2676,7 @@ void NativeCommandProcessor::EndFrameTiming() {
       MANTRA_DEBUG("hitch: swap {} took {:.1f} ms (fence waits {:.1f}, draws {:.1f}, resolves "
                   "{:.1f}, swap {:.1f}, other {:.1f}; gpu thread busy {:.1f}); new pipelines {}, "
                   "shader modules {}, texture loads {:.1f} MB in {:.1f} ms (watch {:.1f}, hash "
-                  "{:.1f}, swap {:.1f}, untile {:.1f}), buffer uploads {:.1f} MB, "
+                  "{:.1f}, swap {:.1f}, untile {:.1f}, staging wait {:.1f}), buffer uploads {:.1f} MB, "
                   "vertex data {:.1f} MB (decoding {:.1f} ms); draw phases: textures {:.1f}, geometry "
                   "{:.1f}, constants {:.1f}, targets {:.1f}, pipelines {:.1f}, memexport {:.1f}, "
                   "fills {:.1f}, rest {:.1f}{}{}",
@@ -2686,7 +2686,7 @@ void NativeCommandProcessor::EndFrameTiming() {
                   (texture_bytes - t.texture_bytes) / 1048576.0,
                   ms(texture_ns[0] - t.texture_ns[0]), ms(texture_ns[1] - t.texture_ns[1]),
                   ms(texture_ns[2] - t.texture_ns[2]), ms(texture_ns[3] - t.texture_ns[3]),
-                  ms(texture_ns[4] - t.texture_ns[4]),
+                  ms(texture_ns[4] - t.texture_ns[4]), ms(texture_ns[5] - t.texture_ns[5]),
                   (buffer_bytes - t.buffer_bytes) / 1048576.0,
                   (vertex_bytes - t.vertex_bytes) / 1048576.0, ms(expand_ns - t.expand_ns),
                   ms(t.phase_ns[0]), ms(t.phase_ns[1]), ms(t.phase_ns[2]), ms(t.phase_ns[3]),
@@ -2805,15 +2805,16 @@ void NativeCommandProcessor::ReportSwapStats() {
               bc.not_cacheable, bc.volatile_skips, bc.resets);
   const auto& tc = texture_cache_.stats();
   MANTRA_DEBUG("textures: {} cached, {} samplers; {} loads ({} after CPU writes, {:.1f} MB), "
+              "{} CPU writes left the data unchanged, "
               "{} at lower resolution, {} from resolves ({} sampled directly, {} copies, {} not copyable), {} unsupported, {} failed; {} volatile "
               "({} hashes); descriptor sets {} ({} reused); loads took {:.0f} ms (watch {:.0f}, "
-              "hash {:.0f}, swap {:.0f}, untile {:.0f})",
+              "hash {:.0f}, swap {:.0f}, untile {:.0f}, staging wait {:.0f})",
               texture_cache_.size(), texture_cache_.sampler_count(), tc.loads, tc.reloads,
-              tc.load_bytes / 1048576.0, tc.halved, tc.resolved_binds, tc.resolved_direct, tc.resolved_copies,
+              tc.load_bytes / 1048576.0, tc.unchanged_writes, tc.halved, tc.resolved_binds, tc.resolved_direct, tc.resolved_copies,
               tc.resolve_mismatches, tc.unsupported, tc.failures,
               tc.volatile_marks, tc.volatile_hashes, g.texture_sets, g.texture_sets_reused,
               tc.load_ns / 1e6, tc.watch_ns / 1e6, tc.hash_ns / 1e6, tc.swap_ns / 1e6,
-              tc.untile_ns / 1e6);
+              tc.untile_ns / 1e6, tc.staging_wait_ns / 1e6);
   LogGpuMemory(false);
   swap_stats_.last_report_time = now;
   swap_stats_.swaps_at_last_report = swap_stats_.swaps;

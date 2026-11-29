@@ -29,6 +29,8 @@
 #include <rex/graphics/xenos.h>
 #include <rex/ui/vulkan/api.h>
 
+#include "worker_pool.h"
+
 namespace rex::ui::vulkan {
 class VulkanDevice;
 }
@@ -69,6 +71,7 @@ class TextureCache {
   struct Stats {
     uint64_t loads = 0;           // textures (re)loaded from guest memory
     uint64_t reloads = 0;         // of those, after a CPU write
+    uint64_t unchanged_writes = 0;  // CPU writes that left the data as it was (no reload)
     uint64_t load_bytes = 0;      // guest bytes read
     uint64_t resolved_binds = 0;  // bound from a resolved surface
     uint64_t resolved_direct = 0;  // of those, sampling the surface itself
@@ -83,6 +86,7 @@ class TextureCache {
     uint64_t evicted_bytes = 0;
     // Time spent in loads from guest memory (whole load, and its steps).
     uint64_t load_ns = 0, watch_ns = 0, hash_ns = 0, swap_ns = 0, untile_ns = 0;
+    uint64_t staging_wait_ns = 0;  // allocating staging (may wait for the GPU)
   };
 
   bool Initialize(const rex::ui::vulkan::VulkanDevice* device, BufferCache* watcher,
@@ -225,6 +229,12 @@ class TextureCache {
   // Untiled levels, built in cached memory and copied to staging in one go
   // (staging is write-combined: small scattered writes to it are slow).
   std::vector<uint8_t> untiled_;
+  // Helpers for swapping / untiling / decoding large loads
+  // (MANTRA_TEXTURE_THREADS; 0 = render thread only).
+  WorkerPool workers_;
+  // MANTRA_TEXTURE_RELOAD_HASH=0: reload on every CPU write, even when the
+  // data hashes the same (for comparison).
+  bool reload_hash_ = true;
   uint64_t unsupported_logged_ = 0;  // guest formats already reported
   Stats stats_;
 };

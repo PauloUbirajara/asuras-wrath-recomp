@@ -1,5 +1,6 @@
 #include "frame_rate.h"
 
+#include "cutscene_bars.h"
 #include "script_frame_scale.h"
 
 #include <atomic>
@@ -98,6 +99,7 @@ void StartFrameRateHook(rex::Runtime* runtime) {
         REXLOG_INFO("Frame rate limit: hooked GetMaxTickRate at {:08X} (GEngine {:08X})", function,
                     engine);
         StartScriptFrameScale(runtime);
+        StartCutsceneBars(runtime);
         return;
       }
       std::this_thread::sleep_for(std::chrono::milliseconds(100));

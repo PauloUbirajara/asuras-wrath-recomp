@@ -17,7 +17,8 @@ layout(push_constant) uniform PushConstants {
   float scale;
   // Per output component: 0-3 = source component, 4 = 0.0, 5 = 1.0.
   uvec4 swizzle;
-  // 0 = plain copy, 1 = float -> 7e3 bits as 10:10:10:2 unorm,
+  // 0 = plain copy, 1 = float -> 7e3 bits as 10:10:10:2 unorm (then scale and
+  // swizzle),
   // 2 = 10:10:10:2 unorm holding 7e3 bits -> float.
   uint mode;
   // Source pixels per destination pixel; bilinear when linear != 0.
@@ -40,6 +41,12 @@ vec3 Float7e3To32(uvec3 f10) {
   return mix(normal, denormal, equal(e, uvec3(0u)));
 }
 
+// A 7e3 color as the 10:10:10:2 unorm its EDRAM bits read as (then scaled
+// and swizzled like any copy: a resolve of those bits).
+vec4 Bits7e3(vec4 value) {
+  return vec4(vec3(Float32To7e3(value.rgb)) / 1023.0, round(clamp(value.a, 0.0, 1.0) * 3.0) / 3.0);
+}
+
 layout(location = 0) out vec4 out_color;
 
 void main() {
@@ -56,10 +63,7 @@ void main() {
     vec4 t00 = texelFetch(src_texture, a, 0), t10 = texelFetch(src_texture, ivec2(b.x, a.y), 0);
     vec4 t01 = texelFetch(src_texture, ivec2(a.x, b.y), 0), t11 = texelFetch(src_texture, b, 0);
     vec4 value = mix(mix(t00, t10, f.x), mix(t01, t11, f.x), f.y);
-    if (pc.mode == 1u) {
-      out_color = vec4(vec3(Float32To7e3(value.rgb)) / 1023.0, clamp(value.a, 0.0, 1.0));
-      return;
-    }
+    if (pc.mode == 1u) value = Bits7e3(value);
     value *= pc.scale;
     float lc[6] = float[6](value.r, value.g, value.b, value.a, 0.0, 1.0);
     out_color = vec4(lc[pc.swizzle.x], lc[pc.swizzle.y], lc[pc.swizzle.z], lc[pc.swizzle.w]);
@@ -79,10 +83,7 @@ void main() {
 #else
   vec4 value = texelFetch(src_texture, coord, 0);
 #endif
-  if (pc.mode == 1u) {
-    out_color = vec4(vec3(Float32To7e3(value.rgb)) / 1023.0, clamp(value.a, 0.0, 1.0));
-    return;
-  }
+  if (pc.mode == 1u) value = Bits7e3(value);
   if (pc.mode == 2u) {
     out_color = vec4(Float7e3To32(uvec3(round(clamp(value.rgb, 0.0, 1.0) * 1023.0))), value.a);
     return;

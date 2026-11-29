@@ -166,7 +166,7 @@ class AsuraWrathApp : public rex::ReXApp {
     asura::ui::SetLogLocation(log_dir_, file);
   }
   void OnPreSetup(rex::RuntimeConfig& config) override {
-    // Default to the in-repo mantra renderer; --gpu_plugin=xenos overrides.
+    // The in-repo mantra renderer, the only one built.
     if (config.gpu_plugin.empty()) {
       config.gpu_plugin = "mantra";
     }
@@ -309,7 +309,30 @@ class AsuraWrathApp : public rex::ReXApp {
     asura::game::ApplyButtonPrompts(runtime(), launcher_settings_.button_prompts);
     asura::game::FixGameToc(runtime());  // after all the replacements
     UseProfileAchievements();
+    StartMemoryLog();
   }
+  // Debug: ASURA_MEMORY_LOG=<seconds> logs the guest's free physical memory
+  // (of 512 MB) that often, with the lowest seen.
+  void StartMemoryLog() {
+    const char* env = std::getenv("ASURA_MEMORY_LOG");
+    if (!env || !*env || !runtime() || !runtime()->memory() || memory_log_.joinable()) return;
+    const int seconds = std::max(1, std::atoi(env));
+    auto* heap = runtime()->memory()->GetPhysicalHeap();
+    memory_log_ = asura::StopThread([heap, seconds](asura::StopToken stop) {
+      uint64_t lowest = UINT64_MAX;
+      int waited = 0;
+      while (!stop.stop_requested()) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        if (++waited < seconds * 10) continue;
+        waited = 0;
+        const uint64_t free = uint64_t(heap->unreserved_page_count()) * heap->page_size();
+        lowest = std::min(lowest, free);
+        REXLOG_INFO("Guest physical memory free: {:.1f} MB (lowest {:.1f} MB)",
+                    free / 1048576.0, lowest / 1048576.0);
+      }
+    });
+  }
+  asura::StopThread memory_log_;
   // Achievement unlocks in the profile's folder, next to its saves
   // (game_assets.h ProfileAchievementFile), as on the console: deleting the
   // profile resets them. The SDK's shared file is moved there the first time.

@@ -5,6 +5,14 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <utility>
+
+#if !defined(_WIN32)
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 #include "mantra_log.h"
 #include "shader_key.h"
@@ -20,34 +28,91 @@ std::filesystem::path ShaderCache::DefaultPath() {
   return base.empty() ? base : base / "mantra_shaders.mshc";
 }
 
+ShaderCache::~ShaderCache() { Release(); }
+
+ShaderCache& ShaderCache::operator=(ShaderCache&& other) noexcept {
+  if (this == &other) return *this;
+  Release();
+  buffer_ = std::move(other.buffer_);
+  mapping_ = std::exchange(other.mapping_, nullptr);
+  mapping_size_ = std::exchange(other.mapping_size_, 0);
+  bytes_ = std::exchange(other.bytes_, nullptr);
+  size_ = std::exchange(other.size_, 0);
+  version_ = std::exchange(other.version_, 0);
+  entries_ = std::move(other.entries_);
+  blobs_ = std::exchange(other.blobs_, nullptr);
+  blobs_size_ = std::exchange(other.blobs_size_, 0);
+  by_exact_ = std::move(other.by_exact_);
+  by_normalized_ = std::move(other.by_normalized_);
+  other.entries_.clear();
+  other.by_exact_.clear();
+  other.by_normalized_.clear();
+  return *this;
+}
+
+void ShaderCache::Release() {
+#if !defined(_WIN32)
+  if (mapping_) munmap(mapping_, mapping_size_);
+#endif
+  mapping_ = nullptr;
+  mapping_size_ = 0;
+  buffer_.clear();
+  buffer_.shrink_to_fit();
+  bytes_ = nullptr;
+  size_ = 0;
+  blobs_ = nullptr;
+  blobs_size_ = 0;
+}
+
 bool ShaderCache::Load(const std::filesystem::path& path) {
   using namespace shader_cache;
   entries_.clear();
   by_exact_.clear();
   by_normalized_.clear();
+  Release();
 
-  std::ifstream file(path, std::ios::binary | std::ios::ate);
-  if (!file) {
-    return false;
+#if !defined(_WIN32)
+  if (const int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC); fd >= 0) {
+    struct stat st {};
+    if (fstat(fd, &st) == 0 && st.st_size > 0) {
+      void* mapping = mmap(nullptr, size_t(st.st_size), PROT_READ, MAP_PRIVATE, fd, 0);
+      if (mapping != MAP_FAILED) {
+        // Shaders are looked up one at a time, all over the file.
+        madvise(mapping, size_t(st.st_size), MADV_RANDOM);
+        mapping_ = mapping;
+        mapping_size_ = size_ = size_t(st.st_size);
+        bytes_ = static_cast<const uint8_t*>(mapping);
+      }
+    }
+    close(fd);
   }
-  // One read: the cache is hundreds of MB, and a byte-wise copy took seconds.
-  const std::streamoff length = file.tellg();
-  if (length < 0) {
-    return false;
-  }
-  data_.resize(size_t(length));
-  file.seekg(0);
-  if (!file.read(reinterpret_cast<char*>(data_.data()), length)) {
-    data_.clear();
-    return false;
+#endif
+  if (!bytes_) {
+    std::ifstream file(path, std::ios::binary | std::ios::ate);
+    if (!file) {
+      return false;
+    }
+    // One read: the cache is hundreds of MB, and a byte-wise copy took seconds.
+    const std::streamoff length = file.tellg();
+    if (length < 0) {
+      return false;
+    }
+    buffer_.resize(size_t(length));
+    file.seekg(0);
+    if (!file.read(reinterpret_cast<char*>(buffer_.data()), length)) {
+      buffer_.clear();
+      return false;
+    }
+    bytes_ = buffer_.data();
+    size_ = buffer_.size();
   }
 
   CacheHeader header;
-  if (data_.size() < sizeof(header)) {
+  if (size_ < sizeof(header)) {
     MANTRA_WARN("shader cache {} is truncated", path.string());
     return false;
   }
-  std::memcpy(&header, data_.data(), sizeof(header));
+  std::memcpy(&header, bytes_, sizeof(header));
   if (std::memcmp(header.magic, kMagic, 4) || header.version < kMinVersion || header.version > kVersion) {
     MANTRA_WARN("shader cache {} has an unknown format (version {}); rerun mantra_shadergen",
                 path.string(), header.version);
@@ -55,15 +120,15 @@ bool ShaderCache::Load(const std::filesystem::path& path) {
   }
   version_ = header.version;
   const size_t table_end = sizeof(header) + size_t(header.entry_count) * sizeof(CacheEntry);
-  if (table_end > data_.size()) {
+  if (table_end > size_) {
     MANTRA_WARN("shader cache {} is truncated", path.string());
     return false;
   }
   entries_.resize(header.entry_count);
-  std::memcpy(entries_.data(), data_.data() + sizeof(header),
+  std::memcpy(entries_.data(), bytes_ + sizeof(header),
               entries_.size() * sizeof(CacheEntry));
-  blobs_ = data_.data() + table_end;
-  blobs_size_ = data_.size() - table_end;
+  blobs_ = bytes_ + table_end;
+  blobs_size_ = size_ - table_end;
 
   for (size_t i = 0; i < entries_.size(); ++i) {
     const CacheEntry& e = entries_[i];

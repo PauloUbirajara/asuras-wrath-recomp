@@ -112,6 +112,7 @@ open class LauncherActivity : AppCompatActivity() {
         GRAPHICS(R.id.section_graphics, R.string.section_graphics),
         ENHANCEMENTS(R.id.section_enhancements, R.string.section_enhancements),
         GPU(R.id.section_gpu, R.string.gpu_driver),  // Android only; listed where GpuDrivers.supported
+        BACKUP(R.id.section_backup, R.string.section_backup),
     }
 
     private enum class Page(val menu: Int, val title: Int, val sections: List<Section>, val view: Int = 0) {
@@ -119,7 +120,7 @@ open class LauncherActivity : AppCompatActivity() {
             listOf(Section.FOLDERS, Section.DLC, Section.SHADERS, Section.SAVES, Section.PROGRESS)),
         CONTROLS(R.id.menu_controls, R.string.page_controls, listOf(Section.TEST, Section.CONTROLLER, Section.SETUP, Section.TOUCH, Section.TOUCH_LAYOUT)),
         ACHIEVEMENTS(R.id.menu_achievements, R.string.page_achievements, emptyList(), R.id.page_achievements),
-        SETTINGS(R.id.menu_settings, R.string.page_settings, listOf(Section.SYSTEM, Section.DISPLAY, Section.GRAPHICS, Section.ENHANCEMENTS, Section.GPU)),
+        SETTINGS(R.id.menu_settings, R.string.page_settings, listOf(Section.SYSTEM, Section.DISPLAY, Section.GRAPHICS, Section.ENHANCEMENTS, Section.GPU, Section.BACKUP)),
         REPORT(R.id.menu_report, R.string.page_report, listOf(Section.REPORT, Section.LOGS, Section.TRACES)),
         ABOUT(R.id.menu_about, R.string.page_about, emptyList(), R.id.page_about),
     }
@@ -155,6 +156,13 @@ open class LauncherActivity : AppCompatActivity() {
     }
     private val pickDriver = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(::installDriver)
+    }
+    private val exportSettingsTo = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        uri?.let(::exportSettings)
+    }
+    private val importSettingsFrom = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let(::importSettings)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -224,7 +232,10 @@ open class LauncherActivity : AppCompatActivity() {
         super.onResume()
         ShaderBuildService.listener = { status ->
             showShaderBuild(status)
-            if (status.state != ShaderBuildService.State.RUNNING) refresh()
+            if (status.state != ShaderBuildService.State.RUNNING) {
+                refresh()
+                playIfBuilt(status)
+            }
         }
         DlcInstallService.listener = { status ->
             showDlcInstall(status)
@@ -232,10 +243,11 @@ open class LauncherActivity : AppCompatActivity() {
                 if (section == Section.DLC) refreshDlc()
                 summaries[Section.DLC]?.text = summary(Section.DLC)
                 // Added content brings shaders of its own: add them to the
-                // cache now (once per install; the status stays as it ended).
+                // cache now when Game data › DLC asks for it (once per install;
+                // the status stays as it ended).
                 if (status !== dlcHandled && status.installed > 0) {
                     dlcHandled = status
-                    if (dlcShadersMissing() && ShaderBuildService.status.state != ShaderBuildService.State.RUNNING) {
+                    if (config.bool("dlc_shaders", false) && dlcShadersMissing() && ShaderBuildService.status.state != ShaderBuildService.State.RUNNING) {
                         buildShaders(fresh = false, update = true)
                     }
                 }
@@ -258,6 +270,8 @@ open class LauncherActivity : AppCompatActivity() {
         config = LauncherConfig.load(folders.config)
         applyLanguage()
         refresh()
+        // The build may have ended while the launcher was in the background.
+        playIfBuilt(ShaderBuildService.status)
         val restart = folders.restartRequest
         if (!inGame && restart.isFile) {
             val what = restart.readText().trim()
@@ -483,6 +497,7 @@ open class LauncherActivity : AppCompatActivity() {
             getString(aspectNames.getValue(config["aspect"] ?: "fit")))
         Section.GRAPHICS -> graphicsSummary()
         Section.GPU -> currentDriverLabel()
+        Section.BACKUP -> getString(R.string.summary_backup)
         Section.ENHANCEMENTS -> config.int("fps_cap", 30).let {
             getString(R.string.summary_enhancements, if (it == 0) getString(R.string.fps_unlimited) else it.toString())
         }
@@ -1633,6 +1648,12 @@ open class LauncherActivity : AppCompatActivity() {
         showLanguageCredit()
 
         findViewById<Button>(R.id.gpu_driver_choose).setOnClickListener { chooseDriver() }
+        findViewById<Button>(R.id.backup_export).setOnClickListener {
+            exportSettingsTo.launch("asura_wrath_settings.cfg")
+        }
+        findViewById<Button>(R.id.backup_import).setOnClickListener {
+            importSettingsFrom.launch(arrayOf("*/*"))
+        }
         findViewById<Button>(R.id.gpu_driver_install).setOnClickListener {
             pickDriver.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
         }
@@ -1727,6 +1748,13 @@ open class LauncherActivity : AppCompatActivity() {
                 save()
             }
         }
+        // Texture resolution (read when the game starts): auto, full or half.
+        for ((key, id) in textureResolutionRows) {
+            findViewById<Chip>(id).setOnClickListener {
+                config["texture_resolution"] = key
+                save()
+            }
+        }
         // Wide screens: a radio list, each option with its ⓘ (tap: the tooltip).
         for ((key, ids) in aspectRows) {
             findViewById<RadioButton>(ids.first).setOnClickListener {
@@ -1766,7 +1794,8 @@ open class LauncherActivity : AppCompatActivity() {
 
     // Switch -> launcher.cfg key, and the native launcher's default.
     private val switches = listOf(
-        R.id.show_fps to "show_fps", R.id.skip_intro to "skip_intro",
+        R.id.show_fps to "show_fps", R.id.skip_intro to "skip_intro", R.id.dlc_shaders to "dlc_shaders",
+        R.id.no_letterbox to "no_letterbox",
         R.id.toasts to "toasts", R.id.detailed_logs to "detailed_logs", R.id.report_detailed_logs to "detailed_logs", R.id.log_files to "log_files", R.id.trace_picture to "trace_picture",
         // Effects (src/game/graphics_effects.h kGraphicsEffects: the same keys).
         R.id.fx_bloom to "fx_bloom", R.id.fx_depth_of_field to "fx_depth_of_field",
@@ -1785,7 +1814,7 @@ open class LauncherActivity : AppCompatActivity() {
     private fun turboSet(): Set<String> =
         (config["turbo"] ?: "").split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
     private val switchDefaults = mapOf(
-        "show_fps" to false, "skip_intro" to false, "toasts" to true, "detailed_logs" to false, "log_files" to true, "trace_picture" to true,
+        "show_fps" to false, "skip_intro" to false, "no_letterbox" to false, "dlc_shaders" to false, "toasts" to true, "detailed_logs" to false, "log_files" to true, "trace_picture" to true,
         "fx_bloom" to true, "fx_depth_of_field" to true, "fx_motion_blur" to true, "fx_radial_blur" to true,
         "fx_ambient_occlusion" to true, "fx_light_shafts" to true, "fx_lens_flares" to true,
         "fx_distortion" to true, "touch_show" to true, "touch_hide_with_pad" to true,
@@ -1831,6 +1860,13 @@ open class LauncherActivity : AppCompatActivity() {
     }
     private val fpsCornerChips = listOf(R.id.fps_corner_0, R.id.fps_corner_1, R.id.fps_corner_2, R.id.fps_corner_3)
     private val fpsChips = listOf(R.id.fps_30 to 30, R.id.fps_60 to 60, R.id.fps_120 to 120, R.id.fps_unlimited to 0)
+    private val textureResolutionRows = mapOf(
+        "auto" to R.id.texture_resolution_auto,
+        "full" to R.id.texture_resolution_full,
+        "half" to R.id.texture_resolution_half,
+        "quarter" to R.id.texture_resolution_quarter,
+        "eighth" to R.id.texture_resolution_eighth,
+    )
     private val aspectRows = mapOf(
         "fit" to (R.id.aspect_fit to R.id.aspect_fit_info),
         "fill" to (R.id.aspect_fill to R.id.aspect_fill_info),
@@ -2027,6 +2063,10 @@ open class LauncherActivity : AppCompatActivity() {
             showScreenPadding(padding)
             val aspect = config["aspect"]?.takeIf { it in aspectRows } ?: "fit"
             for ((key, ids) in aspectRows) findViewById<RadioButton>(ids.first).isChecked = key == aspect
+            val textureResolution = config["texture_resolution"]?.takeIf { it in textureResolutionRows } ?: "auto"
+            for ((key, id) in textureResolutionRows) {
+                findViewById<Chip>(id).isChecked = key == textureResolution
+            }
             for ((id, key) in switches) {
                 findViewById<MaterialSwitch>(id).isChecked = config.bool(key, switchDefaults.getValue(key))
             }
@@ -2157,7 +2197,7 @@ open class LauncherActivity : AppCompatActivity() {
             .show()
     }
 
-    // As the desktop's NeedsRestart, and the game folder and language the
+    // As the desktop's NeedsRestart (no_letterbox included), and the game folder and language the
     // game runs with: these apply at the next start.
     private fun restartNeeded(): Boolean {
         val start = GameActivity.startConfig ?: return false
@@ -2166,6 +2206,7 @@ open class LauncherActivity : AppCompatActivity() {
             start.int("language", 1) != config.int("language", 1) ||
             (start["game_data"] ?: "") != (config["game_data"] ?: "") ||
             (start["gpu_driver"] ?: "") != (config["gpu_driver"] ?: "") ||
+            start.bool("no_letterbox", false) != config.bool("no_letterbox", false) ||
             switches.any { (_, key) ->
                 key.startsWith("fx_") && start.bool(key, true) != config.bool(key, true)
             } ||
@@ -2231,15 +2272,36 @@ open class LauncherActivity : AppCompatActivity() {
             config["game_data"] = game.absolutePath
             config.save()
         }
-        if (shaderState(folders.shaderCache(config)).first != ShaderState.READY) {
+        // Without the cache nothing is drawn (a shader missing from it isn't
+        // built in game): build it first, then the game starts by itself.
+        val state = shaderState(folders.shaderCache(config)).first
+        if (state != ShaderState.READY) {
             MaterialAlertDialogBuilder(this)
-                .setMessage(R.string.shaders_needed)
-                .setPositiveButton(R.string.play_anyway) { _, _ -> startGame() }
+                .setMessage(R.string.shaders_needed_build)
+                .setPositiveButton(R.string.build_and_play) { _, _ ->
+                    playAfterBuild = true
+                    // An outdated or unknown cache is rebuilt from the start.
+                    buildShaders(fresh = state != ShaderState.MISSING)
+                    showPage(Page.GAME, Section.SHADERS)
+                }
                 .setNegativeButton(R.string.cancel, null)
                 .show()
             return
         }
         startGame()
+    }
+
+    /** Play asked for the shader build: start the game when it's done. */
+    private var playAfterBuild = false
+
+    private fun playIfBuilt(status: ShaderBuildService.Status) {
+        if (!playAfterBuild || status.state == ShaderBuildService.State.RUNNING) return
+        playAfterBuild = false
+        if (status.state == ShaderBuildService.State.DONE && !inGame &&
+            shaderState(folders.shaderCache(config)).first == ShaderState.READY
+        ) {
+            startGame()
+        }
     }
 
     private fun startGame() {
@@ -2248,10 +2310,77 @@ open class LauncherActivity : AppCompatActivity() {
 
     private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
 
+    // --- Settings › Backup -------------------------------------------------------
+
+    /** launcher.cfg as it is now, to a file the user picked. */
+    private fun exportSettings(uri: Uri) {
+        try {
+            config.save()
+            contentResolver.openOutputStream(uri, "wt")?.use { it.write(folders.config.readBytes()) }
+                ?: throw java.io.IOException("no stream")
+            toast(getString(R.string.backup_exported))
+        } catch (e: Exception) {
+            Log.e(AppFolders.TAG, "exporting the settings failed", e)
+            toast(getString(R.string.backup_failed))
+        }
+    }
+
+    /**
+     * A launcher.cfg from this or another device (desktop files are the same
+     * format; keys one side doesn't know are ignored there). This device's
+     * folders, GPU and window keys stay as they are: another device's would
+     * point at folders or a GPU this one doesn't have. Keys the file lacks
+     * keep their current values.
+     */
+    private fun importSettings(uri: Uri) {
+        val lines = try {
+            contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                ?.takeIf { it.size < (1 shl 20) }  // not a settings file anyway
+                ?.toString(Charsets.UTF_8)?.lines()?.filter { it.isNotEmpty() }
+        } catch (e: Exception) {
+            Log.e(AppFolders.TAG, "reading the settings failed", e)
+            null
+        }
+        if (lines == null || lines.firstOrNull()?.startsWith(SETTINGS_HEADER) != true) {
+            toast(getString(R.string.backup_not_settings))
+            return
+        }
+        // The file's settings over the current ones: what it doesn't have (a
+        // desktop file has no touch layout) stays as it is.
+        fun key(line: String) = if (line.startsWith("#")) "" else line.substringBefore('=', "")
+        // The folders come along when they exist on this device (a backup of
+        // this phone, or the same layout).
+        fun folderHere(line: String) =
+            key(line) in FOLDER_KEYS && line.substringAfter('=').let { it.isNotEmpty() && File(it).isDirectory }
+        val imported = lines.drop(1).filter { key(it).isNotEmpty() && (key(it) !in DEVICE_KEYS || folderHere(it)) }
+            .map(::key).toSet()
+        val current = folders.config.takeIf { it.isFile }?.readLines()?.filter { it.isNotEmpty() } ?: emptyList()
+        val merged = (listOf(SETTINGS_HEADER) +
+            current.filter { key(it).isNotEmpty() && key(it) !in imported } +
+            lines.drop(1).filter { key(it).isNotEmpty() && key(it) in imported }).toMutableList()
+        try {
+            folders.config.writeText(merged.joinToString("\n", postfix = "\n"))
+        } catch (e: Exception) {
+            Log.e(AppFolders.TAG, "writing the settings failed", e)
+            toast(getString(R.string.backup_failed))
+            return
+        }
+        config = LauncherConfig.load(folders.config)
+        toast(getString(R.string.backup_imported))
+        applyLanguage()
+        recreate()  // every page shows the new values
+    }
+
     companion object {
         private const val KEY_PAGE = "page"
         private const val KEY_SECTION = "section"
         private val QUALITY_LEVELS = listOf("off", "low", "medium", "high", "ultra")
         private const val FPS_UNLIMITED_SLOT = 245  // the frame rate slider's far end
+        // Settings › Backup: a settings file's first line (LauncherConfig,
+        // LauncherSettings::Serialize), and the keys an import leaves alone.
+        private const val SETTINGS_HEADER = "# Asura's Wrath Recompiled launcher settings"
+        private val DEVICE_KEYS = setOf("game_data", "data_folder", "gpu", "gpu_driver", "window",
+            "monitor", "fullscreen", "exclusive")
+        private val FOLDER_KEYS = setOf("game_data", "data_folder")
     }
 }

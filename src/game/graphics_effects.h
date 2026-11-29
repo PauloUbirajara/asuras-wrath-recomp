@@ -78,6 +78,8 @@ struct GraphicsOptions {
   uint32_t effects_off = 0;  // bit n = kGraphicsEffects[n] turned off
   uint8_t quality[kGraphicsQualityCount] = {kQualityHigh, kQualityHigh, kQualityHigh, kQualityHigh,
                                             kQualityHigh};
+  // [TextureStreaming] PoolSize in MB (the game's: 160), or 0 to leave it.
+  uint16_t texture_pool_mb = 0;
   bool operator==(const GraphicsOptions&) const = default;
   // All as the game has them: nothing to patch.
   bool IsDefault() const { return *this == GraphicsOptions{}; }

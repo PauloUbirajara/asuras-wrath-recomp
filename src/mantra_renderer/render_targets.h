@@ -88,6 +88,9 @@ struct ResolvedSurface {
   // Cleared to zero before the first write: a resolve may cover only part of
   // the surface, and the rest would otherwise be sampled as garbage.
   bool initialized = false;
+  // Created with an sRGB view format too (RGBA8): gamma textures of it are
+  // sampled in place instead of copied.
+  bool srgb_views = false;
   // Views for sampling the surface directly as a texture, by packed swizzle.
   std::unordered_map<uint32_t, VkImageView> sample_views;
 };
@@ -185,6 +188,15 @@ class RenderTargetPool {
   static bool NativeHud();
   // A target resolved to the frontbuffer: native from its next lookup on.
   void SetPresentation(const RtKey& key);
+  // The existing depth target GetDepth(rscale 0) would return, without
+  // creating, flushing or touching it; null if it would do any of that.
+  RenderTarget* FindDepth(uint32_t base_tiles, uint32_t pitch_px, xenos::MsaaSamples msaa);
+  // The existing color target of class `cls`, or null (no side effects).
+  RenderTarget* FindColor(uint32_t base_tiles, uint32_t pitch_px, xenos::MsaaSamples msaa,
+                          RtClass cls);
+  // While set, deferred clears are never applied on the spot (a guest draw's
+  // rendering is open in the command buffer).
+  void set_inside_rendering(bool inside) { inside_rendering_ = inside; }
   // The native twin of a scaled depth buffer, if one was made.
   RenderTarget* DepthTwin(const RenderTarget& rt);
   uint32_t ScaleFor(const RtKey& key) const;
@@ -192,6 +204,7 @@ class RenderTargetPool {
   void Collect(uint64_t completed_frame);
 
  private:
+  bool inside_rendering_ = false;
   RenderTarget* Create(VkCommandBuffer cmd, const RtKey& key, bool twin = false);
   void Destroy(RenderTarget& rt);
   void ClearAttachment(VkCommandBuffer cmd, RenderTarget& rt, VkImageView view,

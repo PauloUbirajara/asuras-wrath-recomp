@@ -22,11 +22,23 @@
 #                               --all): Linux x86-64 (portable), Linux ARM64, Windows
 #                               (x64 and ARM64) and Android; one that fails is reported and the
 #                               others still run
+#   ./build.sh --package        package what was built afterwards (tools/package.sh with
+#                               the matching option; with --all: tools/package.sh --all,
+#                               once every build has succeeded)
 #   ./build.sh --android        the Android APKs (one per ABI plus a universal one;
 #                               tools/package.sh --android; ASURA_ABIS=arm64-v8a for one;
 #                               needs the Android SDK in $ANDROID_HOME or ~/Android/Sdk;
 #                               the first one also cross-builds DXC, ~8 min per ABI:
 #                               tools/build_dxc_android.sh)
+#
+# Environment:
+#   CMAKE_BUILD_PARALLEL_LEVEL  compile jobs (default: every core); fewer keeps the
+#                               PC usable and lowers memory use
+#   ASURA_NICE                  CPU priority of the build (default 10: the desktop stays
+#                               responsive; 0 = normal)
+#   ASURA_CCACHE=0              don't use ccache (it's used when installed: rebuilds
+#                               after --clean, a branch switch or an NDK change are then
+#                               mostly cache hits)
 #
 # CPU flags: the SDK core uses SSSE3/SSE4.1 intrinsics but only adds -msse4.1
 # to app targets, so the flags are passed here for everything, SDK included.
@@ -45,6 +57,7 @@ WINDOWS_ARM64=false
 ANDROID=false
 ARM64=false
 ALL=false
+PACKAGE=false
 PASS=()
 for arg in "$@"; do
   case "$arg" in
@@ -60,11 +73,35 @@ for arg in "$@"; do
     --android) ANDROID=true ;;
     --arm64) ARM64=true ;;
     --all) ALL=true ;;
-    -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
+    --package) PACKAGE=true ;;
+    -h|--help) sed -n '2,41p' "$0"; exit 0 ;;
     *) echo "[!] Unknown argument: $arg" >&2; exit 1 ;;
   esac
   case "$arg" in --debug|--relwithdebinfo|--release|--codegen|--clean) PASS+=("$arg") ;; esac
 done
+
+# A lower priority for the whole build (compilers, Gradle and ninja inherit it).
+renice -n "${ASURA_NICE:-10}" $$ >/dev/null 2>&1 || true
+
+# ccache: the cache is shared by every build directory (and kept across --clean).
+CCACHE=""
+if [ "${ASURA_CCACHE:-1}" != 0 ] && command -v ccache >/dev/null; then
+  CCACHE="$(command -v ccache)"
+  # Precompiled headers: ccache needs these to cache what uses them.
+  export CCACHE_SLOPPINESS="${CCACHE_SLOPPINESS:-pch_defines,time_macros,include_file_mtime,include_file_ctime}"
+  # Every target together is a few GB of objects (ccache's default is 5 GB).
+  export CCACHE_MAXSIZE="${CCACHE_MAXSIZE:-15G}"
+fi
+export ASURA_CCACHE_PATH="$CCACHE"  # for Gradle's CMake (android/app/build.gradle.kts)
+
+# package_args <kind>: tools/package.sh's options for a build.
+package_args() {
+  case "$1" in
+    linux|native) echo --appimage ;;
+    arm64) echo --arm64 --appimage ;;
+    *) echo "--$1" ;;
+  esac
+}
 
 # --all: one run of this script per build. x86-64 first: the ARM64 and
 # Windows builds run its codegen tool.
@@ -91,7 +128,14 @@ if $ALL; then
     echo "[!] Failed: ${failed[*]} (see above)" >&2
     exit 1
   fi
-  echo "[+] All built: tools/package.sh --all packages them"
+  if $PACKAGE; then
+    echo "[+] === package ==="
+    case "$(uname -m)" in
+      aarch64|arm64) exec tools/package.sh --appimage ;;
+      *) exec tools/package.sh --all ;;
+    esac
+  fi
+  echo "[+] All built: tools/package.sh --all packages them (or ./build.sh --all --package)"
   exit 0
 fi
 
@@ -134,6 +178,7 @@ if $ANDROID; then
   for apk in android/app/build/outputs/apk/$kind/app-*-$kind.apk; do
     echo "[+] APK: $apk ($(du -h "$apk" | cut -f1))"
   done
+  $PACKAGE && exec tools/package.sh --android
   echo "[+] tools/package.sh --android copies them to out/package/ with checksums"
   exit 0
 fi
@@ -226,14 +271,29 @@ fi
 # --- Configure & build -------------------------------------------------------
 $CLEAN && rm -rf "$BUILD_DIR"
 
+# ccache can't reuse objects built with a precompiled header that records
+# its build time: clang leaves the timestamp out with this.
+[ -n "$CCACHE" ] && CPU_FLAGS="$CPU_FLAGS -Xclang -fno-pch-timestamp"
+
 # Flag changes need a fresh configure to reach the cache.
 cmake --preset "$PRESET" \
   -DCMAKE_C_FLAGS="$CPU_FLAGS" \
-  -DCMAKE_CXX_FLAGS="$CPU_FLAGS"
-cmake --build "$BUILD_DIR" --parallel "$(nproc)"
+  -DCMAKE_CXX_FLAGS="$CPU_FLAGS" \
+  -DCMAKE_C_COMPILER_LAUNCHER="$CCACHE" \
+  -DCMAKE_CXX_COMPILER_LAUNCHER="$CCACHE"
+cmake --build "$BUILD_DIR" --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-$(nproc)}"
 
 if $WINDOWS; then
   echo "[+] Built: $BUILD_DIR/asura_wrath.exe"
 else
   echo "[+] Built: $BUILD_DIR/asura_wrath"
+fi
+
+if $PACKAGE; then
+  if $WINDOWS_ARM64; then kind=windows-arm64
+  elif $WINDOWS; then kind=windows
+  elif $ARM64; then kind=arm64
+  else kind=linux; fi
+  # A build for this CPU (-march=native) isn't one to share: package.sh says so.
+  exec tools/package.sh $(package_args "$kind")
 fi

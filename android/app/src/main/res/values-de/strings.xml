@@ -3,6 +3,8 @@
 <resources>
     <string name="play">Spielen</string>
     <string name="play_anyway">Trotzdem spielen</string>
+    <string name="build_and_play">Erstellen und spielen</string>
+    <string name="shaders_needed_build">Das Spiel braucht den Shader-Cache, um seine Grafik zu zeichnen. Jetzt erstellen: Das Spiel startet, sobald er fertig ist.</string>
     <string name="cancel">Abbrechen</string>
     <string name="close">Schließen</string>
     <string name="choose_folder">Ordner wählen…</string>
@@ -118,6 +120,10 @@
     <string name="render_resolution">Renderauflösung</string>
     <string name="render_resolution_game">%1$d%% (%2$d × %3$d, Original)</string>
     <string name="render_resolution_hint">Niedriger ist schneller, für schwächere Handys (Menüs und Text bleiben scharf). Über 100 % ist schärfer und experimentell.</string>
+    <string name="texture_resolution">Texturauflösung</string>
+    <string name="texture_resolution_auto">Automatisch</string>
+    <string name="texture_resolution_full">Voll</string>
+    <string name="texture_resolution_hint">Niedriger lädt die Texturen des Spiels in kleinerer Größe: unschärfer, aber jede Stufe braucht nur ein Viertel des Speichers, was Handys hilft, denen er ausgeht. Automatisch beginnt mit voller Größe und senkt sie, solange die Texturen nicht in den Speicher passen. Gilt ab dem nächsten Spielstart.</string>
     <string name="aspect">Breitbild</string>
     <string name="aspect_screen">Dieser Bildschirm ist %1$s:1; das Spiel ist 16:9 (1,78:1).</string>
     <string name="aspect_fit">Anpassen: 16:9 mit schwarzen Balken</string>
@@ -138,6 +144,8 @@
     <string name="show_fps">Bildrate anzeigen</string>
     <string name="skip_intro">Logos beim Start überspringen</string>
     <string name="skip_intro_hint">Geht direkt zum Titelbildschirm, ohne den Autospeicher-Hinweis.</string>
+    <string name="no_letterbox">Schwarze Balken in Zwischensequenzen entfernen</string>
+    <string name="no_letterbox_hint">Zwischensequenzen in Spielgrafik füllen den ganzen Bildschirm und zeigen, was die Balken verdeckt haben. Die vorgerenderten Videos behalten ihre. Wirkt beim nächsten Spielstart.</string>
     <string name="about_text">Das Xbox-360-Spiel, neu kompiliert, um nativ auf Android zu laufen. Du brauchst deine eigene Kopie des Spiels.\n\nIm Spiel öffnet Zurück das Spielmenü (Steuerung, Einstellungen, Beenden).</string>
     <string name="about_repository">Repository</string>
     <string name="about_version_label">Version</string>
@@ -427,8 +435,10 @@
 
     <!-- Game data › DLC (Dlc, DlcInstallService). -->
     <string name="section_dlc">DLC</string>
-    <string name="dlc_hint">Die Zusatz-Episoden der Xbox 360 (Xbox LIVE Marktplatz). Füge die Paketdateien hinzu (die Namen mit 42 Zeichen) oder die .zip-Dateien mit ihnen. Jedes wird einmal entpackt; das Spiel lädt sie beim Start, und ihre Shader kommen in den Shader-Cache.</string>
+    <string name="dlc_hint">Die Zusatz-Episoden der Xbox 360 (Xbox LIVE Marktplatz). Füge die Paketdateien hinzu (die Namen mit 42 Zeichen) oder die .zip-Dateien mit ihnen. Jedes wird einmal entpackt; das Spiel lädt sie beim Start.</string>
     <string name="dlc_add">Pakete oder .zip-Dateien hinzufügen…</string>
+    <string name="dlc_shaders_auto">Shader-Cache nach dem Hinzufügen von DLC neu erstellen</string>
+    <string name="dlc_shaders_auto_hint">Fügt die Shader des neuen DLC dem Cache hinzu, sobald es entpackt ist. Wenn aus, füge sie unter Spieldaten › Shader-Cache hinzu; bis dahin können seine Szenen schwarz bleiben.</string>
     <string name="dlc_summary">%1$d von %2$d hinzugefügt</string>
     <string name="dlc_about_115">Eine Zusatz-Episode zwischen Episode 11 und 12.</string>
     <string name="dlc_about_155">Eine Zusatz-Episode zwischen Episode 15 und 16.</string>
@@ -462,4 +472,13 @@
         <item quantity="one">%d hinzugefügt.</item>
         <item quantity="other">%d hinzugefügt.</item>
     </plurals>
+    <string name="section_backup">Sicherung</string>
+    <string name="summary_backup">Einstellungen exportieren oder importieren</string>
+    <string name="backup_export">Einstellungen exportieren</string>
+    <string name="backup_import">Einstellungen importieren</string>
+    <string name="backup_hint">Speichert die Einstellungen des Launchers (Grafik, Steuerung, Sprache und den Rest) in einer Datei, um sie später wiederherzustellen oder auf ein anderes Handy oder einen Computer zu kopieren. Beim Import bleiben Ordner und GPU-Treiber dieses Geräts erhalten.</string>
+    <string name="backup_exported">Einstellungen exportiert</string>
+    <string name="backup_imported">Einstellungen importiert</string>
+    <string name="backup_not_settings">Keine Einstellungsdatei</string>
+    <string name="backup_failed">Die Datei konnte nicht geschrieben werden</string>
 </resources>

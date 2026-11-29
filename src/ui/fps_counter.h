@@ -19,6 +19,11 @@ class FpsCounterDialog : public rex::ui::ImGuiDialog {
  public:
   FpsCounterDialog(rex::ui::ImGuiDrawer* drawer, ImFont* font);
 
+  // Redrawn with each game frame (which repaints anyway), not continuously:
+  // on phones a continuous UI repaint competes with the game for the CPU and
+  // GPU and delays the UI thread's events (Back).
+  bool WantsContinuousPaint() const override { return false; }
+
  protected:
   void OnDraw(ImGuiIO& io) override;
 

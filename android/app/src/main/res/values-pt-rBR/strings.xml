@@ -5,6 +5,8 @@
 <resources>
     <string name="play">Jogar</string>
     <string name="play_anyway">Jogar mesmo assim</string>
+    <string name="build_and_play">Criar e jogar</string>
+    <string name="shaders_needed_build">O jogo precisa do cache de shaders para desenhar seus gráficos. Crie agora: o jogo começa quando terminar.</string>
     <string name="cancel">Cancelar</string>
     <string name="close">Fechar</string>
     <string name="choose_folder">Escolher pasta…</string>
@@ -145,6 +147,10 @@
     <string name="render_resolution">Resolução de renderização</string>
     <string name="render_resolution_game">%1$d%% (%2$d × %3$d, a do jogo)</string>
     <string name="render_resolution_hint">Menor é mais rápido, para celulares mais fracos (os menus e textos continuam nítidos). Acima de 100% é mais nítido e experimental.</string>
+    <string name="texture_resolution">Resolução das texturas</string>
+    <string name="texture_resolution_auto">Automática</string>
+    <string name="texture_resolution_full">Completa</string>
+    <string name="texture_resolution_hint">Menor carrega as texturas do jogo num tamanho menor: mais borradas, mas cada passo usa um quarto da memória, o que ajuda celulares que ficam sem ela. Automática começa no tamanho cheio e reduz enquanto as texturas não cabem na memória. Vale na próxima vez que o jogo iniciar.</string>
     <string name="aspect">Telas largas</string>
     <string name="aspect_screen">Esta tela é %1$s:1; o jogo é 16:9 (1,78:1).</string>
     <string name="aspect_fit">Ajustar: 16:9 com barras pretas</string>
@@ -167,6 +173,8 @@
     <string name="show_fps">Mostrar a taxa de quadros</string>
     <string name="skip_intro">Pular os logos ao iniciar</string>
     <string name="skip_intro_hint">Vai direto para a tela de título, sem o aviso de salvamento automático.</string>
+    <string name="no_letterbox">Remover as barras pretas das cenas</string>
+    <string name="no_letterbox_hint">As cenas em tempo real preenchem a tela inteira e mostram o que as barras cobriam. Os vídeos pré-renderizados mantêm as suas. Vale no próximo início do jogo.</string>
 
     <!-- About -->
     <string name="about_text">O jogo de Xbox 360, recompilado para rodar nativamente no Android. É necessária a sua própria cópia do jogo.\n\nNo jogo, Voltar abre o menu do jogo (controles, configurações, sair).</string>
@@ -466,8 +474,10 @@
 
     <!-- Game data › DLC (Dlc, DlcInstallService). -->
     <string name="section_dlc">DLC</string>
-    <string name="dlc_hint">Os episódios extras do Xbox 360 (Xbox LIVE Marketplace). Adicione os arquivos de pacote (os nomes de 42 caracteres) ou os .zip que os contêm. Cada um é extraído uma vez; o jogo os carrega ao iniciar, e os shaders deles são adicionados ao cache de shaders.</string>
+    <string name="dlc_hint">Os episódios extras do Xbox 360 (Xbox LIVE Marketplace). Adicione os arquivos de pacote (os nomes de 42 caracteres) ou os .zip que os contêm. Cada um é extraído uma vez; o jogo os carrega ao iniciar.</string>
     <string name="dlc_add">Adicionar pacotes ou arquivos .zip…</string>
+    <string name="dlc_shaders_auto">Reconstruir o cache de shaders ao adicionar DLC</string>
+    <string name="dlc_shaders_auto_hint">Adiciona os shaders do novo DLC ao cache assim que ele é extraído. Desligado: adicione-os em Dados do jogo › Cache de shaders; até lá, as cenas dele podem ficar pretas.</string>
     <string name="dlc_summary">%1$d de %2$d adicionados</string>
     <string name="dlc_about_115">Um episódio extra entre os episódios 11 e 12.</string>
     <string name="dlc_about_155">Um episódio extra entre os episódios 15 e 16.</string>
@@ -502,4 +512,13 @@
         <item quantity="many">%d adicionados.</item>
         <item quantity="other">%d adicionados.</item>
     </plurals>
+    <string name="section_backup">Backup</string>
+    <string name="summary_backup">Exportar ou importar as configurações</string>
+    <string name="backup_export">Exportar configurações</string>
+    <string name="backup_import">Importar configurações</string>
+    <string name="backup_hint">Salva as configurações do launcher (gráficos, controles, idioma e o resto) em um arquivo, para restaurá-las depois ou copiá-las para outro celular ou computador. Importar mantém as pastas e o driver de GPU deste aparelho.</string>
+    <string name="backup_exported">Configurações exportadas</string>
+    <string name="backup_imported">Configurações importadas</string>
+    <string name="backup_not_settings">Não é um arquivo de configurações</string>
+    <string name="backup_failed">Não foi possível gravar o arquivo</string>
 </resources>

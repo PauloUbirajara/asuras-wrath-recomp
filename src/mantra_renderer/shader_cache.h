@@ -44,6 +44,13 @@ class ShaderCache {
   // ${XDG_CACHE_HOME:-~/.cache}/asura_wrath_recomp/mantra_shaders.mshc.
   static std::filesystem::path DefaultPath();
 
+  ShaderCache() = default;
+  ~ShaderCache();
+  ShaderCache(const ShaderCache&) = delete;
+  ShaderCache& operator=(const ShaderCache&) = delete;
+  ShaderCache(ShaderCache&& other) noexcept { *this = std::move(other); }
+  ShaderCache& operator=(ShaderCache&& other) noexcept;
+
   bool Load(const std::filesystem::path& path);
   bool loaded() const { return !entries_.empty(); }
   size_t size() const { return entries_.size(); }
@@ -52,7 +59,18 @@ class ShaderCache {
   Lookup Find(const void* microcode_be, size_t byte_count, bool is_pixel) const;
 
  private:
-  std::vector<uint8_t> data_;
+  // The file's bytes. On Linux / Android a read-only mapping: hundreds of MB
+  // that the kernel pages in as shaders are used and can drop again under
+  // memory pressure (read into memory, a 460 MB cache left phones with 4 GB
+  // short of memory mid-game). The launcher replaces the file by renaming a
+  // new one over it, so the mapped one stays intact. Elsewhere (Windows
+  // can't rename over a mapped file) it is read into `buffer_`.
+  void Release();
+  std::vector<uint8_t> buffer_;
+  void* mapping_ = nullptr;
+  size_t mapping_size_ = 0;
+  const uint8_t* bytes_ = nullptr;
+  size_t size_ = 0;
   uint32_t version_ = 0;
   std::vector<shader_cache::CacheEntry> entries_;
   const uint8_t* blobs_ = nullptr;

@@ -28,7 +28,7 @@ namespace {
 namespace fs = std::filesystem;
 
 // Bump to rebuild the packages after a change here.
-constexpr int kVersion = 2;
+constexpr int kVersion = 3;  // 3: the summary's fields after the chunk table kept
 constexpr const char* kCooked = "BCGame/CookedXbox360";
 
 std::vector<uint8_t> ReadFile(const fs::path& path) {
@@ -92,7 +92,23 @@ bool LoadPackage(const fs::path& path, std::vector<uint8_t>& body, std::string* 
     return false;
   }
   const uint32_t left = Be32(body, s.chunks_at);
-  if (left && left < 4096) {
+  if (chunks && chunks < 4096 && left == chunks) {
+    // The file's summary: ... count, the chunk table, then the rest
+    // (PackageSource, AdditionalPackagesToCook, TextureAllocations), ending
+    // `table` bytes past the first chunk's offset. Uncompressed, the rest
+    // takes the table's place and the summary ends at that offset.
+    const size_t table = size_t(chunks) * 16;
+    const size_t rest = s.chunks_at + 4;
+    const size_t body_offset = Be32(file, rest);  // the first chunk's uncompressed offset
+    if (body_offset < rest || body_offset + table > file.size() || body_offset > body.size()) {
+      *error = "unexpected package summary in " + path.string();
+      return false;
+    }
+    std::memcpy(&body[rest], &file[rest + table], body_offset - rest);
+    PutBe32(body, s.flags_at, Be32(body, s.flags_at) & ~0x02000000u);  // PKG_StoreCompressed
+    PutBe32(body, s.chunks_at - 4, 0);                                  // compression flags
+    PutBe32(body, s.chunks_at, 0);
+  } else if (left && left < 4096) {
     const size_t table = size_t(left) * 16;
     PutBe32(body, s.flags_at, Be32(body, s.flags_at) & ~0x02000000u);  // PKG_StoreCompressed
     PutBe32(body, s.chunks_at - 4, 0);                                  // compression flags

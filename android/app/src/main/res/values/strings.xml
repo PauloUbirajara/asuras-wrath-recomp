@@ -6,6 +6,8 @@
 
     <string name="play">Play</string>
     <string name="play_anyway">Play anyway</string>
+    <string name="build_and_play">Build and play</string>
+    <string name="shaders_needed_build">The game needs the shader cache to draw its graphics. Build it now: the game starts when it is done.</string>
     <string name="cancel">Cancel</string>
     <string name="close">Close</string>
     <string name="choose_folder">Choose folder…</string>
@@ -150,6 +152,10 @@
     <string name="render_resolution_value" translatable="false">%1$d%% (%2$d × %3$d)</string>
     <string name="render_resolution_game">%1$d%% (%2$d × %3$d, the game\'s)</string>
     <string name="render_resolution_hint">Lower is faster, for weaker phones (the menus and text stay sharp). Above 100% is sharper and experimental.</string>
+    <string name="texture_resolution">Texture resolution</string>
+    <string name="texture_resolution_auto">Automatic</string>
+    <string name="texture_resolution_full">Full</string>
+    <string name="texture_resolution_hint">Lower loads the game\'s textures at a smaller size: blurrier, but each step uses a quarter of the memory, which helps phones that run out of it. Automatic starts at full and lowers it while the textures don\'t fit in memory. Takes effect the next time the game starts.</string>
     <string name="aspect">Wide screens</string>
     <string name="aspect_screen">This screen is %1$s:1; the game is 16:9 (1.78:1).</string>
     <string name="aspect_fit">Fit: 16:9 with black bars</string>
@@ -173,6 +179,8 @@
     <string name="show_fps">Show the frame rate</string>
     <string name="skip_intro">Skip the logos at start</string>
     <string name="skip_intro_hint">Goes straight to the title screen, without the autosave notice.</string>
+    <string name="no_letterbox">Remove the black bars in cutscenes</string>
+    <string name="no_letterbox_hint">In-game cutscenes fill the whole screen, showing what the bars covered. The pre-rendered movies keep theirs. Takes effect the next time the game starts.</string>
 
     <!-- About -->
     <string name="about_text">The Xbox 360 game, recompiled to run natively on Android. It needs your own copy of the game.\n\nIn game, Back opens the in-game menu (controls, settings, quit).</string>
@@ -470,8 +478,10 @@
 
     <!-- Game data › DLC (Dlc, DlcInstallService). -->
     <string name="section_dlc">DLC</string>
-    <string name="dlc_hint">The add-on episodes from the Xbox 360 (Xbox LIVE Marketplace). Add the package files (the 42-character names) or the .zip files holding them. Each is extracted once; the game loads them when it starts, and their shaders are added to the shader cache.</string>
+    <string name="dlc_hint">The add-on episodes from the Xbox 360 (Xbox LIVE Marketplace). Add the package files (the 42-character names) or the .zip files holding them. Each is extracted once; the game loads them when it starts.</string>
     <string name="dlc_add">Add packages or .zip files…</string>
+    <string name="dlc_shaders_auto">Rebuild the shader cache after adding DLC</string>
+    <string name="dlc_shaders_auto_hint">Adds the new DLC\'s shaders to the cache once it\'s extracted. When off, add them on Game data › Shader cache; until then, its scenes can draw black.</string>
     <string name="dlc_summary">%1$d of %2$d added</string>
     <string name="dlc_about_115">An extra episode between Episodes 11 and 12.</string>
     <string name="dlc_about_155">An extra episode between Episodes 15 and 16.</string>
@@ -505,4 +515,13 @@
         <item quantity="one">Added %d.</item>
         <item quantity="other">Added %d.</item>
     </plurals>
+    <string name="section_backup">Backup</string>
+    <string name="summary_backup">Export or import the settings</string>
+    <string name="backup_export">Export settings</string>
+    <string name="backup_import">Import settings</string>
+    <string name="backup_hint">Saves the launcher\'s settings (graphics, controls, language and the rest) to a file, to restore them later or copy them to another phone or computer. Importing keeps this device\'s folders and GPU driver.</string>
+    <string name="backup_exported">Settings exported</string>
+    <string name="backup_imported">Settings imported</string>
+    <string name="backup_not_settings">Not a settings file</string>
+    <string name="backup_failed">Could not write the file</string>
 </resources>

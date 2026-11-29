@@ -58,7 +58,28 @@ class AppFolders(private val context: Context) {
         // where they're installed, and where libadrenotools' hooks are.
         Os.setenv("ASURA_GPU_DRIVERS", GpuDrivers(context).dir.absolutePath, true)
         Os.setenv("ASURA_NATIVE_LIB_DIR", context.applicationInfo.nativeLibraryDir, true)
+        applyEnvFile()
         unpackAssets()
+    }
+
+    // Debugging: env.txt next to launcher.cfg, one KEY=VALUE per line (# for
+    // comments), sets environment variables for the game, like on desktop
+    // (e.g. MANTRA_GPU_PROFILE=pass). They win over the launcher's settings.
+    private fun applyEnvFile() {
+        val file = File(root, "env.txt")
+        if (!file.isFile) return
+        try {
+            file.readLines().forEach { raw ->
+                val line = raw.trim()
+                if (line.isEmpty() || line.startsWith("#")) return@forEach
+                val eq = line.indexOf('=')
+                if (eq <= 0) return@forEach
+                Os.setenv(line.substring(0, eq).trim(), line.substring(eq + 1).trim(), true)
+                Log.i(TAG, "env.txt: ${line.substring(0, eq).trim()}")
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "reading env.txt failed", e)
+        }
     }
 
     // The APK's assets/ui, assets/translations and assets/buttons (the repo's

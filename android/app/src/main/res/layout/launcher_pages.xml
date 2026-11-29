@@ -106,6 +106,11 @@
             <Button android:id="@+id/dlc_add" style="@style/Widget.Paper.Button"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:text="@string/dlc_add" />
+            <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/dlc_shaders"
+                style="@style/Widget.Paper.Switch" android:text="@string/dlc_shaders_auto" />
+            <TextView style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/dlc_shaders_auto_hint" />
             <TextView style="@style/Text.Paper.Label"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:text="@string/folder" />
@@ -704,6 +709,24 @@
             android:orientation="vertical">
             <TextView style="@style/Text.Paper.Heading"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/texture_resolution" />
+            <com.google.android.material.chip.ChipGroup android:id="@+id/texture_resolution"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                app:singleSelection="true" app:selectionRequired="true">
+                <com.google.android.material.chip.Chip android:id="@+id/texture_resolution_auto" style="@style/Widget.Paper.Chip" android:text="@string/texture_resolution_auto" />
+                <com.google.android.material.chip.Chip android:id="@+id/texture_resolution_full" style="@style/Widget.Paper.Chip" android:text="@string/texture_resolution_full" />
+                <com.google.android.material.chip.Chip android:id="@+id/texture_resolution_half" style="@style/Widget.Paper.Chip" android:text="1/2" />
+                <com.google.android.material.chip.Chip android:id="@+id/texture_resolution_quarter" style="@style/Widget.Paper.Chip" android:text="1/4" />
+                <com.google.android.material.chip.Chip android:id="@+id/texture_resolution_eighth" style="@style/Widget.Paper.Chip" android:text="1/8" />
+            </com.google.android.material.chip.ChipGroup>
+            <TextView style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/texture_resolution_hint" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <TextView style="@style/Text.Paper.Heading"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:text="@string/aspect" />
             <TextView android:id="@+id/aspect_screen" style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content" />
@@ -931,6 +954,29 @@
         </LinearLayout>
     </LinearLayout>
 
+    <!-- Settings › Backup: launcher.cfg to and from a file (the desktop's
+         Settings › Backup; this device's folders and driver stay). -->
+    <LinearLayout
+        android:id="@+id/section_backup"
+        style="@style/Section">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="horizontal">
+                <Button android:id="@+id/backup_export" style="@style/Widget.Paper.Button"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginEnd="8dp"
+                    android:text="@string/backup_export" />
+                <Button android:id="@+id/backup_import" style="@style/Widget.Paper.Button"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="@string/backup_import" />
+            </LinearLayout>
+            <TextView style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/backup_hint" />
+        </LinearLayout>
+    </LinearLayout>
+
     <!-- Settings › Enhancements: frame rate, intro. -->
     <LinearLayout
         android:id="@+id/section_enhancements"
@@ -993,6 +1039,14 @@
             <TextView style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:text="@string/skip_intro_hint" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/no_letterbox"
+                style="@style/Widget.Paper.Switch" android:text="@string/no_letterbox" />
+            <TextView style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/no_letterbox_hint" />
         </LinearLayout>
     </LinearLayout>
 

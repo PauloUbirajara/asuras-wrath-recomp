@@ -1,5 +1,7 @@
 #pragma once
 
+#include <source_location>
+
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -136,6 +138,10 @@ class NativeCommandProcessor : public CommandProcessor, private mantra::TextureC
   struct FrameSlot {
     VkCommandPool command_pool = VK_NULL_HANDLE;
     VkCommandBuffer command_buffer = VK_NULL_HANDLE;
+    // Texture uploads that run before command_buffer (same submit), so they
+    // don't end its render passes (TextureCache::Host::BeginUploadCommands).
+    VkCommandBuffer upload_buffer = VK_NULL_HANDLE;
+    bool upload_recording = false;
     VkFence fence = VK_NULL_HANDLE;
     VkDescriptorPool descriptor_pool = VK_NULL_HANDLE;
     uint32_t descriptor_sets_used = 0;
@@ -159,7 +165,8 @@ class NativeCommandProcessor : public CommandProcessor, private mantra::TextureC
   // for, recorded into `cmd` (outside rendering; never submits).
   mantra::RenderTarget* GetColorTarget(VkCommandBuffer cmd, uint32_t base_tiles,
                                        uint32_t pitch_px, xenos::MsaaSamples msaa,
-                                       xenos::ColorRenderTargetFormat format, uint64_t frame);
+                                       xenos::ColorRenderTargetFormat format, uint64_t frame,
+                                       std::source_location where = std::source_location::current());
   void DestroyFrameResources();
 
   // --- Interim draw path ----------------------------------------------------
@@ -234,9 +241,14 @@ class NativeCommandProcessor : public CommandProcessor, private mantra::TextureC
                           mantra::PipelineKey& key, VkRect2D& render_area);
   // Ends the open dynamic rendering, if any; required before any other
   // command (transfers, barriers, clears, copies).
-  void EndRendering();
+  const char* fill_reject_ = "";
+  bool FillFitsOpenPass(xenos::EdramMode edram_mode, uint32_t color_mask, bool depth_stencil,
+                        const VkRect2D& rect, mantra::RenderTarget** deferred_depth);
+  void ClearInOpenPass(mantra::RenderTarget& rt, uint32_t color_index, VkImageAspectFlags aspects,
+                       const VkRect2D& rect, const VkClearValue& value);
+  void EndRendering(std::source_location where = std::source_location::current());
   // BeginCommands + EndRendering, for everything that is not a guest draw.
-  VkCommandBuffer BeginNonDrawCommands();
+  VkCommandBuffer BeginNonDrawCommands(std::source_location where = std::source_location::current());
 
   // Textures: per fetch slot, the view in its dimension's heap and the
   // sampler (null = placeholder).
@@ -259,18 +271,43 @@ class NativeCommandProcessor : public CommandProcessor, private mantra::TextureC
   uint64_t last_texture_set_submission_ = 0;
   // TextureCache::Host.
   uint8_t* AllocateStaging(uint32_t size, VkBuffer& buffer, VkDeviceSize& offset) override;
+  // Uploads too big for the ring (a 4096x4096 BC texture decoded to RGBA8 on
+  // GPUs without BC support is 64 MB+): a buffer of their own, flushed at
+  // submit and freed once that submission completes.
+  struct OversizedStaging {
+    VkBuffer buffer = VK_NULL_HANDLE;
+    VkDeviceMemory memory = VK_NULL_HANDLE;
+    uint32_t memory_type = UINT32_MAX;
+    VkDeviceSize memory_size = 0;
+    VkDeviceSize size = 0;
+    uint64_t submission = 0;
+    bool flushed = false;
+  };
+  std::vector<OversizedStaging> oversized_staging_;
+  uint8_t* AllocateOversizedStaging(uint32_t size, VkBuffer& buffer, VkDeviceSize& offset);
+  void FlushOversizedStaging();
+  void FreeOversizedStaging(bool all);
   VkCommandBuffer BeginTransferCommands() override;
+  VkCommandBuffer BeginUploadCommands() override;
   uint64_t CurrentSubmission() const override { return submission_current_; }
 
   struct ActiveRendering {
     bool active = false;
     mantra::RenderTarget* color[mantra::kMaxColorAttachments] = {};
     VkFormat color_format[mantra::kMaxColorAttachments] = {};
+    uint32_t color_count = 0;  // the pass's colorAttachmentCount
     mantra::RenderTarget* depth = nullptr;
     VkRect2D area = {};
     uint32_t rscale = 40;  // kScaleOne; of all the attachments
+    uint64_t vertices = 0;  // drawn in this pass (pass_split_vertices_)
   };
   ActiveRendering rendering_;
+  // A pass with this many vertices drawn ends, and the next draw into the
+  // same targets begins a new one (contents kept: attachments load and store).
+  // Mali's tiler keeps every primitive of a pass until it ends; a scene of
+  // over a million vertices in one pass made the Mali-G52 lose the device.
+  // 0: never. MANTRA_PASS_SPLIT_VERTICES; by default 200000 on Arm GPUs.
+  uint64_t pass_split_vertices_ = 0;
   // Render scale a draw with these targets renders at (see
   // RenderTargetPool::ScaleFor): its first color target's, else the scale.
   uint32_t DrawScaleUnits(uint32_t color_mask) const;
@@ -293,6 +330,8 @@ class NativeCommandProcessor : public CommandProcessor, private mantra::TextureC
     uint64_t expanded_inputs = 0;    // inputs decoded on the CPU (10:11:11 into float)
     uint64_t render_passes = 0;
     uint64_t depth_scale_mismatch = 0;  // depth left out (native HUD pass)
+    uint64_t pass_splits = 0;           // passes ended at pass_split_vertices_
+    uint64_t depth_only_in_pass = 0;    // color-masked draws kept in the open color pass
     uint64_t vertex_bytes = 0;
     uint64_t expand_ns = 0;          // decoding those inputs
     uint64_t index_bytes = 0;
@@ -340,6 +379,7 @@ class NativeCommandProcessor : public CommandProcessor, private mantra::TextureC
     uint64_t bytes = 0;
     uint64_t ring_full = 0;      // early submits because the ring filled up
     uint64_t no_translation = 0; // draws with a shader lacking SPIR-V
+    uint64_t no_translation_silent = 0;  // the same, writing nothing anyway
   };
   ConstantStats constant_stats_;
 
@@ -404,7 +444,7 @@ class NativeCommandProcessor : public CommandProcessor, private mantra::TextureC
     uint64_t fence_ns = 0, draw_ns = 0, copy_ns = 0, swap_ns = 0;
     size_t pipelines = 0;
     uint64_t modules = 0, texture_bytes = 0, buffer_bytes = 0, vertex_bytes = 0, expand_ns = 0;
-    uint64_t texture_ns[5] = {};  // load, watch, hash, swap, untile (TextureCache::Stats)
+    uint64_t texture_ns[6] = {};  // load, watch, hash, swap, untile, staging wait (TextureCache::Stats)
     // Where draw time went: textures (their loads included), geometry,
     // constants and descriptor sets, render targets, pipelines (DrawGuest);
     // memexport draws run on the CPU, solid fills.
@@ -447,6 +487,9 @@ class NativeCommandProcessor : public CommandProcessor, private mantra::TextureC
     uint64_t kind_ns[size_t(GpuMarkKind::kCount)] = {};
     uint64_t overflows = 0;
     std::map<std::tuple<uint8_t, uint64_t, uint64_t>, GpuProfileEntry> entries;
+    // Why open passes ended (call site, or the target change), this window.
+    std::map<std::string, uint64_t> end_reasons;
+    std::string end_reason;
   };
   GpuProfiler gpu_profiler_;
   void InitializeGpuProfiler();
@@ -479,6 +522,7 @@ class NativeCommandProcessor : public CommandProcessor, private mantra::TextureC
     uint64_t fills_color = 0;  // solid fills executed as clears
     uint64_t fills_depth = 0;
     uint64_t fills_skipped = 0;
+    uint64_t fills_in_pass = 0;
   };
   DrawStats draw_stats_;
   mantra::MemExportStats memexport_stats_;
@@ -533,6 +577,15 @@ class NativeCommandProcessor : public CommandProcessor, private mantra::TextureC
   };
   std::future<PendingShaderCache> shader_cache_loading_;
   std::vector<VkShaderModule> retired_modules_;  // replaced, maybe still in flight
+  // For bug reports: the cache's state at start (ready / missing / unusable,
+  // a stopped build, shaders waiting for an update), then once a minute the
+  // draws skipped for shaders missing from it, and a total at exit.
+  void LogShaderCacheState(bool loaded) const;
+  void ReportMissingShaders(bool final_report);
+  uint32_t ShadersWithoutTranslation() const;
+  std::chrono::steady_clock::time_point missing_report_time_{};
+  uint64_t missing_report_skipped_ = 0;  // constant_stats_.no_translation at the last report
+  uint64_t missing_report_drawn_ = 0;    // guest_draw_stats_.drawn at the last report
 
   const ui::vulkan::VulkanDevice* vulkan_device_ = nullptr;
 

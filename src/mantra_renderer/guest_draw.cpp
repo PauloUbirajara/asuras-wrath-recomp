@@ -29,6 +29,7 @@
 #include <rex/graphics/xenos.h>
 #include <rex/system/xmemory.h>
 #include <rex/ui/vulkan/device.h>
+#include <rex/ui/vulkan/util.h>
 
 namespace rex::graphics::native {
 
@@ -491,6 +492,11 @@ uint8_t* NativeCommandProcessor::AllocateStaging(uint32_t size, VkBuffer& buffer
   if (!BeginCommands()) {
     return nullptr;
   }
+  // More than half the ring: its own buffer, rather than a submit that may
+  // still not leave room.
+  if (size > mantra::ShaderInterface::kRingBytesPerSlot / 2) {
+    return AllocateOversizedStaging(size, buffer, offset);
+  }
   uint32_t ring_offset;
   uint8_t* data = shader_interface_.Allocate(size, ring_offset);
   if (!data) {
@@ -511,19 +517,99 @@ uint8_t* NativeCommandProcessor::AllocateStaging(uint32_t size, VkBuffer& buffer
   return data;
 }
 
+uint8_t* NativeCommandProcessor::AllocateOversizedStaging(uint32_t size, VkBuffer& buffer,
+                                                          VkDeviceSize& offset) {
+  namespace util = rex::ui::vulkan::util;
+  const auto& dfn = vulkan_device_->functions();
+  const VkDevice device = vulkan_device_->device();
+  OversizedStaging staging;
+  staging.size = size;
+  staging.submission = submission_current_;
+  if (!util::CreateDedicatedAllocationBuffer(vulkan_device_, size,
+                                             VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+                                             util::MemoryPurpose::kUpload, staging.buffer,
+                                             staging.memory, &staging.memory_type,
+                                             &staging.memory_size)) {
+    MANTRA_WARN("texture upload of {} MB: could not allocate a staging buffer", size >> 20);
+    return nullptr;
+  }
+  void* mapping = nullptr;
+  if (dfn.vkMapMemory(device, staging.memory, 0, VK_WHOLE_SIZE, 0, &mapping) != VK_SUCCESS) {
+    dfn.vkDestroyBuffer(device, staging.buffer, nullptr);
+    dfn.vkFreeMemory(device, staging.memory, nullptr);
+    MANTRA_WARN("texture upload of {} MB: could not map its staging buffer", size >> 20);
+    return nullptr;
+  }
+  MANTRA_DEBUG("texture upload of {:.1f} MB through a staging buffer of its own", size / 1048576.0);
+  oversized_staging_.push_back(staging);
+  buffer = staging.buffer;
+  offset = 0;
+  return static_cast<uint8_t*>(mapping);
+}
+
+void NativeCommandProcessor::FlushOversizedStaging() {
+  for (OversizedStaging& staging : oversized_staging_) {
+    if (staging.flushed) continue;
+    rex::ui::vulkan::util::FlushMappedMemoryRange(vulkan_device_, staging.memory,
+                                                  staging.memory_type, 0, staging.memory_size,
+                                                  staging.size);
+    staging.flushed = true;
+  }
+}
+
+void NativeCommandProcessor::FreeOversizedStaging(bool all) {
+  if (oversized_staging_.empty()) return;
+  const auto& dfn = vulkan_device_->functions();
+  const VkDevice device = vulkan_device_->device();
+  std::erase_if(oversized_staging_, [&](const OversizedStaging& staging) {
+    if (!all && staging.submission > submission_completed_) return false;
+    dfn.vkDestroyBuffer(device, staging.buffer, nullptr);
+    dfn.vkFreeMemory(device, staging.memory, nullptr);  // unmaps it
+    return true;
+  });
+}
+
 VkCommandBuffer NativeCommandProcessor::BeginTransferCommands() { return BeginNonDrawCommands(); }
+
+VkCommandBuffer NativeCommandProcessor::BeginUploadCommands() {
+  if (!BeginCommands()) return VK_NULL_HANDLE;
+  FrameSlot& slot = CurrentSlot();
+  if (!slot.upload_buffer) return VK_NULL_HANDLE;
+  if (!slot.upload_recording) {
+    // Reset with the slot's pool in BeginCommands.
+    VkCommandBufferBeginInfo begin_info = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+    begin_info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    if (vulkan_device_->functions().vkBeginCommandBuffer(slot.upload_buffer, &begin_info) !=
+        VK_SUCCESS) {
+      return VK_NULL_HANDLE;
+    }
+    slot.upload_recording = true;
+  }
+  return slot.upload_buffer;
+}
 
 // --- Rendering --------------------------------------------------------------------
 
-VkCommandBuffer NativeCommandProcessor::BeginNonDrawCommands() {
+VkCommandBuffer NativeCommandProcessor::BeginNonDrawCommands(std::source_location where) {
   VkCommandBuffer cmd = BeginCommands();
-  EndRendering();
+  EndRendering(where);
   return cmd;
 }
 
-void NativeCommandProcessor::EndRendering() {
+void NativeCommandProcessor::EndRendering(std::source_location where) {
   if (!rendering_.active) {
+    gpu_profiler_.end_reason.clear();
     return;
+  }
+  if (gpu_profiler_.mode) {
+    std::string& reason = gpu_profiler_.end_reason;
+    if (reason.empty()) {
+      const char* file = where.file_name();
+      if (const char* slash = std::strrchr(file, '/')) file = slash + 1;
+      reason = fmt::format("{}:{}", file, where.line());
+    }
+    ++gpu_profiler_.end_reasons[reason];
+    reason.clear();
   }
   rendering_backend_->End(CurrentSlot().command_buffer);
   rendering_.active = false;
@@ -603,6 +689,10 @@ bool NativeCommandProcessor::BeginDrawRendering(VkCommandBuffer cmd, uint32_t co
   mantra::RenderTarget* color_rts[mantra::kMaxColorAttachments] = {};
   mantra::RenderTarget* depth_rt = nullptr;
   bool same = rendering_.active;
+  if (same && pass_split_vertices_ && rendering_.vertices >= pass_split_vertices_) {
+    same = false;  // ends below; the same targets begin a new pass
+    ++guest_draw_stats_.pass_splits;
+  }
   auto lookup = [&](bool create) {
     for (uint32_t i = 0; i < color_count; ++i) {
       if (colors[i].host_format == VK_FORMAT_UNDEFINED) continue;
@@ -620,13 +710,44 @@ bool NativeCommandProcessor::BeginDrawRendering(VkCommandBuffer cmd, uint32_t co
       depth_rt = render_targets_.GetDepth(cmd, depth_base, pitch, msaa, frame, rscale);
     }
   };
-  if (same) {
-    // Cheap check against the open pass: same images and views.
-    const auto key_matches = [&](const mantra::RenderTarget* rt, uint32_t base,
-                                 mantra::RtClass cls) {
-      return rt && rt->key.base_tiles == (base & (xenos::kEdramTileCount - 1)) &&
-             rt->key.pitch_px == pitch && rt->key.msaa == msaa && rt->key.cls == cls;
-    };
+  // Cheap check against the open pass: same images and views.
+  const auto key_matches = [&](const mantra::RenderTarget* rt, uint32_t base,
+                               mantra::RtClass cls) {
+    return rt && rt->key.base_tiles == (base & (xenos::kEdramTileCount - 1)) &&
+           rt->key.pitch_px == pitch && rt->key.msaa == msaa && rt->key.cls == cls;
+  };
+  // A draw with all color writes off (depth/stencil only: UE3's depth
+  // prepass, occlusion queries, stencil marks) between draws into the same
+  // depth buffer stays in the open pass, its color attachments kept with a
+  // write mask of 0. Ending the pass for it costs a store and load of every
+  // attachment on tiled GPUs (Mali), ~10 times per frame in gameplay.
+  // MANTRA_KEEP_PASS_FOR_DEPTH_ONLY=0 turns it off.
+  static const bool keep_for_depth_only = [] {
+    const char* env = std::getenv("MANTRA_KEEP_PASS_FOR_DEPTH_ONLY");
+    return !env || *env != '0';
+  }();
+  bool borrow_colors = false;
+  if (same && keep_for_depth_only && !color_count && use_depth &&
+      key_matches(rendering_.depth, depth_base, mantra::RtClass::kDepth) &&
+      rendering_.depth->image.rscale == rendering_.rscale) {
+    bool open_colors = false;
+    for (const mantra::RenderTarget* rt : rendering_.color) open_colors |= rt != nullptr;
+    const uint32_t open_count = open_colors ? rendering_.color_count : 0;
+    // Only when the draw stays inside the pass's area (the color targets
+    // can be smaller than the depth buffer).
+    draw_util::Scissor scissor;
+    draw_util::GetScissor(regs, scissor, true);
+    if (open_count && scissor.offset[0] + scissor.extent[0] <= rendering_.area.extent.width &&
+        scissor.offset[1] + scissor.extent[1] <= rendering_.area.extent.height) {
+      borrow_colors = true;
+      color_count = open_count;
+      for (uint32_t i = 0; i < open_count; ++i) {
+        colors[i].host_format = rendering_.color_format[i];
+      }
+      ++guest_draw_stats_.depth_only_in_pass;
+    }
+  }
+  if (same && !borrow_colors) {
     for (uint32_t i = 0; i < mantra::kMaxColorAttachments && same; ++i) {
       const bool wanted = i < color_count && colors[i].host_format != VK_FORMAT_UNDEFINED;
       if (!wanted) {
@@ -647,6 +768,19 @@ bool NativeCommandProcessor::BeginDrawRendering(VkCommandBuffer cmd, uint32_t co
     }
     depth_rt = rendering_.depth;
   } else {
+    if (gpu_profiler_.mode && rendering_.active) {
+      uint32_t open_colors = 0, colors_now = 0;
+      for (const mantra::RenderTarget* rt : rendering_.color) open_colors += rt != nullptr;
+      for (uint32_t i = 0; i < color_count; ++i)
+        colors_now += colors[i].host_format != VK_FORMAT_UNDEFINED;
+      gpu_profiler_.end_reason =
+          !rendering_.active || (same == false && rendering_.vertices >= pass_split_vertices_ &&
+                                 pass_split_vertices_)
+              ? std::string("vertex split")
+              : fmt::format("targets: {} colors{} -> {} colors{}", open_colors,
+                            rendering_.depth ? " + depth" : "", colors_now,
+                            use_depth ? " + depth" : "");
+    }
     EndRendering();
     lookup(true);
   }
@@ -754,6 +888,7 @@ bool NativeCommandProcessor::BeginDrawRendering(VkCommandBuffer cmd, uint32_t co
     rendering_.color[i] = color_rts[i];
     rendering_.color_format[i] = color_rts[i] ? colors[i].host_format : VK_FORMAT_UNDEFINED;
   }
+  rendering_.color_count = color_count;
   rendering_.depth = depth_rt;
   rendering_.area = guest_area;
   rendering_.rscale = pass_rscale;
@@ -1508,7 +1643,12 @@ NativeCommandProcessor::DrawResult NativeCommandProcessor::DrawGuest(
     ps = nullptr;
   }
   if (!vs || !vs->module || (ps && !ps->module)) {
-    ++constant_stats_.no_translation;
+    // Draws that write no color and no depth (the game's 1-vertex point
+    // draws, memexport-only ones) lose nothing: not counted as missing.
+    const auto depth = register_file_->Get<reg::RB_DEPTHCONTROL>();
+    const bool writes = (*register_file_)[XE_GPU_REG_RB_COLOR_MASK] != 0 ||
+                        (depth.z_enable && depth.z_write_enable) || depth.stencil_enable;
+    ++(writes ? constant_stats_.no_translation : constant_stats_.no_translation_silent);
     return DrawResult::kSkipped;
   }
   if (!index_count) {
@@ -1857,8 +1997,10 @@ NativeCommandProcessor::DrawResult NativeCommandProcessor::DrawGuest(
     const float vp_bottom = float(viewport.xy_offset[1]) + float(viewport.xy_extent[1]);
     const uint32_t bottom =
         vp_bottom > 0.0f ? std::min<uint32_t>(y1, uint32_t(std::ceil(vp_bottom)) + 1) : y1;
-    for (mantra::RenderTarget* rt : rendering_.color) {
-      if (rt) rt->NoteWritten(bottom);
+    for (uint32_t i = 0; i < mantra::kMaxColorAttachments; ++i) {
+      if (rendering_.color[i] && i < key.color_count && key.blend[i].write_mask) {
+        rendering_.color[i]->NoteWritten(bottom);
+      }
     }
   }
 
@@ -1934,6 +2076,7 @@ NativeCommandProcessor::DrawResult NativeCommandProcessor::DrawGuest(
   } else {
     dfn.vkCmdDraw(cmd, upload.draw_count, 1, 0, 0);
   }
+  rendering_.vertices += upload.draw_count;
   ++guest_draw_stats_.drawn;
   return DrawResult::kDrawn;
 }

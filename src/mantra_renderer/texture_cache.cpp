@@ -7,12 +7,15 @@
 #include "../platform/platform.h"
 
 #include <algorithm>
+#include <cmath>
 #include <chrono>
 #include <unordered_set>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <string_view>
+#include <thread>
 
 #include <xxhash.h>
 
@@ -54,7 +57,7 @@ enum Decode : uint8_t {
   kBC2,        // -> RGBA8
   kBC3,        // -> RGBA8
   kBC4,        // -> R8
-  kBC5,        // -> R8G8
+  kBC5,        // -> R16G16 half floats
   kDXT3AToR8,  // DXT3A's 4-bit alpha -> R8
 };
 
@@ -162,9 +165,11 @@ HostFormat GetHostFormat(const xenos::xe_gpu_texture_fetch_t& fetch, uint8_t bc_
       if (bc_support & kBcSupport5) {
         h.format = VK_FORMAT_BC5_UNORM_BLOCK;
       } else {
-        h.format = VK_FORMAT_R8G8_UNORM;
+        // Half floats, not R8G8: these are mostly normal maps, and 8 bits
+        // bands the lighting (skin, hair).
+        h.format = VK_FORMAT_R16G16_SFLOAT;
         h.decode = kBC5;
-        h.host_bpb = 2;
+        h.host_bpb = 4;
       }
       h.component_count = 2;
       break;
@@ -350,7 +355,7 @@ void DecodeBlock(Decode decode, bool is_signed, const uint8_t* src, uint8_t* dst
     case kBC2: bc::DecodeBC2(src, dst, blocks_x * 4); break;
     case kBC3: bc::DecodeBC3(src, dst, blocks_x * 4); break;
     case kBC4: bc::DecodeBC4(src, dst, blocks_x); break;
-    case kBC5: bc::DecodeBC5(src, dst, blocks_x * 2); break;
+    case kBC5: bc::DecodeBC5Half(src, dst, blocks_x * 4); break;
     case kDXT3AToR8:
       // 4 rows of 4 4-bit alphas (as BC2's alpha half).
       for (uint32_t y = 0; y < 4; ++y) {
@@ -428,10 +433,23 @@ bool TextureCache::Initialize(const rex::ui::vulkan::VulkanDevice* device, Buffe
                                                                  "vkCmdCopyImage"));
   // BC formats the GPU samples (most desktop GPUs: all; most Android ones:
   // none). The rest are decoded on load. MANTRA_FORCE_BC_DECODE=1 decodes
-  // all of them, for testing.
+  // all of them, for testing; =bc1,bc5 (any of bc1..bc5) only those.
   const char* force = std::getenv("MANTRA_FORCE_BC_DECODE");
   bc_support_ = 0;
-  if (!(force && *force && *force != '0')) {
+  uint8_t forced = 0;
+  if (force && *force && *force != '0') {
+    const std::string_view list = force;
+    forced = kBcSupport1 | kBcSupport2 | kBcSupport3 | kBcSupport4 | kBcSupport5;
+    if (list.find("bc") != std::string_view::npos) {
+      forced = 0;
+      if (list.find("bc1") != std::string_view::npos) forced |= kBcSupport1;
+      if (list.find("bc2") != std::string_view::npos) forced |= kBcSupport2;
+      if (list.find("bc3") != std::string_view::npos) forced |= kBcSupport3;
+      if (list.find("bc4") != std::string_view::npos) forced |= kBcSupport4;
+      if (list.find("bc5") != std::string_view::npos) forced |= kBcSupport5;
+    }
+  }
+  if (forced != (kBcSupport1 | kBcSupport2 | kBcSupport3 | kBcSupport4 | kBcSupport5)) {
     const auto& ifn = device->vulkan_instance()->functions();
     const std::pair<VkFormat, uint8_t> formats[] = {
         {VK_FORMAT_BC1_RGBA_UNORM_BLOCK, kBcSupport1}, {VK_FORMAT_BC2_UNORM_BLOCK, kBcSupport2},
@@ -442,15 +460,60 @@ bool TextureCache::Initialize(const rex::ui::vulkan::VulkanDevice* device, Buffe
       ifn.vkGetPhysicalDeviceFormatProperties(device->physical_device(), format, &props);
       if (props.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT) bc_support_ |= bit;
     }
+    bc_support_ &= uint8_t(~forced);
   }
   if (bc_support_ != (kBcSupport1 | kBcSupport2 | kBcSupport3 | kBcSupport4 | kBcSupport5)) {
     MANTRA_INFO("textures: BC formats decoded on load (host support mask {:#x}{})", bc_support_,
                 force && *force && *force != '0' ? ", MANTRA_FORCE_BC_DECODE" : "");
   }
+  // Texture resolution (launcher: Settings > Display): MANTRA_TEXTURE_RESOLUTION
+  // = full, half, quarter, eighth (or 1, 0.5, 0.25, 0.125), or auto (the
+  // default: full, then lower while the textures don't fit the cache budget;
+  // see auto_drop_). Each step loads decoded BC textures (decoding makes them
+  // 4-8x larger than on the Xbox) from their next smaller mip level: 4x less
+  // memory and upload per step.
+  {
+    const char* res = std::getenv("MANTRA_TEXTURE_RESOLUTION");
+    const std::string_view mode = res && *res ? res : "auto";
+    if (mode == "full") {
+      texture_drop_levels_ = 0;
+    } else if (mode == "half") {
+      texture_drop_levels_ = 1;
+    } else if (mode == "quarter") {
+      texture_drop_levels_ = 2;
+    } else if (mode == "eighth") {
+      texture_drop_levels_ = 3;
+    } else if (const double v = std::strtod(res ? res : "", nullptr); v > 0.0) {
+      texture_drop_levels_ =
+          uint32_t(std::clamp(std::lround(-std::log2(std::min(v, 1.0))), 0L, long(kMaxDropLevels)));
+    } else {
+      texture_drop_levels_ = 0;  // auto: full size until the textures don't fit
+      auto_drop_ = true;
+    }
+    if (texture_drop_levels_) {
+      MANTRA_INFO("textures: decoded BC textures at 1/{} resolution, down to {} px ({})",
+                  1u << texture_drop_levels_, kDropMinSize, mode);
+    }
+  }
+  // Load helpers: up to 3 besides the render thread (the game's own threads
+  // need cores too), fewer on small CPUs.
+  {
+    const unsigned cores = std::max(1u, std::thread::hardware_concurrency());
+    unsigned helpers = std::min(3u, cores > 2 ? cores / 2 - 1 : 0u);
+    if (const char* env = std::getenv("MANTRA_TEXTURE_THREADS"); env && *env) {
+      helpers = std::min(16u, unsigned(std::strtoul(env, nullptr, 10)));
+    }
+    workers_.Start(helpers);
+    const char* rh = std::getenv("MANTRA_TEXTURE_RELOAD_HASH");
+    reload_hash_ = !(rh && *rh == '0');
+    MANTRA_INFO("textures: {} load helper threads{}", helpers,
+                reload_hash_ ? "" : ", reload on every CPU write");
+  }
   return true;
 }
 
 void TextureCache::Shutdown() {
+  workers_.Stop();
   if (!device_) {
     return;
   }
@@ -517,6 +580,20 @@ void TextureCache::Trim(uint64_t completed, uint64_t current) {
     }
   }
   const uint64_t budget = low_memory_ ? budget_ / 2 : budget_;
+  if (auto_drop_ && texture_drop_levels_ && !low_memory_ && texture_bytes_ < budget / 8) {
+    // Plenty of room for a minute: a level up (4x the memory still fits).
+    if (!roomy_since_) {
+      roomy_since_ = current;
+    } else if (current - roomy_since_ >= 1800 && current >= next_drop_change_) {
+      --texture_drop_levels_;
+      next_drop_change_ = current + 1800;
+      roomy_since_ = 0;
+      MANTRA_INFO("textures: automatic resolution up to 1/{} ({:.1f} MB of {} MB in use)",
+                  1u << texture_drop_levels_, texture_bytes_ / 1048576.0, budget >> 20);
+    }
+  } else {
+    roomy_since_ = 0;
+  }
   if (texture_bytes_ <= budget) {
     return;
   }
@@ -546,6 +623,16 @@ void TextureCache::Trim(uint64_t completed, uint64_t current) {
     freed += texture.bytes;
     ++count;
     textures_.erase(it);
+  }
+  // Still over after evicting all it may: the scene's own textures don't
+  // fit. Automatic: a level down (a quarter of the memory per texture).
+  if (auto_drop_ && texture_bytes_ > target && texture_drop_levels_ < kMaxDropLevels &&
+      current >= next_drop_change_) {
+    ++texture_drop_levels_;
+    next_drop_change_ = current + 300;
+    MANTRA_INFO("textures: automatic resolution down to 1/{} ({:.1f} MB over the {} MB budget{})",
+                1u << texture_drop_levels_, (texture_bytes_ - target) / 1048576.0, budget >> 20,
+                low_memory_ ? ", system memory low" : "");
   }
   if (count) {
     stats_.evictions += count;
@@ -595,6 +682,7 @@ TextureCache::Binding TextureCache::Get(const xenos::xe_gpu_texture_fetch_t& fet
   }
   Texture& texture = *it->second;
   current_submission_ = host.CurrentSubmission();
+  const uint64_t previously_used = texture.last_used;
   texture.last_used = current_submission_;
   if (inserted) {
     HostFormat host_format = GetHostFormat(fetch, bc_support_);
@@ -705,6 +793,18 @@ TextureCache::Binding TextureCache::Get(const xenos::xe_gpu_texture_fetch_t& fet
                   !watcher_->RangeUnchanged(texture.mip_start, texture.mip_length, texture.epoch,
                                             texture.mip_checked);
   }
+  if (cpu_written && reload_hash_) {
+    // Pages are watched, not bytes: writes next to the texture, or the game
+    // rewriting the same data, need no reload. Watch again first, then
+    // hash, so a write racing the hash is caught next time.
+    texture.epoch = watcher_->WatchRange(texture.base_start, texture.base_length);
+    watcher_->WatchRange(texture.mip_start, texture.mip_length);
+    texture.base_checked = texture.mip_checked = texture.epoch;
+    if (GuestDataHash(texture) == texture.content_hash) {
+      cpu_written = false;
+      ++stats_.unchanged_writes;
+    }
+  }
   if (cpu_written) {
     const uint64_t submission = host.CurrentSubmission();
     texture.quick_reloads = submission - texture.last_reload_submission <= kVolatileGap
@@ -722,11 +822,29 @@ TextureCache::Binding TextureCache::Get(const xenos::xe_gpu_texture_fetch_t& fet
                    texture.base_start);
     }
   }
-  if (!from_resolve && (stale || cpu_written || !from_memory)) {
+  // Loaded at another texture resolution (auto_drop_): reload, a few per
+  // submission so a change doesn't stall one frame with every texture.
+  bool redrop = false;
+  if (auto_drop_ && from_memory && !stale && !cpu_written && texture.max_drop &&
+      texture.drop != std::min<uint32_t>(texture_drop_levels_, texture.max_drop)) {
+    const uint64_t submission = host.CurrentSubmission();
+    if (drop_reload_submission_ != submission) {
+      drop_reload_submission_ = submission;
+      drop_reloads_ = 0;
+    }
+    if (drop_reloads_ < kDropReloadsPerSubmission) {
+      ++drop_reloads_;
+      redrop = true;
+    }
+  }
+  if (!from_resolve && (stale || cpu_written || redrop || !from_memory)) {
     if (from_memory) {
       ++stats_.reloads;
     }
-    ready = LoadFromMemory(texture, fetch, host);
+    ready = LoadFromMemory(texture, previously_used, fetch, host);
+    // Loading may have submitted: the draw binding it is in this submission.
+    current_submission_ = host.CurrentSubmission();
+    texture.last_used = current_submission_;
   }
   if (!ready) {
     return binding;
@@ -806,8 +924,8 @@ bool TextureCache::CreateImage(Texture& texture) {
   return true;
 }
 
-bool TextureCache::LoadFromMemory(Texture& texture, const xenos::xe_gpu_texture_fetch_t& fetch,
-                                  Host& host) {
+bool TextureCache::LoadFromMemory(Texture& texture, uint64_t previously_used,
+                                  const xenos::xe_gpu_texture_fetch_t& fetch, Host& host) {
   using Clock = std::chrono::steady_clock;
   const auto load_start = Clock::now();
   auto step_start = load_start;
@@ -839,11 +957,35 @@ bool TextureCache::LoadFromMemory(Texture& texture, const xenos::xe_gpu_texture_
       fetch.dimension, fetch.pitch, width, height, array_size, fetch.tiled, fetch.format,
       fetch.packed_mips, base_page != 0, mip_max);
 
+  // Lower texture resolution: decoded BC textures start levels down (the
+  // guest's own smaller mips), as far as they have them and stay at least
+  // kDropMinSize.
+  const Decode texture_decode = Decode(texture.decode);
+  texture.drop = texture.max_drop = 0;
+  if ((texture_drop_levels_ || auto_drop_) && texture_decode >= kBC1 &&
+      texture_decode <= kDXT3AToR8 && mip_page) {
+    uint32_t max_drop = 0;
+    while (max_drop < kMaxDropLevels && mip_min + max_drop < mip_max &&
+           std::max(width >> (mip_min + max_drop + 1), height >> (mip_min + max_drop + 1)) >=
+               kDropMinSize) {
+      ++max_drop;
+    }
+    const uint32_t drop = std::min(texture_drop_levels_, max_drop);
+    texture.max_drop = uint8_t(max_drop);
+    texture.drop = uint8_t(drop);
+    if (drop) {
+      mip_min += drop;
+      ++stats_.halved;
+    }
+  }
   // Host levels are guest levels mip_min..mip_max.
   const uint32_t host_width = std::max(width >> mip_min, 1u);
   const uint32_t host_height = std::max(height >> mip_min, 1u);
   const uint32_t host_levels = mip_max - mip_min + 1;
-  if (texture.image && texture.rscale != kScaleOne) {
+  // Another scale, or another size (a reload at another texture resolution).
+  if (texture.image && (texture.rscale != kScaleOne || texture.width != host_width ||
+                        texture.height != host_height || texture.levels != host_levels ||
+                        texture.depth != std::max(depth >> mip_min, 1u))) {
     RetireImage(texture);
   }
   if (!texture.image) {
@@ -890,21 +1032,31 @@ bool TextureCache::LoadFromMemory(Texture& texture, const xenos::xe_gpu_texture_
   }
   const uint8_t* base_src = watcher_->Translate(base_address);
   const uint8_t* mip_src = watcher_->Translate(mip_address);
-  swapped_base_.assign((base_length + 3) & ~3u, 0);
+  // The base level is only read when it is resident (mip_min 0).
+  const uint32_t swap_base_length = mip_min == 0 ? base_length : 0;
+  swapped_base_.assign((swap_base_length + 3) & ~3u, 0);
   swapped_mips_.assign((mip_length + 3) & ~3u, 0);
   if ((base_length && !base_src) || (mip_length && !mip_src)) {
     ++stats_.failures;
     return false;
   }
-  if (base_length) {
-    rex::graphics::texture_conversion::CopySwapBlock(fetch.endianness, swapped_base_.data(),
-                                                     base_src, base_length & ~3u);
+  {
+    // 256 KB chunks over both ranges, split among the helpers.
+    constexpr uint32_t kSwapChunk = 256 << 10;
+    const uint32_t base_bytes = swap_base_length & ~3u, mip_bytes = mip_length & ~3u;
+    const uint32_t base_chunks = (base_bytes + kSwapChunk - 1) / kSwapChunk;
+    const uint32_t mip_chunks = (mip_bytes + kSwapChunk - 1) / kSwapChunk;
+    const auto endianness = fetch.endianness;
+    workers_.Run(base_chunks + mip_chunks, [&](size_t i) {
+      const bool base = i < base_chunks;
+      const uint32_t offset = uint32_t(base ? i : i - base_chunks) * kSwapChunk;
+      const uint32_t total = base ? base_bytes : mip_bytes;
+      rex::graphics::texture_conversion::CopySwapBlock(
+          endianness, (base ? swapped_base_.data() : swapped_mips_.data()) + offset,
+          (base ? base_src : mip_src) + offset, std::min(kSwapChunk, total - offset));
+    });
   }
-  if (mip_length) {
-    rex::graphics::texture_conversion::CopySwapBlock(fetch.endianness, swapped_mips_.data(),
-                                                     mip_src, mip_length & ~3u);
-  }
-  stats_.load_bytes += base_length + mip_length;
+  stats_.load_bytes += swap_base_length + mip_length;
   step(stats_.swap_ns);
   // Debug: MANTRA_LOG_TEXTURE_LOADS=<min size> logs every load of a texture
   // at least that wide or tall (e.g. 256), to time how the game streams mips
@@ -940,6 +1092,141 @@ bool TextureCache::LoadFromMemory(Texture& texture, const xenos::xe_gpu_texture_
     staging_size += ((lw + hbw - 1) / hbw) * ((lh + hbh - 1) / hbh) * hbpb * layers * ld;
     staging_size = (staging_size + 15) & ~15u;
   }
+  untiled_.assign(staging_size, 0);
+  uint8_t* const untiled = untiled_.data();
+
+  // Per level: where it comes from and goes to; then jobs of a few rows of
+  // one plane each, run on the helpers when the load is large.
+  struct LevelPlan {
+    const std::vector<uint8_t>* source;
+    uint64_t source_offset, slice_stride;
+    uint32_t packed_x, packed_y, packed_z, ld;
+    uint32_t blocks_x, blocks_y, host_blocks_x, host_blocks_y, pitch_blocks, slice_rows;
+    uint32_t row_pitch_bytes;
+    bool is_base;
+    uint8_t* level_out;
+  };
+  LevelPlan plans[xenos::kTextureMaxMips + 1];
+  VkBufferImageCopy regions[xenos::kTextureMaxMips + 1] = {};
+  struct Job {
+    uint32_t h, plane, y0, y1;
+  };
+  std::vector<Job> jobs;
+  jobs.reserve(64);
+  for (uint32_t h = 0; h < host_levels; ++h) {
+    const uint32_t level = mip_min + h;
+    const bool is_base = level == 0;
+    const uint32_t stored_level =
+        is_base ? 0 : std::min(level, layout.packed_level == UINT32_MAX ? level : layout.packed_level);
+    const auto& level_layout = is_base ? layout.base : layout.mips[stored_level];
+    LevelPlan& p = plans[h];
+    p.is_base = is_base;
+    p.source = is_base ? &swapped_base_ : &swapped_mips_;
+    p.source_offset = is_base ? 0 : layout.mip_offsets_bytes[stored_level];
+    p.slice_stride = level_layout.array_slice_stride_bytes;
+    p.packed_x = p.packed_y = p.packed_z = 0;
+    if (layout.packed_level != UINT32_MAX && level >= layout.packed_level) {
+      texture_util::GetPackedMipOffset(width, height, depth, fetch.format, level, p.packed_x,
+                                       p.packed_y, p.packed_z);
+    }
+    const uint32_t lw = std::max(host_width >> h, 1u), lh = std::max(host_height >> h, 1u);
+    p.ld = std::max(texture.depth >> h, 1u);
+    p.blocks_x = (lw + bw - 1) / bw;
+    p.blocks_y = (lh + bh - 1) / bh;
+    p.host_blocks_x = (lw + hbw - 1) / hbw;
+    p.host_blocks_y = (lh + hbh - 1) / hbh;
+    p.pitch_blocks = bpb ? level_layout.row_pitch_bytes / bpb : 0;
+    p.slice_rows = level_layout.z_slice_stride_block_rows;
+    p.row_pitch_bytes = level_layout.row_pitch_bytes;
+    p.level_out = untiled + level_offsets[h];
+    // About 32 KB of output per job.
+    const uint32_t row_bytes = std::max(1u, p.host_blocks_x * hbpb * ny);
+    const uint32_t rows = std::max(1u, (32u << 10) / row_bytes);
+    for (uint32_t plane = 0; plane < layers * p.ld; ++plane) {
+      for (uint32_t y = 0; y < p.blocks_y; y += rows) {
+        jobs.push_back({h, plane, y, std::min(p.blocks_y, y + rows)});
+      }
+    }
+    VkBufferImageCopy& r = regions[h];
+    r.bufferOffset = level_offsets[h];  // + staging_offset below
+    r.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, h, 0, layers};
+    r.imageExtent = {lw, lh, p.ld};
+  }
+  const bool stacked = texture.stacked;
+  const bool tiled = fetch.tiled;
+  const auto run_job = [&](size_t index) {
+    const Job& job = jobs[index];
+    const LevelPlan& p = plans[job.h];
+    const uint32_t layer = job.plane / p.ld, z = job.plane % p.ld;
+    const std::vector<uint8_t>& source = *p.source;
+    const uint8_t* const src = source.data();
+    const uint64_t src_size = source.size();
+    const uint64_t slice = p.source_offset + uint64_t(stacked ? z : layer) * p.slice_stride;
+    uint8_t* const plane_out =
+        p.level_out + uint64_t(job.plane) * p.host_blocks_y * p.host_blocks_x * hbpb;
+    const uint32_t sz = stacked ? 0 : z + p.packed_z;
+    if (decode == kCopy && hbpb == bpb && !is_3d) {
+      // Fast path: whole runs of blocks at a time.
+      for (uint32_t y = job.y0; y < job.y1; ++y) {
+        uint8_t* const row_out = plane_out + uint64_t(y) * p.host_blocks_x * hbpb;
+        const uint32_t sy = y + p.packed_y;
+        if (tiled) {
+          UntileRow2D(src, src_size, slice, row_out, p.blocks_x, p.packed_x, sy, p.pitch_blocks,
+                      bpb_log2);
+          continue;
+        }
+        const uint64_t offset = slice + (uint64_t(sz) * p.slice_rows + sy) * p.row_pitch_bytes +
+                                uint64_t(p.packed_x) * bpb;
+        if (offset < src_size) {
+          const uint64_t bytes =
+              std::min<uint64_t>(uint64_t(p.blocks_x) * bpb, (src_size - offset) / bpb * bpb);
+          std::memcpy(row_out, src + offset, bytes);
+        }
+      }
+      return;
+    }
+    uint8_t decoded[64];
+    for (uint32_t y = job.y0; y < job.y1; ++y) {
+      const uint32_t sy = y + p.packed_y;
+      for (uint32_t x = 0; x < p.blocks_x; ++x) {
+        const uint32_t sx = x + p.packed_x;
+        uint64_t offset;
+        if (tiled) {
+          offset = slice + (is_3d ? uint32_t(texture_util::GetTiledOffset3D(
+                                        int32_t(sx), int32_t(sy), int32_t(sz), p.pitch_blocks,
+                                        p.slice_rows, bpb_log2))
+                                  : TiledOffset2D(sx, sy, p.pitch_blocks, bpb_log2));
+        } else {
+          offset = slice + (uint64_t(sz) * p.slice_rows + uint64_t(sy)) * p.row_pitch_bytes +
+                   uint64_t(sx) * bpb;
+        }
+        if (offset + bpb > src_size) {
+          continue;
+        }
+        const uint8_t* block = src + offset;
+        if (decode == kCopy) {
+          std::memcpy(plane_out + (uint64_t(y) * p.host_blocks_x + x) * hbpb, block, bpb);
+          continue;
+        }
+        DecodeBlock(decode, decode_signed, block, decoded, nx);
+        // Clip the decoded texels to the level (partial edge blocks).
+        const uint32_t count = std::min(nx, p.host_blocks_x - x * nx);
+        for (uint32_t dy = 0; dy < ny && y * ny + dy < p.host_blocks_y; ++dy) {
+          std::memcpy(plane_out + (uint64_t(y * ny + dy) * p.host_blocks_x + x * nx) * hbpb,
+                      decoded + dy * nx * hbpb, count * hbpb);
+        }
+      }
+    }
+  };
+  // Small loads stay on this thread (waking the helpers costs more).
+  if (staging_size >= (64u << 10)) {
+    workers_.Run(jobs.size(), run_job);
+  } else {
+    for (size_t i = 0; i < jobs.size(); ++i) run_job(i);
+  }
+  step(stats_.untile_ns);
+  // Staging last: allocating it may begin a submission, which waits for the
+  // GPU to free that frame's resources (timed apart: not load work).
   VkBuffer staging_buffer;
   VkDeviceSize staging_offset;
   uint8_t* staging = host.AllocateStaging(staging_size, staging_buffer, staging_offset);
@@ -947,98 +1234,8 @@ bool TextureCache::LoadFromMemory(Texture& texture, const xenos::xe_gpu_texture_
     ++stats_.failures;
     return false;
   }
-  untiled_.assign(staging_size, 0);
-  uint8_t* const untiled = untiled_.data();
-
-  VkBufferImageCopy regions[xenos::kTextureMaxMips + 1] = {};
-  uint8_t decoded[64];
-  for (uint32_t h = 0; h < host_levels; ++h) {
-    const uint32_t level = mip_min + h;
-    const bool is_base = level == 0;
-    const uint32_t stored_level =
-        is_base ? 0 : std::min(level, layout.packed_level == UINT32_MAX ? level : layout.packed_level);
-    const auto& level_layout = is_base ? layout.base : layout.mips[stored_level];
-    const std::vector<uint8_t>& source = is_base ? swapped_base_ : swapped_mips_;
-    const uint32_t source_offset = is_base ? 0 : layout.mip_offsets_bytes[stored_level];
-    uint32_t packed_x = 0, packed_y = 0, packed_z = 0;
-    if (layout.packed_level != UINT32_MAX && level >= layout.packed_level) {
-      texture_util::GetPackedMipOffset(width, height, depth, fetch.format, level, packed_x,
-                                       packed_y, packed_z);
-    }
-    const uint32_t lw = std::max(host_width >> h, 1u), lh = std::max(host_height >> h, 1u);
-    const uint32_t ld = std::max(texture.depth >> h, 1u);
-    const uint32_t blocks_x = (lw + bw - 1) / bw, blocks_y = (lh + bh - 1) / bh;
-    const uint32_t host_blocks_x = (lw + hbw - 1) / hbw, host_blocks_y = (lh + hbh - 1) / hbh;
-    const uint32_t pitch_blocks = bpb ? level_layout.row_pitch_bytes / bpb : 0;
-    const uint32_t slice_rows = level_layout.z_slice_stride_block_rows;
-    uint8_t* const level_out = untiled + level_offsets[h];
-    for (uint32_t layer = 0; layer < layers; ++layer) {
-      for (uint32_t z = 0; z < ld; ++z) {
-        const uint64_t slice =
-            source_offset + uint64_t(texture.stacked ? z : layer) * level_layout.array_slice_stride_bytes;
-        uint8_t* const plane_out =
-            level_out + uint64_t(layer * ld + z) * host_blocks_y * host_blocks_x * hbpb;
-        if (decode == kCopy && hbpb == bpb && !is_3d) {
-          // Fast path: whole runs of blocks at a time.
-          const uint32_t sz = texture.stacked ? 0 : z + packed_z;
-          for (uint32_t y = 0; y < blocks_y; ++y) {
-            uint8_t* const row_out = plane_out + uint64_t(y) * host_blocks_x * hbpb;
-            const uint32_t sy = y + packed_y;
-            if (fetch.tiled) {
-              UntileRow2D(source.data(), source.size(), slice, row_out, blocks_x, packed_x, sy,
-                          pitch_blocks, bpb_log2);
-              continue;
-            }
-            const uint64_t offset = slice +
-                                    (uint64_t(sz) * slice_rows + sy) * level_layout.row_pitch_bytes +
-                                    uint64_t(packed_x) * bpb;
-            if (offset < source.size()) {
-              const uint64_t bytes = std::min<uint64_t>(uint64_t(blocks_x) * bpb,
-                                                        (source.size() - offset) / bpb * bpb);
-              std::memcpy(row_out, source.data() + offset, bytes);
-            }
-          }
-          continue;
-        }
-        for (uint32_t y = 0; y < blocks_y; ++y) {
-          for (uint32_t x = 0; x < blocks_x; ++x) {
-            const int32_t sx = int32_t(x + packed_x), sy = int32_t(y + packed_y);
-            const int32_t sz = texture.stacked ? 0 : int32_t(z + packed_z);
-            uint64_t offset;
-            if (fetch.tiled) {
-              offset = slice + uint32_t(is_3d ? texture_util::GetTiledOffset3D(
-                                                    sx, sy, sz, pitch_blocks, slice_rows, bpb_log2)
-                                              : texture_util::GetTiledOffset2D(sx, sy, pitch_blocks,
-                                                                               bpb_log2));
-            } else {
-              offset = slice + (uint64_t(sz) * slice_rows + uint64_t(sy)) *
-                                   level_layout.row_pitch_bytes +
-                       uint64_t(sx) * bpb;
-            }
-            if (offset + bpb > source.size()) {
-              continue;
-            }
-            const uint8_t* block = source.data() + offset;
-            if (decode == kCopy) {
-              std::memcpy(plane_out + (uint64_t(y) * host_blocks_x + x) * hbpb, block, bpb);
-              continue;
-            }
-            DecodeBlock(decode, decode_signed, block, decoded, nx);
-            // Clip the decoded texels to the level (partial edge blocks).
-            for (uint32_t dy = 0; dy < ny && y * ny + dy < host_blocks_y; ++dy) {
-              const uint32_t count = std::min(nx, host_blocks_x - x * nx);
-              std::memcpy(plane_out + (uint64_t(y * ny + dy) * host_blocks_x + x * nx) * hbpb,
-                          decoded + dy * nx * hbpb, count * hbpb);
-            }
-          }
-        }
-      }
-    }
-    VkBufferImageCopy& r = regions[h];
-    r.bufferOffset = staging_offset + level_offsets[h];
-    r.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, h, 0, layers};
-    r.imageExtent = {lw, lh, ld};
-  }
+  step(stats_.staging_wait_ns);
+  for (uint32_t h = 0; h < host_levels; ++h) regions[h].bufferOffset += staging_offset;
   std::memcpy(staging, untiled, staging_size);
   step(stats_.untile_ns);
 
@@ -1074,7 +1271,21 @@ bool TextureCache::LoadFromMemory(Texture& texture, const xenos::xe_gpu_texture_
     }
   }
 
-  VkCommandBuffer cmd = host.BeginTransferCommands();
+  // Not bound yet in this submission: nothing in it samples the old
+  // contents, so the upload can go ahead of all its commands, leaving the
+  // open render pass alone (on a tiler a pass break stores and reloads every
+  // attachment). A texture already bound reloads in order, between passes.
+  // Debug: MANTRA_EARLY_UPLOADS=0 records every upload in order.
+  static const bool early_uploads = [] {
+    const char* value = std::getenv("MANTRA_EARLY_UPLOADS");
+    return !value || *value != '0';
+  }();
+  VkCommandBuffer cmd = VK_NULL_HANDLE;
+  if (early_uploads && previously_used != host.CurrentSubmission()) {
+    cmd = host.BeginUploadCommands();
+    stats_.early_loads += cmd != VK_NULL_HANDLE;
+  }
+  if (!cmd) cmd = host.BeginTransferCommands();
   if (!cmd) {
     ++stats_.failures;
     return false;
@@ -1163,12 +1374,15 @@ bool TextureCache::CopyFromResolved(Texture& texture, const xenos::xe_gpu_textur
   texture_util::GetSubresourcesFromFetchConstant(fetch, &width_minus_1, &height_minus_1,
                                                  &depth_minus_1, nullptr, nullptr, nullptr,
                                                  nullptr);
-  // Same format and size: sample the surface itself (normalized coordinates
-  // need the exact size). Saves a full-surface copy per resolve.
+  // Same format (or its sRGB view) and size: sample the surface itself
+  // (normalized coordinates need the exact size). Saves a full-surface copy
+  // per resolve.
   // Debug: MANTRA_RESOLVE_COPY=1 always copies.
   static const bool always_copy = std::getenv("MANTRA_RESOLVE_COPY") != nullptr;
   if (!always_copy && texture.dimension == k2D && !texture.stacked &&
-      surface->image.format == texture.format && surface->image.width == width_minus_1 + 1 &&
+      (surface->image.format == texture.format ||
+       (surface->srgb_views && texture.format == VK_FORMAT_R8G8B8A8_SRGB)) &&
+      surface->image.width == width_minus_1 + 1 &&
       surface->image.height == height_minus_1 + 1) {
     const bool readable = surface->image.layout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL &&
                           !(surface->image.access & ~VK_ACCESS_SHADER_READ_BIT);
@@ -1253,6 +1467,19 @@ bool TextureCache::CopyFromResolved(Texture& texture, const xenos::xe_gpu_textur
                      std::min(HostSize(texture.height, s), surface->image.host_height - src_y), 1};
   }
   ++stats_.resolved_copies;
+  {
+    // Debug log: which resolves are copied, not sampled in place, and why (rate-limited).
+    static std::unordered_map<uint32_t, uint32_t> copies_logged;
+    if ((copies_logged[address]++ % 1000) == 0) {
+      MANTRA_DEBUG("resolve copy {:08X}: surface fmt {} {}x{} (host {}x{}){}, texture fmt {} {}x{}x{} "
+                   "dim {}{} ({} copies)",
+                   address, uint32_t(surface->image.format), surface->image.width,
+                   surface->image.height, surface->image.host_width, surface->image.host_height,
+                   surface->depth ? " depth" : "", uint32_t(texture.format), texture.width,
+                   texture.height, texture.depth, uint32_t(texture.dimension),
+                   texture.stacked ? " stacked" : "", copies_logged[address]);
+    }
+  }
   cmd_copy_image_(cmd, surface->image.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                      texture.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, region_count, regions);
   barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
@@ -1275,6 +1502,7 @@ VkImageView TextureCache::GetSurfaceView(ResolvedSurface& surface, const Texture
   uint32_t key = swizzle & 0xFFF;
   for (uint32_t i = 0; i < 4; ++i) key |= uint32_t(texture.channels[i] & 7) << (12 + i * 3);
   key |= uint32_t(texture.component_count & 7) << 24;
+  key |= uint32_t(texture.format != surface.image.format) << 27;  // the sRGB view
   if (auto it = surface.sample_views.find(key); it != surface.sample_views.end()) {
     return it->second;
   }
@@ -1346,10 +1574,23 @@ VkSampler TextureCache::GetSampler(const xenos::xe_gpu_texture_fetch_t& fetch) {
   info.addressModeW = AddressMode(fetch.clamp_z, props.samplerMirrorClampToEdge);
   info.mipLodBias = float(fetch.lod_bias) / 32.0f;
   const uint32_t aniso = uint32_t(fetch.aniso_filter);
-  if (props.samplerAnisotropy && aniso >= uint32_t(xenos::AnisoFilter::kMax_2_1) &&
-      aniso <= uint32_t(xenos::AnisoFilter::kMax_16_1)) {
+  float anisotropy = aniso >= uint32_t(xenos::AnisoFilter::kMax_2_1) &&
+                            aniso <= uint32_t(xenos::AnisoFilter::kMax_16_1)
+                        ? float(1u << (aniso - 1))
+                        : 1.0f;
+  // MANTRA_ANISOTROPY=N (launcher: Texture filtering): N for every filtered,
+  // mipmapped sampler instead of the game's own (1 = off).
+  static const float anisotropy_override = [] {
+    const char* v = std::getenv("MANTRA_ANISOTROPY");
+    return v && *v ? std::clamp(float(std::atof(v)), 0.0f, 16.0f) : 0.0f;
+  }();
+  if (anisotropy_override >= 1.0f && fetch.min_filter == TF::kLinear &&
+      fetch.mip_filter != TF::kBaseMap) {
+    anisotropy = anisotropy_override;
+  }
+  if (props.samplerAnisotropy && anisotropy > 1.0f) {
     info.anisotropyEnable = VK_TRUE;
-    info.maxAnisotropy = std::min(float(1u << (aniso - 1)), props.maxSamplerAnisotropy);
+    info.maxAnisotropy = std::min(anisotropy, props.maxSamplerAnisotropy);
   }
   info.minLod = 0.0f;
   // Debug: MANTRA_TEXTURE_BASE_ONLY=1 samples only the base level (mip A/B).

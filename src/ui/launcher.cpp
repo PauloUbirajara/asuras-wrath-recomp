@@ -51,6 +51,7 @@
 #include "../input/pad_remap.h"
 #include "../mantra_renderer/render_scale.h"
 #include "../game/button_prompts.h"
+#include "../game/cutscene_bars.h"
 #include "../game/graphics_effects.h"
 #include "../mantra_renderer/shader_cache_format.h"
 #include "../platform/platform.h"
@@ -122,7 +123,6 @@ constexpr BindRow kBindRows[] = {
 // The SDK's overlay keys (rex_app.cpp RegisterBind): one key each, no
 // modifiers, active whether or not the keyboard plays.
 constexpr BindRow kOverlayRows[] = {
-    {"Settings overlay", "bind_settings"},
     {"Achievements overlay", "bind_achievements"},
     {"Console", "bind_console"},
     {"Launcher (in game)", "bind_launcher"},
@@ -240,9 +240,10 @@ std::string FlagDefault(std::string_view name) {
 }
 
 // The launcher's default key for a bind: the SDK's, except the performance
-// overlay, which has none (its F3 traces a frame instead).
+// overlay (its F3 traces a frame instead) and the settings overlay (the
+// launcher has the settings), which have none.
 std::string BindDefault(std::string_view name) {
-  if (name == "bind_debug_overlay") return {};
+  if (name == "bind_debug_overlay" || name == "bind_settings") return {};
   return FlagDefault(name);
 }
 
@@ -386,6 +387,8 @@ bool LauncherSettings::Load(const std::filesystem::path& path) {
     else if (key == "hide_cursor") hide_cursor = on;
     else if (key == "mute_background") mute_background = on;
     else if (key == "skip_intro") skip_intro = on;
+    else if (key == "no_letterbox") no_letterbox = on;
+    else if (key == "dlc_shaders") dlc_shaders = on;
     // Dynamic shadows was an effect before Shadow quality had Off.
     else if (key == "fx_shadows") {
       if (!on) graphics.quality[game::kShadowQuality] = game::kQualityOff;
@@ -423,6 +426,9 @@ bool LauncherSettings::Load(const std::filesystem::path& path) {
       render_scale = std::clamp((std::atoi(value.c_str()) + 2) / 5 * 5, 5, 400);
       have_scale = true;
     }
+    else if (key == "texture_resolution")
+      texture_resolution = value == "full" ? 1 : value == "half" ? 2 : value == "quarter" ? 3
+                           : value == "eighth" ? 4 : 0;
     else if (key == "toasts") toasts = on;
     else if (key == "toast_position") {
       toast_position = std::clamp(std::atoi(value.c_str()), 0, 7);
@@ -449,6 +455,12 @@ bool LauncherSettings::Load(const std::filesystem::path& path) {
   return true;
 }
 
+// launcher.cfg's texture_resolution= (and MANTRA_TEXTURE_RESOLUTION's) names.
+const char* TextureResolutionName(int value) {
+  static constexpr const char* kNames[] = {"auto", "full", "half", "quarter", "eighth"};
+  return kNames[std::clamp(value, 0, 4)];
+}
+
 bool LauncherSettings::Save(const std::filesystem::path& path) const {
   std::error_code ec;
   std::filesystem::create_directories(path.parent_path(), ec);
@@ -468,11 +480,14 @@ std::string LauncherSettings::Serialize() const {
       << "\ngame_data=" << game_data << "\ndata_folder=" << data_folder << "\ngpu_driver=" << gpu_driver << "\ndeadzone_left=" << deadzone_left
       << "\ndeadzone_right=" << deadzone_right << "\nvibration=" << vibration
       << "\nbutton_prompts=" << (button_prompts == 1 ? "ps3" : "xbox360")
-      << "\nshow_fps=" << show_fps << "\nfps_corner=" << fps_corner << "\nfps_cap=" << fps_cap << "\nrender_scale=" << render_scale << "\ntoasts=" << toasts << "\ntoast_position=" << toast_position << "\ntoast_size=" << toast_size
+      << "\nshow_fps=" << show_fps << "\nfps_corner=" << fps_corner << "\nfps_cap=" << fps_cap << "\nrender_scale=" << render_scale
+      << "\ntexture_resolution=" << TextureResolutionName(texture_resolution) << "\ntoasts=" << toasts << "\ntoast_position=" << toast_position << "\ntoast_size=" << toast_size
       << "\ntoast_seconds=" << toast_seconds << "\ntrace_picture=" << trace_picture
       << "\ntrace_notice=" << trace_notice << "\ntrace_notice_position=" << trace_notice_position
       << "\nhide_cursor=" << hide_cursor
       << "\nmute_background=" << mute_background << "\nskip_intro=" << skip_intro
+      << "\nno_letterbox=" << no_letterbox
+      << "\ndlc_shaders=" << dlc_shaders
       << "\ndetailed_logs=" << detailed_logs << "\nlog_files=" << log_files;
   for (size_t e = 0; e < game::kGraphicsEffectCount; ++e) {
     out << "\nfx_" << game::kGraphicsEffects[e].key << "=" << !(graphics.effects_off & (1u << e));
@@ -517,6 +532,13 @@ static void RequestRenderScale(double factor) {
 // (from the shell): it wins over Render resolution.
 bool RenderScaleFromEnvironment() {
   static const bool from_environment = std::getenv("MANTRA_RENDER_SCALE") != nullptr;
+  return from_environment;
+}
+
+// Whether the shell set MANTRA_TEXTURE_RESOLUTION: checked once, before the
+// launcher sets it from its own setting (ApplyLauncherDefaults).
+bool TextureResolutionFromEnvironment() {
+  static const bool from_environment = std::getenv("MANTRA_TEXTURE_RESOLUTION") != nullptr;
   return from_environment;
 }
 
@@ -573,9 +595,12 @@ void ApplyLauncherDefaults(const LauncherSettings& s) {
   for (const auto& [flag, value] : s.binds) SetIfUnset(flag, value);
   // The SDK's performance overlay gets no key (its F3 traces a frame), even
   // from an older launcher.cfg or the config TOML: it would take the key
-  // first (the SDK runs the first bind that matches).
+  // first (the SDK runs the first bind that matches). Nor does its settings
+  // overlay (F4): the launcher has the settings.
   for (auto& entry : rex::cvar::GetRegistry()) {
-    if (entry.name == "bind_debug_overlay" && entry.setter) entry.setter("");
+    if ((entry.name == "bind_debug_overlay" || entry.name == "bind_settings") && entry.setter) {
+      entry.setter("");
+    }
   }
   SetIfUnset("left_stick_deadzone_percentage", std::to_string(s.deadzone_left));
   SetIfUnset("right_stick_deadzone_percentage", std::to_string(s.deadzone_right));
@@ -583,6 +608,7 @@ void ApplyLauncherDefaults(const LauncherSettings& s) {
   input::SetVibrationStrength(s.vibration);
   input::SetTurboControls(s.turbo);
   game::SetFrameRateCap(s.fps_cap);
+  game::SetCutsceneBarsRemoved(s.no_letterbox);
   // The game presents every second guest vblank, so above 30 fps the
   // (emulated) display needs twice the cap. The SDK reads the rate once when
   // the GPU starts, so it is the most any cap needs (240 Hz = 120 presents a
@@ -597,6 +623,23 @@ void ApplyLauncherDefaults(const LauncherSettings& s) {
     platform::SetEnv("MANTRA_RENDER_SCALE", s.render_scale != 100
                                                 ? std::to_string(RenderScale(s)).c_str()
                                                 : nullptr);
+  }
+  // Read when mantra starts. The shell's value wins, as for the render scale.
+  if (!TextureResolutionFromEnvironment()) {
+    platform::SetEnv("MANTRA_TEXTURE_RESOLUTION",
+                     s.texture_resolution ? TextureResolutionName(s.texture_resolution) : nullptr);
+  }
+  // Texture filtering: the game's MaxAnisotropy (graphics_effects.cpp) doesn't
+  // reach the samplers it sets up, so mantra applies the level itself
+  // (texture_cache.cpp GetSampler): Low off, Medium 2x, High the game's own,
+  // Ultra 16x. The shell's value wins.
+  static const bool anisotropy_from_environment = std::getenv("MANTRA_ANISOTROPY") != nullptr;
+  if (!anisotropy_from_environment) {
+    const uint8_t filtering = s.graphics.quality[1];  // kGraphicsQualities["filtering"]
+    platform::SetEnv("MANTRA_ANISOTROPY", filtering == game::kQualityLow      ? "1"
+                                          : filtering == game::kQualityMedium ? "2"
+                                          : filtering == game::kQualityUltra  ? "16"
+                                                                              : nullptr);
   }
   SetToastOptions(ToastOptionsFrom(s));
   SetFpsCorner(s.fps_corner);
@@ -635,6 +678,7 @@ void ApplyLiveSettings(const LauncherSettings& s) {
   input::SetVibrationStrength(s.vibration);
   input::SetTurboControls(s.turbo);
   game::SetFrameRateCap(s.fps_cap);
+  // no_letterbox applies at start only (ApplyStartup): NeedsRestart.
   if (!RenderScaleFromEnvironment()) RequestRenderScale(RenderScale(s));
   SetToastOptions(ToastOptionsFrom(s));
   SetFpsCorner(s.fps_corner);
@@ -646,7 +690,7 @@ bool NeedsRestart(const LauncherSettings& before, const LauncherSettings& after)
          before.monitor != after.monitor ||
          (before.fullscreen && before.exclusive) != (after.fullscreen && after.exclusive) ||
          (before.aspect == AspectMode::kFill) != (after.aspect == AspectMode::kFill) ||
-         !(before.graphics == after.graphics);
+         before.no_letterbox != after.no_letterbox || !(before.graphics == after.graphics);
 }
 
 void ApplyOrangeAccent(ImGuiStyle& imgui_style, rex::ui::Style& ui_style) {
@@ -1447,9 +1491,10 @@ bool LauncherDialog::GameProcess::Start(std::string* error) {
   if (const auto traces = TraceDirectory(); !traces.empty()) {
     platform::SetEnv("MANTRA_TRACE_DIR", traces.string().c_str());
   }
-  // The game applies Render resolution itself; only a value from the shell
-  // is passed on.
+  // The game applies Render resolution and Texture resolution itself (from
+  // launcher.cfg); only values from the shell are passed on.
   if (!RenderScaleFromEnvironment()) platform::SetEnv("MANTRA_RENDER_SCALE", nullptr);
+  if (!TextureResolutionFromEnvironment()) platform::SetEnv("MANTRA_TEXTURE_RESOLUTION", nullptr);
   if (std::string why; !process.Start(platform::ExePath(), game_args, false, &why)) {
     *error = std::string(T("Could not start the game: ")) + why;
     return false;
@@ -2080,7 +2125,17 @@ void LauncherDialog::DrawSidebar(const ImVec2& pos, const ImVec2& size, float sc
   const bool restart_confirmed = in_game && DrawRestartConfirm(scale);
   // Esc while a confirmation is open closes it (it takes the request).
   const bool esc_resume = std::exchange(resume_requested_, false) && in_game;
-  const bool play = ((clicked && !restart) || restart_confirmed || esc_resume) && !busy;
+  bool play = ((clicked && !restart) || restart_confirmed || esc_resume) && !busy;
+  // Play started the shader build: the game starts once it is done.
+  if (play_after_build_ && shader_build_.state != ShaderBuild::kRunning) {
+    play_after_build_ = false;
+    if (shader_build_.state == ShaderBuild::kDone && !in_game &&
+        ShaderCacheFitFor(settings_) == ShaderCacheFit::kReady) {
+      play = true;
+    } else {
+      message_ = T("The shader cache build didn't finish, so the game wasn't started.");
+    }
+  }
   const bool restart_chosen = restart_confirmed;
   if (cancel) {
     settings_ = opened_settings_;
@@ -2166,17 +2221,20 @@ void LauncherDialog::DrawSidebar(const ImVec2& pos, const ImVec2& size, float sc
       saves_tab_request_ = kSavesFolders;
       return;
     }
-    // Without the shader cache the game stutters on every new shader: build
-    // it first (a second Play starts anyway).
+    // Without the shader cache nothing is drawn (a shader missing from it
+    // isn't built in game): Play builds it first, then starts the game. A
+    // stopped build continues; one for another render resolution starts over.
     const ShaderCacheFit fit = ShaderCacheFitFor(settings_);
-    if (!in_game && fit != ShaderCacheFit::kReady && !play_without_shaders_) {
-      message_ = fit == ShaderCacheFit::kMissing
-                     ? T("Build the shader cache first (or press Play again to start without it).")
-                     : T("Rebuild the shaders for the new render resolution (or press Play again "
-                         "to start anyway).");
+    std::error_code ec;
+    const std::filesystem::path tool = ShadergenPath();
+    if (!in_game && fit != ShaderCacheFit::kReady && !play_without_shaders_ &&
+        std::filesystem::is_regular_file(tool, ec)) {
+      shader_build_.Start(tool, settings_.game_data, ShaderCachePath(), ShaderDumpDirs(),
+                          /*update=*/false, /*fresh=*/fit != ShaderCacheFit::kMissing);
+      play_after_build_ = true;
+      message_ = T("Building the shader cache: the game starts when it is done.");
       page_ = Page::kSaves;
       saves_tab_request_ = kSavesShaders;
-      play_without_shaders_ = true;
       return;
     }
     capture_flag_.clear();
@@ -2903,9 +2961,9 @@ void LauncherDialog::DrawKeyboard(float scale) {
     SaveSettings();
   }
   ImGui::SameLine();
-  HintText(T("In game: %s trace a frame, %s settings, %s achievements, %s console."),
-                      FlagValue("bind_trace").c_str(), FlagValue("bind_settings").c_str(),
-                      FlagValue("bind_achievements").c_str(), FlagValue("bind_console").c_str());
+  HintText(T("In game: %s trace a frame, %s achievements, %s console."),
+                      FlagValue("bind_trace").c_str(), FlagValue("bind_achievements").c_str(),
+                      FlagValue("bind_console").c_str());
 }
 
 void LauncherDialog::ShowAchievements() {
@@ -3239,10 +3297,17 @@ void LauncherDialog::Pick(PickFor what) {
       break;
     case PickFor::kShaderCache:
     case PickFor::kDlcPackage:
-    case PickFor::kDlcFolder: break;  // the dialog's own default
+    case PickFor::kDlcFolder:
+    case PickFor::kSettingsImport: break;  // the dialog's own default
+    case PickFor::kSettingsExport:
+      if (const char* docs = SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS)) {
+        request->start = (std::filesystem::path(docs) / "asura_wrath_settings.cfg").string();
+      }
+      break;
   }
   std::error_code ec;
-  if (!request->start.empty() && !std::filesystem::is_directory(request->start, ec)) {
+  if (what != PickFor::kSettingsExport && !request->start.empty() &&
+      !std::filesystem::is_directory(request->start, ec)) {
     request->start = std::filesystem::path(request->start).parent_path().string();
   }
   const char* start = request->start.empty() ? nullptr : request->start.c_str();
@@ -3260,6 +3325,13 @@ void LauncherDialog::Pick(PickFor what) {
     SDL_ShowOpenFileDialog(done, request, nullptr, kFilters, 1, start, false);
   } else if (what == PickFor::kDlcPackage) {
     SDL_ShowOpenFileDialog(done, request, nullptr, nullptr, 0, start, false);
+  } else if (what == PickFor::kSettingsExport || what == PickFor::kSettingsImport) {
+    static const SDL_DialogFileFilter kFilters[] = {{"Launcher settings (.cfg)", "cfg"}};
+    if (what == PickFor::kSettingsExport) {
+      SDL_ShowSaveFileDialog(done, request, nullptr, kFilters, 1, start);
+    } else {
+      SDL_ShowOpenFileDialog(done, request, nullptr, kFilters, 1, start, false);
+    }
   } else if (what == PickFor::kShaderCache) {
     static const SDL_DialogFileFilter kFilters[] = {{"Shader cache (.mshc)", "mshc"}};
     SDL_ShowOpenFileDialog(done, request, nullptr, kFilters, 1, start, false);
@@ -3300,6 +3372,8 @@ void LauncherDialog::ApplyPicked() {
                     (path / iso_path_.stem()).string().c_str());
       break;
     case PickFor::kShaderCache: ImportShaderCache(path); break;
+    case PickFor::kSettingsExport: ExportSettings(path); break;
+    case PickFor::kSettingsImport: ImportSettings(path); break;
     case PickFor::kDlcPackage:
     case PickFor::kDlcFolder:
       if (!InstallDlc(path)) {
@@ -3307,6 +3381,58 @@ void LauncherDialog::ApplyPicked() {
       }
       break;
   }
+}
+
+void LauncherDialog::ExportSettings(std::filesystem::path path) {
+  if (!path.has_extension()) path += ".cfg";
+  std::ofstream out(path, std::ios::binary | std::ios::trunc);
+  out << settings_.Serialize();
+  out.close();
+  backup_message_ = out ? T("Settings exported to ") + path.string()
+                        : T("Could not write ") + path.string();
+}
+
+void LauncherDialog::ImportSettings(const std::filesystem::path& path) {
+  if (game_.Running() || OverGame()) {
+    backup_message_ = T("Close the game before importing settings.");
+    return;
+  }
+  // A settings file: its header line, as Serialize writes it (desktop and
+  // Android alike).
+  {
+    std::ifstream in(path);
+    std::string first;
+    if (!std::getline(in, first) || first.rfind("# Asura's Wrath Recompiled launcher settings", 0) != 0) {
+      backup_message_ = T("Not a settings file: ") + path.filename().string();
+      return;
+    }
+  }
+  // Over the current settings: what the file lacks stays as it is.
+  LauncherSettings imported = settings_;
+  if (!imported.Load(path)) {
+    backup_message_ = T("Not a settings file: ") + path.filename().string();
+    return;
+  }
+  // This device's own: graphics card and driver, window and screen (a file
+  // from another computer or a phone names others). The folders come along
+  // when they exist here (a backup of this device, or the same layout).
+  auto folder_here = [](const std::string& folder) {
+    std::error_code ec;
+    return !folder.empty() && std::filesystem::is_directory(std::filesystem::path(folder), ec);
+  };
+  if (!folder_here(imported.game_data)) imported.game_data = settings_.game_data;
+  if (!folder_here(imported.data_folder)) imported.data_folder = settings_.data_folder;
+  imported.gpu = settings_.gpu;
+  imported.gpu_driver = settings_.gpu_driver;
+  imported.window_width = settings_.window_width;
+  imported.window_height = settings_.window_height;
+  imported.monitor = settings_.monitor;
+  imported.fullscreen = settings_.fullscreen;
+  imported.exclusive = settings_.exclusive;
+  settings_ = imported;
+  SaveSettings();
+  SetLauncherLanguage(settings_.language);
+  backup_message_ = T("Settings imported from ") + path.filename().string();
 }
 
 void LauncherDialog::ImportShaderCache(const std::filesystem::path& path) {
@@ -3443,6 +3569,26 @@ void LauncherDialog::DrawFilesFolder(float label_w, float scale) {
   if (move_files_.state == MoveFiles::kFailed) {
     ImGui::SetCursorPosX(label_w);
     HintText("%s%s", T("Failed: "), move_files_.Message().c_str());
+  }
+}
+
+void LauncherDialog::DrawBackup(float scale) {
+  SubHeading(HeadingFont(), T("Backup"), scale);
+  ImGui::PushTextWrapPos(0);
+  HintText("%s", T("Save the launcher's settings (graphics, controls, language and the rest) to "
+                   "a file, to restore them later or copy them to another computer or phone. "
+                   "Importing keeps this device's folders, graphics card and window."));
+  ImGui::PopTextWrapPos();
+  ImGui::Spacing();
+  if (ImGui::Button(T("Export settings..."))) Pick(PickFor::kSettingsExport);
+  ImGui::SameLine();
+  ImGui::BeginDisabled(game_.Running() || OverGame());
+  if (ImGui::Button(T("Import settings..."))) Pick(PickFor::kSettingsImport);
+  ImGui::EndDisabled();
+  if (!backup_message_.empty()) {
+    ImGui::PushTextWrapPos(0);
+    HintText("%s", backup_message_.c_str());
+    ImGui::PopTextWrapPos();
   }
 }
 
@@ -3892,6 +4038,23 @@ void LauncherDialog::DrawSettings(float scale) {
            "100% is sharper and experimental: some effects can show green areas."));
   }
 
+  restart_label(T("Texture resolution"));
+  {
+    ImGui::SetNextItemWidth(360 * scale);
+    const char* labels[] = {T("Automatic"), T("Full"), "1/2", "1/4", "1/8"};
+    int value = std::clamp(settings_.texture_resolution, 0, 4);
+    ImGui::BeginDisabled(TextureResolutionFromEnvironment() && settings_.texture_resolution == 0);
+    if (ImGui::Combo("##texture_resolution", &value, labels, IM_ARRAYSIZE(labels))) {
+      settings_.texture_resolution = value;
+      changed = true;
+    }
+    ImGui::EndDisabled();
+    hint(T("Lower loads the game's textures at a smaller size: blurrier, but each step uses a "
+           "quarter of the memory. Automatic starts at full and lowers it while the game's "
+           "textures don't fit in memory (on graphics cards that can't read its compressed "
+           "textures, as on most phones)."));
+  }
+
   label(T("Wide screens"));
   ImGui::SetNextItemWidth(360 * scale);
   const std::string fill = std::string(T("Fill: crop the top and bottom")) + " *";
@@ -3920,6 +4083,7 @@ void LauncherDialog::DrawSettings(float scale) {
     settings_.window_height = defaults.window_height;
     settings_.aspect = defaults.aspect;
     settings_.render_scale = defaults.render_scale;
+    settings_.texture_resolution = defaults.texture_resolution;
     changed = true;
   }
   ImGui::EndChild();  // ##tab_body
@@ -4027,6 +4191,11 @@ void LauncherDialog::DrawSettings(float scale) {
   changed |= ImGui::Checkbox(T("Skip the logos at start"), &settings_.skip_intro);
   hint(T("Goes straight to the title screen, without the autosave notice."));
 
+  restart_label(T("Cutscenes"));
+  changed |= ImGui::Checkbox(T("Remove the black bars"), &settings_.no_letterbox);
+  hint(T("In-game cutscenes fill the whole screen, showing what the bars covered. The "
+         "pre-rendered movies keep theirs."));
+
   label(T("Mouse cursor"));
   changed |= ImGui::Checkbox(T("Hide it in game while the mouse isn't moving"),
                              &settings_.hide_cursor);
@@ -4043,12 +4212,19 @@ void LauncherDialog::DrawSettings(float scale) {
     settings_.fps_corner = defaults.fps_corner;
     settings_.fps_cap = defaults.fps_cap;
     settings_.skip_intro = defaults.skip_intro;
+    settings_.no_letterbox = defaults.no_letterbox;
     settings_.hide_cursor = defaults.hide_cursor;
     settings_.mute_background = defaults.mute_background;
     changed = true;
   }
   ImGui::EndChild();  // ##tab_body
   ImGui::EndTabItem();
+  }
+
+  if (tab(T("Backup"), kSettingsBackup)) {
+    DrawBackup(scale);
+    ImGui::EndChild();  // ##tab_body
+    ImGui::EndTabItem();
   }
   ImGui::EndTabBar();
 
@@ -4876,10 +5052,18 @@ void LauncherDialog::DrawDlc(float scale) {
       dlcs_checked_at_ = -10.0;
       // The add-ons bring shaders of their own: add them to the cache now
       // (only the new ones are translated).
-      if (added && StartDlcShaderUpdate()) {
+      if (added && settings_.dlc_shaders && StartDlcShaderUpdate()) {
         dlc_message_ += std::string("\n") + T("Adding its shaders to the shader cache (Game data > Shaders).");
       }
     }
+    if (ImGui::Checkbox(T("Rebuild the shader cache after adding DLC"), &settings_.dlc_shaders)) {
+      SaveSettings();
+    }
+    ImGui::PushTextWrapPos(0);
+    HintText("%s", T("Adds the new DLC's shaders to the cache once it's extracted. When off, add them "
+                     "on Game data > Shaders; until then, its scenes can draw black."));
+    ImGui::PopTextWrapPos();
+    ImGui::Spacing();
     ImGui::BeginDisabled(game_.Running() || OverGame());
     if (ImGui::Button(T("Add a package..."))) Pick(PickFor::kDlcPackage);
     ImGui::SameLine();

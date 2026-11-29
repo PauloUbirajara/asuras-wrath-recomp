@@ -3,6 +3,8 @@
 <resources>
     <string name="play">Jouer</string>
     <string name="play_anyway">Jouer quand même</string>
+    <string name="build_and_play">Créer et jouer</string>
+    <string name="shaders_needed_build">Le jeu a besoin du cache des shaders pour afficher ses graphismes. Créez-le maintenant : le jeu démarre une fois terminé.</string>
     <string name="cancel">Annuler</string>
     <string name="close">Fermer</string>
     <string name="choose_folder">Choisir un dossier…</string>
@@ -118,6 +120,10 @@
     <string name="render_resolution">Résolution de rendu</string>
     <string name="render_resolution_game">%1$d%% (%2$d × %3$d, d\'origine)</string>
     <string name="render_resolution_hint">Plus bas est plus rapide, pour les téléphones moins puissants (les menus et le texte restent nets). Au-delà de 100 %, c\'est plus net et expérimental.</string>
+    <string name="texture_resolution">Résolution des textures</string>
+    <string name="texture_resolution_auto">Automatique</string>
+    <string name="texture_resolution_full">Complète</string>
+    <string name="texture_resolution_hint">Plus bas charge les textures du jeu en plus petit : plus floues, mais chaque cran divise la mémoire par quatre, ce qui aide les téléphones qui en manquent. Automatique commence en pleine taille et la baisse tant que les textures ne tiennent pas en mémoire. S\'applique au prochain lancement du jeu.</string>
     <string name="aspect">Écrans larges</string>
     <string name="aspect_screen">Cet écran est en %1$s:1 ; le jeu est en 16:9 (1,78:1).</string>
     <string name="aspect_fit">Ajuster : 16:9 avec bandes noires</string>
@@ -138,6 +144,8 @@
     <string name="show_fps">Afficher les images par seconde</string>
     <string name="skip_intro">Passer les logos au démarrage</string>
     <string name="skip_intro_hint">Va directement à l\'écran titre, sans l\'avis de sauvegarde automatique.</string>
+    <string name="no_letterbox">Retirer les bandes noires des cinématiques</string>
+    <string name="no_letterbox_hint">Les cinématiques en temps réel remplissent tout l\'écran et montrent ce que les bandes cachaient. Les vidéos précalculées gardent les leurs. Prend effet au prochain lancement du jeu.</string>
     <string name="about_text">Le jeu Xbox 360, recompilé pour tourner nativement sur Android. Il vous faut votre propre copie du jeu.\n\nEn jeu, Retour ouvre le menu en jeu (commandes, paramètres, quitter).</string>
     <string name="about_repository">Dépôt</string>
     <string name="about_version_label">Version</string>
@@ -427,8 +435,10 @@
 
     <!-- Game data › DLC (Dlc, DlcInstallService). -->
     <string name="section_dlc">DLC</string>
-    <string name="dlc_hint">Les épisodes supplémentaires de la Xbox 360 (Xbox LIVE Marketplace). Ajoutez les fichiers de paquet (les noms de 42 caractères) ou les .zip qui les contiennent. Chacun est extrait une fois ; le jeu les charge au démarrage, et leurs shaders sont ajoutés au cache de shaders.</string>
+    <string name="dlc_hint">Les épisodes supplémentaires de la Xbox 360 (Xbox LIVE Marketplace). Ajoutez les fichiers de paquet (les noms de 42 caractères) ou les .zip qui les contiennent. Chacun est extrait une fois ; le jeu les charge au démarrage.</string>
     <string name="dlc_add">Ajouter des paquets ou des .zip…</string>
+    <string name="dlc_shaders_auto">Reconstruire le cache de shaders après l\'ajout d\'un DLC</string>
+    <string name="dlc_shaders_auto_hint">Ajoute les shaders du nouveau DLC au cache une fois qu\'il est extrait. Si désactivé, ajoutez-les dans Données du jeu › Cache des shaders ; d\'ici là, ses scènes peuvent s\'afficher en noir.</string>
     <string name="dlc_summary">%1$d sur %2$d ajoutés</string>
     <string name="dlc_about_115">Un épisode supplémentaire entre les épisodes 11 et 12.</string>
     <string name="dlc_about_155">Un épisode supplémentaire entre les épisodes 15 et 16.</string>
@@ -463,4 +473,13 @@
         <item quantity="many">%d ajoutés.</item>
         <item quantity="other">%d ajoutés.</item>
     </plurals>
+    <string name="section_backup">Sauvegarde des paramètres</string>
+    <string name="summary_backup">Exporter ou importer les paramètres</string>
+    <string name="backup_export">Exporter les paramètres</string>
+    <string name="backup_import">Importer les paramètres</string>
+    <string name="backup_hint">Enregistre les paramètres du lanceur (graphismes, commandes, langue, etc.) dans un fichier, pour les restaurer plus tard ou les copier sur un autre téléphone ou un ordinateur. L\'importation conserve les dossiers et le pilote GPU de cet appareil.</string>
+    <string name="backup_exported">Paramètres exportés</string>
+    <string name="backup_imported">Paramètres importés</string>
+    <string name="backup_not_settings">Pas un fichier de paramètres</string>
+    <string name="backup_failed">Impossible d\'écrire le fichier</string>
 </resources>

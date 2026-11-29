@@ -25,6 +25,7 @@
 #include <unordered_set>
 #include <vector>
 #include <filesystem>
+#include <fstream>
 
 #include <fmt/format.h>
 #include <xxhash.h>
@@ -186,7 +187,13 @@ bool NativeCommandProcessor::SetupContext() {
     descriptor_info.maxSets = kDescriptorSetsPerSlot;
     descriptor_info.poolSizeCount = 1;
     descriptor_info.pPoolSizes = &pool_size;
-    if (dfn.vkAllocateCommandBuffers(device, &alloc_info, &slot.command_buffer) != VK_SUCCESS ||
+    VkCommandBuffer buffers[2] = {};
+    alloc_info.commandBufferCount = 2;
+    const bool allocated =
+        dfn.vkAllocateCommandBuffers(device, &alloc_info, buffers) == VK_SUCCESS;
+    slot.command_buffer = buffers[0];
+    slot.upload_buffer = buffers[1];
+    if (!allocated ||
         dfn.vkCreateFence(device, &fence_info, nullptr, &slot.fence) != VK_SUCCESS ||
         dfn.vkCreateDescriptorPool(device, &descriptor_info, nullptr, &slot.descriptor_pool) !=
             VK_SUCCESS) {
@@ -230,6 +237,16 @@ bool NativeCommandProcessor::SetupContext() {
     });
   }
   rendering_backend_ = mantra::CreateRenderingBackend(vulkan_device_, kFrameSlots);
+  {
+    constexpr uint32_t kVendorArm = 0x13B5;
+    pass_split_vertices_ = vulkan_device_->properties().vendorID == kVendorArm ? 200000 : 0;
+    if (const char* env = std::getenv("MANTRA_PASS_SPLIT_VERTICES"); env && *env) {
+      pass_split_vertices_ = std::strtoull(env, nullptr, 10);
+    }
+    if (pass_split_vertices_) {
+      MANTRA_INFO("render passes split every {} vertices", pass_split_vertices_);
+    }
+  }
   if (!copy_pipelines_.Initialize(vulkan_device_, rendering_backend_.get()) ||
       !render_targets_.Initialize(vulkan_device_, rendering_backend_.get()) ||
       !shader_interface_.Initialize(vulkan_device_, kFrameSlots) ||
@@ -252,15 +269,12 @@ bool NativeCommandProcessor::SetupContext() {
     shader_cache_bytes_ = std::filesystem::file_size(cache_path, ec);
     if (ec) shader_cache_bytes_ = 0;
   }
-  if (!cache_path.empty() && shader_cache_.Load(cache_path)) {
-    MANTRA_INFO("shader cache: {} entries from {}", shader_cache_.size(), cache_path.string());
-    if (mantra::RenderScaleUnits() != mantra::kScaleOne && shader_cache_.version() < 8) {
-      MANTRA_WARN("shader cache v{} predates the render scale: rebuild it (screen-space effects "
-                  "will be misplaced)", shader_cache_.version());
-    }
-  } else {
-    MANTRA_WARN("no shader cache at {}; run mantra_shadergen --game <extracted> --out <path>",
-                cache_path.string());
+  const bool cache_loaded = !cache_path.empty() && shader_cache_.Load(cache_path);
+  LogShaderCacheState(cache_loaded);
+  if (cache_loaded && mantra::RenderScaleUnits() != mantra::kScaleOne &&
+      shader_cache_.version() < 8) {
+    MANTRA_WARN("shader cache v{} predates the render scale: rebuild it (screen-space effects "
+                "will be misplaced)", shader_cache_.version());
   }
   if (mantra::RenderScaleUnits() != mantra::kScaleOne) {
     MANTRA_INFO("render scale {}x", double(mantra::RenderScaleUnits()) / mantra::kScaleOne);
@@ -356,6 +370,7 @@ void NativeCommandProcessor::RecordPipeline(const MantraShader& vs, const Mantra
 }
 
 void NativeCommandProcessor::ShutdownContext() {
+  ReportMissingShaders(true);
   ReportDrawCensus();
   DestroyFrameResources();
 }
@@ -592,6 +607,18 @@ void NativeCommandProcessor::ReportGpuProfile(double frames) {
                 kNames[std::get<0>(*key)], per_frame(e->ns), double(e->count) / frames,
                 std::get<1>(*key), std::get<2>(*key));
   }
+  {
+    std::vector<std::pair<uint64_t, std::string>> reasons;
+    for (const auto& [reason, count] : p.end_reasons) reasons.push_back({count, reason});
+    std::sort(reasons.rbegin(), reasons.rend());
+    std::string line;
+    for (size_t i = 0; i < std::min<size_t>(reasons.size(), 12); ++i) {
+      line += fmt::format("{}{} {:.1f}", i ? ", " : "", reasons[i].second,
+                          double(reasons[i].first) / frames);
+    }
+    MANTRA_INFO("gpu profile:   pass ends per frame: {}", line);
+    p.end_reasons.clear();
+  }
   p.entries.clear();
   std::fill(std::begin(p.kind_ns), std::end(p.kind_ns), 0);
   p.overflows = 0;
@@ -637,6 +664,7 @@ void NativeCommandProcessor::AwaitSlot(FrameSlot& slot) {
   CollectGpuProfile(uint32_t(&slot - frame_slots_));
   submission_completed_ = std::max(submission_completed_, slot.submission);
   buffer_cache_.SubmissionCompleted(submission_completed_);
+  FreeOversizedStaging(false);
 }
 
 void NativeCommandProcessor::AwaitSubmission(uint64_t index) {
@@ -674,6 +702,7 @@ VkCommandBuffer NativeCommandProcessor::BeginCommands() {
     crumbs.submits = 0;
   }
   dfn.vkResetCommandPool(device, slot.command_pool, 0);
+  slot.upload_recording = false;
   dfn.vkResetDescriptorPool(device, slot.descriptor_pool, 0);
   slot.descriptor_sets_used = 0;
   // The slot's commands completed: its framebuffers (render pass backend) go.
@@ -710,6 +739,7 @@ bool NativeCommandProcessor::SubmitCommands() {
   FrameSlot& slot = CurrentSlot();
   const auto& dfn = vulkan_device_->functions();
   shader_interface_.FlushSlot();
+  FlushOversizedStaging();
   if (const VkResult end_result = dfn.vkEndCommandBuffer(slot.command_buffer);
       end_result != VK_SUCCESS) {
     MANTRA_ERROR("vkEndCommandBuffer failed ({})", int32_t(end_result));
@@ -718,9 +748,24 @@ bool NativeCommandProcessor::SubmitCommands() {
     }
     return false;
   }
+  VkCommandBuffer buffers[2];
+  uint32_t buffer_count = 0;
+  if (slot.upload_recording) {
+    slot.upload_recording = false;
+    if (const VkResult upload_result = dfn.vkEndCommandBuffer(slot.upload_buffer);
+        upload_result != VK_SUCCESS) {
+      MANTRA_ERROR("vkEndCommandBuffer (uploads) failed ({})", int32_t(upload_result));
+      if (upload_result == VK_ERROR_DEVICE_LOST) {
+        OnDeviceLost("vkEndCommandBuffer", upload_result, int64_t(submission_current_ % kFrameSlots));
+      }
+      return false;
+    }
+    buffers[buffer_count++] = slot.upload_buffer;
+  }
+  buffers[buffer_count++] = slot.command_buffer;
   VkSubmitInfo submit_info = {VK_STRUCTURE_TYPE_SUBMIT_INFO};
-  submit_info.commandBufferCount = 1;
-  submit_info.pCommandBuffers = &slot.command_buffer;
+  submit_info.commandBufferCount = buffer_count;
+  submit_info.pCommandBuffers = buffers;
   VkResult result;
   {
     const auto queue_acquisition =
@@ -910,9 +955,9 @@ void NativeCommandProcessor::OnDeviceLost(const char* where, VkResult result,
   }
   LogGpuMemory(true);
   const auto& g = guest_draw_stats_;
-  MANTRA_ERROR("  totals: {} draws ({} rect lists on the CPU), {} render passes, render scale "
+  MANTRA_ERROR("  totals: {} draws ({} rect lists on the CPU), {} render passes ({} split), render scale "
                "{}/40, {} pipelines, {} textures loaded ({:.1f} MB)",
-               g.drawn, g.rect_fallback_draws, g.render_passes, mantra::RenderScaleUnits(),
+               g.drawn, g.rect_fallback_draws, g.render_passes, g.pass_splits, mantra::RenderScaleUnits(),
                draw_pipelines_.size(), texture_cache_.stats().loads,
                texture_cache_.stats().load_bytes / 1048576.0);
   rex::FlushLogging();
@@ -936,7 +981,7 @@ VkDescriptorPool NativeCommandProcessor::ReserveDescriptorSet() {
 
 mantra::RenderTarget* NativeCommandProcessor::GetColorTarget(
     VkCommandBuffer cmd, uint32_t base_tiles, uint32_t pitch_px, xenos::MsaaSamples msaa,
-    xenos::ColorRenderTargetFormat format, uint64_t frame) {
+    xenos::ColorRenderTargetFormat format, uint64_t frame, std::source_location where) {
   mantra::RenderTarget* from = nullptr;
   mantra::RenderTarget* rt =
       render_targets_.GetColor(cmd, base_tiles, pitch_px, msaa, format, frame, &from);
@@ -955,9 +1000,9 @@ mantra::RenderTarget* NativeCommandProcessor::GetColorTarget(
   ++CurrentSlot().descriptor_sets_used;
   const bool to_32 = rt->key.cls == mantra::RtClass::kColor32;
   if (TracingThisFrame()) {
-    MANTRA_FRAME_TRACE("convert 7e3 {} 32bpp at base {} pitch {} (fmt {}, from fmt {})",
-                to_32 ? "->" : "<-", base_tiles, pitch_px, uint32_t(format),
-                uint32_t(from->last_format));
+    MANTRA_FRAME_TRACE("convert 7e3 {} 32bpp at base {} pitch {} (fmt {}, from fmt {}, rows {}) for line {}",
+                       to_32 ? "->" : "<-", base_tiles, pitch_px, uint32_t(format),
+                       uint32_t(from->last_format), from->dirty_rows, where.line());
   }
   const VkFormat float_format = VK_FORMAT_R16G16B16A16_SFLOAT;
   const VkFormat bits_format = VK_FORMAT_A2B10G10R10_UNORM_PACK32;
@@ -1017,6 +1062,7 @@ void NativeCommandProcessor::DestroyFrameResources() {
   for (FrameSlot& slot : frame_slots_) {
     AwaitSlot(slot);
   }
+  FreeOversizedStaging(true);
   DestroySwapResources();
   resolved_surfaces_.Shutdown();
   render_targets_.Shutdown();
@@ -1529,8 +1575,33 @@ bool NativeCommandProcessor::Resolve() {
   } else if (info.copy_dest_extent_length) {
     const xenos::ColorFormat dest_format = info.copy_dest_info.copy_dest_format;
     const VkFormat dest_host_format = mantra::ResolvedSurfaces::HostFormat(dest_format);
-    mantra::RenderTarget* rt = GetColorTarget(
-        cmd, info.color_original_base, pitch_px, msaa, color_info.color_format, frame);
+    // The raw 10:10:10:2 bits of a 7e3 target (the game decodes them itself):
+    // encoded from the 7e3 image by the copy, instead of converting the whole
+    // target to 32bpp and back. MANTRA_DIRECT_7E3_RESOLVES=0 turns it off.
+    static const bool direct_7e3 = [] {
+      const char* env = std::getenv("MANTRA_DIRECT_7E3_RESOLVES");
+      return !env || *env != '0';
+    }();
+    mantra::RenderTarget* rt = nullptr;
+    bool from_7e3 = false;
+    if (direct_7e3 && msaa == xenos::MsaaSamples::k1X &&
+        mantra::RenderTargetPool::HostColorFormat(color_info.color_format) ==
+            VK_FORMAT_A2B10G10R10_UNORM_PACK32 &&
+        !mantra::RenderTargetPool::IsFloat7e3(color_info.color_format)) {
+      mantra::RenderTarget* wide = render_targets_.FindColor(
+          info.color_original_base, pitch_px, msaa, mantra::RtClass::kColor64);
+      if (wide && mantra::RenderTargetPool::IsFloat7e3(wide->last_format) &&
+          !render_targets_.CounterpartIsNewer(*wide)) {
+        render_targets_.FlushClears(cmd, *wide);
+        wide->last_used_frame = frame;
+        rt = wide;
+        from_7e3 = true;
+      }
+    }
+    if (!rt) {
+      rt = GetColorTarget(cmd, info.color_original_base, pitch_px, msaa, color_info.color_format,
+                          frame);
+    }
     if (dest_host_format == VK_FORMAT_UNDEFINED) {
       ++draw_stats_.unsupported_dest_format;
       MANTRA_WARN_ONCE("resolve to unsupported format {}, skipping", uint32_t(dest_format));
@@ -1587,8 +1658,10 @@ bool NativeCommandProcessor::Resolve() {
         mantra::TransitionImage(vulkan_device_, cmd, surface->image,
                                 VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                                 mantra::kColorAttachmentStage, mantra::kColorAttachmentAccess);
+        if (from_7e3) constants.mode = 1;  // float -> the 7e3 bits
         const VkImageView src_view = render_targets_.GetView(
-            *rt, mantra::RenderTargetPool::HostColorFormat(color_info.color_format));
+            *rt, from_7e3 ? VK_FORMAT_R16G16B16A16_SFLOAT
+                          : mantra::RenderTargetPool::HostColorFormat(color_info.color_format));
         if (src_view &&
             copy_pipelines_.Record(cmd, descriptor_pool, src_view, msaa != xenos::MsaaSamples::k1X,
                                    surface->view, dest_host_format, surface->image.width,
@@ -2635,8 +2708,8 @@ void NativeCommandProcessor::EndFrameTiming() {
   const uint64_t modules = shader_stats_.modules;
   const uint64_t texture_bytes = texture_cache_.stats().load_bytes;
   const auto& tcs = texture_cache_.stats();
-  const uint64_t texture_ns[5] = {tcs.load_ns, tcs.watch_ns, tcs.hash_ns, tcs.swap_ns,
-                                  tcs.untile_ns};
+  const uint64_t texture_ns[6] = {tcs.load_ns,   tcs.watch_ns,  tcs.hash_ns,
+                                  tcs.swap_ns,   tcs.untile_ns, tcs.staging_wait_ns};
   const uint64_t buffer_bytes = buffer_cache_.stats().upload_bytes;
   const uint64_t vertex_bytes = guest_draw_stats_.vertex_bytes;
   const uint64_t expand_ns = guest_draw_stats_.expand_ns;
@@ -2664,7 +2737,7 @@ void NativeCommandProcessor::EndFrameTiming() {
       MANTRA_DEBUG("hitch: swap {} took {:.1f} ms (fence waits {:.1f}, draws {:.1f}, resolves "
                   "{:.1f}, swap {:.1f}, other {:.1f}; gpu thread busy {:.1f}); new pipelines {}, "
                   "shader modules {}, texture loads {:.1f} MB in {:.1f} ms (watch {:.1f}, hash "
-                  "{:.1f}, swap {:.1f}, untile {:.1f}), buffer uploads {:.1f} MB, "
+                  "{:.1f}, swap {:.1f}, untile {:.1f}, staging wait {:.1f}), buffer uploads {:.1f} MB, "
                   "vertex data {:.1f} MB (decoding {:.1f} ms); draw phases: textures {:.1f}, geometry "
                   "{:.1f}, constants {:.1f}, targets {:.1f}, pipelines {:.1f}, memexport {:.1f}, "
                   "fills {:.1f}, rest {:.1f}{}{}",
@@ -2674,7 +2747,7 @@ void NativeCommandProcessor::EndFrameTiming() {
                   (texture_bytes - t.texture_bytes) / 1048576.0,
                   ms(texture_ns[0] - t.texture_ns[0]), ms(texture_ns[1] - t.texture_ns[1]),
                   ms(texture_ns[2] - t.texture_ns[2]), ms(texture_ns[3] - t.texture_ns[3]),
-                  ms(texture_ns[4] - t.texture_ns[4]),
+                  ms(texture_ns[4] - t.texture_ns[4]), ms(texture_ns[5] - t.texture_ns[5]),
                   (buffer_bytes - t.buffer_bytes) / 1048576.0,
                   (vertex_bytes - t.vertex_bytes) / 1048576.0, ms(expand_ns - t.expand_ns),
                   ms(t.phase_ns[0]), ms(t.phase_ns[1]), ms(t.phase_ns[2]), ms(t.phase_ns[3]),
@@ -2713,6 +2786,7 @@ void NativeCommandProcessor::ReportSwapStats() {
   if (elapsed < kReportInterval) {
     return;
   }
+  ReportMissingShaders(false);
   const double seconds = std::chrono::duration<double>(elapsed).count();
   const double swaps_per_second =
       double(swap_stats_.swaps - swap_stats_.swaps_at_last_report) / seconds;
@@ -2747,14 +2821,14 @@ void NativeCommandProcessor::ReportSwapStats() {
   }
   MANTRA_DEBUG("  presented {} from resolves, {} from guest memory; draws {}, resolves {} "
               "(failed {}, color copies {}, depth copies {}, skipped {}, unsupported dest {}), "
-              "clears color {} depth {}; 7e3 conversions {}; solid fills color {} depth {} skipped {}; {} render targets, "
+              "clears color {} depth {}; 7e3 conversions {}; solid fills color {} depth {} skipped {} ({} in the open pass); {} render targets, "
               "{} resolved surfaces",
               swap_stats_.presented_gpu, swap_stats_.presented_cpu, draw_stats_.draws,
               draw_stats_.copy_draws, draw_stats_.resolves_failed, draw_stats_.color_copies,
               draw_stats_.depth_copies, draw_stats_.depth_copies_skipped, draw_stats_.unsupported_dest_format,
               draw_stats_.color_clears, draw_stats_.depth_clears, draw_stats_.float7e3_conversions,
               draw_stats_.fills_color,
-              draw_stats_.fills_depth, draw_stats_.fills_skipped, render_targets_.size(),
+              draw_stats_.fills_depth, draw_stats_.fills_skipped, draw_stats_.fills_in_pass, render_targets_.size(),
               resolved_surfaces_.size());
   MANTRA_DEBUG("shaders: {} loads, {} unique, {} dumped; cache {} exact, {} normalized "
               "({} remapped), {} failed, {} miss; {} modules ({} failed)",
@@ -2774,11 +2848,11 @@ void NativeCommandProcessor::ReportSwapStats() {
               draw_pipelines_.async_created(), g.skipped_pending_pipeline,
               draw_pipelines_.creation_failures(), draw_pipelines_.warm_done(),
               draw_pipelines_.warm_total(), draw_pipelines_.warm_hits());
-  MANTRA_DEBUG("guest draws: {} drawn in {} render passes, {} pipelines ({} failed); skipped: "
+  MANTRA_DEBUG("guest draws: {} drawn in {} render passes ({} split, {} color-masked draws kept in a color pass), {} pipelines ({} failed); skipped: "
               "primitive {}, no target {}, viewport {}, geometry {}; {} rectangle lists without GS; {} "
               "zero-fed inputs, {} expanded "
               "(decoding {:.0f} ms); streamed {:.1f} MB vertices, {:.1f} MB indices",
-              g.drawn, g.render_passes, draw_pipelines_.size(), draw_pipelines_.creation_failures(),
+              g.drawn, g.render_passes, g.pass_splits, g.depth_only_in_pass, draw_pipelines_.size(), draw_pipelines_.creation_failures(),
               g.skipped_primitive, g.skipped_no_target, g.skipped_viewport, g.skipped_geometry,
               g.rect_fallback_draws, g.missing_inputs, g.expanded_inputs, g.expand_ns / 1e6, g.vertex_bytes / 1048576.0, g.index_bytes / 1048576.0);
   MANTRA_DEBUG("memexport: {} draws, {} vertices, {} elements ({:.1f} MB), {} unsupported",
@@ -2791,16 +2865,17 @@ void NativeCommandProcessor::ReportSwapStats() {
               bc.reuploads, bc.upload_bytes / 1048576.0, buffer_cache_.invalidations(),
               bc.not_cacheable, bc.volatile_skips, bc.resets);
   const auto& tc = texture_cache_.stats();
-  MANTRA_DEBUG("textures: {} cached, {} samplers; {} loads ({} after CPU writes, {:.1f} MB), "
-              "{} from resolves ({} sampled directly, {} copies, {} not copyable), {} unsupported, {} failed; {} volatile "
+  MANTRA_DEBUG("textures: {} cached, {} samplers; {} loads ({} ahead of the frame, {} after CPU writes, {:.1f} MB), "
+              "{} CPU writes left the data unchanged, "
+              "{} at lower resolution, {} from resolves ({} sampled directly, {} copies, {} not copyable), {} unsupported, {} failed; {} volatile "
               "({} hashes); descriptor sets {} ({} reused); loads took {:.0f} ms (watch {:.0f}, "
-              "hash {:.0f}, swap {:.0f}, untile {:.0f})",
-              texture_cache_.size(), texture_cache_.sampler_count(), tc.loads, tc.reloads,
-              tc.load_bytes / 1048576.0, tc.resolved_binds, tc.resolved_direct, tc.resolved_copies,
+              "hash {:.0f}, swap {:.0f}, untile {:.0f}, staging wait {:.0f})",
+              texture_cache_.size(), texture_cache_.sampler_count(), tc.loads, tc.early_loads, tc.reloads,
+              tc.load_bytes / 1048576.0, tc.unchanged_writes, tc.halved, tc.resolved_binds, tc.resolved_direct, tc.resolved_copies,
               tc.resolve_mismatches, tc.unsupported, tc.failures,
               tc.volatile_marks, tc.volatile_hashes, g.texture_sets, g.texture_sets_reused,
               tc.load_ns / 1e6, tc.watch_ns / 1e6, tc.hash_ns / 1e6, tc.swap_ns / 1e6,
-              tc.untile_ns / 1e6);
+              tc.untile_ns / 1e6, tc.staging_wait_ns / 1e6);
   LogGpuMemory(false);
   swap_stats_.last_report_time = now;
   swap_stats_.swaps_at_last_report = swap_stats_.swaps;
@@ -3023,6 +3098,111 @@ void NativeCommandProcessor::ReloadShaderCacheIfChanged() {
   }
   MANTRA_INFO("shader cache rebuilt: {} entries; {} shaders now translated, {} made exact, {} "
               "still missing", shader_cache_.size(), added, improved, waiting);
+}
+
+namespace {
+// "3 days ago" for a file's write time (file_clock has no portable calendar
+// conversion on every toolchain we build with).
+std::string AgeOf(std::filesystem::file_time_type time) {
+  const auto age = std::chrono::duration_cast<std::chrono::minutes>(
+      std::filesystem::file_time_type::clock::now() - time);
+  const int64_t minutes = age.count();
+  if (minutes < 0) return "in the future";
+  if (minutes < 120) return fmt::format("{} min ago", minutes);
+  if (minutes < 48 * 60) return fmt::format("{} h ago", minutes / 60);
+  return fmt::format("{} days ago", minutes / (24 * 60));
+}
+}  // namespace
+
+void NativeCommandProcessor::LogShaderCacheState(bool loaded) const {
+  namespace fs = std::filesystem;
+  namespace sc = mantra::shader_cache;
+  const fs::path& path = shader_cache_path_;
+  std::error_code ec;
+  if (loaded) {
+    MANTRA_INFO("shader cache: ready, {} shaders (format v{}, {:.1f} MB, written {}) at {}",
+                shader_cache_.size(), shader_cache_.version(), shader_cache_bytes_ / 1048576.0,
+                AgeOf(shader_cache_time_), path.string());
+  } else if (!path.empty() && fs::exists(path, ec)) {
+    MANTRA_WARN("shader cache: UNUSABLE ({:.1f} MB at {}, see the warning above); the game "
+                "draws black until it is rebuilt or imported (Game data > Shaders)",
+                shader_cache_bytes_ / 1048576.0, path.string());
+  } else {
+    MANTRA_WARN("shader cache: MISSING at {}; the game draws black until it is built or "
+                "imported (Game data > Shaders)", path.string());
+  }
+  if (path.empty()) return;
+
+  // A build that was stopped (closed, cancelled, killed) keeps its progress
+  // here; the game never reads it, the next build continues from it.
+  const fs::path partial = path.string() + ".partial";
+  if (fs::exists(partial, ec)) {
+    sc::CacheHeader header{};
+    std::ifstream in(partial, std::ios::binary);
+    const bool valid = in.read(reinterpret_cast<char*>(&header), sizeof(header)) &&
+                       std::memcmp(header.magic, sc::kMagic, 4) == 0;
+    const auto time = fs::last_write_time(partial, ec);
+    if (valid && header.version == sc::kVersion) {
+      MANTRA_INFO("shader cache: a stopped build saved {} shaders (written {}) in {}; not used "
+                  "in game, the next build continues from them", header.entry_count,
+                  ec ? std::string("at an unknown time") : AgeOf(time), partial.string());
+    } else {
+      MANTRA_INFO("shader cache: a stopped build from another version left {} (ignored, the "
+                  "next build starts over)", partial.string());
+    }
+  }
+
+  // Shaders the game used that the cache lacked (exactly), waiting for the
+  // launcher's next update.
+  size_t waiting = 0;
+  for (fs::directory_iterator it(path.parent_path() / "shader_dumps", ec), end; !ec && it != end;
+       it.increment(ec)) {
+    waiting += it->path().extension() == ".mc";
+  }
+  if (waiting) {
+    MANTRA_INFO("shader cache: {} shaders seen in earlier runs wait for the next update", waiting);
+  }
+}
+
+uint32_t NativeCommandProcessor::ShadersWithoutTranslation() const {
+  uint32_t count = 0;
+  for (const auto& shaders : shaders_) {
+    for (const auto& [hash, base] : shaders) {
+      count += !static_cast<const MantraShader*>(base.get())->module;
+    }
+  }
+  return count;
+}
+
+void NativeCommandProcessor::ReportMissingShaders(bool final_report) {
+  const auto now = std::chrono::steady_clock::now();
+  if (final_report) {
+    const uint64_t skipped = constant_stats_.no_translation;
+    const uint64_t total = skipped + guest_draw_stats_.drawn;
+    MANTRA_INFO("shader cache at exit: {} ({} shaders); {} of {} draws ({:.1f}%) skipped this "
+                "session for missing shaders; {} shaders still missing",
+                shader_cache_.loaded() ? "loaded" : "none", shader_cache_.size(), skipped, total,
+                total ? 100.0 * double(skipped) / double(total) : 0.0,
+                ShadersWithoutTranslation());
+    return;
+  }
+  if (missing_report_time_.time_since_epoch().count() == 0) {
+    missing_report_time_ = now;
+    return;
+  }
+  if (now - missing_report_time_ < std::chrono::seconds(60)) return;
+  missing_report_time_ = now;
+  const uint64_t skipped = constant_stats_.no_translation - missing_report_skipped_;
+  const uint64_t drawn = guest_draw_stats_.drawn - missing_report_drawn_;
+  missing_report_skipped_ = constant_stats_.no_translation;
+  missing_report_drawn_ = guest_draw_stats_.drawn;
+  if (!skipped) return;
+  MANTRA_WARN("shader cache: {} of {} draws ({:.1f}%) in the last minute skipped for missing "
+              "shaders; {} shaders missing ({})",
+              skipped, skipped + drawn, 100.0 * double(skipped) / double(skipped + drawn),
+              ShadersWithoutTranslation(),
+              shader_cache_.loaded() ? "added after the game closes or in the in-game menu"
+                                     : "no shader cache loaded");
 }
 
 void NativeCommandProcessor::ReportDrawCensus() {

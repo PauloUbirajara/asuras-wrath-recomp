@@ -3,6 +3,8 @@
 <resources>
     <string name="play">はじめる</string>
     <string name="play_anyway">このままはじめる</string>
+    <string name="build_and_play">作成してはじめる</string>
+    <string name="shaders_needed_build">ゲームのグラフィックの描画にはシェーダーキャッシュが必要です。今作成すると、完了後にゲームが始まります。</string>
     <string name="cancel">やめる</string>
     <string name="close">閉じる</string>
     <string name="choose_folder">フォルダを選ぶ…</string>
@@ -118,6 +120,10 @@
     <string name="render_resolution">内部解像度</string>
     <string name="render_resolution_game">%1$d%%（%2$d × %3$d、標準）</string>
     <string name="render_resolution_hint">低いほど軽くなり、性能の低いスマートフォン向けです（メニューと文字はくっきりしたまま）。100% より上はよりくっきりしますが、テスト中です。</string>
+    <string name="texture_resolution">テクスチャ解像度</string>
+    <string name="texture_resolution_auto">自動</string>
+    <string name="texture_resolution_full">フル</string>
+    <string name="texture_resolution_hint">低くするとゲームのテクスチャを小さいサイズで読み込みます。ぼやけますが、1段階ごとにメモリは4分の1になり、メモリ不足のスマートフォンで役立ちます。自動ではフルから始め、テクスチャがメモリに収まらない間は下げます。次にゲームを起動したときに反映されます。</string>
     <string name="aspect">ワイド画面の表示</string>
     <string name="aspect_screen">この画面は %1$s:1、ゲームは 16:9（1.78:1）です。</string>
     <string name="aspect_fit">16:9 のまま表示（黒い余白あり）</string>
@@ -138,6 +144,8 @@
     <string name="show_fps">フレームレートを表示する</string>
     <string name="skip_intro">起動時のロゴをスキップする</string>
     <string name="skip_intro_hint">オートセーブの案内を出さずに、タイトル画面へ直接進みます。</string>
+    <string name="no_letterbox">イベントシーンの黒いバーを消す</string>
+    <string name="no_letterbox_hint">ゲーム中のイベントシーンが画面いっぱいに表示され、バーで隠れていた部分も見えます。プリレンダームービーのバーはそのままです。 次にゲームを起動したときに反映されます。</string>
     <string name="about_text">Xbox 360 のゲームを Android でネイティブに動くよう再コンパイルしたものです。ゲーム本体はご自分のものが必要です。\n\nゲーム中は、戻るでゲーム内メニュー（操作設定、設定、終了）が開きます。</string>
     <string name="about_repository">リポジトリ</string>
     <string name="about_version_label">バージョン</string>
@@ -424,8 +432,10 @@
 
     <!-- Game data › DLC (Dlc, DlcInstallService). -->
     <string name="section_dlc">DLC</string>
-    <string name="dlc_hint">Xbox 360 の追加エピソード（Xbox LIVE マーケットプレース）。パッケージファイル（42 文字の名前のもの）か、それを含む .zip ファイルを追加します。それぞれ一度だけ展開され、ゲームは起動時に読み込みます。シェーダーもシェーダーキャッシュに追加されます。</string>
+    <string name="dlc_hint">Xbox 360 の追加エピソード（Xbox LIVE マーケットプレース）。パッケージファイル（42 文字の名前のもの）か、それを含む .zip ファイルを追加します。それぞれ一度だけ展開され、ゲームは起動時に読み込みます。</string>
     <string name="dlc_add">パッケージか .zip を追加…</string>
+    <string name="dlc_shaders_auto">DLC の追加後にシェーダーキャッシュを再構築</string>
+    <string name="dlc_shaders_auto_hint">展開が終わると、新しい DLC のシェーダーをキャッシュに追加します。オフの場合はゲームデータ › シェーダーキャッシュで追加してください。それまではそのシーンが黒く表示されることがあります。</string>
     <string name="dlc_summary">%1$d / %2$d 追加済み</string>
     <string name="dlc_about_115">エピソード 11 と 12 の間の追加エピソード。</string>
     <string name="dlc_about_155">エピソード 15 と 16 の間の追加エピソード。</string>
@@ -458,4 +468,13 @@
     <plurals name="dlc_added">
         <item quantity="other">%d 件追加しました。</item>
     </plurals>
+    <string name="section_backup">バックアップ</string>
+    <string name="summary_backup">設定の書き出し・読み込み</string>
+    <string name="backup_export">設定を書き出す</string>
+    <string name="backup_import">設定を読み込む</string>
+    <string name="backup_hint">ランチャーの設定（グラフィック、操作、言語など）をファイルに保存し、後で復元したり別のスマートフォンやPCにコピーしたりできます。読み込んでも、この端末のフォルダとGPUドライバーはそのままです。</string>
+    <string name="backup_exported">設定を書き出しました</string>
+    <string name="backup_imported">設定を読み込みました</string>
+    <string name="backup_not_settings">設定ファイルではありません</string>
+    <string name="backup_failed">ファイルを書き込めませんでした</string>
 </resources>

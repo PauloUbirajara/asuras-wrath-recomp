@@ -29,6 +29,8 @@
 #include <rex/graphics/xenos.h>
 #include <rex/ui/vulkan/api.h>
 
+#include "worker_pool.h"
+
 namespace rex::ui::vulkan {
 class VulkanDevice;
 }
@@ -49,6 +51,9 @@ class TextureCache {
     virtual uint8_t* AllocateStaging(uint32_t size, VkBuffer& buffer, VkDeviceSize& offset) = 0;
     // The current command buffer, outside dynamic rendering.
     virtual VkCommandBuffer BeginTransferCommands() = 0;
+    // A command buffer that runs before the current one's commands in the
+    // same submission (doesn't end a render pass); null: not available.
+    virtual VkCommandBuffer BeginUploadCommands() = 0;
     virtual uint64_t CurrentSubmission() const = 0;
 
    protected:
@@ -68,7 +73,9 @@ class TextureCache {
 
   struct Stats {
     uint64_t loads = 0;           // textures (re)loaded from guest memory
+    uint64_t early_loads = 0;     // of those, recorded ahead of the frame's commands
     uint64_t reloads = 0;         // of those, after a CPU write
+    uint64_t unchanged_writes = 0;  // CPU writes that left the data as it was (no reload)
     uint64_t load_bytes = 0;      // guest bytes read
     uint64_t resolved_binds = 0;  // bound from a resolved surface
     uint64_t resolved_direct = 0;  // of those, sampling the surface itself
@@ -76,12 +83,14 @@ class TextureCache {
     uint64_t resolve_mismatches = 0;  // resolved surface not copyable (format): memory used
     uint64_t unsupported = 0;     // format/dimension not handled (placeholder)
     uint64_t failures = 0;        // creation/staging failures (placeholder)
+    uint64_t halved = 0;          // loads at a lower resolution (MANTRA_TEXTURE_RESOLUTION)
     uint64_t volatile_marks = 0;  // textures switched from page watching to hashing
     uint64_t volatile_hashes = 0; // guest data hashes of volatile textures
     uint64_t evictions = 0;       // textures freed by Trim (over budget)
     uint64_t evicted_bytes = 0;
     // Time spent in loads from guest memory (whole load, and its steps).
     uint64_t load_ns = 0, watch_ns = 0, hash_ns = 0, swap_ns = 0, untile_ns = 0;
+    uint64_t staging_wait_ns = 0;  // allocating staging (may wait for the GPU)
   };
 
   bool Initialize(const rex::ui::vulkan::VulkanDevice* device, BufferCache* watcher,
@@ -162,6 +171,9 @@ class TextureCache {
     std::unordered_map<uint32_t, VkImageView> views;  // by packed swizzle
     uint64_t bytes = 0;      // device memory of `image`
     uint64_t last_used = 0;  // submission that last bound it
+    // Lower texture resolution: levels dropped at the last load, and the most
+    // this texture can drop (0: never dropped; not a decoded BC texture).
+    uint8_t drop = 0, max_drop = 0;
   };
   struct ResolveRecord {
     uint32_t length = 0;
@@ -175,7 +187,9 @@ class TextureCache {
 
   bool CreateImage(Texture& texture);
   uint64_t GuestDataHash(const Texture& texture) const;
-  bool LoadFromMemory(Texture& texture, const rex::graphics::xenos::xe_gpu_texture_fetch_t& fetch,
+  // `previously_used`: the texture's last_used before this bind.
+  bool LoadFromMemory(Texture& texture, uint64_t previously_used,
+                      const rex::graphics::xenos::xe_gpu_texture_fetch_t& fetch,
                       Host& host);
   // Makes the resolved surface at `address` readable as `texture`: sampled
   // directly (`direct` set) when it has the texture's format and size, else
@@ -193,6 +207,21 @@ class TextureCache {
   BufferCache* watcher_ = nullptr;
   PFN_vkCmdCopyImage cmd_copy_image_ = nullptr;
   uint8_t bc_support_ = 0;  // BcSupportBits: BC formats sampled as they are
+  // Lower texture resolution (Initialize, MANTRA_TEXTURE_RESOLUTION): decoded
+  // BC textures load this many levels down, never below kDropMinSize.
+  static constexpr uint32_t kMaxDropLevels = 3;
+  static constexpr uint32_t kDropMinSize = 128;
+  uint32_t texture_drop_levels_ = 0;
+  // Automatic (the default): starts at full size and drops a level when the
+  // cache can't stay in its budget (the scene's textures don't fit), back up
+  // after a long while with plenty of room. Textures loaded at another level
+  // reload when next bound, a few per submission.
+  bool auto_drop_ = false;
+  uint64_t next_drop_change_ = 0;  // submission
+  uint64_t roomy_since_ = 0;       // submission; 0: not roomy
+  uint64_t drop_reload_submission_ = 0;
+  uint32_t drop_reloads_ = 0;  // in drop_reload_submission_
+  static constexpr uint32_t kDropReloadsPerSubmission = 8;
   ResolvedSurfaces* resolved_ = nullptr;
   std::unordered_map<Key, std::unique_ptr<Texture>, KeyHash> textures_;
   // Images replaced when a texture changes between a resolve copy (render
@@ -219,6 +248,12 @@ class TextureCache {
   // Untiled levels, built in cached memory and copied to staging in one go
   // (staging is write-combined: small scattered writes to it are slow).
   std::vector<uint8_t> untiled_;
+  // Helpers for swapping / untiling / decoding large loads
+  // (MANTRA_TEXTURE_THREADS; 0 = render thread only).
+  WorkerPool workers_;
+  // MANTRA_TEXTURE_RELOAD_HASH=0: reload on every CPU write, even when the
+  // data hashes the same (for comparison).
+  bool reload_hash_ = true;
   uint64_t unsupported_logged_ = 0;  // guest formats already reported
   Stats stats_;
 };

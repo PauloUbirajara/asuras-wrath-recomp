@@ -80,7 +80,53 @@ void DecodeAlpha(const uint8_t* block, uint8_t* out, size_t row_pitch, size_t st
   }
 }
 
+// Half float bits of v in [0, 1] (round to nearest; no denormals needed:
+// below 2^-14 is 0).
+uint16_t HalfOf(float v) {
+  if (v <= 0.0f) return 0;
+  if (v >= 1.0f) return 0x3C00;
+  uint32_t f;
+  std::memcpy(&f, &v, 4);
+  const int32_t exponent = int32_t((f >> 23) & 0xFF) - 127 + 15;
+  if (exponent <= 0) return 0;
+  uint32_t half = (uint32_t(exponent) << 10) | ((f >> 13) & 0x3FF);
+  if (f & 0x1000) ++half;  // round (a carry into the exponent is right too)
+  return uint16_t(half);
+}
+
+// As DecodeAlpha, at full precision: 16 half floats, each written at
+// out + y * row_pitch + x * stride (bytes).
+void DecodeAlphaHalf(const uint8_t* block, uint8_t* out, size_t row_pitch, size_t stride) {
+  const uint32_t a0 = block[0], a1 = block[1];
+  uint16_t values[8];
+  values[0] = HalfOf(float(a0) / 255.0f);
+  values[1] = HalfOf(float(a1) / 255.0f);
+  if (a0 > a1) {
+    for (uint32_t i = 1; i < 7; ++i) {
+      values[i + 1] = HalfOf(float((7 - i) * a0 + i * a1) / (7.0f * 255.0f));
+    }
+  } else {
+    for (uint32_t i = 1; i < 5; ++i) {
+      values[i + 1] = HalfOf(float((5 - i) * a0 + i * a1) / (5.0f * 255.0f));
+    }
+    values[6] = 0;
+    values[7] = 0x3C00;
+  }
+  uint64_t indices = 0;
+  for (int i = 0; i < 6; ++i) indices |= uint64_t(block[2 + i]) << (8 * i);
+  for (uint32_t y = 0; y < 4; ++y) {
+    for (uint32_t x = 0; x < 4; ++x) {
+      std::memcpy(out + y * row_pitch + x * stride, &values[(indices >> (3 * (y * 4 + x))) & 7], 2);
+    }
+  }
+}
+
 }  // namespace
+
+void DecodeBC5Half(const uint8_t* block, uint8_t* out, size_t row_pitch) {
+  DecodeAlphaHalf(block, out, row_pitch, 4);
+  DecodeAlphaHalf(block + 8, out + 2, row_pitch, 4);
+}
 
 void DecodeBC1(const uint8_t* block, uint8_t* out, size_t row_pitch) {
   DecodeColor(block, true, out, row_pitch);

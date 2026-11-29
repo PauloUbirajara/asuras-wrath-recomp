@@ -84,6 +84,8 @@ struct LauncherSettings {
   int fps_corner = 0;                        // 0 top left, 1 top right, 2 bottom left, 3 bottom right
   int fps_cap = 30;                          // frame rate limit, 30 = the game's, 0 = unlimited
   bool skip_intro = false;                   // skip the logos and the autosave notice at start
+  bool no_letterbox = false;                 // realtime cutscenes without black bars (game/cutscene_bars.h)
+  bool dlc_shaders = false;                  // Game data > DLC: add a DLC's shaders to the cache once it's added
   game::GraphicsOptions graphics;            // Settings > Graphics: quality_<key>=, fx_<key>= (game/graphics_effects.h)
   bool detailed_logs = false;                // Report an issue > Logs: log_level debug, for bug reports
   bool log_files = true;                     // Report an issue > Logs: off = no log files (memory/console only)
@@ -92,6 +94,9 @@ struct LauncherSettings {
   bool mute_background = false;              // no sound while the window isn't focused
   // Internal resolution, % of the game's 1280x720 (5..400, steps of 5).
   int render_scale = 100;
+  // Texture resolution: 0 auto (1/2 on GPUs that can't sample BC textures,
+  // most phones), 1 full, 2 1/2, 3 1/4, 4 1/8 (MANTRA_TEXTURE_RESOLUTION).
+  int texture_resolution = 0;
   bool toasts = true;                        // achievement pop-ups
   // 0 top left, 1 top, 2 top right, 3 left, 4 right, 5 bottom left, 6 bottom,
   // 7 bottom right (toast_position; the older toast_corner is read too).
@@ -422,7 +427,10 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   void SetFilesFolder(const std::filesystem::path& folder);
   // The system's folder or file dialog. SDL answers on its own thread; the
   // pick is applied on the next frame.
-  enum class PickFor { kGame, kDiscImage, kFiles, kExtractTo, kShaderCache, kDlcPackage, kDlcFolder };
+  enum class PickFor {
+    kGame, kDiscImage, kFiles, kExtractTo, kShaderCache, kDlcPackage, kDlcFolder,
+    kSettingsExport, kSettingsImport
+  };
   void Pick(PickFor what);
   void ApplyPicked();
   std::mutex picked_mutex_;
@@ -492,7 +500,13 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   int capture_slot_ = 0;            // 0 = primary key, 1 = alternate
   int controls_tab_ = 0;            // 0 test, 1 controller, 2 keyboard, 3 setup
   std::unique_ptr<ControllerSetup> setup_;  // while Controls > Setup is shown
-  enum { kSettingsSystem, kSettingsDisplay, kSettingsGraphics, kSettingsEnhancements };
+  enum { kSettingsSystem, kSettingsDisplay, kSettingsGraphics, kSettingsEnhancements, kSettingsBackup };
+  // Settings > Backup: launcher.cfg to and from another file (this device's
+  // folders, GPU and window stay as they are on import).
+  void DrawBackup(float scale);
+  void ExportSettings(std::filesystem::path path);
+  void ImportSettings(const std::filesystem::path& path);
+  std::string backup_message_;
   enum { kSavesInfo, kSavesProgress, kSavesFolders, kSavesShaders, kSavesDlc };
   int settings_tab_request_ = -1;   // Settings tab to open on the next frame
   int saves_tab_request_ = -1;      // Saves tab to open on the next frame
@@ -534,6 +548,7 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   std::filesystem::file_time_type settings_saved_time_{};  // after our last save
   bool playing_ = false;
   bool play_without_shaders_ = false;  // Play was pressed once without a shader cache
+  bool play_after_build_ = false;  // Play started the shader build: play when it's done
   // Frame limiter (the SDK repaints dialogs continuously).
   std::chrono::steady_clock::time_point last_frame_{}, last_input_{};
   void LimitFrameRate(ImGuiIO& io);

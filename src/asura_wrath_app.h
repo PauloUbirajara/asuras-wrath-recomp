@@ -49,6 +49,7 @@
 #include "game/skip_intro.h"
 #include "game/translation.h"
 #include "game/button_prompts.h"
+#include "game/package_unpack.h"
 #include "game/graphics_effects.h"
 #include "input/controller_mappings.h"
 #include "input/pad_remap.h"
@@ -302,6 +303,7 @@ class AsuraWrathApp : public rex::ReXApp {
   // Game files swapped for copies (skip the logos, graphics effects): before
   // the game thread starts, which reads its config first thing.
   void OnPreLaunchModule() override {
+    UseUnpackedPackages();  // first: the replacements below win over these
     asura::game::ApplyTranslation(runtime(), launcher_settings_.language);
     if (launcher_settings_.skip_intro) asura::game::SkipIntroMovies(runtime());
     asura::game::ApplyGraphicsEffects(runtime(), launcher_settings_.graphics,
@@ -310,6 +312,21 @@ class AsuraWrathApp : public rex::ReXApp {
     asura::game::FixGameToc(runtime());  // after all the replacements
     UseProfileAchievements();
     StartMemoryLog();
+  }
+  // The game's packages unpacked once (game/package_unpack.h).
+  // ASURA_UNPACK_PACKAGES=1 unpacks what is missing first (blocking).
+  void UseUnpackedPackages() {
+    const char* env = std::getenv("ASURA_UNPACK_PACKAGES");
+    if (!env || *env != '1' || !runtime()) return;
+    std::string error;
+    const unsigned threads = std::max(1u, std::thread::hardware_concurrency() / 2);
+    if (!asura::game::UnpackGamePackages(runtime()->game_data_root(),
+                                         asura::game::UnpackedPackagesFolder(), threads, nullptr,
+                                         &error) &&
+        !error.empty()) {
+      REXLOG_WARN("Packages: {}", error);
+    }
+    asura::game::ApplyUnpackedPackages(runtime());
   }
   // Debug: ASURA_MEMORY_LOG=<seconds> logs the guest's free physical memory
   // (of 512 MB) that often, with the lowest seen.

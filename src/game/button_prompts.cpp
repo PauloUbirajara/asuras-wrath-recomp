@@ -16,7 +16,7 @@
 #include "../platform/platform.h"
 #include "../ui/game_assets.h"
 #include "game_files.h"
-#include "xxx_package.h"
+#include "package_unpack.h"
 
 extern "C" unsigned char* stbi_load_from_memory(const unsigned char* buffer, int len, int* x,
                                                 int* y, int* channels_in_file, int desired_channels);
@@ -40,95 +40,6 @@ uint32_t Be32(const std::vector<uint8_t>& d, size_t at) {
   return at + 4 <= d.size() ? uint32_t(d[at]) << 24 | uint32_t(d[at + 1]) << 16 |
                                   uint32_t(d[at + 2]) << 8 | d[at + 3]
                             : 0;
-}
-void PutBe32(std::vector<uint8_t>& d, size_t at, uint32_t v) {
-  d[at] = uint8_t(v >> 24), d[at + 1] = uint8_t(v >> 16), d[at + 2] = uint8_t(v >> 8),
-  d[at + 3] = uint8_t(v);
-}
-
-// The UE3 (v841) package summary fields this needs: where the package flags
-// and the compressed chunk table are.
-struct Summary {
-  size_t flags_at = 0;
-  size_t chunks_at = 0;  // the chunk count; the compression flags are just before it
-  uint32_t name_offset = 0;
-};
-bool ReadSummary(const std::vector<uint8_t>& f, Summary& s) {
-  if (Be32(f, 0) != 0x9E2A83C1 || (Be32(f, 4) & 0xFFFF) != 841) return false;
-  size_t p = 12;
-  const int32_t folder_len = int32_t(Be32(f, p));
-  p += 4 + (folder_len < 0 ? size_t(-folder_len) * 2 : size_t(folder_len));
-  s.flags_at = p;
-  p += 4;
-  s.name_offset = Be32(f, p + 4);
-  p += 6 * 4 + 4 + 3 * 4 + 4 + 16;  // tables, depends, guids, thumbnails, guid
-  const uint32_t generations = Be32(f, p);
-  p += 4 + size_t(generations) * 12 + 4 + 4 + 4;  // engine/cooked version, compression
-  s.chunks_at = p;
-  return p + 4 <= f.size();
-}
-
-// The package as one uncompressed body the game loads as is: chunked
-// packages keep their summary with the chunk table taken out (the bytes it
-// held go just before the name table, so every offset stays the same).
-bool LoadPackage(const fs::path& path, std::vector<uint8_t>& body, std::string* error) {
-  const std::vector<uint8_t> file = ReadFile(path);
-  Summary s;
-  if (file.empty()) {
-    *error = "can't read " + path.string();
-    return false;
-  }
-  // No plain summary at the start: the whole file is one compressed stream.
-  const uint32_t chunks = ReadSummary(file, s) ? Be32(file, s.chunks_at) : 0;
-  if (chunks && chunks < 4096) {
-    const uint32_t body_offset = Be32(file, s.chunks_at + 4);  // first chunk's uncompressed offset
-    body.assign(file.begin(), file.begin() + std::min<size_t>(body_offset, file.size()));
-  } else {
-    body.clear();  // the whole file is one compressed stream
-  }
-  mantra_shadergen::PackageStats stats;
-  if (!mantra_shadergen::DecompressPackage(file, body, stats) || !ReadSummary(body, s)) {
-    *error = "can't decompress " + path.string();
-    return false;
-  }
-  const uint32_t left = Be32(body, s.chunks_at);
-  if (chunks && chunks < 4096 && left == chunks) {
-    // The file's summary: ... count, the chunk table, then the rest
-    // (PackageSource, AdditionalPackagesToCook, TextureAllocations), ending
-    // `table` bytes past the first chunk's offset. Uncompressed, the rest
-    // takes the table's place and the summary ends at that offset.
-    const size_t table = size_t(chunks) * 16;
-    const size_t rest = s.chunks_at + 4;
-    const size_t body_offset = Be32(file, rest);  // the first chunk's uncompressed offset
-    if (body_offset < rest || body_offset + table > file.size() || body_offset > body.size()) {
-      *error = "unexpected package summary in " + path.string();
-      return false;
-    }
-    std::memcpy(&body[rest], &file[rest + table], body_offset - rest);
-    PutBe32(body, s.flags_at, Be32(body, s.flags_at) & ~0x02000000u);  // PKG_StoreCompressed
-    PutBe32(body, s.chunks_at - 4, 0);                                  // compression flags
-    PutBe32(body, s.chunks_at, 0);
-  } else if (left && left < 4096) {
-    const size_t table = size_t(left) * 16;
-    PutBe32(body, s.flags_at, Be32(body, s.flags_at) & ~0x02000000u);  // PKG_StoreCompressed
-    PutBe32(body, s.chunks_at - 4, 0);                                  // compression flags
-    PutBe32(body, s.chunks_at, 0);
-    body.erase(body.begin() + s.chunks_at + 4, body.begin() + s.chunks_at + 4 + table);
-    body.insert(body.begin() + (s.name_offset - table), table, 0);
-  }
-  return true;
-}
-
-bool WriteFile(const fs::path& path, const std::vector<uint8_t>& data) {
-  const fs::path temp = path.string() + ".tmp";
-  {
-    std::ofstream out(temp, std::ios::binary | std::ios::trunc);
-    out.write(reinterpret_cast<const char*>(data.data()), std::streamsize(data.size()));
-    if (!out) return false;
-  }
-  std::error_code ec;
-  fs::rename(temp, path, ec);
-  return !ec;
 }
 
 // --- Package exports -----------------------------------------------------------
@@ -536,13 +447,13 @@ std::vector<std::string> BuildPs3ButtonPackages(const fs::path& game_data, const
   std::vector<std::string> built;
   for (const auto& swap : kAtlasSwaps) {
     std::vector<uint8_t> body;
-    if (!LoadPackage(game_data / kCooked / swap.package, body, error)) return {};
+    if (!UnpackPackage(game_data / kCooked / swap.package, body, error)) return {};
     if (!SwapAtlas(body, swap)) {
       REXLOG_WARN("Button prompts: {} not found in {}; it stays Xbox 360", swap.texture,
                   swap.package);
       continue;
     }
-    if (!WriteFile(out_folder / swap.package, body)) {
+    if (!WriteFileAtomic(out_folder / swap.package, body)) {
       *error = "can't write to " + out_folder.string();
       return {};
     }
@@ -551,10 +462,10 @@ std::vector<std::string> BuildPs3ButtonPackages(const fs::path& game_data, const
   int replaced = 0;
   if (qte) {
     std::vector<uint8_t> startup;
-    if (!LoadPackage(game_data / kCooked / "Startup.xxx", startup, error)) return {};
+    if (!UnpackPackage(game_data / kCooked / "Startup.xxx", startup, error)) return {};
     replaced = ReplaceQtePrompts(startup, images);
     if (replaced) {
-      if (!WriteFile(out_folder / "Startup.xxx", startup)) {
+      if (!WriteFileAtomic(out_folder / "Startup.xxx", startup)) {
         *error = "can't write to " + out_folder.string();
         return {};
       }

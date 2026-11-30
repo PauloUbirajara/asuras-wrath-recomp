@@ -265,9 +265,9 @@ class PadState {
  */
 /**
  * Controls › Test: the controller as the game sees it (after the remap).
- * LB / LS / RS / RB on top; the triggers and sticks; then the buttons laid
- * out like a controller on a 3 × 11 grid: the d-pad at the left, Select /
- * PS / Start in the middle, the face buttons at the right.
+ * On top, the buttons laid out like a controller on a 3 × 11 grid: the
+ * d-pad at the left, Select / PS / Start in the middle, the face buttons at
+ * the right; then LB / LS / RS / RB; then the triggers and sticks.
  */
 class PadTestView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
 
@@ -313,7 +313,7 @@ class PadTestView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         chipH = 34 * density
         chipGap = 6 * density
         cell = min(44 * density, (w - 10 * chipGap) / 11)
-        val h = chipH + gap + radius * 2 + text.textSize + 10 * density + gap + 3 * cell + 2 * chipGap
+        val h = 3 * cell + 2 * chipGap + gap + chipH + gap * 0.5f + radius * 2 + text.textSize + 10 * density
         setMeasuredDimension(w.toInt(), h.toInt())
     }
 
@@ -381,18 +381,20 @@ class PadTestView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         stroke.color = line
         text.color = line
 
-        // LB LS RS RB, above the triggers and sticks.
+        // Top to bottom: the controller grid, LB LS RS RB, the triggers and sticks.
+        val gridTop = 0f
+        val shoulderTop = 3 * cell + 2 * chipGap + gap
         val shoulders = intArrayOf(PadState.LB, PadState.LS, PadState.RS, PadState.RB)
         val shoulderW = (width - 3 * chipGap) / 4
         shoulders.forEachIndexed { i, c ->
             val left = i * (shoulderW + chipGap)
-            rect.set(left, 0f, left + shoulderW, chipH)
+            rect.set(left, shoulderTop, left + shoulderW, shoulderTop + chipH)
             key(canvas, mappedDown(c), labels[c])
         }
 
         val sticksW = 2 * barW + 4 * radius + 3 * gap
         var x = (width - sticksW) / 2
-        val top = chipH + gap
+        val top = shoulderTop + chipH + gap * 0.5f
         fun trigger(value: Float, label: String) {
             rect.set(x, top, x + barW, top + radius * 2)
             fill.color = field
@@ -427,8 +429,7 @@ class PadTestView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         stick(state.rx, state.ry, deadzoneRight, "R")
         trigger(mappedTrigger(PadState.RT), labels[PadState.RT])
 
-        // The 3 × 11 grid, centred.
-        val gridTop = top + radius * 2 + text.textSize + 10 * density + gap
+        // The 3 × 11 grid, centred, on top.
         val gridLeft = (width - (11 * cell + 10 * chipGap)) / 2
         fun at(row: Int, col: Int) {
             val l = gridLeft + col * (cell + chipGap)

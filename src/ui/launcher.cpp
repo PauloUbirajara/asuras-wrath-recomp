@@ -240,10 +240,12 @@ std::string FlagDefault(std::string_view name) {
 }
 
 // The launcher's default key for a bind: the SDK's, except the performance
-// overlay (its F3 traces a frame instead) and the settings overlay (the
-// launcher has the settings), which have none.
+// overlay (its F3 traces a frame instead), the settings overlay (the
+// launcher has the settings) and the console (a debugging tool; players
+// opened it by accident), which have none. The console can still get a key
+// in Controls › Keyboard.
 std::string BindDefault(std::string_view name) {
-  if (name == "bind_debug_overlay" || name == "bind_settings") return {};
+  if (name == "bind_debug_overlay" || name == "bind_settings" || name == "bind_console") return {};
   return FlagDefault(name);
 }
 
@@ -606,6 +608,8 @@ void ApplyLauncherDefaults(const LauncherSettings& s) {
       entry.setter("");
     }
   }
+  // The console: no key unless one was set in Controls › Keyboard.
+  if (!s.binds.count("bind_console")) SetIfUnset("bind_console", "");
   SetIfUnset("left_stick_deadzone_percentage", std::to_string(s.deadzone_left));
   SetIfUnset("right_stick_deadzone_percentage", std::to_string(s.deadzone_right));
   input::SetPadMap(PadMapFrom(s));
@@ -2685,9 +2689,20 @@ void LauncherDialog::DrawController(float scale, bool test) {
   const ImVec2 origin = ImGui::GetCursorScreenPos();
   const float radius = 46 * scale, bar_w = 16 * scale, gap = 24 * scale;
   const float chip_w = 58 * scale, chip_h = 26 * scale, chip_gap = 6 * scale;
-  // The shoulder and stick buttons sit above their trigger and stick.
-  const float top = origin.y + chip_h + 8 * scale;
-  const float view_h = chip_h + 8 * scale + radius * 2 + ImGui::GetTextLineHeight() + 6 * scale;
+  // Top to bottom: the buttons laid out as on a controller (a 3-row grid),
+  // the shoulder and stick buttons, then their triggers and sticks. The
+  // grid and the sticks are centred on each other.
+  const float cell = (radius * 2 - 2 * chip_gap) / 3;  // the grid's square keys
+  const float step = cell + chip_gap;
+  const float grid_h = 3 * cell + 2 * chip_gap;
+  const float grid_w = 2 * cell + 4 * step + 1.5f * gap + 3 * chip_w + 2 * chip_gap;
+  const float sticks_w = 2 * std::max(bar_w, chip_w) + 4 * radius + 3 * gap;
+  const float view_w = std::max(grid_w, sticks_w);
+  const float grid_x = origin.x + (view_w - grid_w) * 0.5f;
+  const float shoulder_y = origin.y + grid_h + 12 * scale;
+  const float top = shoulder_y + chip_h + 8 * scale;
+  const float view_h = grid_h + 12 * scale + chip_h + 8 * scale + radius * 2 +
+                       ImGui::GetTextLineHeight() + 6 * scale;
   ImGui::Dummy(ImVec2(0, view_h));
   auto chip = [&](float cx, float y, const char* label, bool down) {
     const ImVec2 a(cx - chip_w * 0.5f, y), b(cx + chip_w * 0.5f, y + chip_h);
@@ -2699,11 +2714,11 @@ void LauncherDialog::DrawController(float scale, bool test) {
   };
   // Buttons as the game sees them (after the remap).
   auto pad_chip = [&](float cx, float y, int c) { chip(cx, y, PadShort(c), input::PadDown(mapped, c)); };
-  float x = origin.x;
+  float x = origin.x + (view_w - sticks_w) * 0.5f;
   auto trigger = [&](uint8_t value, const char* label, int shoulder) {
     const float col_w = std::max(bar_w, chip_w);
     const float bx = x + (col_w - bar_w) * 0.5f;
-    pad_chip(x + col_w * 0.5f, origin.y, shoulder);
+    pad_chip(x + col_w * 0.5f, shoulder_y, shoulder);
     const ImVec2 a(bx, top), b(bx + bar_w, top + radius * 2);
     draw->AddRectFilled(a, b, field);
     const float fill = (b.y - a.y) * value / 255.0f;
@@ -2715,7 +2730,7 @@ void LauncherDialog::DrawController(float scale, bool test) {
     x += col_w + gap;
   };
   auto stick = [&](int16_t sx, int16_t sy, double deadzone, const char* label, int press) {
-    pad_chip(x + radius, origin.y, press);
+    pad_chip(x + radius, shoulder_y, press);
     const ImVec2 c(x + radius, top + radius);
     draw->AddCircleFilled(c, radius, field, 48);
     if (deadzone > 0) draw->AddCircleFilled(c, float(radius * deadzone), dim, 32);
@@ -2733,10 +2748,9 @@ void LauncherDialog::DrawController(float scale, bool test) {
   stick(raw.thumb_lx, raw.thumb_ly, settings_.deadzone_left, "L", input::kPadLS);
   stick(raw.thumb_rx, raw.thumb_ry, settings_.deadzone_right, "R", input::kPadRS);
   trigger(mapped.right_trigger, g_ps_names ? "R2" : "RT", input::kPadRB);
-  // The other buttons laid out as on a controller, in a 3-row grid: the
-  // d-pad's diamond, Back / Guide / Start, the face buttons' diamond.
+  // The other buttons laid out as on a controller, in the 3-row grid on top:
+  // the d-pad's diamond, Back / Guide / Start, the face buttons' diamond.
   {
-    const float cell = (radius * 2 - 2 * chip_gap) / 3;  // square keys, three rows over the sticks' height
     const float glyph = cell * 0.22f;
     const ImU32 lit = IM_COL32(250, 246, 238, 255);
     auto key = [&](float cx, float cy, bool down) {
@@ -2758,10 +2772,9 @@ void LauncherDialog::DrawController(float scale, bool test) {
       const ImVec2 r(cx - dx * glyph * 0.6f + dy * glyph, cy - dy * glyph * 0.6f + dx * glyph);
       draw->AddTriangleFilled(tip, l, r, col);
     };
-    const float step = cell + chip_gap;
-    const float y1 = top + radius;  // the middle row
+    const float y1 = origin.y + step + cell * 0.5f;  // the middle row
     // D-pad.
-    const float dx = x + step;  // its centre column
+    const float dx = grid_x + cell * 0.5f + step;  // its centre column
     arrow_key(dx, y1 - step, input::kPadUp, 0, -1);
     arrow_key(dx - step, y1, input::kPadLeft, -1, 0);
     arrow_key(dx + step, y1, input::kPadRight, 1, 0);
@@ -3134,9 +3147,14 @@ void LauncherDialog::DrawKeyboard(float scale) {
     SaveSettings();
   }
   ImGui::SameLine();
-  HintText(T("In game: %s trace a frame, %s achievements, %s console."),
-                      FlagValue("bind_trace").c_str(), FlagValue("bind_achievements").c_str(),
-                      FlagValue("bind_console").c_str());
+  if (FlagValue("bind_console").empty()) {
+    HintText(T("In game: %s trace a frame, %s achievements."), FlagValue("bind_trace").c_str(),
+             FlagValue("bind_achievements").c_str());
+  } else {
+    HintText(T("In game: %s trace a frame, %s achievements, %s console."),
+             FlagValue("bind_trace").c_str(), FlagValue("bind_achievements").c_str(),
+             FlagValue("bind_console").c_str());
+  }
 }
 
 void LauncherDialog::ShowAchievements() {

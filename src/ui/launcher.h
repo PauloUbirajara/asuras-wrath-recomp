@@ -80,6 +80,8 @@ struct LauncherSettings {
   double deadzone_left = 0, deadzone_right = 0;  // stick deadzones, fraction of the range
   int vibration = 100;                       // controller vibration strength, percent
   uint32_t button_prompts = 0;               // game/button_prompts.h: 0 Xbox 360, 1 PlayStation 3
+  uint16_t menu_button = 0;                  // controller buttons for the in-game menu (input::SetMenuButtons)
+  bool menu_back_twice = false;              // Android: Back opens the in-game menu on a second press (GameActivity)
   bool show_fps = false;                     // frame rate counter on screen
   int fps_corner = 0;                        // 0 top left, 1 top right, 2 bottom left, 3 bottom right
   int fps_cap = 30;                          // frame rate limit, 30 = the game's, 0 = unlimited
@@ -211,6 +213,8 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   // need a restart wait for the next start). Nothing on the launcher's own
   // first page.
   void Back();
+  // Controls > Controller: listening for a controller button to bind.
+  bool CapturingPad() const { return pad_capture_ >= 0; }
   // The Achievements page (F7 in game, bind_achievements), and whether it's
   // the one showing.
   void ShowAchievements();
@@ -518,6 +522,7 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   std::string pad_name_;
   int pad_capture_ = -1;            // controller button being rebound
   uint32_t pad_capture_held_ = 0;   // controls already down when it started
+  uint16_t menu_capture_ = 0;       // Menu row: the buttons pressed so far (set when all are up)
   ShaderBuild& shader_build_ = SharedShaderBuild();
   size_t shaders_not_in_cache_ = 0;
   bool dlc_shaders_missing_ = false;  // DLC added after the cache was built

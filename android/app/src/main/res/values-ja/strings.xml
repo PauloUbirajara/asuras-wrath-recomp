@@ -33,7 +33,6 @@
     <string name="section_enhancements">拡張設定</string>
     <string name="summary_game">ゲームを確認しました: %1$s</string>
     <string name="summary_saves">最終セーブ %1$s</string>
-    <string name="summary_controller">振動 %1$d%% · デッドゾーン %2$d%% / %3$d%%</string>
     <string name="summary_display">内部解像度 %1$d%% · %2$s</string>
     <string name="summary_enhancements">フレームレート上限: %1$s</string>
     <string name="notice_game">ゲームフォルダを選んでください: ゲームデータ › フォルダ</string>
@@ -373,6 +372,7 @@
         <item>右スティック 下</item>
         <item>右スティック 左</item>
         <item>右スティック 右</item>
+        <item>ガイド</item>
     </string-array>
     <!-- setup_prompts' first four, with PlayStation 3 button prompts. -->
     <string-array name="setup_prompts_ps">
@@ -406,6 +406,7 @@
         <item>右スティックを下に倒してください</item>
         <item>右スティックを左に倒してください</item>
         <item>右スティックを右に倒してください</item>
+        <item>ガイドボタン（Xbox、PS、ホームボタン）を押してください</item>
     </string-array>
     <string name="page_report">問題を報告</string>
     <string name="section_report">報告</string>
@@ -477,4 +478,15 @@
     <string name="backup_imported">設定を読み込みました</string>
     <string name="backup_not_settings">設定ファイルではありません</string>
     <string name="backup_failed">ファイルを書き込めませんでした</string>
+    <string name="menu_button">メニューボタン</string>
+    <string name="menu_button_hint">ゲーム中にメニューを開きます。他のボタンはボタンの割り当ての「メニュー」行で設定できます。同時に押したボタンはゲームに送られません。</string>
+    <string name="menu_row">メニュー（ゲーム中）</string>
+    <string name="menu_off">オフ</string>
+    <string name="menu_guide">ガイド</string>
+    <string name="menu_back">戻るボタン</string>
+    <string name="menu_back_once">メニューを開く</string>
+    <string name="menu_back_twice">2回押す</string>
+    <string name="menu_back_hint">2回押す：最初の「戻る」では確認だけ行い、誤ったスワイプでゲームが止まらないようにします。</string>
+    <string name="menu_back_again">もう一度「戻る」を押すとメニューを開きます</string>
+    <string name="setup_prompt_ps_button">PSボタンを押してください</string>
 </resources>

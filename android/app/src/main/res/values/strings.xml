@@ -45,7 +45,6 @@
         <item quantity="one">%1$d log</item>
         <item quantity="other">%1$d logs</item>
     </plurals>
-    <string name="summary_controller">Vibration %1$d%% · deadzones %2$d%% / %3$d%%</string>
     <string name="summary_display">Render resolution %1$d%% · %2$s</string>
     <string name="summary_enhancements">Frame rate limit: %1$s</string>
 
@@ -419,6 +418,7 @@
         <item>Right stick down</item>
         <item>Right stick left</item>
         <item>Right stick right</item>
+        <item>Guide</item>
     </string-array>
     <!-- setup_prompts' first four, with PlayStation 3 button prompts. -->
     <string-array name="setup_prompts_ps">
@@ -452,6 +452,7 @@
         <item>Push the right stick down</item>
         <item>Push the right stick left</item>
         <item>Push the right stick right</item>
+        <item>Press Guide (the Xbox, PS or Home button)</item>
     </string-array>
     <string name="page_report">Report an issue</string>
     <string name="section_report">Report</string>
@@ -524,4 +525,15 @@
     <string name="backup_imported">Settings imported</string>
     <string name="backup_not_settings">Not a settings file</string>
     <string name="backup_failed">Could not write the file</string>
+    <string name="menu_button">Menu button</string>
+    <string name="menu_button_hint">Opens the menu in game. Other buttons: the Menu row in Button remap. Held together, the buttons don\'t reach the game.</string>
+    <string name="menu_row">Menu (in game)</string>
+    <string name="menu_off">Off</string>
+    <string name="menu_guide">Guide</string>
+    <string name="menu_back">Back button</string>
+    <string name="menu_back_once">Opens the menu</string>
+    <string name="menu_back_twice">Press twice</string>
+    <string name="menu_back_hint">Press twice: the first Back only asks for a second one, so a stray swipe doesn\'t pause the game.</string>
+    <string name="menu_back_again">Press Back again for the menu</string>
+    <string name="setup_prompt_ps_button">Press the PS button</string>
 </resources>

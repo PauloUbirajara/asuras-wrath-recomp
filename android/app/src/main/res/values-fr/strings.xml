@@ -33,7 +33,6 @@
     <string name="section_enhancements">Améliorations</string>
     <string name="summary_game">Jeu trouvé : %1$s</string>
     <string name="summary_saves">Dernière sauvegarde %1$s</string>
-    <string name="summary_controller">Vibration %1$d%% · zones mortes %2$d%% / %3$d%%</string>
     <string name="summary_display">Résolution de rendu %1$d%% · %2$s</string>
     <string name="summary_enhancements">Limite d\'images par seconde : %1$s</string>
     <string name="notice_game">Choisissez le dossier du jeu : Données du jeu › Dossiers</string>
@@ -376,6 +375,7 @@
         <item>Stick droit bas</item>
         <item>Stick droit gauche</item>
         <item>Stick droit droite</item>
+        <item>Guide</item>
     </string-array>
     <!-- setup_prompts' first four, with PlayStation 3 button prompts. -->
     <string-array name="setup_prompts_ps">
@@ -409,6 +409,7 @@
         <item>Poussez le stick droit vers le bas</item>
         <item>Poussez le stick droit vers la gauche</item>
         <item>Poussez le stick droit vers la droite</item>
+        <item>Appuyez sur Guide (le bouton Xbox, PS ou Home)</item>
     </string-array>
     <string name="page_report">Signaler un problème</string>
     <string name="section_report">Rapport</string>
@@ -482,4 +483,15 @@
     <string name="backup_imported">Paramètres importés</string>
     <string name="backup_not_settings">Pas un fichier de paramètres</string>
     <string name="backup_failed">Impossible d\'écrire le fichier</string>
+    <string name="menu_button">Bouton du menu</string>
+    <string name="menu_button_hint">Ouvre le menu en jeu. Autres boutons : la ligne Menu dans Réaffectation des boutons. Pressés ensemble, les boutons n\'atteignent pas le jeu.</string>
+    <string name="menu_row">Menu (en jeu)</string>
+    <string name="menu_off">Désactivé</string>
+    <string name="menu_guide">Guide</string>
+    <string name="menu_back">Bouton Retour</string>
+    <string name="menu_back_once">Ouvre le menu</string>
+    <string name="menu_back_twice">Appuyer deux fois</string>
+    <string name="menu_back_hint">Appuyer deux fois : le premier Retour en demande juste un second, pour qu\'un geste involontaire ne mette pas le jeu en pause.</string>
+    <string name="menu_back_again">Appuyez à nouveau sur Retour pour le menu</string>
+    <string name="setup_prompt_ps_button">Appuyez sur le bouton PS</string>
 </resources>

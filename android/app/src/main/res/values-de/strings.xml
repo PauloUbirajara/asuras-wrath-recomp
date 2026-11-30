@@ -33,7 +33,6 @@
     <string name="section_enhancements">Verbesserungen</string>
     <string name="summary_game">Spiel gefunden: %1$s</string>
     <string name="summary_saves">Zuletzt gespeichert %1$s</string>
-    <string name="summary_controller">Vibration %1$d%% · Totzonen %2$d%% / %3$d%%</string>
     <string name="summary_display">Renderauflösung %1$d%% · %2$s</string>
     <string name="summary_enhancements">Bildratenlimit: %1$s</string>
     <string name="notice_game">Wähle den Spielordner: Spieldaten › Ordner</string>
@@ -376,6 +375,7 @@
         <item>Rechter Stick runter</item>
         <item>Rechter Stick links</item>
         <item>Rechter Stick rechts</item>
+        <item>Guide</item>
     </string-array>
     <!-- setup_prompts' first four, with PlayStation 3 button prompts. -->
     <string-array name="setup_prompts_ps">
@@ -409,6 +409,7 @@
         <item>Drücke den rechten Stick nach unten</item>
         <item>Drücke den rechten Stick nach links</item>
         <item>Drücke den rechten Stick nach rechts</item>
+        <item>Drücke Guide (die Xbox-, PS- oder Home-Taste)</item>
     </string-array>
     <string name="page_report">Problem melden</string>
     <string name="section_report">Bericht</string>
@@ -481,4 +482,15 @@
     <string name="backup_imported">Einstellungen importiert</string>
     <string name="backup_not_settings">Keine Einstellungsdatei</string>
     <string name="backup_failed">Die Datei konnte nicht geschrieben werden</string>
+    <string name="menu_button">Menütaste</string>
+    <string name="menu_button_hint">Öffnet im Spiel das Menü. Andere Tasten: die Zeile Menü unter Tastenbelegung. Zusammen gedrückt erreichen die Tasten das Spiel nicht.</string>
+    <string name="menu_row">Menü (im Spiel)</string>
+    <string name="menu_off">Aus</string>
+    <string name="menu_guide">Guide</string>
+    <string name="menu_back">Zurück-Taste</string>
+    <string name="menu_back_once">Öffnet das Menü</string>
+    <string name="menu_back_twice">Zweimal drücken</string>
+    <string name="menu_back_hint">Zweimal drücken: das erste Zurück fragt nur nach einem zweiten, damit eine versehentliche Wischgeste das Spiel nicht pausiert.</string>
+    <string name="menu_back_again">Noch einmal Zurück für das Menü</string>
+    <string name="setup_prompt_ps_button">Drücke die PS-Taste</string>
 </resources>

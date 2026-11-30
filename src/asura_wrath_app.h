@@ -511,6 +511,14 @@ class AsuraWrathApp : public rex::ReXApp {
     // rebindable key. SDL calls the watch on the thread that queues the event
     // (Android's UI thread), so the work goes to this app's UI thread.
     SDL_AddEventWatch(&AsuraWrathApp::BackWatch, this);
+    // Controls > Controller > Menu button: on the input polling thread.
+    asura::input::SetMenuButtonHandler([this] {
+      app_context().CallInUIThreadDeferred([this] {
+        // Not while the launcher listens for the buttons to bind.
+        if (launcher_ && launcher_->CapturingPad()) return;
+        ToggleLauncherInGame();
+      });
+    });
 #ifdef __ANDROID__
     android_app_ = this;
     // Controls › Controller setup (the app's menu, ControllerSetup.kt).

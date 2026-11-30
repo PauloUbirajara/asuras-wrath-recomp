@@ -39,7 +39,6 @@
         <item quantity="many">%1$d логов</item>
         <item quantity="other">%1$d лога</item>
     </plurals>
-    <string name="summary_controller">Вибрация %1$d%% · мёртвые зоны %2$d%% / %3$d%%</string>
     <string name="summary_display">Разрешение рендера %1$d%% · %2$s</string>
     <string name="summary_enhancements">Ограничение частоты кадров: %1$s</string>
     <string name="notice_game">Выберите папку игры: Данные игры › Папки</string>
@@ -386,6 +385,7 @@
         <item>Правый стик вниз</item>
         <item>Правый стик влево</item>
         <item>Правый стик вправо</item>
+        <item>Guide</item>
     </string-array>
     <string-array name="setup_prompts_ps">
         <item>Нажмите Крест (нижняя кнопка)</item>
@@ -418,6 +418,7 @@
         <item>Отклоните правый стик вниз</item>
         <item>Отклоните правый стик влево</item>
         <item>Отклоните правый стик вправо</item>
+        <item>Нажмите Guide (кнопку Xbox, PS или Home)</item>
     </string-array>
     <string name="page_report">Сообщить о проблеме</string>
     <string name="section_report">Отчёт</string>
@@ -493,4 +494,15 @@
     <string name="backup_imported">Настройки импортированы</string>
     <string name="backup_not_settings">Это не файл настроек</string>
     <string name="backup_failed">Не удалось записать файл</string>
+    <string name="menu_button">Кнопка меню</string>
+    <string name="menu_button_hint">Открывает меню в игре. Другие кнопки: строка «Меню» в переназначении кнопок. Нажатые вместе, кнопки не доходят до игры.</string>
+    <string name="menu_row">Меню (в игре)</string>
+    <string name="menu_off">Выкл.</string>
+    <string name="menu_guide">Guide</string>
+    <string name="menu_back">Кнопка «Назад»</string>
+    <string name="menu_back_once">Открывает меню</string>
+    <string name="menu_back_twice">Нажать дважды</string>
+    <string name="menu_back_hint">Нажать дважды: первое «Назад» лишь просит второе, чтобы случайный жест не ставил игру на паузу.</string>
+    <string name="menu_back_again">Нажмите «Назад» ещё раз для меню</string>
+    <string name="setup_prompt_ps_button">Нажмите кнопку PS</string>
 </resources>

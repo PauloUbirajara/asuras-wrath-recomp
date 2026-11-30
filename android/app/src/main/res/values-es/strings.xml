@@ -33,7 +33,6 @@
     <string name="section_enhancements">Mejoras</string>
     <string name="summary_game">Juego encontrado: %1$s</string>
     <string name="summary_saves">Guardada %1$s</string>
-    <string name="summary_controller">Vibración %1$d%% · zonas muertas %2$d%% / %3$d%%</string>
     <string name="summary_display">Resolución de renderizado %1$d%% · %2$s</string>
     <string name="summary_enhancements">Límite de fotogramas: %1$s</string>
     <string name="notice_game">Elige la carpeta del juego: Datos del juego › Carpetas</string>
@@ -376,6 +375,7 @@
         <item>Stick derecho abajo</item>
         <item>Stick derecho izquierda</item>
         <item>Stick derecho derecha</item>
+        <item>Guía</item>
     </string-array>
     <!-- setup_prompts' first four, with PlayStation 3 button prompts. -->
     <string-array name="setup_prompts_ps">
@@ -409,6 +409,7 @@
         <item>Mueve el stick derecho hacia abajo</item>
         <item>Mueve el stick derecho a la izquierda</item>
         <item>Mueve el stick derecho a la derecha</item>
+        <item>Pulsa Guía (el botón Xbox, PS o Home)</item>
     </string-array>
     <string name="page_report">Informar de un problema</string>
     <string name="section_report">Informe</string>
@@ -482,4 +483,15 @@
     <string name="backup_imported">Ajustes importados</string>
     <string name="backup_not_settings">No es un archivo de ajustes</string>
     <string name="backup_failed">No se pudo escribir el archivo</string>
+    <string name="menu_button">Botón del menú</string>
+    <string name="menu_button_hint">Abre el menú en el juego. Otros botones: la fila Menú en Reasignación de botones. Pulsados a la vez, los botones no llegan al juego.</string>
+    <string name="menu_row">Menú (en el juego)</string>
+    <string name="menu_off">Desactivado</string>
+    <string name="menu_guide">Guía</string>
+    <string name="menu_back">Botón Atrás</string>
+    <string name="menu_back_once">Abre el menú</string>
+    <string name="menu_back_twice">Pulsar dos veces</string>
+    <string name="menu_back_hint">Pulsar dos veces: el primer Atrás solo pide un segundo, para que un gesto accidental no pause el juego.</string>
+    <string name="menu_back_again">Pulsa Atrás otra vez para el menú</string>
+    <string name="setup_prompt_ps_button">Pulsa el botón PS</string>
 </resources>

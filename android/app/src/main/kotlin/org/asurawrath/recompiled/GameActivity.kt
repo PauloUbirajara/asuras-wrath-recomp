@@ -3,6 +3,10 @@ package org.asurawrath.recompiled
 import android.content.Intent
 import android.os.Bundle
 import android.os.Process
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.widget.Toast
 import java.io.File
 import org.libsdl.app.SDLActivity
 
@@ -48,8 +52,42 @@ class GameActivity : SDLActivity() {
     override fun onResume() {
         super.onResume()
         applyScreenPadding()
-        // After the in-game menu: its touch settings.
-        touch?.reload(LauncherConfig.load(AppFolders(this).config))
+        // After the in-game menu: its touch settings and the Back option.
+        val config = LauncherConfig.load(AppFolders(this).config)
+        touch?.reload(config)
+        backTwice = config["menu_back"] == "twice"
+        lastBack = 0L
+    }
+
+    // Controls › Controller › Back button: "Press twice" keeps the first
+    // Back (and its release) from the game, so a stray swipe doesn't open
+    // the menu; a second one within BACK_AGAIN_MS goes on to SDL (Back's
+    // usual way to the menu, asura_wrath_app.h BackWatch).
+    private var backTwice = false
+    private var lastBack = 0L
+    private var backHeld = false
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (backTwice && event.keyCode == KeyEvent.KEYCODE_BACK &&
+            !event.isFromSource(InputDevice.SOURCE_GAMEPAD) && !event.isFromSource(InputDevice.SOURCE_JOYSTICK)) {
+            when (event.action) {
+                KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0) {
+                    val now = SystemClock.uptimeMillis()
+                    if (now - lastBack > BACK_AGAIN_MS) {
+                        lastBack = now
+                        backHeld = true
+                        Toast.makeText(this, R.string.menu_back_again, Toast.LENGTH_SHORT).show()
+                        return true
+                    }
+                    lastBack = 0L
+                } else if (backHeld) return true
+                KeyEvent.ACTION_UP -> if (backHeld) {
+                    backHeld = false
+                    return true
+                }
+            }
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     /**
@@ -92,6 +130,7 @@ class GameActivity : SDLActivity() {
     }
 
     companion object {
+        private const val BACK_AGAIN_MS = 2000L
         /** The running game (this process has one). */
         var current: GameActivity? = null
             private set

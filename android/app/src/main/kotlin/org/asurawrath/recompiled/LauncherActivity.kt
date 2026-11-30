@@ -69,8 +69,8 @@ import java.util.Locale
  *   Game data   Folders, Shader cache (built here by ShaderBuildService or
  *               imported), Saves, Logs; Traces and Progress listed, not yet
  *               on Android
- *   Controls    Test (the controller live), Controller (vibration, Turbo,
- *               deadzones, the button remap), Controller setup (ControllerSetup:
+ *   Controls    Test (the controller live, vibration, deadzones), Controller
+ *               (button prompts, menu button, Turbo, the button remap), Controller setup (ControllerSetup:
  *               what the game reads from each control), Touch controls
  *               (TouchControlsView), Touch layout (TouchLayoutActivity)
  *   Settings    System (language: also this launcher's), Display, Enhancements,
@@ -485,8 +485,7 @@ open class LauncherActivity : AppCompatActivity() {
         } ?: getString(R.string.saves_none_short)
         Section.TEST -> PadState.connectedPad()?.let { getString(R.string.pad_connected, it.name) }
             ?: getString(R.string.pad_none_short)
-        Section.CONTROLLER -> getString(R.string.summary_controller, config.int("vibration", 100),
-            percent(config.double("deadzone_left")), percent(config.double("deadzone_right")))
+        Section.CONTROLLER -> if (ButtonNames.playStation(config)) "PlayStation 3" else "Xbox 360"
         Section.TOUCH -> touchSummary()
         Section.TOUCH_LAYOUT -> touchLayoutSummary()
         Section.SETUP -> setups.count().let {
@@ -1475,6 +1474,19 @@ open class LauncherActivity : AppCompatActivity() {
     private lateinit var setups: SdlPad.Setups
     private lateinit var setup: ControllerSetup
     private lateinit var remap: ButtonRemap
+    private val menuChips = intArrayOf(R.id.menu_off, R.id.menu_guide, R.id.menu_back_start, R.id.menu_sticks)
+
+    /** Menu button: the preset chips' names, the current one checked (none for one set in the remap). */
+    private fun showMenuButton() {
+        if (!::remap.isInitialized) return
+        val current = PadState.menuButtons(config)
+        menuChips.forEachIndexed { i, id ->
+            findViewById<Chip>(id).apply {
+                text = remap.menuLabel(PadState.MENU_PRESETS[i])
+                isChecked = PadState.MENU_PRESETS[i] == current
+            }
+        }
+    }
 
     private fun setUpControls() {
         setups = SdlPad.Setups(File(folders.root, "controller_setup_android.txt"))
@@ -1488,8 +1500,24 @@ open class LauncherActivity : AppCompatActivity() {
             config.save()
             refreshPad()
             remap.show()
+            showMenuButton()
         }
         findViewById<Button>(R.id.remap_reset).setOnClickListener { remap.resetAll() }
+        // Menu button presets (PadState.MENU_PRESETS; others from the remap's Menu row).
+        menuChips.forEachIndexed { i, id ->
+            findViewById<Chip>(id).setOnClickListener {
+                if (binding) return@setOnClickListener
+                PadState.setMenuButtons(config, PadState.MENU_PRESETS[i])
+                config.save()
+                remap.show()
+                showMenuButton()
+            }
+        }
+        findViewById<ChipGroup>(R.id.back_chips).setOnCheckedStateChangeListener { _, ids ->
+            if (binding) return@setOnCheckedStateChangeListener
+            config["menu_back"] = if (R.id.back_twice in ids) "twice" else "once"
+            save()
+        }
         // Controls › Touch layout.
         findViewById<Button>(R.id.touch_layout_edit).setOnClickListener {
             startActivity(Intent(this, TouchLayoutActivity::class.java))
@@ -1533,11 +1561,13 @@ open class LauncherActivity : AppCompatActivity() {
         val short = ButtonNames.short(this, ps)
         findViewById<PadTestView>(R.id.pad_test).apply {
             labels = short
+            playStation = ps
             invalidate()
         }
         // Turbo chips: A B X Y LB RB, PadState's first six.
         turboChips.forEachIndexed { i, (id, _) -> findViewById<Chip>(id).text = short[i] }
         if (::remap.isInitialized) remap.setPlayStation(ps)
+        showMenuButton()
         if (::setup.isInitialized) setup.setPlayStation(ps)
     }
 
@@ -1785,9 +1815,17 @@ open class LauncherActivity : AppCompatActivity() {
             }
         }
         // This screen's shape, for Wide screens.
-        val bounds = windowManager.maximumWindowMetrics.bounds
-        val w = maxOf(bounds.width(), bounds.height())
-        val h = minOf(bounds.width(), bounds.height())
+        // maximumWindowMetrics is Android 11+ (minSdk 29: Android 10 throws).
+        val (sw, sh) = if (Build.VERSION.SDK_INT >= 30) {
+            windowManager.maximumWindowMetrics.bounds.let { it.width() to it.height() }
+        } else {
+            val m = android.util.DisplayMetrics()
+            @Suppress("DEPRECATION")
+            windowManager.defaultDisplay.getRealMetrics(m)
+            m.widthPixels to m.heightPixels
+        }
+        val w = maxOf(sw, sh)
+        val h = minOf(sw, sh)
         findViewById<TextView>(R.id.aspect_screen).text =
             getString(R.string.aspect_screen, String.format(Locale.ROOT, "%.2f", w.toFloat() / h))
     }
@@ -2007,6 +2045,9 @@ open class LauncherActivity : AppCompatActivity() {
             findViewById<Slider>(R.id.render_scale).value = renderScale.toFloat()
             showRenderScale(config.int("render_scale", 100))
             findViewById<TextView>(R.id.gpu_driver_value).text = currentDriverLabel()
+            findViewById<ChipGroup>(R.id.back_chips).check(
+                if (config["menu_back"] == "twice") R.id.back_twice else R.id.back_once)
+            showMenuButton()
             findViewById<ChipGroup>(R.id.prompts_chips).check(
                 if (config["button_prompts"] == "ps3") R.id.prompts_ps3 else R.id.prompts_xbox)
             showButtonNames()

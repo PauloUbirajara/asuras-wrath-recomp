@@ -33,7 +33,6 @@
     <string name="section_enhancements">Miglioramenti</string>
     <string name="summary_game">Gioco trovato: %1$s</string>
     <string name="summary_saves">Ultimo salvataggio %1$s</string>
-    <string name="summary_controller">Vibrazione %1$d%% · zone morte %2$d%% / %3$d%%</string>
     <string name="summary_display">Risoluzione di rendering %1$d%% · %2$s</string>
     <string name="summary_enhancements">Limite di fotogrammi: %1$s</string>
     <string name="notice_game">Scegli la cartella del gioco: Dati di gioco › Cartelle</string>
@@ -376,6 +375,7 @@
         <item>Levetta destra giù</item>
         <item>Levetta destra sinistra</item>
         <item>Levetta destra destra</item>
+        <item>Guida</item>
     </string-array>
     <!-- setup_prompts' first four, with PlayStation 3 button prompts. -->
     <string-array name="setup_prompts_ps">
@@ -409,6 +409,7 @@
         <item>Spingi lo stick destro in giù</item>
         <item>Spingi lo stick destro a sinistra</item>
         <item>Spingi lo stick destro a destra</item>
+        <item>Premi Guida (il tasto Xbox, PS o Home)</item>
     </string-array>
     <string name="page_report">Segnala un problema</string>
     <string name="section_report">Segnalazione</string>
@@ -482,4 +483,15 @@
     <string name="backup_imported">Impostazioni importate</string>
     <string name="backup_not_settings">Non è un file di impostazioni</string>
     <string name="backup_failed">Impossibile scrivere il file</string>
+    <string name="menu_button">Tasto menu</string>
+    <string name="menu_button_hint">Apre il menu in gioco. Altri tasti: la riga Menu in Rimappatura dei tasti. Premuti insieme, i tasti non arrivano al gioco.</string>
+    <string name="menu_row">Menu (in gioco)</string>
+    <string name="menu_off">Disattivato</string>
+    <string name="menu_guide">Guida</string>
+    <string name="menu_back">Tasto Indietro</string>
+    <string name="menu_back_once">Apre il menu</string>
+    <string name="menu_back_twice">Premi due volte</string>
+    <string name="menu_back_hint">Premi due volte: il primo Indietro ne chiede solo un secondo, così un gesto involontario non mette in pausa il gioco.</string>
+    <string name="menu_back_again">Premi di nuovo Indietro per il menu</string>
+    <string name="setup_prompt_ps_button">Premi il tasto PS</string>
 </resources>

@@ -44,7 +44,6 @@
         <item quantity="many">%1$d logs</item>
         <item quantity="other">%1$d logs</item>
     </plurals>
-    <string name="summary_controller">Vibração %1$d%% · zonas mortas %2$d%% / %3$d%%</string>
     <string name="summary_display">Resolução de renderização %1$d%% · %2$s</string>
     <string name="summary_enhancements">Limite de quadros: %1$s</string>
 
@@ -415,6 +414,7 @@
         <item>Analógico direito para baixo</item>
         <item>Analógico direito para a esquerda</item>
         <item>Analógico direito para a direita</item>
+        <item>Guia</item>
     </string-array>
     <!-- setup_prompts' first four, with PlayStation 3 button prompts. -->
     <string-array name="setup_prompts_ps">
@@ -448,6 +448,7 @@
         <item>Empurre o analógico direito para baixo</item>
         <item>Empurre o analógico direito para a esquerda</item>
         <item>Empurre o analógico direito para a direita</item>
+        <item>Aperte Guia (o botão Xbox, PS ou Home)</item>
     </string-array>
     <string name="page_report">Relatar um problema</string>
     <string name="section_report">Relato</string>
@@ -521,4 +522,15 @@
     <string name="backup_imported">Configurações importadas</string>
     <string name="backup_not_settings">Não é um arquivo de configurações</string>
     <string name="backup_failed">Não foi possível gravar o arquivo</string>
+    <string name="menu_button">Botão do menu</string>
+    <string name="menu_button_hint">Abre o menu no jogo. Outros botões: a linha Menu em Remapear botões. Apertados juntos, os botões não chegam ao jogo.</string>
+    <string name="menu_row">Menu (no jogo)</string>
+    <string name="menu_off">Desligado</string>
+    <string name="menu_guide">Guia</string>
+    <string name="menu_back">Botão Voltar</string>
+    <string name="menu_back_once">Abre o menu</string>
+    <string name="menu_back_twice">Apertar duas vezes</string>
+    <string name="menu_back_hint">Apertar duas vezes: o primeiro Voltar só pede um segundo, para um deslize acidental não pausar o jogo.</string>
+    <string name="menu_back_again">Aperte Voltar de novo para o menu</string>
+    <string name="setup_prompt_ps_button">Aperte o botão PS</string>
 </resources>

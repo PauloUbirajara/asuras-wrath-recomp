@@ -69,7 +69,7 @@ set(ASURAWRATH_SOURCES
     src/game/graphics_effects.cpp
     src/game/button_prompts.cpp
     src/game/package_unpack.cpp
-    src/game/bink_timing.cpp
+    src/game/bink_native.cpp
     src/game/cutscene_bars.cpp
     src/game/translation.cpp
     src/platform/gpu_driver.cpp
@@ -147,6 +147,32 @@ target_include_directories(asura_wrath PRIVATE ${REXSDK_DIR}/thirdparty/renderdo
 target_sources(asura_wrath PRIVATE "${CMAKE_SOURCE_DIR}/tools/mantra_shadergen/xxx_package.cpp")
 target_include_directories(asura_wrath PRIVATE "${CMAKE_SOURCE_DIR}/tools/mantra_shadergen")
 target_link_libraries(asura_wrath PRIVATE mspack)
+
+# Native Bink video decoding (src/game/bink_native.cpp): FFmpeg's Bink
+# decoder, built from the SDK's FFmpeg sources (read only) over the SDK's
+# own libavcodec / libavutil builds, which leave it out. FFmpeg's symbols
+# stay hidden inside librexruntime, so this copy doesn't clash with it.
+enable_language(C)
+set(ASURA_FFMPEG_DIR "${REXSDK_DIR}/thirdparty/FFmpeg")
+add_library(asura_bink STATIC
+    "${ASURA_FFMPEG_DIR}/libavcodec/bink.c"
+    "${ASURA_FFMPEG_DIR}/libavcodec/binkdsp.c"
+    "${ASURA_FFMPEG_DIR}/libavcodec/blockdsp.c"
+    "${ASURA_FFMPEG_DIR}/libavcodec/hpeldsp.c"
+    src/game/bink_ffmpeg_stubs.c)
+target_include_directories(asura_bink PRIVATE "${ASURA_FFMPEG_DIR}")
+if(WIN32)
+    target_include_directories(asura_bink PRIVATE "${ASURA_FFMPEG_DIR}/compat/atomics/win32")
+else()
+    target_include_directories(asura_bink PRIVATE "${ASURA_FFMPEG_DIR}/compat/atomics/gcc")
+endif()
+target_compile_definitions(asura_bink PRIVATE HAVE_AV_CONFIG_H _USE_MATH_DEFINES)
+target_compile_options(asura_bink PRIVATE -w)
+set_target_properties(asura_bink PROPERTIES C_VISIBILITY_PRESET hidden POSITION_INDEPENDENT_CODE ON)
+target_link_libraries(asura_bink PUBLIC libavcodec libavutil)
+target_link_libraries(asura_wrath PRIVATE asura_bink)
+set_source_files_properties(src/game/bink_native.cpp PROPERTIES
+  INCLUDE_DIRECTORIES "${ASURA_FFMPEG_DIR}")
 
 # mantra: native-renderer GPU plugin, built from this repo (src/mantra_renderer).
 add_subdirectory(src/mantra_renderer)

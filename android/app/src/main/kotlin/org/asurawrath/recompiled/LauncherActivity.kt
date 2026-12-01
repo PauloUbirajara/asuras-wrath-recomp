@@ -12,6 +12,7 @@ import android.hardware.input.InputManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.OpenableColumns
 import android.text.format.DateFormat
 import android.text.format.Formatter
 import android.util.TypedValue
@@ -54,6 +55,7 @@ import com.google.android.material.slider.Slider
 import com.google.android.material.textfield.MaterialAutoCompleteTextView
 import java.io.DataInputStream
 import java.io.File
+import java.io.FileInputStream
 import kotlin.math.roundToInt
 import java.io.InputStream
 import java.io.RandomAccessFile
@@ -742,8 +744,54 @@ open class LauncherActivity : AppCompatActivity() {
         ) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         }
-        DlcInstallService.start(this, uris, folders.files(config))
+        // Already added? Say so first: adding again replaces it.
+        val files = folders.files(config)
+        Thread {
+            val names = Dlc.alreadyAdded(files, uris.flatMap { dlcCandidates(it) })
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (names.isEmpty()) {
+                    startDlcInstall(uris, files)
+                } else {
+                    MaterialAlertDialogBuilder(this)
+                        .setTitle(R.string.dlc_already_title)
+                        .setMessage(getString(R.string.dlc_already_text, names.joinToString(", ")))
+                        .setPositiveButton(R.string.dlc_extract_again) { _, _ -> startDlcInstall(uris, files) }
+                        .setNegativeButton(R.string.cancel, null)
+                        .show()
+                }
+            }
+        }.start()
+    }
+
+    private fun startDlcInstall(uris: List<Uri>, files: File) {
+        if (inGame) return
+        DlcInstallService.start(this, uris, files)
         showDlcInstall(DlcInstallService.status)
+    }
+
+    /** What a picked file may be, for Dlc.alreadyAdded: a package, or the files in a zip. */
+    private fun dlcCandidates(uri: Uri): List<Pair<String, String?>> = runCatching {
+        val fileName = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { if (it.moveToFirst()) it.getString(0) else null } ?: uri.lastPathSegment?.substringAfterLast('/') ?: ""
+        contentResolver.openFileDescriptor(uri, "r")?.use { fd ->
+            FileInputStream(fd.fileDescriptor).channel.use { channel ->
+                val head = Dlc.head(channel)
+                if (head.size >= 2 && head[0] == 'P'.code.toByte() && head[1] == 'K'.code.toByte()) {
+                    Dlc.zipNames(channel).filter { !it.endsWith("/") }.map { it.substringAfterLast('/') to null }
+                } else {
+                    val display = runCatching { Dlc.readHeader(head, dlcMessages).displayName }.getOrNull()
+                    listOf(fileName.substringBeforeLast('.').takeIf { Dlc.isPackageName(it) }.orEmpty().ifEmpty { fileName } to display)
+                }
+            }
+        } ?: emptyList()
+    }.getOrDefault(emptyList())
+
+    private val dlcMessages = object : Dlc.Messages {
+        override val notPackage = ""
+        override val titleUpdate = ""
+        override fun otherGame(title: String) = ""
+        override fun notAddOn(type: String) = ""
     }
 
     private fun showDlcInstall(s: DlcInstallService.Status) {
@@ -1617,6 +1665,22 @@ open class LauncherActivity : AppCompatActivity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         // Controller setup listening: every key of the controller is its.
         if (section == Section.SETUP && setup.onKey(event)) return true
+        // Guide is always handled here: left unhandled, Android turns it into
+        // its fallback key (Home on some phones). In the in-game menu, when
+        // Guide alone opens the menu, it closes it too.
+        if (event.keyCode == KeyEvent.KEYCODE_BUTTON_MODE) {
+            pad.onKey(event)
+            if (remap.onPad()) return true
+            if (testing()) {
+                findViewById<PadTestView>(R.id.pad_test).invalidate()
+                return true
+            }
+            if (inGame && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
+                PadState.menuButtons(config) == 1 shl PadState.GUIDE) {
+                resume()
+            }
+            return true
+        }
         val wasNamed = pad.device != null
         val padKey = pad.onKey(event)
         if (padKey && remap.onPad()) return true
@@ -1833,7 +1897,7 @@ open class LauncherActivity : AppCompatActivity() {
     // Switch -> launcher.cfg key, and the native launcher's default.
     private val switches = listOf(
         R.id.show_fps to "show_fps", R.id.skip_intro to "skip_intro", R.id.dlc_shaders to "dlc_shaders",
-        R.id.no_letterbox to "no_letterbox",
+        R.id.no_letterbox to "no_letterbox", R.id.native_video to "native_video",
         R.id.toasts to "toasts", R.id.detailed_logs to "detailed_logs", R.id.report_detailed_logs to "detailed_logs", R.id.log_files to "log_files", R.id.trace_picture to "trace_picture",
         // Effects (src/game/graphics_effects.h kGraphicsEffects: the same keys).
         R.id.fx_bloom to "fx_bloom", R.id.fx_depth_of_field to "fx_depth_of_field",
@@ -1852,7 +1916,7 @@ open class LauncherActivity : AppCompatActivity() {
     private fun turboSet(): Set<String> =
         (config["turbo"] ?: "").split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
     private val switchDefaults = mapOf(
-        "show_fps" to false, "skip_intro" to false, "no_letterbox" to false, "dlc_shaders" to false, "toasts" to true, "detailed_logs" to false, "log_files" to true, "trace_picture" to true,
+        "show_fps" to false, "skip_intro" to false, "no_letterbox" to false, "native_video" to true, "dlc_shaders" to false, "toasts" to true, "detailed_logs" to false, "log_files" to true, "trace_picture" to true,
         "fx_bloom" to true, "fx_depth_of_field" to true, "fx_motion_blur" to true, "fx_radial_blur" to true,
         "fx_ambient_occlusion" to true, "fx_light_shafts" to true, "fx_lens_flares" to true,
         "fx_distortion" to true, "touch_show" to true, "touch_hide_with_pad" to true,
@@ -2248,6 +2312,7 @@ open class LauncherActivity : AppCompatActivity() {
             (start["game_data"] ?: "") != (config["game_data"] ?: "") ||
             (start["gpu_driver"] ?: "") != (config["gpu_driver"] ?: "") ||
             start.bool("no_letterbox", false) != config.bool("no_letterbox", false) ||
+            start.bool("native_video", true) != config.bool("native_video", true) ||
             switches.any { (_, key) ->
                 key.startsWith("fx_") && start.bool(key, true) != config.bool(key, true)
             } ||

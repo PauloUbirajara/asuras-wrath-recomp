@@ -87,6 +87,13 @@ class GameActivity : SDLActivity() {
                 }
             }
         }
+        // Guide (the Xbox / PS / Home button): SDL gets it, but it is never
+        // left unhandled, or Android turns it into its fallback key (Home on
+        // some phones) and leaves the game.
+        if (event.keyCode == KeyEvent.KEYCODE_BUTTON_MODE) {
+            super.dispatchKeyEvent(event)
+            return true
+        }
         return super.dispatchKeyEvent(event)
     }
 

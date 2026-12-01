@@ -43,7 +43,7 @@ The first build also cross-builds DXC, the shader compiler `mantra_shadergen` us
 
 ## On the device
 
-- **Requirements:** Android 10 or newer, arm64 or x86_64, Vulkan 1.1.
+- **Requirements:** Android 9 or newer, arm64 or x86_64, Vulkan 1.1.
 - **Game files:** **Game › Extract an .iso…** picks the disc image and extracts it to `Android/data/org.asurawrath.recompiled/files/extracted/` (in the background with a progress notification; Stop is there too; it checks the free space first). Or copy an extracted game (the folder with `default.xex`) anywhere on the phone or SD card, then pick it with **Game › Choose folder**. The first pick asks for Android's "All files access", because the game reads its files by path. A game copied to `Android/data/org.asurawrath.recompiled/files/extracted/` is found without picking it and needs no permission.
 - **Shader cache:** **Shader cache › Build the shader cache** runs `mantra_shadergen` on the phone, in the background with a progress notification (Stop is there too; the next build continues). It takes much longer than on a computer, so keep the phone charging. Or build it on any computer (Game data › Shaders) and use **Import**: the cache is SPIR-V, the same for every CPU.
 - **Files:** `launcher.cfg` is in `Android/data/org.asurawrath.recompiled/files/`. Saves, the shader cache and logs go in `asura_wrath_recomp/` next to it, or the folder picked under **Files folder**.

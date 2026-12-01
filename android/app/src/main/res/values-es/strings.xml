@@ -145,6 +145,8 @@
     <string name="skip_intro_hint">Va directamente a la pantalla de título, sin el aviso de autoguardado.</string>
     <string name="no_letterbox">Quitar las franjas negras de las cinemáticas</string>
     <string name="no_letterbox_hint">Las cinemáticas en tiempo real llenan toda la pantalla y muestran lo que tapaban las franjas. Los vídeos prerrenderizados mantienen las suyas. Se aplica la próxima vez que inicies el juego.</string>
+    <string name="native_video">Decodificar las películas de forma nativa</string>
+    <string name="native_video_hint">Más rápido que el decodificador del juego, con la misma imagen. Desactívalo si las películas se ven mal. Se aplica la próxima vez que se inicie el juego.</string>
     <string name="about_text">El juego de Xbox 360, recompilado para funcionar de forma nativa en Android. Necesitas tu propia copia del juego.\n\nDurante el juego, Atrás abre el menú del juego (controles, ajustes, salir).</string>
     <string name="about_repository">Repositorio</string>
     <string name="about_version_label">Versión</string>
@@ -465,6 +467,9 @@
     <string name="dlc_other_game">Un paquete de otro juego (%1$s)</string>
     <string name="dlc_not_add_on">No es un contenido adicional (tipo de contenido %1$s)</string>
     <string name="dlc_bad_name">Nombre de archivo desconocido: conserva el nombre de 42 caracteres del paquete</string>
+    <string name="dlc_already_title">Ya añadido</string>
+    <string name="dlc_already_text">Ya añadido: %1$s. Extraerlo de nuevo reemplaza lo que hay.</string>
+    <string name="dlc_extract_again">Extraer de nuevo</string>
     <string name="dlc_zip_empty">No hay ningún paquete de contenido en este .zip</string>
     <string name="dlc_no_space">No hay espacio suficiente: se necesitan %1$s, hay %2$s libres</string>
     <string name="dlc_shaders_missing">Se añadió contenido descargable después de crear la caché: añade sus shaders o sus escenas se verán negras.</string>

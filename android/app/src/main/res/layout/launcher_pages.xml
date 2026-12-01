@@ -1085,6 +1085,15 @@
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:text="@string/no_letterbox_hint" />
         </LinearLayout>
+        <!-- Movies: FFmpeg's Bink decoder in place of the game's (native_video=, game/bink_native.h). -->
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/native_video"
+                style="@style/Widget.Paper.Switch" android:text="@string/native_video" />
+            <TextView style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/native_video_hint" />
+        </LinearLayout>
     </LinearLayout>
 
     <!-- About: the build, this device (Copy, for bug reports), the notice. -->

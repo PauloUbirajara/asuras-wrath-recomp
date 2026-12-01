@@ -145,6 +145,8 @@
     <string name="skip_intro_hint">オートセーブの案内を出さずに、タイトル画面へ直接進みます。</string>
     <string name="no_letterbox">イベントシーンの黒いバーを消す</string>
     <string name="no_letterbox_hint">ゲーム中のイベントシーンが画面いっぱいに表示され、バーで隠れていた部分も見えます。プリレンダームービーのバーはそのままです。 次にゲームを起動したときに反映されます。</string>
+    <string name="native_video">ムービーを高速にデコードする</string>
+    <string name="native_video_hint">ゲーム本来のデコーダーより速く、映像は同じです。ムービーがおかしい場合はオフにしてください。次にゲームを起動したときに反映されます。</string>
     <string name="about_text">Xbox 360 のゲームを Android でネイティブに動くよう再コンパイルしたものです。ゲーム本体はご自分のものが必要です。\n\nゲーム中は、戻るでゲーム内メニュー（操作設定、設定、終了）が開きます。</string>
     <string name="about_repository">リポジトリ</string>
     <string name="about_version_label">バージョン</string>
@@ -462,6 +464,9 @@
     <string name="dlc_other_game">別のゲームのパッケージです（%1$s）</string>
     <string name="dlc_not_add_on">追加コンテンツではありません（コンテンツタイプ %1$s）</string>
     <string name="dlc_bad_name">不明なファイル名：パッケージの 42 文字の名前のままにしてください</string>
+    <string name="dlc_already_title">追加済み</string>
+    <string name="dlc_already_text">追加済み：%1$s。もう一度展開すると、今あるものと置き換えます。</string>
+    <string name="dlc_extract_again">もう一度展開</string>
     <string name="dlc_zip_empty">この .zip に追加コンテンツのパッケージがありません</string>
     <string name="dlc_no_space">空き容量が足りません: %1$s 必要、空き %2$s</string>
     <string name="dlc_shaders_missing">キャッシュ作成後にダウンロードコンテンツが追加されました：そのシェーダーを追加してください。追加しないと、その場面が黒く表示されます。</string>

@@ -659,4 +659,44 @@ bool RemoveDlc(const fs::path& files, const std::string& package, std::string* e
   return true;
 }
 
+std::vector<std::string> AlreadyAddedDlcs(const fs::path& files,
+                                          const std::vector<fs::path>& packages,
+                                          const std::vector<fs::path>& folders,
+                                          const std::vector<fs::path>& zips) {
+  std::vector<DlcEntry> added;
+  for (DlcEntry& d : ScanDlcs(files)) {
+    if (d.state == DlcState::kInstalled) added.push_back(std::move(d));
+  }
+  std::vector<std::string> found;
+  if (added.empty()) return found;
+  auto same = [](const std::string& a, const std::string& b) {
+    return rex::string::utf8_equal_case(a, b);
+  };
+  auto note = [&](const std::string& package, const std::string& display_name) {
+    for (const DlcEntry& d : added) {
+      if (same(d.package, package) || (!display_name.empty() && d.name == display_name)) {
+        if (std::find(found.begin(), found.end(), d.name) == found.end()) found.push_back(d.name);
+        return;
+      }
+    }
+  };
+  for (const fs::path& p : packages) {
+    std::string name, error;
+    ReadDlcPackageHeader(p, &name, &error);
+    note(p.filename().string(), name);
+  }
+  for (const fs::path& p : folders) note(p.filename().string(), {});
+  for (const fs::path& zip : zips) {
+    std::vector<ZipFileEntry> entries;
+    std::string error;
+    if (!ListZip(zip, &entries, &error)) continue;
+    for (const ZipFileEntry& e : entries) {
+      if (e.directory()) continue;
+      const size_t slash = e.name.find_last_of('/');
+      note(slash == std::string::npos ? e.name : e.name.substr(slash + 1), {});
+    }
+  }
+  return found;
+}
+
 }  // namespace asura::ui

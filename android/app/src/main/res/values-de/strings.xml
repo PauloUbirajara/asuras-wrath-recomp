@@ -145,6 +145,8 @@
     <string name="skip_intro_hint">Geht direkt zum Titelbildschirm, ohne den Autospeicher-Hinweis.</string>
     <string name="no_letterbox">Schwarze Balken in Zwischensequenzen entfernen</string>
     <string name="no_letterbox_hint">Zwischensequenzen in Spielgrafik füllen den ganzen Bildschirm und zeigen, was die Balken verdeckt haben. Die vorgerenderten Videos behalten ihre. Wirkt beim nächsten Spielstart.</string>
+    <string name="native_video">Filme nativ dekodieren</string>
+    <string name="native_video_hint">Schneller als der Decoder des Spiels, mit demselben Bild. Schalte es aus, wenn Filme falsch aussehen. Gilt ab dem nächsten Spielstart.</string>
     <string name="about_text">Das Xbox-360-Spiel, neu kompiliert, um nativ auf Android zu laufen. Du brauchst deine eigene Kopie des Spiels.\n\nIm Spiel öffnet Zurück das Spielmenü (Steuerung, Einstellungen, Beenden).</string>
     <string name="about_repository">Repository</string>
     <string name="about_version_label">Version</string>
@@ -465,6 +467,9 @@
     <string name="dlc_other_game">Ein Paket für ein anderes Spiel (%1$s)</string>
     <string name="dlc_not_add_on">Kein Zusatzinhalt (Inhaltstyp %1$s)</string>
     <string name="dlc_bad_name">Unbekannter Dateiname: Behalte den 42-stelligen Namen des Pakets</string>
+    <string name="dlc_already_title">Bereits hinzugefügt</string>
+    <string name="dlc_already_text">Bereits hinzugefügt: %1$s. Erneutes Entpacken ersetzt das Vorhandene.</string>
+    <string name="dlc_extract_again">Erneut entpacken</string>
     <string name="dlc_zip_empty">Kein Zusatzinhalt-Paket in dieser .zip</string>
     <string name="dlc_no_space">Nicht genug freier Speicher: %1$s nötig, %2$s frei</string>
     <string name="dlc_shaders_missing">Nach dem Erstellen des Caches wurden Zusatzinhalte hinzugefügt: Füge ihre Shader hinzu, sonst werden ihre Szenen schwarz gezeichnet.</string>

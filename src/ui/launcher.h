@@ -87,6 +87,7 @@ struct LauncherSettings {
   int fps_cap = 30;                          // frame rate limit, 30 = the game's, 0 = unlimited
   bool skip_intro = false;                   // skip the logos and the autosave notice at start
   bool no_letterbox = false;                 // realtime cutscenes without black bars (game/cutscene_bars.h)
+  bool native_video = true;                  // decode the Bink movies with FFmpeg (game/bink_native.h)
   bool dlc_shaders = false;                  // Game data > DLC: add a DLC's shaders to the cache once it's added
   game::GraphicsOptions graphics;            // Settings > Graphics: quality_<key>=, fx_<key>= (game/graphics_effects.h)
   bool detailed_logs = false;                // Report an issue > Logs: log_level debug, for bug reports
@@ -424,7 +425,11 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   // After adding DLC: translate its shaders into the existing cache (false
   // when that can't start now: no cache, a build running, the game running).
   bool StartDlcShaderUpdate();
-  bool InstallDlc(const std::filesystem::path& path);
+  // `again`: the user confirmed adding again what is already added.
+  bool InstallDlc(const std::filesystem::path& path, bool again = false);
+  // What InstallDlc found already added, waiting for Extract again / Cancel.
+  std::filesystem::path dlc_pending_;
+  std::vector<std::string> dlc_pending_names_;
   void DrawGameFolder(float label_w, float scale);
   // Game data > Folders: where the game's files go (shader cache, logs...).
   void DrawFilesFolder(float label_w, float scale);

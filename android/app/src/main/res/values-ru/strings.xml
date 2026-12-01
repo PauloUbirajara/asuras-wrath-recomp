@@ -151,6 +151,8 @@
     <string name="skip_intro_hint">Сразу открывает титульный экран, без предупреждения об автосохранении.</string>
     <string name="no_letterbox">Убрать чёрные полосы в роликах</string>
     <string name="no_letterbox_hint">Ролики на движке игры заполняют весь экран и показывают то, что закрывали полосы. У заранее записанных видео полосы остаются. Вступит в силу при следующем запуске игры.</string>
+    <string name="native_video">Декодировать видео нативно</string>
+    <string name="native_video_hint">Быстрее встроенного декодера игры, картинка та же. Выключите, если видео выглядят неправильно. Вступает в силу при следующем запуске игры.</string>
     <string name="about_text">Игра для Xbox 360, перекомпилированная для нативной работы на Android. Нужна ваша собственная копия игры.\n\nВ игре кнопка «Назад» открывает игровое меню (управление, настройки, выход).</string>
     <string name="about_repository">Репозиторий</string>
     <string name="about_version_label">Версия</string>
@@ -475,6 +477,9 @@
     <string name="dlc_other_game">Пакет для другой игры (%1$s)</string>
     <string name="dlc_not_add_on">Это не дополнение (тип контента %1$s)</string>
     <string name="dlc_bad_name">Неизвестное имя файла: оставьте имя пакета из 42 символов</string>
+    <string name="dlc_already_title">Уже добавлено</string>
+    <string name="dlc_already_text">Уже добавлено: %1$s. Повторная распаковка заменит то, что уже есть.</string>
+    <string name="dlc_extract_again">Распаковать заново</string>
     <string name="dlc_zip_empty">В этом .zip нет пакетов дополнений</string>
     <string name="dlc_no_space">Недостаточно места: нужно %1$s, свободно %2$s</string>
     <string name="dlc_shaders_missing">Загружаемый контент добавлен после сборки кэша: добавьте его шейдеры, иначе его сцены будут чёрными.</string>

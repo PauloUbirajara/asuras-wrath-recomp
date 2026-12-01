@@ -52,6 +52,7 @@
 #include "../mantra_renderer/render_scale.h"
 #include "../game/button_prompts.h"
 #include "../game/cutscene_bars.h"
+#include "../game/bink_native.h"
 #include "../game/graphics_effects.h"
 #include "../mantra_renderer/shader_cache_format.h"
 #include "../platform/platform.h"
@@ -392,6 +393,7 @@ bool LauncherSettings::Load(const std::filesystem::path& path) {
     else if (key == "mute_background") mute_background = on;
     else if (key == "skip_intro") skip_intro = on;
     else if (key == "no_letterbox") no_letterbox = on;
+    else if (key == "native_video") native_video = on;
     else if (key == "dlc_shaders") dlc_shaders = on;
     // Dynamic shadows was an effect before Shadow quality had Off.
     else if (key == "fx_shadows") {
@@ -492,7 +494,7 @@ std::string LauncherSettings::Serialize() const {
       << "\ntrace_notice=" << trace_notice << "\ntrace_notice_position=" << trace_notice_position
       << "\nhide_cursor=" << hide_cursor
       << "\nmute_background=" << mute_background << "\nskip_intro=" << skip_intro
-      << "\nno_letterbox=" << no_letterbox
+      << "\nno_letterbox=" << no_letterbox << "\nnative_video=" << native_video
       << "\ndlc_shaders=" << dlc_shaders
       << "\ndetailed_logs=" << detailed_logs << "\nlog_files=" << log_files;
   for (size_t e = 0; e < game::kGraphicsEffectCount; ++e) {
@@ -618,6 +620,7 @@ void ApplyLauncherDefaults(const LauncherSettings& s) {
   input::SetMenuButtons(s.menu_button);
   game::SetFrameRateCap(s.fps_cap);
   game::SetCutsceneBarsRemoved(s.no_letterbox);
+  game::SetNativeBink(s.native_video);
   // The game presents every second guest vblank, so above 30 fps the
   // (emulated) display needs twice the cap. The SDK reads the rate once when
   // the GPU starts, so it is the most any cap needs (240 Hz = 120 presents a
@@ -688,7 +691,7 @@ void ApplyLiveSettings(const LauncherSettings& s) {
   input::SetTurboControls(s.turbo);
   input::SetMenuButtons(s.menu_button);
   game::SetFrameRateCap(s.fps_cap);
-  // no_letterbox applies at start only (ApplyStartup): NeedsRestart.
+  // no_letterbox and native_video apply at start only (ApplyStartup): NeedsRestart.
   if (!RenderScaleFromEnvironment()) RequestRenderScale(RenderScale(s));
   SetToastOptions(ToastOptionsFrom(s));
   SetFpsCorner(s.fps_corner);
@@ -700,7 +703,8 @@ bool NeedsRestart(const LauncherSettings& before, const LauncherSettings& after)
          before.monitor != after.monitor ||
          (before.fullscreen && before.exclusive) != (after.fullscreen && after.exclusive) ||
          (before.aspect == AspectMode::kFill) != (after.aspect == AspectMode::kFill) ||
-         before.no_letterbox != after.no_letterbox || !(before.graphics == after.graphics);
+         before.no_letterbox != after.no_letterbox || before.native_video != after.native_video ||
+         !(before.graphics == after.graphics);
 }
 
 void ApplyOrangeAccent(ImGuiStyle& imgui_style, rex::ui::Style& ui_style) {
@@ -4387,6 +4391,11 @@ void LauncherDialog::DrawSettings(float scale) {
   hint(T("In-game cutscenes fill the whole screen, showing what the bars covered. The "
          "pre-rendered movies keep theirs."));
 
+  restart_label(T("Movies"));
+  changed |= ImGui::Checkbox(T("Decode movies natively"), &settings_.native_video);
+  hint(T("Faster than the game's own decoder, with the same picture. Turn it off if movies look "
+         "wrong."));
+
   label(T("Mouse cursor"));
   changed |= ImGui::Checkbox(T("Hide it in game while the mouse isn't moving"),
                              &settings_.hide_cursor);
@@ -4404,6 +4413,7 @@ void LauncherDialog::DrawSettings(float scale) {
     settings_.fps_cap = defaults.fps_cap;
     settings_.skip_intro = defaults.skip_intro;
     settings_.no_letterbox = defaults.no_letterbox;
+    settings_.native_video = defaults.native_video;
     settings_.hide_cursor = defaults.hide_cursor;
     settings_.mute_background = defaults.mute_background;
     changed = true;
@@ -5075,7 +5085,7 @@ bool LauncherDialog::StartDlcShaderUpdate() {
   return true;
 }
 
-bool LauncherDialog::InstallDlc(const std::filesystem::path& path) {
+bool LauncherDialog::InstallDlc(const std::filesystem::path& path, bool again) {
   std::vector<std::filesystem::path> packages, folders, zips;
   FindDlcPackages(path, &packages, &folders, &zips);
   if (packages.empty() && folders.empty() && zips.empty()) return false;
@@ -5089,6 +5099,18 @@ bool LauncherDialog::InstallDlc(const std::filesystem::path& path) {
   if (dlc_job_.state == DlcJob::kRunning) {
     dlc_message_ = T("Wait for the current task to finish");
     return true;
+  }
+  dlc_pending_.clear();
+  dlc_pending_names_.clear();
+  // Already added: say so first (adding again replaces it).
+  if (!again) {
+    std::vector<std::string> names = AlreadyAddedDlcs(platform::FilesDir(), packages, folders, zips);
+    if (!names.empty()) {
+      dlc_pending_ = path;
+      dlc_pending_names_ = std::move(names);
+      dlc_message_.clear();
+      return true;
+    }
   }
   dlc_job_.Join();
   dlc_job_.progress.done = 0;
@@ -5246,6 +5268,26 @@ void LauncherDialog::DrawDlc(float scale) {
       if (added && settings_.dlc_shaders && StartDlcShaderUpdate()) {
         dlc_message_ += std::string("\n") + T("Adding its shaders to the shader cache (Game data > Shaders).");
       }
+    }
+    if (!dlc_pending_.empty()) {
+      std::string names;
+      for (const std::string& n : dlc_pending_names_) names += (names.empty() ? "" : ", ") + n;
+      ImGui::PushTextWrapPos(0);
+      ImGui::TextColored(kRestartMark, "%s%s", T("Already added: "), names.c_str());
+      HintText("%s", T("Extracting it again replaces what is there."));
+      ImGui::PopTextWrapPos();
+      ImGui::BeginDisabled(game_.Running() || OverGame());
+      if (ImGui::Button(T("Extract again"))) {
+        const std::filesystem::path pending = dlc_pending_;
+        InstallDlc(pending, true);
+      }
+      ImGui::EndDisabled();
+      ImGui::SameLine();
+      if (ImGui::Button(T("Cancel"))) {
+        dlc_pending_.clear();
+        dlc_pending_names_.clear();
+      }
+      ImGui::Spacing();
     }
     if (ImGui::Checkbox(T("Rebuild the shader cache after adding DLC"), &settings_.dlc_shaders)) {
       SaveSettings();

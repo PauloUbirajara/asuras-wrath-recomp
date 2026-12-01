@@ -174,6 +174,8 @@
     <string name="skip_intro_hint">Vai direto para a tela de título, sem o aviso de salvamento automático.</string>
     <string name="no_letterbox">Remover as barras pretas das cenas</string>
     <string name="no_letterbox_hint">As cenas em tempo real preenchem a tela inteira e mostram o que as barras cobriam. Os vídeos pré-renderizados mantêm as suas. Vale no próximo início do jogo.</string>
+    <string name="native_video">Decodificar os vídeos nativamente</string>
+    <string name="native_video_hint">Mais rápido que o decodificador do próprio jogo, com a mesma imagem. Desative se os vídeos ficarem errados. Vale a partir da próxima vez que o jogo iniciar.</string>
 
     <!-- About -->
     <string name="about_text">O jogo de Xbox 360, recompilado para rodar nativamente no Android. É necessária a sua própria cópia do jogo.\n\nNo jogo, Voltar abre o menu do jogo (controles, configurações, sair).</string>
@@ -504,6 +506,9 @@
     <string name="dlc_other_game">Um pacote de outro jogo (%1$s)</string>
     <string name="dlc_not_add_on">Não é um conteúdo extra (tipo de conteúdo %1$s)</string>
     <string name="dlc_bad_name">Nome de arquivo desconhecido: mantenha o nome de 42 caracteres do pacote</string>
+    <string name="dlc_already_title">Já adicionado</string>
+    <string name="dlc_already_text">Já adicionado: %1$s. Extrair de novo substitui o que já está lá.</string>
+    <string name="dlc_extract_again">Extrair de novo</string>
     <string name="dlc_zip_empty">Nenhum pacote de conteúdo neste .zip</string>
     <string name="dlc_no_space">Espaço livre insuficiente: %1$s necessários, %2$s livres</string>
     <string name="dlc_shaders_missing">Conteúdo para download foi adicionado depois que o cache foi criado: adicione os shaders dele, senão as cenas dele ficam pretas.</string>

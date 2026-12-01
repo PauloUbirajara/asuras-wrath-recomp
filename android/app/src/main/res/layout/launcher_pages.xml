@@ -1096,6 +1096,71 @@
         </LinearLayout>
     </LinearLayout>
 
+    <!-- Settings › Advanced: environment variables for the game (launcher.cfg env.NAME=value). -->
+    <LinearLayout
+        android:id="@+id/section_advanced"
+        style="@style/Section">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <TextView style="@style/Text.Paper.Heading"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/env_title" />
+            <TextView style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/env_hint" />
+            <LinearLayout android:id="@+id/env_rows"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical" />
+            <Button android:id="@+id/env_add" style="@style/Widget.Paper.Button"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="@string/env_add" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <TextView style="@style/Text.Paper.Heading"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/env_text_title" />
+            <TextView style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/env_text_hint" />
+            <com.google.android.material.textfield.TextInputLayout
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                app:boxStrokeColor="@color/panel_text"
+                app:boxCornerRadiusTopStart="0dp" app:boxCornerRadiusTopEnd="0dp"
+                app:boxCornerRadiusBottomStart="0dp" app:boxCornerRadiusBottomEnd="0dp">
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/env_text"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:minLines="4" android:gravity="top|start"
+                    android:inputType="textMultiLine|textNoSuggestions"
+                    android:hint="MANTRA_GPU_PROFILE=pass"
+                    android:textColor="@color/panel_text" android:fontFamily="monospace" />
+            </com.google.android.material.textfield.TextInputLayout>
+            <!-- Two rows of two: fits a phone's width. -->
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="horizontal">
+                <Button android:id="@+id/env_paste" style="@style/Widget.Paper.Button"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginEnd="8dp" android:text="@string/env_paste" />
+                <Button android:id="@+id/env_apply_text" style="@style/Widget.Paper.Button"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="@string/env_apply_text" />
+            </LinearLayout>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="horizontal">
+                <Button android:id="@+id/env_copy" style="@style/Widget.Paper.Button"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginEnd="8dp" android:text="@string/env_copy" />
+                <Button android:id="@+id/env_clear" style="@style/Widget.Paper.Button"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="@string/env_clear" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+
     <!-- About: the build, this device (Copy, for bug reports), the notice. -->
     <!-- Achievements: the count, a filter, the list (Achievements.kt). -->
     <LinearLayout

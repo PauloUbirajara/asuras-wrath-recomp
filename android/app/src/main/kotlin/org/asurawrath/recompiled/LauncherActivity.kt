@@ -53,6 +53,9 @@ import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.google.android.material.slider.Slider
 import com.google.android.material.textfield.MaterialAutoCompleteTextView
+import com.google.android.material.textfield.TextInputEditText
+import com.google.android.material.textfield.TextInputLayout
+import androidx.core.widget.doAfterTextChanged
 import java.io.DataInputStream
 import java.io.File
 import java.io.FileInputStream
@@ -76,7 +79,8 @@ import java.util.Locale
  *               what the game reads from each control), Touch controls
  *               (TouchControlsView), Touch layout (TouchLayoutActivity)
  *   Settings    System (language: also this launcher's), Display, Enhancements,
- *               GPU driver (Snapdragon phones: GpuDrivers)
+ *               GPU driver (Snapdragon phones: GpuDrivers), Backup, Advanced
+ *               (environment variables for the game: launcher.cfg env.NAME=value)
  *   About       the build, this device (Copy), the notice
  *
  * It edits launcher.cfg (LauncherConfig) and starts GameActivity. In game,
@@ -115,6 +119,7 @@ open class LauncherActivity : AppCompatActivity() {
         ENHANCEMENTS(R.id.section_enhancements, R.string.section_enhancements),
         GPU(R.id.section_gpu, R.string.gpu_driver),  // Android only; listed where GpuDrivers.supported
         BACKUP(R.id.section_backup, R.string.section_backup),
+        ADVANCED(R.id.section_advanced, R.string.section_advanced),
     }
 
     private enum class Page(val menu: Int, val title: Int, val sections: List<Section>, val view: Int = 0) {
@@ -122,7 +127,7 @@ open class LauncherActivity : AppCompatActivity() {
             listOf(Section.FOLDERS, Section.DLC, Section.SHADERS, Section.SAVES, Section.PROGRESS)),
         CONTROLS(R.id.menu_controls, R.string.page_controls, listOf(Section.TEST, Section.CONTROLLER, Section.SETUP, Section.TOUCH, Section.TOUCH_LAYOUT)),
         ACHIEVEMENTS(R.id.menu_achievements, R.string.page_achievements, emptyList(), R.id.page_achievements),
-        SETTINGS(R.id.menu_settings, R.string.page_settings, listOf(Section.SYSTEM, Section.DISPLAY, Section.GRAPHICS, Section.ENHANCEMENTS, Section.GPU, Section.BACKUP)),
+        SETTINGS(R.id.menu_settings, R.string.page_settings, listOf(Section.SYSTEM, Section.DISPLAY, Section.GRAPHICS, Section.ENHANCEMENTS, Section.GPU, Section.BACKUP, Section.ADVANCED)),
         REPORT(R.id.menu_report, R.string.page_report, listOf(Section.REPORT, Section.LOGS, Section.TRACES)),
         ABOUT(R.id.menu_about, R.string.page_about, emptyList(), R.id.page_about),
     }
@@ -391,6 +396,7 @@ open class LauncherActivity : AppCompatActivity() {
             Section.TRACES -> refreshTraces()
             Section.TEST -> refreshPad()
             Section.SETUP -> setup.refresh()
+            Section.ADVANCED -> refreshEnv()
             else -> if (p == Page.ACHIEVEMENTS) refreshAchievements()
         }
     }
@@ -499,12 +505,122 @@ open class LauncherActivity : AppCompatActivity() {
         Section.GRAPHICS -> graphicsSummary()
         Section.GPU -> currentDriverLabel()
         Section.BACKUP -> getString(R.string.summary_backup)
+        Section.ADVANCED -> config.withPrefix(ENV_PREFIX).size.let {
+            if (it == 0) getString(R.string.summary_advanced_none)
+            else resources.getQuantityString(R.plurals.summary_advanced, it, it)
+        }
         Section.ENHANCEMENTS -> config.int("fps_cap", 30).let {
             getString(R.string.summary_enhancements, if (it == 0) getString(R.string.fps_unlimited) else it.toString())
         }
     }
 
     private fun percent(fraction: Double) = (fraction * 100 + 0.5).toInt()
+
+    // --- Advanced: environment variables -----------------------------------------
+    // launcher.cfg env.NAME=value lines; the game sets them when it starts
+    // (src/ui/launcher.cpp ApplyEnvironment), as the desktop's Settings › Advanced.
+
+    private val envName = Regex("[A-Za-z_][A-Za-z0-9_]*")
+
+    private fun setupEnv() {
+        val rows = findViewById<LinearLayout>(R.id.env_rows)
+        val text = findViewById<TextView>(R.id.env_text)
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        findViewById<Button>(R.id.env_add).setOnClickListener {
+            val row = envRow(rows, "", "")
+            rows.addView(row)
+            row.findViewById<View>(R.id.env_name).requestFocus()
+        }
+        findViewById<Button>(R.id.env_paste).setOnClickListener {
+            clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.let {
+                text.text = it.toString()
+            }
+        }
+        findViewById<Button>(R.id.env_apply_text).setOnClickListener {
+            val read = parseEnv(text.text.toString())
+            if (read.isEmpty()) {
+                toast(getString(R.string.env_none_found))
+                return@setOnClickListener
+            }
+            writeEnv(config.withPrefix(ENV_PREFIX).toMap() + read)
+            text.text = ""
+            refreshEnv()
+            toast(resources.getQuantityString(R.plurals.env_added, read.size, read.size))
+        }
+        findViewById<Button>(R.id.env_copy).setOnClickListener {
+            val lines = config.withPrefix(ENV_PREFIX).joinToString("") { (n, v) -> "$n=$v\n" }
+            clipboard.setPrimaryClip(ClipData.newPlainText(getString(R.string.env_title), lines))
+            toast(getString(R.string.env_copied))
+        }
+        findViewById<Button>(R.id.env_clear).setOnClickListener {
+            writeEnv(emptyMap())
+            refreshEnv()
+        }
+    }
+
+    /** The rows: launcher.cfg's variables (rows being typed are dropped). */
+    private fun refreshEnv() {
+        val rows = findViewById<LinearLayout>(R.id.env_rows)
+        rows.removeAllViews()
+        for ((name, value) in config.withPrefix(ENV_PREFIX)) rows.addView(envRow(rows, name, value))
+    }
+
+    private fun envRow(parent: ViewGroup, name: String, value: String): View {
+        val row = LayoutInflater.from(this).inflate(R.layout.env_row, parent, false)
+        val box = row.findViewById<TextInputLayout>(R.id.env_name_box)
+        val nameField = row.findViewById<TextInputEditText>(R.id.env_name)
+        val valueField = row.findViewById<TextInputEditText>(R.id.env_value)
+        nameField.setText(name)
+        valueField.setText(value)
+        val changed = { _: android.text.Editable? ->
+            val n = nameField.text.toString().trim()
+            box.error = if (n.isNotEmpty() && !envName.matches(n)) getString(R.string.env_invalid) else null
+            storeEnv()
+        }
+        nameField.doAfterTextChanged(changed)
+        valueField.doAfterTextChanged(changed)
+        row.findViewById<Button>(R.id.env_remove).setOnClickListener {
+            parent.removeView(row)
+            storeEnv()
+        }
+        return row
+    }
+
+    /** The rows into launcher.cfg: valid names only, the first of a name wins. */
+    private fun storeEnv() {
+        val rows = findViewById<LinearLayout>(R.id.env_rows)
+        val env = LinkedHashMap<String, String>()
+        for (i in 0 until rows.childCount) {
+            val row = rows.getChildAt(i)
+            val n = row.findViewById<TextView>(R.id.env_name).text.toString().trim()
+            if (envName.matches(n) && n !in env) env[n] = row.findViewById<TextView>(R.id.env_value).text.toString()
+        }
+        writeEnv(env)
+    }
+
+    private fun writeEnv(env: Map<String, String>) {
+        if (env == config.withPrefix(ENV_PREFIX).toMap()) return
+        config.removePrefix(ENV_PREFIX)
+        for ((n, v) in env) config[ENV_PREFIX + n] = v
+        config.save()
+    }
+
+    /** NAME=value lines: an env.txt, shell export lines, launcher.cfg env. lines; # comments. */
+    private fun parseEnv(text: String): Map<String, String> {
+        val env = LinkedHashMap<String, String>()
+        for (raw in text.lines()) {
+            var line = raw.trim()
+            if (line.isEmpty() || line.startsWith("#")) continue
+            line = line.removePrefix("export ").removePrefix(ENV_PREFIX)
+            val eq = line.indexOf('=')
+            if (eq <= 0) continue
+            val n = line.substring(0, eq).trim()
+            var v = line.substring(eq + 1).trim()
+            if (v.length >= 2 && (v[0] == '"' || v[0] == '\'') && v.last() == v[0]) v = v.substring(1, v.length - 1)
+            if (envName.matches(n)) env[n] = v
+        }
+        return env
+    }
 
     // --- Folders ---------------------------------------------------------------
 
@@ -1748,6 +1864,7 @@ open class LauncherActivity : AppCompatActivity() {
         findViewById<Button>(R.id.backup_import).setOnClickListener {
             importSettingsFrom.launch(arrayOf("*/*"))
         }
+        setupEnv()
         findViewById<Button>(R.id.gpu_driver_install).setOnClickListener {
             pickDriver.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
         }
@@ -2313,6 +2430,7 @@ open class LauncherActivity : AppCompatActivity() {
             (start["gpu_driver"] ?: "") != (config["gpu_driver"] ?: "") ||
             start.bool("no_letterbox", false) != config.bool("no_letterbox", false) ||
             start.bool("native_video", true) != config.bool("native_video", true) ||
+            start.withPrefix(ENV_PREFIX).toMap() != config.withPrefix(ENV_PREFIX).toMap() ||
             switches.any { (_, key) ->
                 key.startsWith("fx_") && start.bool(key, true) != config.bool(key, true)
             } ||
@@ -2480,6 +2598,8 @@ open class LauncherActivity : AppCompatActivity() {
     companion object {
         private const val KEY_PAGE = "page"
         private const val KEY_SECTION = "section"
+        // Settings › Advanced: launcher.cfg env.NAME=value (src/ui/launcher.cpp).
+        private const val ENV_PREFIX = "env."
         private val QUALITY_LEVELS = listOf("off", "low", "medium", "high", "ultra")
         private const val FPS_UNLIMITED_SLOT = 245  // the frame rate slider's far end
         // Settings › Backup: a settings file's first line (LauncherConfig,

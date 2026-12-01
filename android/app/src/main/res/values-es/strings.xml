@@ -486,6 +486,31 @@
     <string name="backup_hint">Guarda los ajustes del lanzador (gráficos, controles, idioma y demás) en un archivo, para restaurarlos más tarde o copiarlos a otro teléfono u ordenador. Al importar se conservan las carpetas y el controlador de GPU de este dispositivo.</string>
     <string name="backup_exported">Ajustes exportados</string>
     <string name="backup_imported">Ajustes importados</string>
+    <string name="section_advanced">Avanzado</string>
+    <string name="summary_advanced_none">Sin variables de entorno</string>
+    <string name="env_title">Variables de entorno</string>
+    <string name="env_hint">Para depuración y pruebas: variables que leen el juego y el renderizador, como MANTRA_GPU_PROFILE=pass. Déjalo vacío salvo que un informe de errores lo pida. Se aplica la próxima vez que se inicie el juego.</string>
+    <string name="env_name">Nombre</string>
+    <string name="env_value">Valor</string>
+    <string name="env_remove">Quitar</string>
+    <string name="env_add">Añadir una variable</string>
+    <string name="env_text_title">Como texto</string>
+    <string name="env_text_hint">Pega aquí líneas NOMBRE=valor (de un env.txt, por ejemplo) y añádelas a la lista, o copia la lista para compartirla.</string>
+    <string name="env_paste">Pegar</string>
+    <string name="env_apply_text">Añadir a la lista</string>
+    <string name="env_copy">Copiar la lista</string>
+    <string name="env_clear">Quitar todo</string>
+    <string name="env_none_found">No se encontraron líneas NOMBRE=valor</string>
+    <string name="env_copied">Copiado</string>
+    <string name="env_invalid">Solo letras, dígitos y _, sin empezar por un dígito</string>
+    <plurals name="summary_advanced">
+        <item quantity="one">%d variable</item>
+        <item quantity="other">%d variables</item>
+    </plurals>
+    <plurals name="env_added">
+        <item quantity="one">%d añadida</item>
+        <item quantity="other">%d añadidas</item>
+    </plurals>
     <string name="backup_not_settings">No es un archivo de ajustes</string>
     <string name="backup_failed">No se pudo escribir el archivo</string>
     <string name="menu_button">Botón del menú</string>

@@ -528,6 +528,31 @@
     <string name="backup_hint">Saves the launcher\'s settings (graphics, controls, language and the rest) to a file, to restore them later or copy them to another phone or computer. Importing keeps this device\'s folders and GPU driver.</string>
     <string name="backup_exported">Settings exported</string>
     <string name="backup_imported">Settings imported</string>
+    <string name="section_advanced">Advanced</string>
+    <string name="summary_advanced_none">No environment variables</string>
+    <string name="env_title">Environment variables</string>
+    <string name="env_hint">For debugging and testing: variables the game and the renderer read, such as MANTRA_GPU_PROFILE=pass. Leave this empty unless a bug report asks for one. Takes effect the next time the game starts.</string>
+    <string name="env_name">Name</string>
+    <string name="env_value">Value</string>
+    <string name="env_remove">Remove</string>
+    <string name="env_add">Add a variable</string>
+    <string name="env_text_title">As text</string>
+    <string name="env_text_hint">Paste NAME=value lines here (an env.txt, for example) and add them to the list, or copy the list to share it.</string>
+    <string name="env_paste">Paste</string>
+    <string name="env_apply_text">Add to the list</string>
+    <string name="env_copy">Copy the list</string>
+    <string name="env_clear">Remove all</string>
+    <string name="env_none_found">No NAME=value lines found</string>
+    <string name="env_copied">Copied</string>
+    <string name="env_invalid">Letters, digits and _ only, not starting with a digit</string>
+    <plurals name="summary_advanced">
+        <item quantity="one">%d variable</item>
+        <item quantity="other">%d variables</item>
+    </plurals>
+    <plurals name="env_added">
+        <item quantity="one">%d added</item>
+        <item quantity="other">%d added</item>
+    </plurals>
     <string name="backup_not_settings">Not a settings file</string>
     <string name="backup_failed">Could not write the file</string>
     <string name="menu_button">Menu button</string>

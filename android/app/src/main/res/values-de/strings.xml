@@ -485,6 +485,31 @@
     <string name="backup_hint">Speichert die Einstellungen des Launchers (Grafik, Steuerung, Sprache und den Rest) in einer Datei, um sie später wiederherzustellen oder auf ein anderes Handy oder einen Computer zu kopieren. Beim Import bleiben Ordner und GPU-Treiber dieses Geräts erhalten.</string>
     <string name="backup_exported">Einstellungen exportiert</string>
     <string name="backup_imported">Einstellungen importiert</string>
+    <string name="section_advanced">Erweitert</string>
+    <string name="summary_advanced_none">Keine Umgebungsvariablen</string>
+    <string name="env_title">Umgebungsvariablen</string>
+    <string name="env_hint">Zum Debuggen und Testen: Variablen, die das Spiel und der Renderer lesen, z. B. MANTRA_GPU_PROFILE=pass. Leer lassen, sofern ein Fehlerbericht nicht danach fragt. Wirkt beim nächsten Spielstart.</string>
+    <string name="env_name">Name</string>
+    <string name="env_value">Wert</string>
+    <string name="env_remove">Entfernen</string>
+    <string name="env_add">Variable hinzufügen</string>
+    <string name="env_text_title">Als Text</string>
+    <string name="env_text_hint">Füge hier NAME=Wert-Zeilen ein (z. B. aus einer env.txt) und übernimm sie in die Liste, oder kopiere die Liste zum Teilen.</string>
+    <string name="env_paste">Einfügen</string>
+    <string name="env_apply_text">Zur Liste hinzufügen</string>
+    <string name="env_copy">Liste kopieren</string>
+    <string name="env_clear">Alle entfernen</string>
+    <string name="env_none_found">Keine NAME=Wert-Zeilen gefunden</string>
+    <string name="env_copied">Kopiert</string>
+    <string name="env_invalid">Nur Buchstaben, Ziffern und _, nicht mit einer Ziffer beginnend</string>
+    <plurals name="summary_advanced">
+        <item quantity="one">%d Variable</item>
+        <item quantity="other">%d Variablen</item>
+    </plurals>
+    <plurals name="env_added">
+        <item quantity="one">%d hinzugefügt</item>
+        <item quantity="other">%d hinzugefügt</item>
+    </plurals>
     <string name="backup_not_settings">Keine Einstellungsdatei</string>
     <string name="backup_failed">Die Datei konnte nicht geschrieben werden</string>
     <string name="menu_button">Menütaste</string>

@@ -1,6 +1,7 @@
 #include "launcher.h"
 #include "report_bundle.h"
 
+#include <cctype>
 #include <cstdarg>
 
 #include <algorithm>
@@ -454,6 +455,7 @@ bool LauncherSettings::Load(const std::filesystem::path& path) {
       trace_notice_position = std::clamp(std::atoi(value.c_str()), 0, 5);
     else if (key.rfind("pad.", 0) == 0) pad[key.substr(4)] = value;
     else if (key.rfind("flag.", 0) == 0) binds[key.substr(5)] = value;
+    else if (key.rfind("env.", 0) == 0 && ValidEnvName(key.substr(4))) env[key.substr(4)] = value;
   }
   if (!have_scale && native_render) {
     render_scale = std::clamp((render_height * 100 / 720 + 2) / 5 * 5, 5, 400);
@@ -512,6 +514,7 @@ std::string LauncherSettings::Serialize() const {
       << "\nachievements_view=" << (achievements_grid ? "grid" : "list") << "\n";
   for (const auto& [target, source] : pad) out << "pad." << target << "=" << source << "\n";
   for (const auto& [flag, value] : binds) out << "flag." << flag << "=" << value << "\n";
+  for (const auto& [name, value] : env) out << "env." << name << "=" << value << "\n";
   return out.str();
 }
 
@@ -658,6 +661,71 @@ void ApplyLauncherDefaults(const LauncherSettings& s) {
   // The game started by Play inherits it (its own settings set it live too).
   platform::SetEnv("MANTRA_TRACE_CAPTURE", s.trace_picture ? "1" : "0");
   SetTraceOptions({s.trace_notice, s.trace_notice_position, s.trace_picture});
+  // Last: Settings > Advanced wins over the values set above.
+  ApplyEnvironment(s);
+}
+
+bool ValidEnvName(const std::string& name) {
+  if (name.empty() || std::isdigit(static_cast<unsigned char>(name[0]))) return false;
+  return std::all_of(name.begin(), name.end(), [](char c) {
+    return std::isalnum(static_cast<unsigned char>(c)) || c == '_';
+  });
+}
+
+void ApplyEnvironment(const LauncherSettings& s) {
+  // Each name this set: whether it was set before, and to what.
+  static std::map<std::string, std::pair<bool, std::string>> before;
+  for (auto it = before.begin(); it != before.end();) {
+    if (s.env.count(it->first)) {
+      ++it;
+      continue;
+    }
+    platform::SetEnv(it->first.c_str(), it->second.first ? it->second.second.c_str() : nullptr);
+    it = before.erase(it);
+  }
+  for (const auto& [name, value] : s.env) {
+    if (!before.count(name)) {
+      const char* old = std::getenv(name.c_str());
+      before[name] = {old != nullptr, old ? old : ""};
+    }
+    platform::SetEnv(name.c_str(), value.c_str());
+    REXLOG_INFO("Advanced settings: {}={}", name, value);
+  }
+}
+
+size_t ParseEnvText(const std::string& text, std::map<std::string, std::string>& env) {
+  size_t read = 0;
+  std::istringstream lines(text);
+  for (std::string line; std::getline(lines, line);) {
+    auto trim = [](std::string& t) {
+      const size_t a = t.find_first_not_of(" \t\r\n");
+      const size_t b = t.find_last_not_of(" \t\r\n");
+      t = a == std::string::npos ? std::string() : t.substr(a, b - a + 1);
+    };
+    trim(line);
+    if (line.empty() || line[0] == '#') continue;
+    if (line.rfind("export ", 0) == 0) line = line.substr(7);
+    if (line.rfind("env.", 0) == 0) line = line.substr(4);  // launcher.cfg lines
+    const size_t eq = line.find('=');
+    if (eq == std::string::npos) continue;
+    std::string name = line.substr(0, eq), value = line.substr(eq + 1);
+    trim(name);
+    trim(value);
+    if (value.size() >= 2 && (value.front() == '"' || value.front() == '\'') &&
+        value.back() == value.front()) {
+      value = value.substr(1, value.size() - 2);
+    }
+    if (!ValidEnvName(name)) continue;
+    env[name] = value;
+    ++read;
+  }
+  return read;
+}
+
+std::string EnvText(const std::map<std::string, std::string>& env) {
+  std::string text;
+  for (const auto& [name, value] : env) text += name + "=" + value + "\n";
+  return text;
 }
 
 input::PadMap PadMapFrom(const LauncherSettings& s) {
@@ -704,7 +772,7 @@ bool NeedsRestart(const LauncherSettings& before, const LauncherSettings& after)
          (before.fullscreen && before.exclusive) != (after.fullscreen && after.exclusive) ||
          (before.aspect == AspectMode::kFill) != (after.aspect == AspectMode::kFill) ||
          before.no_letterbox != after.no_letterbox || before.native_video != after.native_video ||
-         !(before.graphics == after.graphics);
+         !(before.graphics == after.graphics) || before.env != after.env;
 }
 
 void ApplyOrangeAccent(ImGuiStyle& imgui_style, rex::ui::Style& ui_style) {
@@ -2266,6 +2334,8 @@ void LauncherDialog::DrawSidebar(const ImVec2& pos, const ImVec2& size, float sc
     }
     if (!in_game) {
       message_.clear();
+      // The game inherits this process's environment: Settings > Advanced as now.
+      ApplyEnvironment(settings_);
       if (std::string error; !game_.Start(&error)) message_ = error;
       play_without_shaders_ = false;
       return;
@@ -3767,6 +3837,121 @@ void LauncherDialog::DrawFilesFolder(float label_w, float scale) {
   }
 }
 
+bool LauncherDialog::DrawAdvanced(float scale) {
+  bool changed = false;
+  auto load_rows = [&] {
+    env_rows_.clear();
+    for (const auto& [name, value] : settings_.env) {
+      EnvRow row;
+      std::snprintf(row.name, sizeof(row.name), "%s", name.c_str());
+      std::snprintf(row.value, sizeof(row.value), "%s", value.c_str());
+      env_rows_.push_back(row);
+    }
+    env_rows_loaded_ = true;
+  };
+  // Rows typed here go back to the settings (a name the environment can't
+  // take, or an empty one, stays a row only; the first of a repeated name wins).
+  auto store_rows = [&] {
+    std::map<std::string, std::string> env;
+    for (const EnvRow& row : env_rows_) {
+      if (ValidEnvName(row.name) && !env.count(row.name)) env[row.name] = row.value;
+    }
+    if (env != settings_.env) {
+      settings_.env = std::move(env);
+      changed = true;
+    }
+  };
+  if (!env_rows_loaded_) load_rows();
+
+  ImGui::PushTextWrapPos(0);
+  ImGui::TextUnformatted(T("Environment variables"));
+  ImGui::SameLine(0, 3 * scale);
+  ImGui::TextColored(kRestartMark, "*");
+  HintText("%s", T("For debugging and testing: variables the game and the renderer read, such as "
+                   "MANTRA_GPU_PROFILE=pass. Leave this empty unless a bug report asks for one."));
+  ImGui::PopTextWrapPos();
+  ImGui::Spacing();
+
+  const float name_w = 300 * scale, value_w = 360 * scale;
+  int remove = -1;
+  for (size_t i = 0; i < env_rows_.size(); ++i) {
+    EnvRow& row = env_rows_[i];
+    ImGui::PushID(int(i));
+    ImGui::SetNextItemWidth(name_w);
+    bool edited = ImGui::InputTextWithHint("##name", T("Name"), row.name, sizeof(row.name));
+    ImGui::SameLine();
+    ImGui::TextUnformatted("=");
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(value_w);
+    edited |= ImGui::InputTextWithHint("##value", T("Value"), row.value, sizeof(row.value));
+    ImGui::SameLine();
+    if (ImGui::Button(T("Remove"))) remove = int(i);
+    if (row.name[0] && !ValidEnvName(row.name)) {
+      HintText("%s", T("Not a valid name: letters, digits and _ only, not starting with a digit."));
+    }
+    ImGui::PopID();
+    if (edited) store_rows();
+  }
+  if (remove >= 0) {
+    env_rows_.erase(env_rows_.begin() + remove);
+    store_rows();
+  }
+  if (ImGui::Button(T("Add a variable"))) env_rows_.emplace_back();
+
+  ImGui::Spacing();
+  ImGui::Separator();
+  ImGui::Spacing();
+  ImGui::TextUnformatted(T("As text"));
+  ImGui::PushTextWrapPos(0);
+  HintText("%s", T("Paste NAME=value lines here (an env.txt, for example) and add them to the list, "
+                   "or copy the list to share it."));
+  ImGui::PopTextWrapPos();
+  ImGui::InputTextMultiline("##env_text", env_text_, sizeof(env_text_),
+                            ImVec2(name_w + value_w + ImGui::CalcTextSize("=").x +
+                                       ImGui::GetStyle().ItemSpacing.x * 2,
+                                   120 * scale));
+  if (ImGui::Button(T("Paste"))) {
+    if (char* clip = SDL_GetClipboardText()) {
+      std::snprintf(env_text_, sizeof(env_text_), "%s", clip);
+      SDL_free(clip);
+    }
+  }
+  ImGui::SameLine();
+  ImGui::BeginDisabled(!env_text_[0]);
+  if (ImGui::Button(T("Add to the list"))) {
+    std::map<std::string, std::string> env = settings_.env;
+    const size_t read = ParseEnvText(env_text_, env);
+    if (read) {
+      settings_.env = std::move(env);
+      load_rows();
+      changed = true;
+      env_text_[0] = 0;
+    }
+    env_message_ = read ? std::to_string(read) + " " + T("added") : T("No NAME=value lines found");
+  }
+  ImGui::EndDisabled();
+  ImGui::SameLine();
+  ImGui::BeginDisabled(settings_.env.empty());
+  if (ImGui::Button(T("Copy the list"))) {
+    const std::string text = EnvText(settings_.env);
+    std::string error;
+    const bool copied = platform::CopyText(text, &error) || SDL_SetClipboardText(text.c_str());
+    env_message_ = copied ? T("Copied") : T("Could not copy");
+  }
+  ImGui::SameLine();
+  if (ImGui::Button(T("Remove all"))) {
+    settings_.env.clear();
+    load_rows();
+    changed = true;
+  }
+  ImGui::EndDisabled();
+  if (!env_message_.empty()) {
+    ImGui::SameLine();
+    HintText("%s", env_message_.c_str());
+  }
+  return changed;
+}
+
 void LauncherDialog::DrawBackup(float scale) {
   SubHeading(HeadingFont(), T("Backup"), scale);
   ImGui::PushTextWrapPos(0);
@@ -4424,6 +4609,13 @@ void LauncherDialog::DrawSettings(float scale) {
 
   if (tab(T("Backup"), kSettingsBackup)) {
     DrawBackup(scale);
+    ImGui::EndChild();  // ##tab_body
+    ImGui::EndTabItem();
+  }
+
+  if (tab(T("Advanced"), kSettingsAdvanced)) {
+    changed |= DrawAdvanced(scale);
+    restart_legend();
     ImGui::EndChild();  // ##tab_body
     ImGui::EndTabItem();
   }

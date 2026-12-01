@@ -497,6 +497,35 @@
     <string name="backup_hint">Сохраняет настройки лаунчера (графика, управление, язык и остальное) в файл, чтобы восстановить их позже или перенести на другой телефон или компьютер. При импорте папки и драйвер GPU этого устройства не меняются.</string>
     <string name="backup_exported">Настройки экспортированы</string>
     <string name="backup_imported">Настройки импортированы</string>
+    <string name="section_advanced">Дополнительно</string>
+    <string name="summary_advanced_none">Нет переменных окружения</string>
+    <string name="env_title">Переменные окружения</string>
+    <string name="env_hint">Для отладки и тестов: переменные, которые читают игра и рендерер, например MANTRA_GPU_PROFILE=pass. Оставьте пустым, если об этом не просят в отчёте об ошибке. Применяется при следующем запуске игры.</string>
+    <string name="env_name">Имя</string>
+    <string name="env_value">Значение</string>
+    <string name="env_remove">Удалить</string>
+    <string name="env_add">Добавить переменную</string>
+    <string name="env_text_title">Текстом</string>
+    <string name="env_text_hint">Вставьте сюда строки ИМЯ=значение (например, из env.txt) и добавьте их в список или скопируйте список, чтобы поделиться им.</string>
+    <string name="env_paste">Вставить</string>
+    <string name="env_apply_text">Добавить в список</string>
+    <string name="env_copy">Копировать список</string>
+    <string name="env_clear">Удалить все</string>
+    <string name="env_none_found">Строки ИМЯ=значение не найдены</string>
+    <string name="env_copied">Скопировано</string>
+    <string name="env_invalid">Только буквы, цифры и _, не с цифры в начале</string>
+    <plurals name="summary_advanced">
+        <item quantity="one">%d переменная</item>
+        <item quantity="few">%d переменные</item>
+        <item quantity="many">%d переменных</item>
+        <item quantity="other">%d переменной</item>
+    </plurals>
+    <plurals name="env_added">
+        <item quantity="one">Добавлено: %d</item>
+        <item quantity="few">Добавлено: %d</item>
+        <item quantity="many">Добавлено: %d</item>
+        <item quantity="other">Добавлено: %d</item>
+    </plurals>
     <string name="backup_not_settings">Это не файл настроек</string>
     <string name="backup_failed">Не удалось записать файл</string>
     <string name="menu_button">Кнопка меню</string>

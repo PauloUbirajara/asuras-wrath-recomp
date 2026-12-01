@@ -77,6 +77,9 @@ struct LauncherSettings {
   std::string gpu_driver;                   // Android: a custom Vulkan driver (gpu_driver.h), empty = the system's
   std::map<std::string, std::string> binds;  // keybind_* flag -> keys
   std::map<std::string, std::string> pad;    // controller remap: target -> source (pad_remap.h)
+  // Settings > Advanced: environment variables for the game (env.NAME=value),
+  // for debugging and testing (e.g. MANTRA_GPU_PROFILE=pass). Applied at start.
+  std::map<std::string, std::string> env;
   double deadzone_left = 0, deadzone_right = 0;  // stick deadzones, fraction of the range
   int vibration = 100;                       // controller vibration strength, percent
   uint32_t button_prompts = 0;               // game/button_prompts.h: 0 Xbox 360, 1 PlayStation 3
@@ -148,6 +151,17 @@ ShaderCacheFit ShaderCacheFitFor(const LauncherSettings& s);
 // The render scale mantra uses, as a factor (1 = the game's 1280x720).
 double RenderScale(const LauncherSettings& s);
 bool NeedsRestart(const LauncherSettings& before, const LauncherSettings& after);
+// Settings > Advanced: sets the variables in this process (the game Play
+// starts inherits them). One removed since the last call gets back the value
+// it had before (the shell's, or none).
+void ApplyEnvironment(const LauncherSettings& settings);
+// A variable name the environment takes: letters, digits, _ (not first a digit).
+bool ValidEnvName(const std::string& name);
+// NAME=value lines (env.txt, a shell's export lines; # comments) into `env`,
+// replacing the same names. Returns how many it read.
+size_t ParseEnvText(const std::string& text, std::map<std::string, std::string>& env);
+// The variables as NAME=value lines.
+std::string EnvText(const std::map<std::string, std::string>& env);
 
 // Turns the SDK's green ImGui accents (all overlays) orange.
 void ApplyOrangeAccent(ImGuiStyle& imgui_style, rex::ui::Style& ui_style);
@@ -509,10 +523,21 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   int capture_slot_ = 0;            // 0 = primary key, 1 = alternate
   int controls_tab_ = 0;            // 0 test, 1 controller, 2 keyboard, 3 setup
   std::unique_ptr<ControllerSetup> setup_;  // while Controls > Setup is shown
-  enum { kSettingsSystem, kSettingsDisplay, kSettingsGraphics, kSettingsEnhancements, kSettingsBackup };
+  enum { kSettingsSystem, kSettingsDisplay, kSettingsGraphics, kSettingsEnhancements, kSettingsBackup,
+         kSettingsAdvanced };
   // Settings > Backup: launcher.cfg to and from another file (this device's
   // folders, GPU and window stay as they are on import).
   void DrawBackup(float scale);
+  // Settings > Advanced: environment variables, as rows and as text.
+  bool DrawAdvanced(float scale);
+  struct EnvRow {
+    char name[128] = {};
+    char value[1024] = {};
+  };
+  std::vector<EnvRow> env_rows_;      // the rows shown (settings_.env, plus ones being typed)
+  bool env_rows_loaded_ = false;
+  char env_text_[8192] = {};          // the paste box
+  std::string env_message_;           // after Add from text / Copy
   void ExportSettings(std::filesystem::path path);
   void ImportSettings(const std::filesystem::path& path);
   std::string backup_message_;

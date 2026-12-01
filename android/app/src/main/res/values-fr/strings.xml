@@ -486,6 +486,31 @@
     <string name="backup_hint">Enregistre les paramètres du lanceur (graphismes, commandes, langue, etc.) dans un fichier, pour les restaurer plus tard ou les copier sur un autre téléphone ou un ordinateur. L\'importation conserve les dossiers et le pilote GPU de cet appareil.</string>
     <string name="backup_exported">Paramètres exportés</string>
     <string name="backup_imported">Paramètres importés</string>
+    <string name="section_advanced">Avancé</string>
+    <string name="summary_advanced_none">Aucune variable d\'environnement</string>
+    <string name="env_title">Variables d\'environnement</string>
+    <string name="env_hint">Pour le débogage et les tests : variables lues par le jeu et le moteur de rendu, comme MANTRA_GPU_PROFILE=pass. Laissez vide sauf si un rapport de bug le demande. Prend effet au prochain lancement du jeu.</string>
+    <string name="env_name">Nom</string>
+    <string name="env_value">Valeur</string>
+    <string name="env_remove">Retirer</string>
+    <string name="env_add">Ajouter une variable</string>
+    <string name="env_text_title">En texte</string>
+    <string name="env_text_hint">Collez ici des lignes NOM=valeur (un env.txt, par exemple) pour les ajouter à la liste, ou copiez la liste pour la partager.</string>
+    <string name="env_paste">Coller</string>
+    <string name="env_apply_text">Ajouter à la liste</string>
+    <string name="env_copy">Copier la liste</string>
+    <string name="env_clear">Tout supprimer</string>
+    <string name="env_none_found">Aucune ligne NOM=valeur trouvée</string>
+    <string name="env_copied">Copié</string>
+    <string name="env_invalid">Lettres, chiffres et _ uniquement, sans chiffre au début</string>
+    <plurals name="summary_advanced">
+        <item quantity="one">%d variable</item>
+        <item quantity="other">%d variables</item>
+    </plurals>
+    <plurals name="env_added">
+        <item quantity="one">%d ajoutée</item>
+        <item quantity="other">%d ajoutées</item>
+    </plurals>
     <string name="backup_not_settings">Pas un fichier de paramètres</string>
     <string name="backup_failed">Impossible d\'écrire le fichier</string>
     <string name="menu_button">Bouton du menu</string>

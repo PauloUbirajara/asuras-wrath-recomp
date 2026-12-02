@@ -500,13 +500,14 @@
     <string name="section_advanced">Дополнительно</string>
     <string name="summary_advanced_none">Нет переменных окружения</string>
     <string name="env_title">Переменные окружения</string>
-    <string name="env_hint">Для отладки и тестов: переменные, которые читают игра и рендерер, например MANTRA_GPU_PROFILE=pass. Оставьте пустым, если об этом не просят в отчёте об ошибке. Применяется при следующем запуске игры.</string>
+    <string name="env_hint">Для тестов и отчётов об ошибках. Оставьте пустым, если не просят. Применяется при следующем запуске игры.</string>
     <string name="env_name">Имя</string>
     <string name="env_value">Значение</string>
     <string name="env_remove">Удалить</string>
     <string name="env_add">Добавить переменную</string>
     <string name="env_text_title">Текстом</string>
-    <string name="env_text_hint">Вставьте сюда строки ИМЯ=значение (например, из env.txt) и добавьте их в список или скопируйте список, чтобы поделиться им.</string>
+    <string name="env_text_hint">Вставьте строки ИМЯ=значение, чтобы добавить их, или скопируйте список.</string>
+    <string name="env_text_placeholder">ИМЯ=значение, по одной на строку</string>
     <string name="env_paste">Вставить</string>
     <string name="env_apply_text">Добавить в список</string>
     <string name="env_copy">Копировать список</string>

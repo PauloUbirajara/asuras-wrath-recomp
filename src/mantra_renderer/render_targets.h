@@ -171,6 +171,19 @@ class RenderTargetPool {
                          bool defer = false);
   // Applies the target's deferred clears.
   void FlushClears(VkCommandBuffer cmd, RenderTarget& rt);
+  // While set, GetColor / GetDepth leave the target's deferred clears
+  // pending, for the guest draw pass about to begin (TakeClearsForPass).
+  void set_keep_clears(bool keep) { keep_clears_ = keep; }
+  // The target's deferred clears, for a pass that attaches it through `view`
+  // over `area` (host pixels): the first one becomes the attachment's load
+  // op when it covers the area (CLEAR: its old contents aren't read), the
+  // others go to `in_pass` (vkCmdClearAttachments once the pass began).
+  // False, leaving them pending, when one doesn't fit the pass (another
+  // view, or outside the area): the caller flushes them first.
+  bool TakeClearsForPass(RenderTarget& rt, VkImageView view, const VkRect2D& area,
+                         PassAttachment& attachment,
+                         std::vector<RenderTarget::PendingClear>& in_pass);
+  uint64_t clears_as_load() const { return clears_as_load_; }
   // MANTRA_LAZY_ALIAS_CLEARS=0 applies alias clears right away.
   static bool DeferAliasClears();
   uint64_t deferred_clears() const { return deferred_clears_; }
@@ -197,6 +210,7 @@ class RenderTargetPool {
   // While set, deferred clears are never applied on the spot (a guest draw's
   // rendering is open in the command buffer).
   void set_inside_rendering(bool inside) { inside_rendering_ = inside; }
+
   // The native twin of a scaled depth buffer, if one was made.
   RenderTarget* DepthTwin(const RenderTarget& rt);
   uint32_t ScaleFor(const RtKey& key) const;
@@ -205,6 +219,8 @@ class RenderTargetPool {
 
  private:
   bool inside_rendering_ = false;
+  bool keep_clears_ = false;
+  uint64_t clears_as_load_ = 0;  // deferred clears done as a pass's load op
   RenderTarget* Create(VkCommandBuffer cmd, const RtKey& key, bool twin = false);
   void Destroy(RenderTarget& rt);
   void ClearAttachment(VkCommandBuffer cmd, RenderTarget& rt, VkImageView view,

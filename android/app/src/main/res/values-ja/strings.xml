@@ -484,13 +484,14 @@
     <string name="section_advanced">詳細設定</string>
     <string name="summary_advanced_none">環境変数なし</string>
     <string name="env_title">環境変数</string>
-    <string name="env_hint">デバッグとテスト用：ゲームとレンダラーが読み取る変数です（例：MANTRA_GPU_PROFILE=pass）。不具合報告で求められない限り空のままにしてください。次回ゲーム起動時に反映されます。</string>
+    <string name="env_hint">テストと不具合報告用です。求められない限り空のままにしてください。次回のゲーム起動時に反映されます。</string>
     <string name="env_name">名前</string>
     <string name="env_value">値</string>
     <string name="env_remove">削除</string>
     <string name="env_add">変数を追加</string>
     <string name="env_text_title">テキストで</string>
-    <string name="env_text_hint">ここに NAME=value の行（env.txt など）を貼り付けて一覧に追加するか、一覧をコピーして共有できます。</string>
+    <string name="env_text_hint">NAME=value の行を貼り付けて追加するか、一覧をコピーします。</string>
+    <string name="env_text_placeholder">NAME=value（1行に1つ）</string>
     <string name="env_paste">貼り付け</string>
     <string name="env_apply_text">一覧に追加</string>
     <string name="env_copy">一覧をコピー</string>

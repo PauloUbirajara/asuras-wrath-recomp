@@ -183,7 +183,8 @@ RenderTarget* RenderTargetPool::GetColor(VkCommandBuffer cmd, uint32_t base_tile
       }
     }
   }
-  FlushClears(cmd, *rt);
+  // Kept for the pass (TakeClearsForPass), unless a conversion writes it first.
+  if (!keep_clears_ || (convert_from && *convert_from)) FlushClears(cmd, *rt);
   rt->last_used_frame = frame;
   rt->use_serial = ++use_serial_;
   rt->last_format = format;
@@ -210,7 +211,7 @@ RenderTarget* RenderTargetPool::GetDepth(VkCommandBuffer cmd, uint32_t base_tile
     rt = it != targets_.end() ? it->second.get() : Create(cmd, key);
   }
   if (rt) {
-    FlushClears(cmd, *rt);
+    if (!keep_clears_) FlushClears(cmd, *rt);
     rt->last_used_frame = frame;
   }
   return rt;
@@ -533,8 +534,23 @@ void RenderTargetPool::FlushClears(VkCommandBuffer cmd, RenderTarget& rt) {
     }
     pass.extent = {rt.image.host_width, rt.image.host_height};
     pass.area = {{int32_t(x0), int32_t(y0)}, {uint32_t(x1 - x0), uint32_t(y1 - y0)}};
+    // One clear: the pass's load op over exactly its rectangle (no read of
+    // what it replaces); the aspects it leaves keep their contents.
+    size_t first = begin;
+    if (end - begin == 1) {
+      const RenderTarget::PendingClear& p = rt.pending_clears[begin];
+      PassAttachment& a = is_depth ? pass.depth_stencil : pass.color[0];
+      a.clear = p.value;
+      if (p.aspects & (VK_IMAGE_ASPECT_COLOR_BIT | VK_IMAGE_ASPECT_DEPTH_BIT)) {
+        a.load = VK_ATTACHMENT_LOAD_OP_CLEAR;
+      }
+      if (p.aspects & VK_IMAGE_ASPECT_STENCIL_BIT) a.stencil_load = VK_ATTACHMENT_LOAD_OP_CLEAR;
+      ++first;
+      ++flushed_clears_;
+      ++clears_as_load_;
+    }
     rendering_->Begin(cmd, pass);
-    for (size_t i = begin; i < end; ++i) {
+    for (size_t i = first; i < end; ++i) {
       const RenderTarget::PendingClear& p = rt.pending_clears[i];
       VkClearAttachment clear = {};
       clear.aspectMask = p.aspects;
@@ -550,6 +566,42 @@ void RenderTargetPool::FlushClears(VkCommandBuffer cmd, RenderTarget& rt) {
     begin = end;
   }
   rt.pending_clears.clear();
+}
+
+bool RenderTargetPool::TakeClearsForPass(RenderTarget& rt, VkImageView view, const VkRect2D& area,
+                                         PassAttachment& attachment,
+                                         std::vector<RenderTarget::PendingClear>& in_pass) {
+  if (rt.pending_clears.empty()) return true;
+  auto inside = [&](const VkRect2D& r) {
+    return r.offset.x >= area.offset.x && r.offset.y >= area.offset.y &&
+           r.offset.x + int64_t(r.extent.width) <= area.offset.x + int64_t(area.extent.width) &&
+           r.offset.y + int64_t(r.extent.height) <= area.offset.y + int64_t(area.extent.height);
+  };
+  for (const RenderTarget::PendingClear& p : rt.pending_clears) {
+    if (p.view != view || !inside(p.rect)) return false;
+  }
+  const RenderTarget::PendingClear& first = rt.pending_clears.front();
+  const bool covers = first.rect.offset.x <= area.offset.x && first.rect.offset.y <= area.offset.y &&
+                      first.rect.offset.x + int64_t(first.rect.extent.width) >=
+                          area.offset.x + int64_t(area.extent.width) &&
+                      first.rect.offset.y + int64_t(first.rect.extent.height) >=
+                          area.offset.y + int64_t(area.extent.height);
+  size_t from = 0;
+  if (covers) {
+    attachment.clear = first.value;
+    if (first.aspects & (VK_IMAGE_ASPECT_COLOR_BIT | VK_IMAGE_ASPECT_DEPTH_BIT)) {
+      attachment.load = VK_ATTACHMENT_LOAD_OP_CLEAR;
+    }
+    if (first.aspects & VK_IMAGE_ASPECT_STENCIL_BIT) {
+      attachment.stencil_load = VK_ATTACHMENT_LOAD_OP_CLEAR;
+    }
+    from = 1;
+    ++clears_as_load_;
+  }
+  in_pass.insert(in_pass.end(), rt.pending_clears.begin() + from, rt.pending_clears.end());
+  flushed_clears_ += rt.pending_clears.size();
+  rt.pending_clears.clear();
+  return true;
 }
 
 void RenderTargetPool::ClearColor(VkCommandBuffer cmd, RenderTarget& rt,

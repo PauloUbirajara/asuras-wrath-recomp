@@ -531,13 +531,14 @@
     <string name="section_advanced">Advanced</string>
     <string name="summary_advanced_none">No environment variables</string>
     <string name="env_title">Environment variables</string>
-    <string name="env_hint">For debugging and testing: variables the game and the renderer read, such as MANTRA_GPU_PROFILE=pass. Leave this empty unless a bug report asks for one. Takes effect the next time the game starts.</string>
+    <string name="env_hint">For testing and bug reports. Leave empty unless asked. Applies the next time the game starts.</string>
     <string name="env_name">Name</string>
     <string name="env_value">Value</string>
     <string name="env_remove">Remove</string>
     <string name="env_add">Add a variable</string>
     <string name="env_text_title">As text</string>
-    <string name="env_text_hint">Paste NAME=value lines here (an env.txt, for example) and add them to the list, or copy the list to share it.</string>
+    <string name="env_text_hint">Paste NAME=value lines to add them, or copy the list.</string>
+    <string name="env_text_placeholder">NAME=value, one per line</string>
     <string name="env_paste">Paste</string>
     <string name="env_apply_text">Add to the list</string>
     <string name="env_copy">Copy the list</string>

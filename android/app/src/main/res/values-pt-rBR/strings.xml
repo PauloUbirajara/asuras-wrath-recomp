@@ -528,13 +528,14 @@
     <string name="section_advanced">Avançado</string>
     <string name="summary_advanced_none">Nenhuma variável de ambiente</string>
     <string name="env_title">Variáveis de ambiente</string>
-    <string name="env_hint">Para depuração e testes: variáveis que o jogo e o renderizador leem, como MANTRA_GPU_PROFILE=pass. Deixe vazio, a menos que um relatório de erro peça. Vale a partir da próxima vez que o jogo iniciar.</string>
+    <string name="env_hint">Para testes e relatórios de erro. Deixe vazio, a menos que peçam. Vale a partir do próximo início do jogo.</string>
     <string name="env_name">Nome</string>
     <string name="env_value">Valor</string>
     <string name="env_remove">Remover</string>
     <string name="env_add">Adicionar uma variável</string>
     <string name="env_text_title">Como texto</string>
-    <string name="env_text_hint">Cole aqui linhas NOME=valor (de um env.txt, por exemplo) e adicione-as à lista, ou copie a lista para compartilhá-la.</string>
+    <string name="env_text_hint">Cole linhas NOME=valor para adicioná-las, ou copie a lista.</string>
+    <string name="env_text_placeholder">NOME=valor, um por linha</string>
     <string name="env_paste">Colar</string>
     <string name="env_apply_text">Adicionar à lista</string>
     <string name="env_copy">Copiar a lista</string>

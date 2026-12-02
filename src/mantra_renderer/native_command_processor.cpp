@@ -562,12 +562,14 @@ void NativeCommandProcessor::ReportGpuProfile(double frames) {
   busy -= kind(GpuMarkKind::kStart);
   MANTRA_INFO("gpu profile: {:.1f} ms busy per frame: passes {:.1f} (draws {:.1f}, ends {:.1f}), "
               "pass setup {:.1f}, 7e3 conversions {:.1f}, fills {:.1f}, resolves {:.1f}, "
-              "present {:.1f}, tail {:.1f}; {} marks dropped; alias clears {} deferred, {} applied",
+              "present {:.1f}, tail {:.1f}; {} marks dropped; alias clears {} deferred, {} applied "
+              "({} as load ops)",
               busy, kind(GpuMarkKind::kDraw) + kind(GpuMarkKind::kPass),
               kind(GpuMarkKind::kDraw), kind(GpuMarkKind::kPass), kind(GpuMarkKind::kSetup),
               kind(GpuMarkKind::kConvert), kind(GpuMarkKind::kFill), kind(GpuMarkKind::kResolve),
               kind(GpuMarkKind::kPresent), kind(GpuMarkKind::kTail), p.overflows,
-              render_targets_.deferred_clears(), render_targets_.flushed_clears());
+              render_targets_.deferred_clears(), render_targets_.flushed_clears(),
+              render_targets_.clears_as_load());
   using Item = std::pair<const std::tuple<uint8_t, uint64_t, uint64_t>*, const GpuProfileEntry*>;
   std::vector<Item> passes, draws, others;
   for (const auto& [key, entry] : p.entries) {

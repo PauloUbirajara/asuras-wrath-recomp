@@ -1136,7 +1136,7 @@
                     android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:minLines="4" android:gravity="top|start"
                     android:inputType="textMultiLine|textNoSuggestions"
-                    android:hint="MANTRA_GPU_PROFILE=pass"
+                    android:hint="@string/env_text_placeholder"
                     android:textColor="@color/panel_text" android:fontFamily="monospace" />
             </com.google.android.material.textfield.TextInputLayout>
             <!-- Two rows of two: fits a phone's width. -->

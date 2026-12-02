@@ -488,13 +488,14 @@
     <string name="section_advanced">Erweitert</string>
     <string name="summary_advanced_none">Keine Umgebungsvariablen</string>
     <string name="env_title">Umgebungsvariablen</string>
-    <string name="env_hint">Zum Debuggen und Testen: Variablen, die das Spiel und der Renderer lesen, z. B. MANTRA_GPU_PROFILE=pass. Leer lassen, sofern ein Fehlerbericht nicht danach fragt. Wirkt beim nächsten Spielstart.</string>
+    <string name="env_hint">Zum Testen und für Fehlerberichte. Leer lassen, wenn nicht danach gefragt wird. Wirkt beim nächsten Spielstart.</string>
     <string name="env_name">Name</string>
     <string name="env_value">Wert</string>
     <string name="env_remove">Entfernen</string>
     <string name="env_add">Variable hinzufügen</string>
     <string name="env_text_title">Als Text</string>
-    <string name="env_text_hint">Füge hier NAME=Wert-Zeilen ein (z. B. aus einer env.txt) und übernimm sie in die Liste, oder kopiere die Liste zum Teilen.</string>
+    <string name="env_text_hint">Füge NAME=Wert-Zeilen ein, um sie hinzuzufügen, oder kopiere die Liste.</string>
+    <string name="env_text_placeholder">NAME=Wert, eine pro Zeile</string>
     <string name="env_paste">Einfügen</string>
     <string name="env_apply_text">Zur Liste hinzufügen</string>
     <string name="env_copy">Liste kopieren</string>

@@ -3867,8 +3867,7 @@ bool LauncherDialog::DrawAdvanced(float scale) {
   ImGui::TextUnformatted(T("Environment variables"));
   ImGui::SameLine(0, 3 * scale);
   ImGui::TextColored(kRestartMark, "*");
-  HintText("%s", T("For debugging and testing: variables the game and the renderer read, such as "
-                   "MANTRA_GPU_PROFILE=pass. Leave this empty unless a bug report asks for one."));
+  HintText("%s", T("For testing and bug reports. Leave empty unless asked."));
   ImGui::PopTextWrapPos();
   ImGui::Spacing();
 
@@ -3903,8 +3902,7 @@ bool LauncherDialog::DrawAdvanced(float scale) {
   ImGui::Spacing();
   ImGui::TextUnformatted(T("As text"));
   ImGui::PushTextWrapPos(0);
-  HintText("%s", T("Paste NAME=value lines here (an env.txt, for example) and add them to the list, "
-                   "or copy the list to share it."));
+  HintText("%s", T("Paste NAME=value lines to add them, or copy the list."));
   ImGui::PopTextWrapPos();
   ImGui::InputTextMultiline("##env_text", env_text_, sizeof(env_text_),
                             ImVec2(name_w + value_w + ImGui::CalcTextSize("=").x +

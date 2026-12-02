@@ -70,6 +70,7 @@ set(ASURAWRATH_SOURCES
     src/game/button_prompts.cpp
     src/game/package_unpack.cpp
     src/game/bink_native.cpp
+    src/game/spin_wait.cpp
     src/game/cutscene_bars.cpp
     src/game/translation.cpp
     src/platform/gpu_driver.cpp

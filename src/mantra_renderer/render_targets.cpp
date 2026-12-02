@@ -77,7 +77,10 @@ void RenderTargetPool::Shutdown() {
   for (auto& [hash, rt] : targets_) Destroy(*rt);
   for (auto& [frame, rt] : retired_) Destroy(*rt);
   for (auto& [hash, rt] : depth_twins_) Destroy(*rt);
+  for (auto& [hash, rt] : work_twins_) Destroy(*rt);
   depth_twins_.clear();
+  work_twins_.clear();
+  on_work_twin_.clear();
   targets_.clear();
   retired_.clear();
   device_ = nullptr;
@@ -89,6 +92,33 @@ bool RenderTargetPool::NativeHud() {
     return !env || std::strcmp(env, "0") != 0;
   }();
   return native;
+}
+
+bool RenderTargetPool::WorkTwins() {
+  static const bool on = [] {
+    const char* env = std::getenv("MANTRA_HUD_WORK_TWIN");
+    return !env || std::strcmp(env, "0") != 0;
+  }();
+  return on;
+}
+
+const RenderTarget* RenderTargetPool::Current(const RtKey& key) const {
+  const uint64_t hash = key.Hash();
+  if (on_work_twin_.contains(hash)) {
+    if (auto it = work_twins_.find(hash); it != work_twins_.end()) return it->second.get();
+  }
+  auto it = targets_.find(hash);
+  return it != targets_.end() ? it->second.get() : nullptr;
+}
+
+RenderTarget* RenderTargetPool::WorkTwin(VkCommandBuffer cmd, const RtKey& key, uint64_t frame) {
+  auto it = work_twins_.find(key.Hash());
+  if (it != work_twins_.end() && it->second->image.rscale != RenderScaleUnits()) {
+    retired_.emplace_back(frame, std::move(it->second));
+    work_twins_.erase(it);
+    it = work_twins_.end();
+  }
+  return it != work_twins_.end() ? it->second.get() : Create(cmd, key, false, true);
 }
 
 void RenderTargetPool::SetPresentation(const RtKey& key) {
@@ -169,18 +199,44 @@ RenderTarget* RenderTargetPool::GetColor(VkCommandBuffer cmd, uint32_t base_tile
   if (!rt) {
     return nullptr;
   }
+  const uint64_t hash = key.Hash();
+  if (on_work_twin_.contains(hash)) {
+    if (RenderTarget* twin = WorkTwin(cmd, key, frame)) {
+      rt = twin;
+    } else {
+      on_work_twin_.erase(hash);
+    }
+  }
+  RtKey other_key = key;
+  other_key.cls = key.cls == RtClass::kColor32 ? RtClass::kColor64 : RtClass::kColor32;
   if (convert_from) {
     *convert_from = nullptr;
-    RtKey other_key = key;
-    other_key.cls = key.cls == RtClass::kColor32 ? RtClass::kColor64 : RtClass::kColor32;
-    auto other = targets_.find(other_key.Hash());
-    if (other != targets_.end() && other->second->use_serial > rt->use_serial) {
-      RenderTarget* o = other->second.get();
+    RenderTarget* o = Current(other_key);
+    if (o && o->use_serial > rt->use_serial) {
       // 32bpp after 7e3: the 7e3 bits. 7e3 after any 32bpp format: its bits as 7e3.
       if (key.cls == RtClass::kColor32 ? IsFloat7e3(o->last_format) : IsFloat7e3(format)) {
+        // A native presentation target borrowed as the 7e3 scene's bits
+        // (WorkTwins): do that at the render scale. The native image misses
+        // what the twin gets, so its next conversion copies every row.
+        if (key.cls == RtClass::kColor32 && targets_.contains(hash) && rt == targets_.at(hash).get() && WorkTwins() &&
+            o->dirty_rows && rt->image.rscale != RenderScaleUnits()) {
+          if (RenderTarget* twin = WorkTwin(cmd, key, frame)) {
+            rt->full_sync = true;
+            twin->full_sync = true;
+            rt = twin;
+            on_work_twin_.insert(hash);
+          }
+        }
         *convert_from = o;
         FlushClears(cmd, *o);
       }
+    }
+  }
+  // The 7e3 target is used again: the work in the twin is over (it was
+  // converted from above if it's what the access needs).
+  if (key.cls == RtClass::kColor64 && on_work_twin_.erase(other_key.Hash())) {
+    if (auto t = work_twins_.find(other_key.Hash()); t != work_twins_.end()) {
+      t->second->full_sync = true;
     }
   }
   // Kept for the pass (TakeClearsForPass), unless a conversion writes it first.
@@ -220,6 +276,9 @@ RenderTarget* RenderTargetPool::GetDepth(VkCommandBuffer cmd, uint32_t base_tile
 RenderTarget* RenderTargetPool::FindColor(uint32_t base_tiles, uint32_t pitch_px,
                                           xenos::MsaaSamples msaa, RtClass cls) {
   RtKey key{base_tiles & (xenos::kEdramTileCount - 1), pitch_px, msaa, cls};
+  if (on_work_twin_.contains(key.Hash())) {
+    return Current(key);
+  }
   auto it = targets_.find(key.Hash());
   if (it == targets_.end() || it->second->image.rscale != ScaleFor(key)) {
     return nullptr;
@@ -257,8 +316,9 @@ std::vector<RenderTargetPool::Alias> RenderTargetPool::Aliases(const RenderTarge
   const uint32_t sy0 = uint32_t(rect.offset.y) * SampleScaleY(rt.key.msaa);
   const uint32_t sx1 = sx0 + rect.extent.width * SampleScaleX(rt.key.msaa);
   const uint32_t sy1 = sy0 + rect.extent.height * SampleScaleY(rt.key.msaa);
-  for (auto& [hash, other] : targets_) {
-    if (other.get() == &rt || other->key.base_tiles != rt.key.base_tiles ||
+  for (auto& [hash, owned] : targets_) {
+    RenderTarget* other = on_work_twin_.contains(hash) ? Current(owned->key) : owned.get();
+    if (other == &rt || other->key.base_tiles != rt.key.base_tiles ||
         other->key.cls != alias_cls ||
         other->key.pitch_px * SampleScaleX(other->key.msaa) != row_samples) {
       continue;
@@ -268,7 +328,7 @@ std::vector<RenderTargetPool::Alias> RenderTargetPool::Aliases(const RenderTarge
     const uint32_t x1 = std::min((sx1 + ox - 1) / ox, other->image.width);
     const uint32_t y1 = std::min((sy1 + oy - 1) / oy, other->image.height);
     if (x1 > x0 && y1 > y0) {
-      result.push_back({other.get(), {{int32_t(x0), int32_t(y0)}, {x1 - x0, y1 - y0}}});
+      result.push_back({other, {{int32_t(x0), int32_t(y0)}, {x1 - x0, y1 - y0}}});
     }
   }
   // Different layouts (pitch, samples per row or base): a rect covering whole
@@ -287,12 +347,13 @@ std::vector<RenderTargetPool::Alias> RenderTargetPool::Aliases(const RenderTarge
   const uint32_t first = rt.key.base_tiles + uint32_t(rect.offset.y) / tile_h * pitch_tiles;
   const uint32_t last = std::min<uint32_t>(
       first + rect.extent.height / tile_h * pitch_tiles, xenos::kEdramTileCount);
-  for (auto& [hash, other] : targets_) {
-    if (other.get() == &rt || other->key.cls != alias_cls) {
+  for (auto& [hash, owned] : targets_) {
+    RenderTarget* other = on_work_twin_.contains(hash) ? Current(owned->key) : owned.get();
+    if (other == &rt || other->key.cls != alias_cls) {
       continue;
     }
     bool listed = false;
-    for (const Alias& a : result) listed |= a.rt == other.get();
+    for (const Alias& a : result) listed |= a.rt == other;
     if (listed) {
       continue;
     }
@@ -312,7 +373,7 @@ std::vector<RenderTargetPool::Alias> RenderTargetPool::Aliases(const RenderTarge
       const uint32_t x0 = col0 * otw, x1 = std::min(col1 * otw, other->image.width);
       const uint32_t y0 = row0 * oth, y1 = std::min(row1 * oth, other->image.height);
       if (x1 > x0 && y1 > y0) {
-        result.push_back({other.get(), {{int32_t(x0), int32_t(y0)}, {x1 - x0, y1 - y0}}});
+        result.push_back({other, {{int32_t(x0), int32_t(y0)}, {x1 - x0, y1 - y0}}});
       }
     };
     const uint32_t r0 = rel0 / opt, c0 = rel0 % opt, r1 = rel1 / opt, c1 = rel1 % opt;
@@ -337,9 +398,11 @@ RenderTarget* RenderTargetPool::DepthTwin(const RenderTarget& rt) {
   return it != depth_twins_.end() && it->second.get() != &rt ? it->second.get() : nullptr;
 }
 
-RenderTarget* RenderTargetPool::Create(VkCommandBuffer cmd, const RtKey& key, bool twin) {
-  // A twin is native while the pool's target is scaled.
-  const uint32_t rscale = twin ? kScaleOne : ScaleFor(key);
+RenderTarget* RenderTargetPool::Create(VkCommandBuffer cmd, const RtKey& key, bool twin,
+                                       bool work) {
+  // A depth twin is native while the pool's target is scaled; a work twin is
+  // scaled while the pool's target is native.
+  const uint32_t rscale = twin ? kScaleOne : work ? RenderScaleUnits() : ScaleFor(key);
   if (!key.pitch_px) {
     MANTRA_WARN_ONCE("render target with zero surface pitch");
     return nullptr;
@@ -401,7 +464,7 @@ RenderTarget* RenderTargetPool::Create(VkCommandBuffer cmd, const RtKey& key, bo
   VkClearValue zero = {};
   VkRect2D whole = {{0, 0}, {width, height}};
   RenderTarget* result = rt.get();
-  (twin ? depth_twins_ : targets_).emplace(key.Hash(), std::move(rt));
+  (twin ? depth_twins_ : work ? work_twins_ : targets_).emplace(key.Hash(), std::move(rt));
   ClearAttachment(cmd, *result, GetView(*result, result->image.format), whole, zero);
   return result;
 }

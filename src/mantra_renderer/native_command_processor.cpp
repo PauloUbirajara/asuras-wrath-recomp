@@ -1027,10 +1027,14 @@ mantra::RenderTarget* NativeCommandProcessor::GetColorTarget(
   // MANTRA_FULL_7E3_CONVERSIONS=1 converts everything.
   static const bool full_conversions = std::getenv("MANTRA_FULL_7E3_CONVERSIONS") != nullptr;
   if (!full_conversions) {
-    rect.height = std::min(rect.height, from->dirty_rows);
+    rect.height = std::min(rect.height, rt->full_sync ? std::max(from->dirty_rows,
+                                                                 from->written_rows)
+                                                      : from->dirty_rows);
   }
+  rt->full_sync = false;
   from->dirty_rows = 0;
   rt->dirty_rows = 0;
+  rt->written_rows = std::max(rt->written_rows, rect.height);
   if (!rect.height) {
     ++draw_stats_.float7e3_conversions_skipped;
     return rt;
@@ -1620,8 +1624,12 @@ bool NativeCommandProcessor::Resolve() {
           dest_address, std::max<uint32_t>(dest_pitch.copy_dest_pitch, rect.x + rect.width),
           std::max<uint32_t>(dest_pitch.copy_dest_height, rect.y + rect.height), dest_format,
           frame, false,
-          // A native-scale target (lookup tables) resolves texel for texel.
-          rt->image.rscale == mantra::kScaleOne ? mantra::kScaleOne : SurfaceScaleUnits());
+          // At the source's scale: a native-scale target (lookup tables, the
+          // presentation target) texel for texel, a scaled one without the
+          // cost of upscaling it (MANTRA_NATIVE_RESOLVES=1: the old way, every
+          // resolve native with the sharp HUD).
+          rt->image.rscale == mantra::kScaleOne || NativeResolves() ? SurfaceScaleUnits()
+                                                                    : rt->image.rscale);
       // The target the game presents from keeps the guest resolution (sharp
       // HUD); everything drawn before it may be scaled.
       if (last_frontbuffer_.address &&

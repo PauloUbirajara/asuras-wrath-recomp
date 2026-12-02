@@ -318,6 +318,7 @@ class NativeCommandProcessor : public CommandProcessor, private mantra::TextureC
   uint32_t last_color_rscale_ = 40;  // kScaleOne
   // Resolved surfaces: native with a native HUD (resolves upscale the scene).
   static uint32_t SurfaceScaleUnits();
+  static bool NativeResolves();
 
   struct GuestDrawStats {
     uint64_t drawn = 0;

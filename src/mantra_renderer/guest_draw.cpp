@@ -653,6 +653,14 @@ uint32_t NativeCommandProcessor::SurfaceScaleUnits() {
                                                                            : rscale;
 }
 
+bool NativeCommandProcessor::NativeResolves() {
+  static const bool on = [] {
+    const char* env = std::getenv("MANTRA_NATIVE_RESOLVES");
+    return env && *env == '1';
+  }();
+  return on;
+}
+
 // MANTRA_CLEARS_IN_PASS=0: deferred clears are applied in passes of their own
 // before a draw pass (the old way) instead of by it.
 bool NativeCommandProcessor::ClearsInPass() {

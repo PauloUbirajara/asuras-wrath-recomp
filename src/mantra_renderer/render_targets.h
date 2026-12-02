@@ -66,7 +66,15 @@ struct RenderTarget {
   // counterpart: written since the two were last made the same by a
   // conversion. Conversions copy only these rows.
   uint32_t dirty_rows = 0;
-  void NoteWritten(uint32_t bottom_row) { dirty_rows = std::max(dirty_rows, bottom_row); }
+  uint32_t written_rows = 0;  // the most rows ever written (full_sync copies these)
+  void NoteWritten(uint32_t bottom_row) {
+    dirty_rows = std::max(dirty_rows, bottom_row);
+    written_rows = std::max(written_rows, bottom_row);
+  }
+  // The next 7e3 <-> 32bpp conversion into it copies every row: it missed
+  // the writes made in its work twin (or the twin in it), so dirty_rows of
+  // the counterpart doesn't cover them.
+  bool full_sync = false;
 };
 
 struct ResolvedSurface {
@@ -152,8 +160,8 @@ class RenderTargetPool {
     if (rt.key.cls == RtClass::kDepth) return false;
     RtKey other_key = rt.key;
     other_key.cls = rt.key.cls == RtClass::kColor32 ? RtClass::kColor64 : RtClass::kColor32;
-    const auto it = targets_.find(other_key.Hash());
-    return it != targets_.end() && it->second->use_serial > rt.use_serial;
+    const RenderTarget* other = Current(other_key);
+    return other && other->use_serial > rt.use_serial;
   }
 
   // Clears `rect` (in pixels) of the render target, with the guest clear
@@ -199,6 +207,13 @@ class RenderTargetPool {
   // stays at the guest resolution; the rest uses the render scale.
   // MANTRA_NATIVE_HUD=0 scales everything.
   static bool NativeHud();
+  // Native HUD: the game also borrows the presentation target mid-frame as a
+  // 32bpp view of the 7e3 scene (Asura's Wrath's shadowed lights: a mask
+  // drawn over the reinterpreted bits, resolved, then the scene restored).
+  // That work runs in a scaled "work twin" instead of at full resolution,
+  // from a 7e3 -> 32bpp conversion until the 7e3 target is used again.
+  // MANTRA_HUD_WORK_TWIN=0 keeps it native.
+  static bool WorkTwins();
   // A target resolved to the frontbuffer: native from its next lookup on.
   void SetPresentation(const RtKey& key);
   // The existing depth target GetDepth(rscale 0) would return, without
@@ -221,7 +236,16 @@ class RenderTargetPool {
   bool inside_rendering_ = false;
   bool keep_clears_ = false;
   uint64_t clears_as_load_ = 0;  // deferred clears done as a pass's load op
-  RenderTarget* Create(VkCommandBuffer cmd, const RtKey& key, bool twin = false);
+  // `twin`: a native depth twin. `work`: a scaled work twin (WorkTwins).
+  RenderTarget* Create(VkCommandBuffer cmd, const RtKey& key, bool twin = false,
+                       bool work = false);
+  // The target at `key` accesses go to now: its work twin while one is in use.
+  const RenderTarget* Current(const RtKey& key) const;
+  RenderTarget* Current(const RtKey& key) {
+    return const_cast<RenderTarget*>(std::as_const(*this).Current(key));
+  }
+  // The work twin of `key`, made or remade at the render scale.
+  RenderTarget* WorkTwin(VkCommandBuffer cmd, const RtKey& key, uint64_t frame);
   void Destroy(RenderTarget& rt);
   void ClearAttachment(VkCommandBuffer cmd, RenderTarget& rt, VkImageView view,
                        const VkRect2D& rect, const VkClearValue& value,
@@ -235,6 +259,8 @@ class RenderTargetPool {
   uint64_t deferred_clears_ = 0, flushed_clears_ = 0;
   std::unordered_set<uint64_t> presentation_keys_;
   std::unordered_map<uint64_t, std::unique_ptr<RenderTarget>> depth_twins_;  // native scale
+  std::unordered_map<uint64_t, std::unique_ptr<RenderTarget>> work_twins_;   // render scale
+  std::unordered_set<uint64_t> on_work_twin_;  // keys whose accesses go to the work twin
   std::vector<std::pair<uint64_t, std::unique_ptr<RenderTarget>>> retired_;
 };
 

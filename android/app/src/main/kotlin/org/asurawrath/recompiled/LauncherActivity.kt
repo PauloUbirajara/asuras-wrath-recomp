@@ -2014,7 +2014,7 @@ open class LauncherActivity : AppCompatActivity() {
     // Switch -> launcher.cfg key, and the native launcher's default.
     private val switches = listOf(
         R.id.show_fps to "show_fps", R.id.skip_intro to "skip_intro", R.id.dlc_shaders to "dlc_shaders",
-        R.id.no_letterbox to "no_letterbox", R.id.native_video to "native_video",
+        R.id.no_letterbox to "no_letterbox", R.id.native_hud to "native_hud", R.id.native_video to "native_video",
         R.id.toasts to "toasts", R.id.detailed_logs to "detailed_logs", R.id.report_detailed_logs to "detailed_logs", R.id.log_files to "log_files", R.id.trace_picture to "trace_picture",
         // Effects (src/game/graphics_effects.h kGraphicsEffects: the same keys).
         R.id.fx_bloom to "fx_bloom", R.id.fx_depth_of_field to "fx_depth_of_field",
@@ -2033,7 +2033,7 @@ open class LauncherActivity : AppCompatActivity() {
     private fun turboSet(): Set<String> =
         (config["turbo"] ?: "").split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
     private val switchDefaults = mapOf(
-        "show_fps" to false, "skip_intro" to false, "no_letterbox" to false, "native_video" to true, "dlc_shaders" to false, "toasts" to true, "detailed_logs" to false, "log_files" to true, "trace_picture" to true,
+        "show_fps" to false, "skip_intro" to false, "no_letterbox" to false, "native_video" to true, "native_hud" to true, "dlc_shaders" to false, "toasts" to true, "detailed_logs" to false, "log_files" to true, "trace_picture" to true,
         "fx_bloom" to true, "fx_depth_of_field" to true, "fx_motion_blur" to true, "fx_radial_blur" to true,
         "fx_ambient_occlusion" to true, "fx_light_shafts" to true, "fx_lens_flares" to true,
         "fx_distortion" to true, "touch_show" to true, "touch_hide_with_pad" to true,
@@ -2430,6 +2430,7 @@ open class LauncherActivity : AppCompatActivity() {
             (start["gpu_driver"] ?: "") != (config["gpu_driver"] ?: "") ||
             start.bool("no_letterbox", false) != config.bool("no_letterbox", false) ||
             start.bool("native_video", true) != config.bool("native_video", true) ||
+            start.bool("native_hud", true) != config.bool("native_hud", true) ||
             start.withPrefix(ENV_PREFIX).toMap() != config.withPrefix(ENV_PREFIX).toMap() ||
             switches.any { (_, key) ->
                 key.startsWith("fx_") && start.bool(key, true) != config.bool(key, true)

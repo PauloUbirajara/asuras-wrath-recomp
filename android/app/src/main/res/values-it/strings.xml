@@ -145,6 +145,8 @@
     <string name="skip_intro_hint">Va direttamente alla schermata del titolo, senza l\'avviso di salvataggio automatico.</string>
     <string name="no_letterbox">Rimuovi le bande nere dai filmati</string>
     <string name="no_letterbox_hint">I filmati in tempo reale riempiono tutto lo schermo e mostrano ciò che le bande coprivano. I video pre-renderizzati mantengono le loro. Ha effetto al prossimo avvio del gioco.</string>
+    <string name="native_hud">HUD nitido con scala di rendering bassa</string>
+    <string name="native_hud_hint">Disegna l\'HUD a piena risoluzione quando la scala di rendering è sotto il 100%. Disattivato: meno leggibile, un po\' più veloce. Ha effetto al prossimo avvio del gioco.</string>
     <string name="native_video">Decodifica i filmati in modo nativo</string>
     <string name="native_video_hint">Più veloce del decoder del gioco, con la stessa immagine. Disattivalo se i filmati appaiono sbagliati. Ha effetto al prossimo avvio del gioco.</string>
     <string name="about_text">Il gioco Xbox 360, ricompilato per funzionare in modo nativo su Android. Serve la tua copia del gioco.\n\nIn gioco, Indietro apre il menu di gioco (comandi, impostazioni, esci).</string>

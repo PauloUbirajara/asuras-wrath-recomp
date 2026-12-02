@@ -395,6 +395,7 @@ bool LauncherSettings::Load(const std::filesystem::path& path) {
     else if (key == "skip_intro") skip_intro = on;
     else if (key == "no_letterbox") no_letterbox = on;
     else if (key == "native_video") native_video = on;
+    else if (key == "native_hud") native_hud = on;
     else if (key == "dlc_shaders") dlc_shaders = on;
     // Dynamic shadows was an effect before Shadow quality had Off.
     else if (key == "fx_shadows") {
@@ -497,6 +498,7 @@ std::string LauncherSettings::Serialize() const {
       << "\nhide_cursor=" << hide_cursor
       << "\nmute_background=" << mute_background << "\nskip_intro=" << skip_intro
       << "\nno_letterbox=" << no_letterbox << "\nnative_video=" << native_video
+      << "\nnative_hud=" << native_hud
       << "\ndlc_shaders=" << dlc_shaders
       << "\ndetailed_logs=" << detailed_logs << "\nlog_files=" << log_files;
   for (size_t e = 0; e < game::kGraphicsEffectCount; ++e) {
@@ -691,6 +693,12 @@ void ApplyEnvironment(const LauncherSettings& s) {
     platform::SetEnv(name.c_str(), value.c_str());
     REXLOG_INFO("Advanced settings: {}={}", name, value);
   }
+  // Enhancements > Sharp HUD, read when mantra starts. The shell's value and
+  // Settings > Advanced win.
+  static const bool native_hud_from_shell = std::getenv("MANTRA_NATIVE_HUD") != nullptr;
+  if (!native_hud_from_shell && !s.env.count("MANTRA_NATIVE_HUD")) {
+    platform::SetEnv("MANTRA_NATIVE_HUD", s.native_hud ? "1" : "0");
+  }
 }
 
 size_t ParseEnvText(const std::string& text, std::map<std::string, std::string>& env) {
@@ -772,7 +780,7 @@ bool NeedsRestart(const LauncherSettings& before, const LauncherSettings& after)
          (before.fullscreen && before.exclusive) != (after.fullscreen && after.exclusive) ||
          (before.aspect == AspectMode::kFill) != (after.aspect == AspectMode::kFill) ||
          before.no_letterbox != after.no_letterbox || before.native_video != after.native_video ||
-         !(before.graphics == after.graphics) || before.env != after.env;
+         before.native_hud != after.native_hud || !(before.graphics == after.graphics) || before.env != after.env;
 }
 
 void ApplyOrangeAccent(ImGuiStyle& imgui_style, rex::ui::Style& ui_style) {
@@ -4574,6 +4582,11 @@ void LauncherDialog::DrawSettings(float scale) {
   hint(T("In-game cutscenes fill the whole screen, showing what the bars covered. The "
          "pre-rendered movies keep theirs."));
 
+  restart_label(T("HUD"));
+  changed |= ImGui::Checkbox(T("Sharp HUD at low render scale"), &settings_.native_hud);
+  hint(T("Draws the HUD at full resolution when the render scale is below 100%. Off: harder to "
+         "read, a bit faster."));
+
   restart_label(T("Movies"));
   changed |= ImGui::Checkbox(T("Decode movies natively"), &settings_.native_video);
   hint(T("Faster than the game's own decoder, with the same picture. Turn it off if movies look "
@@ -4597,6 +4610,7 @@ void LauncherDialog::DrawSettings(float scale) {
     settings_.skip_intro = defaults.skip_intro;
     settings_.no_letterbox = defaults.no_letterbox;
     settings_.native_video = defaults.native_video;
+    settings_.native_hud = defaults.native_hud;
     settings_.hide_cursor = defaults.hide_cursor;
     settings_.mute_background = defaults.mute_background;
     changed = true;

@@ -145,6 +145,8 @@
     <string name="skip_intro_hint">Va directement à l\'écran titre, sans l\'avis de sauvegarde automatique.</string>
     <string name="no_letterbox">Retirer les bandes noires des cinématiques</string>
     <string name="no_letterbox_hint">Les cinématiques en temps réel remplissent tout l\'écran et montrent ce que les bandes cachaient. Les vidéos précalculées gardent les leurs. Prend effet au prochain lancement du jeu.</string>
+    <string name="native_hud">HUD net en faible échelle de rendu</string>
+    <string name="native_hud_hint">Affiche le HUD en pleine résolution quand l\'échelle de rendu est sous 100 %. Désactivé : moins lisible, un peu plus rapide. Prend effet au prochain lancement du jeu.</string>
     <string name="native_video">Décoder les films en natif</string>
     <string name="native_video_hint">Plus rapide que le décodeur du jeu, avec la même image. Désactivez-le si les films s\'affichent mal. Prend effet au prochain lancement du jeu.</string>
     <string name="about_text">Le jeu Xbox 360, recompilé pour tourner nativement sur Android. Il vous faut votre propre copie du jeu.\n\nEn jeu, Retour ouvre le menu en jeu (commandes, paramètres, quitter).</string>

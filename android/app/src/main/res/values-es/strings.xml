@@ -145,6 +145,8 @@
     <string name="skip_intro_hint">Va directamente a la pantalla de título, sin el aviso de autoguardado.</string>
     <string name="no_letterbox">Quitar las franjas negras de las cinemáticas</string>
     <string name="no_letterbox_hint">Las cinemáticas en tiempo real llenan toda la pantalla y muestran lo que tapaban las franjas. Los vídeos prerrenderizados mantienen las suyas. Se aplica la próxima vez que inicies el juego.</string>
+    <string name="native_hud">HUD nítido con escala de renderizado baja</string>
+    <string name="native_hud_hint">Dibuja el HUD a resolución completa cuando la escala de renderizado es menor del 100 %. Desactivado: se lee peor, va algo más rápido. Se aplica la próxima vez que inicies el juego.</string>
     <string name="native_video">Decodificar las películas de forma nativa</string>
     <string name="native_video_hint">Más rápido que el decodificador del juego, con la misma imagen. Desactívalo si las películas se ven mal. Se aplica la próxima vez que se inicie el juego.</string>
     <string name="about_text">El juego de Xbox 360, recompilado para funcionar de forma nativa en Android. Necesitas tu propia copia del juego.\n\nDurante el juego, Atrás abre el menú del juego (controles, ajustes, salir).</string>

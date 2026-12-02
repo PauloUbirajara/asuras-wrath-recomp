@@ -145,6 +145,8 @@
     <string name="skip_intro_hint">オートセーブの案内を出さずに、タイトル画面へ直接進みます。</string>
     <string name="no_letterbox">イベントシーンの黒いバーを消す</string>
     <string name="no_letterbox_hint">ゲーム中のイベントシーンが画面いっぱいに表示され、バーで隠れていた部分も見えます。プリレンダームービーのバーはそのままです。 次にゲームを起動したときに反映されます。</string>
+    <string name="native_hud">低い描画スケールでもHUDを鮮明に</string>
+    <string name="native_hud_hint">描画スケールが100%未満でもHUDをフル解像度で描きます。オフにすると読みにくくなりますが、少し速くなります。 次にゲームを起動したときに反映されます。</string>
     <string name="native_video">ムービーを高速にデコードする</string>
     <string name="native_video_hint">ゲーム本来のデコーダーより速く、映像は同じです。ムービーがおかしい場合はオフにしてください。次にゲームを起動したときに反映されます。</string>
     <string name="about_text">Xbox 360 のゲームを Android でネイティブに動くよう再コンパイルしたものです。ゲーム本体はご自分のものが必要です。\n\nゲーム中は、戻るでゲーム内メニュー（操作設定、設定、終了）が開きます。</string>

@@ -90,6 +90,7 @@ struct LauncherSettings {
   int fps_cap = 30;                          // frame rate limit, 30 = the game's, 0 = unlimited
   bool skip_intro = false;                   // skip the logos and the autosave notice at start
   bool no_letterbox = false;                 // realtime cutscenes without black bars (game/cutscene_bars.h)
+  bool native_hud = true;                    // HUD at full resolution below 1x render scale (MANTRA_NATIVE_HUD)
   bool native_video = true;                  // decode the Bink movies with FFmpeg (game/bink_native.h)
   bool dlc_shaders = false;                  // Game data > DLC: add a DLC's shaders to the cache once it's added
   game::GraphicsOptions graphics;            // Settings > Graphics: quality_<key>=, fx_<key>= (game/graphics_effects.h)

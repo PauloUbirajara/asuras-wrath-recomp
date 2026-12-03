@@ -84,6 +84,7 @@ set(ASURAWRATH_SOURCES
     src/ui/game_toast.cpp
     src/ui/controller_setup.cpp
     src/ui/dlc.cpp
+    src/ui/beside_launcher.cpp
     src/ui/zip_reader.cpp
     src/ui/launcher.cpp
     src/ui/launcher_text.cpp
@@ -206,6 +207,16 @@ endif()
 if(WIN32)
   # SHGetKnownFolderPath, ShellExecuteW, CommandLineToArgvW (platform_win.cpp).
   target_link_libraries(asura_wrath PRIVATE shell32 ole32)
+endif()
+
+# The single-file build's starter (tools/winpack): tools/package.sh --windows
+# appends the game's files to it.
+if(WIN32)
+  add_executable(asura_wrath_sfx WIN32 tools/winpack/sfx_stub.cpp src/res/asura_wrath.rc)
+  target_include_directories(asura_wrath_sfx PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/rexglue/thirdparty/stb)
+  target_link_libraries(asura_wrath_sfx PRIVATE shell32 ole32 user32)
+  set_target_properties(asura_wrath_sfx PROPERTIES CXX_STANDARD 20)
+  add_dependencies(asura_wrath asura_wrath_sfx)
 endif()
 
 # The project's own UI art (assets/), staged next to the executable.

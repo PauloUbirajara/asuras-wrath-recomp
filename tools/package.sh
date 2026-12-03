@@ -18,7 +18,8 @@
 #                                    on HEAD without its "v", else the commit)
 #   tools/package.sh --clean         delete earlier packages in out/package first
 #   tools/package.sh --windows       package the Windows build made on Linux
-#                                    (./build.sh --windows) as a .zip instead; on
+#                                    (./build.sh --windows) as a .zip and a
+#                                    single-file .exe instead; on
 #                                    x86-64 also the Windows ARM64 one
 #                                    (./build.sh --windows-arm64); --no-arm64 skips it
 #   tools/package.sh --windows-arm64 only the Windows ARM64 .zip
@@ -220,7 +221,15 @@ TXT
   rm -f "$ZIP"
   (cd "$WORK" && zip -qr9 "$ZIP" "$NAME")
   echo "[+] $ZIP ($(du -h "$ZIP" | cut -f1))"
-  (cd "$OUT" && sha256sum "$BASE.zip" > "$SUMS")
+  # The same files as one .exe (tools/winpack: unpacks itself on first start).
+  SFX="$OUT/$BASE.exe"
+  if [ -f "$BUILD_DIR/asura_wrath_sfx.exe" ]; then
+    python3 -I "$REPO_ROOT/tools/winpack/make_sfx.py" "$BUILD_DIR/asura_wrath_sfx.exe" "$STAGE" "$SFX"
+    (cd "$OUT" && sha256sum "$BASE.zip" "$BASE.exe" > "$SUMS")
+  else
+    echo "[!] No $BUILD_DIR/asura_wrath_sfx.exe: no single-file .exe (run $WIN_BUILD)" >&2
+    (cd "$OUT" && sha256sum "$BASE.zip" > "$SUMS")
+  fi
   echo "[+] $OUT/$SUMS"
   # --windows on x86-64: the ARM64 zip too, by a second run of this script.
   if ! $WIN_ARM64 && [ "$(uname -m)" = x86_64 ] && ! $NO_ARM64 && ! $BUILD_DIR_SET &&

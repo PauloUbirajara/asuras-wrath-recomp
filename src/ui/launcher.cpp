@@ -1,4 +1,5 @@
 #include "launcher.h"
+#include "beside_launcher.h"
 #include "report_bundle.h"
 
 #include <cctype>
@@ -1757,6 +1758,10 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
   if (playing_) return;
   LimitFrameRate(io);
   ApplyPicked();
+  if (!dlc_beside_checked_) {
+    dlc_beside_checked_ = true;
+    if (FreshInstall()) AddDlcBesideLauncher();  // first start only
+  }
   if (bool failed; game_.Running() && !game_.Poll(&failed)) {
     // The game may have changed settings (Esc in game), saves and
     // achievements.
@@ -5316,6 +5321,13 @@ bool LauncherDialog::InstallDlc(const std::filesystem::path& path, bool again) {
       return true;
     }
   }
+  StartDlcInstall(std::move(packages), std::move(folders), std::move(zips));
+  return true;
+}
+
+void LauncherDialog::StartDlcInstall(std::vector<std::filesystem::path> packages,
+                                     std::vector<std::filesystem::path> folders,
+                                     std::vector<std::filesystem::path> zips) {
   dlc_job_.Join();
   dlc_job_.progress.done = 0;
   dlc_job_.progress.total = 0;
@@ -5366,7 +5378,40 @@ bool LauncherDialog::InstallDlc(const std::filesystem::path& path, bool again) {
     dlc_job_.message = errors.empty() ? std::string(text) : std::string(text) + "\n" + errors;
     dlc_job_.state = errors.empty() ? DlcJob::kDone : DlcJob::kFailed;
   });
-  return true;
+}
+
+void LauncherDialog::AddDlcBesideLauncher() {
+  if (game_.Running() || OverGame() || dlc_job_.state == DlcJob::kRunning) return;
+  namespace fs = std::filesystem;
+  const fs::path files = platform::FilesDir();
+  std::error_code ec;
+  const fs::path installed = fs::weakly_canonical(DlcFolder(files), ec);
+  std::vector<fs::path> packages, folders, zips;
+  FindDlcPackages(platform::LauncherDir(), &packages, &folders, &zips, 3);
+  // Not the installed ones themselves (a Files folder kept there), nor
+  // what is added already.
+  auto keep_new = [&](std::vector<fs::path>& list, int kind) {
+    std::vector<fs::path> kept;
+    for (const fs::path& p : list) {
+      std::error_code pec;
+      const fs::path rel = fs::weakly_canonical(p, pec).lexically_relative(installed);
+      if (!installed.empty() && !rel.empty() && *rel.begin() != "..") continue;
+      const std::vector<fs::path> one{p}, none;
+      if (!AlreadyAddedDlcs(files, kind == 0 ? one : none, kind == 1 ? one : none,
+                            kind == 2 ? one : none).empty()) {
+        continue;
+      }
+      kept.push_back(p);
+    }
+    list = std::move(kept);
+  };
+  keep_new(packages, 0);
+  keep_new(folders, 1);
+  keep_new(zips, 2);
+  if (packages.empty() && folders.empty() && zips.empty()) return;
+  page_ = Page::kSaves;
+  saves_tab_request_ = kSavesDlc;
+  StartDlcInstall(std::move(packages), std::move(folders), std::move(zips));
 }
 
 // Game data > DLC: the add-ons, whether each is there, and adding them.

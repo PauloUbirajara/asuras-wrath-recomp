@@ -442,6 +442,13 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   bool StartDlcShaderUpdate();
   // `again`: the user confirmed adding again what is already added.
   bool InstallDlc(const std::filesystem::path& path, bool again = false);
+  // Installs these (found by FindDlcPackages) in the background.
+  void StartDlcInstall(std::vector<std::filesystem::path> packages,
+                       std::vector<std::filesystem::path> folders,
+                       std::vector<std::filesystem::path> zips);
+  // Add-ons kept next to the launcher and not added yet: added on start.
+  void AddDlcBesideLauncher();
+  bool dlc_beside_checked_ = false;
   // What InstallDlc found already added, waiting for Extract again / Cancel.
   std::filesystem::path dlc_pending_;
   std::vector<std::string> dlc_pending_names_;

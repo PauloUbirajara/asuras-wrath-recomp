@@ -30,6 +30,7 @@ tools/*
 !tools/*.java
 !tools/mantra_shadergen/
 !tools/xxx_unpack/
+!tools/winpack/
 !tools/*.sh
 !tools/*.cmake
 

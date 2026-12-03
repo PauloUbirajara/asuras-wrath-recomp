@@ -115,7 +115,14 @@ std::filesystem::path ExePath() {
   }
 }
 
-std::filesystem::path LauncherDir() { return ExePath().parent_path(); }
+std::filesystem::path LauncherDir() {
+  // The single-file build runs from an unpacked copy (tools/winpack);
+  // ASURA_APP_FILE is the file itself, as $APPIMAGE on Linux.
+  if (const wchar_t* file = _wgetenv(L"ASURA_APP_FILE"); file && *file) {
+    return std::filesystem::path(file).parent_path();
+  }
+  return ExePath().parent_path();
+}
 
 bool CanStartSelf() { return true; }
 

@@ -14,6 +14,7 @@
 #include <SDL3/SDL_joystick.h>
 #include <SDL3/SDL_stdinc.h>
 #include <SDL3/SDL_system.h>
+#include <SDL3/SDL_timer.h>
 
 #include <rex/cvar.h>
 #include <rex/logging.h>
@@ -214,12 +215,29 @@ bool SDLCALL AndroidSetupWatch(void*, SDL_Event* e) {
   return true;
 }
 
+// SDL on Android finds controllers only while events are pumped (it asks
+// Java for the input devices every 3 s, from the pump). With poll sentinels
+// off (src/ui/window_icon.cpp) the UI thread's SDL_WaitEvent really sleeps
+// until an event comes, so a controller connected after the start, or one
+// Android reported late, was never found. An empty event each second wakes
+// the wait for one pump.
+Uint32 SDLCALL WakeForControllers(void*, SDL_TimerID, Uint32 interval) {
+  static const Uint32 type = SDL_RegisterEvents(1);
+  if (type) {
+    SDL_Event e{};
+    e.type = type;
+    SDL_PushEvent(&e);
+  }
+  return interval;
+}
+
 }  // namespace
 
 void ApplyAndroidControllerSetup(const std::filesystem::path& file) {
   g_android_file = file;
   if (!g_android_watch) {
     g_android_watch = SDL_AddEventWatch(&AndroidSetupWatch, nullptr);
+    SDL_AddTimer(1000, &WakeForControllers, nullptr);
   }
   int count = 0;
   if (SDL_JoystickID* ids = SDL_GetJoysticks(&count)) {

@@ -230,10 +230,25 @@ struct ChildLimits {
 // own (nested jobs: Windows 8+) with a commit limit and a CPU-time limit:
 // without them one runaway DXC (it can reach 20+ GB) pages the whole machine.
 // The parent's wall-clock timeout (TranslateAll) stays the last backstop.
+// Address space this process already has: Android's allocator (Scudo)
+// reserves ~8 GiB of it at start, before any memory is used.
+uint64_t AddressSpaceInUse() {
+#ifdef __linux__
+  std::ifstream status("/proc/self/status");
+  for (std::string line; std::getline(status, line);) {
+    if (line.rfind("VmSize:", 0) == 0) return std::strtoull(line.c_str() + 7, nullptr, 10) << 10;
+  }
+#endif
+  return 0;
+}
+
 void ApplyChildLimits(const ChildLimits& limits) {
 #ifndef _WIN32
   if (limits.mem_mb) {
-    const rlim_t bytes = rlim_t(limits.mem_mb) << 20;
+    // On top of what is already mapped: a flat 6 GiB was below Scudo's
+    // reservation on Android, so every allocation failed and every worker
+    // died (a cache of only failed shaders: black draws).
+    const rlim_t bytes = rlim_t(AddressSpaceInUse()) + (rlim_t(limits.mem_mb) << 20);
     const rlimit as{bytes, bytes};
     setrlimit(RLIMIT_AS, &as);
   }
@@ -302,6 +317,11 @@ int RunWorker(const fs::path& work, const std::string& index, uint64_t exact_has
   return 0;
 }
 
+// Set when the workers can't do anything (none of the first ones translated,
+// or one couldn't start): the build ends without writing a cache.
+bool g_workers_broken = false;
+constexpr size_t kBrokenAfter = 64;
+
 // `checkpoint` runs every 30 s or more and when stopped (saving the progress);
 // `base` shaders were done before (a resumed build), for the progress lines.
 // Returns false when stopped.
@@ -323,7 +343,8 @@ bool TranslateAll(std::vector<Shader*>& shaders, const fs::path& work, const fs:
     Clock::time_point started;
   };
   std::vector<Running> running;
-  size_t next = 0, done = 0;
+  size_t next = 0, done = 0, translated = 0;
+  std::string last_failure;
   auto collect = [&](size_t index, const asura::platform::ExitStatus& status, bool timed_out) {
     Shader& s = *shaders[index];
     s.attempted = true;
@@ -342,6 +363,8 @@ bool TranslateAll(std::vector<Shader*>& shaders, const fs::path& work, const fs:
                   : status.code == 3     ? "vertex inputs not matched"
                   : status.code == 4     ? "DXC failed"
                                          : "translation failed");
+      last_failure = timed_out ? "timed out" : killed ? killed : !status.normal ? "killed"
+                     : "exit code " + std::to_string(status.code);
     }
     if (status.Ok() && fs::exists(ok)) {
       auto bytes = ReadFile(ok);
@@ -359,6 +382,7 @@ bool TranslateAll(std::vector<Shader*>& shaders, const fs::path& work, const fs:
       }
       s.spirv = ReadFile(work / (std::to_string(index) + ".spv"));
       s.translated = !s.spirv.empty();
+      translated += s.translated;
     }
     std::error_code ec;
     fs::remove(work / (std::to_string(index) + ".container"), ec);
@@ -404,7 +428,12 @@ bool TranslateAll(std::vector<Shader*>& shaders, const fs::path& work, const fs:
       auto process = std::make_unique<asura::platform::Process>();
       std::string error;
       if (!process->Start(exe, args, /*capture_output=*/false, &error)) {
-        std::fprintf(stderr, "cannot start a worker: %s\n", error.c_str());
+        std::fprintf(stderr, "cannot start a worker (%s): %s\n", exe.string().c_str(), error.c_str());
+        for (Running& r : running) {
+          r.process->Kill();
+          r.process->Wait();
+        }
+        g_workers_broken = true;
         return true;
       }
       running.push_back({std::move(process), next++, Clock::now()});
@@ -426,6 +455,18 @@ bool TranslateAll(std::vector<Shader*>& shaders, const fs::path& work, const fs:
       collect(r.index, *status, timed_out);
       running.erase(running.begin() + std::ptrdiff_t(i));
       any = true;
+    }
+    // Some shaders fail anyway, never all of the first ones: the workers
+    // themselves are broken here. A cache of failures would draw black.
+    if (done >= kBrokenAfter && translated == 0) {
+      std::fprintf(stderr, "none of the first %zu shaders translated (last: %s): stopping\n", done,
+                   last_failure.c_str());
+      for (Running& r : running) {
+        r.process->Kill();
+        r.process->Wait();
+      }
+      g_workers_broken = true;
+      return true;
     }
     if (!any) std::this_thread::sleep_for(std::chrono::milliseconds(2));
   }
@@ -532,6 +573,15 @@ int ReadExistingCache(const fs::path& path, std::map<uint64_t, Shader>& shaders)
   const size_t entries_at = sizeof(CacheHeader);
   const size_t blobs_at = entries_at + size_t(header.entry_count) * sizeof(CacheEntry);
   if (blobs_at > data.size()) return -1;
+  // Only failures: built by broken workers (Android's before the address
+  // space fix), not by the translator. Translate everything again.
+  bool any_translated = false;
+  for (uint32_t i = 0; i < header.entry_count && !any_translated; ++i) {
+    CacheEntry e;
+    std::memcpy(&e, data.data() + entries_at + size_t(i) * sizeof(CacheEntry), sizeof(e));
+    any_translated = (e.flags & kEntryFailed) == 0;
+  }
+  if (header.entry_count && !any_translated) return -1;
   const size_t blob_size = data.size() - blobs_at;
   int taken = 0;
   for (uint32_t i = 0; i < header.entry_count; ++i) {
@@ -1027,7 +1077,7 @@ int main(int argc, char** argv) {
   if (update) {
     const int taken = ReadExistingCache(out, shaders);
     if (taken < 0) {
-      std::printf("update: %s can't be reused (missing or another version), translating all\n",
+      std::printf("update: %s can't be reused (missing, another version or only failures), translating all\n",
                   out.string().c_str());
     } else {
       std::printf("update: %d shaders from the existing cache, %zu new\n", taken,
@@ -1078,10 +1128,15 @@ int main(int argc, char** argv) {
     }
   };
   const bool finished = TranslateAll(list, work, hlsl_dir, jobs, limits, resumed, checkpoint);
-  if (keep_work) {
+  if (keep_work || g_workers_broken) {
     std::printf("kept %s\n", work.string().c_str());
   } else {
     fs::remove_all(work);
+  }
+  if (g_workers_broken) {
+    std::fprintf(stderr, "the shader workers failed: no cache written (worker logs in %s)\n",
+                 work.string().c_str());
+    return 1;
   }
   if (!finished) {
     size_t tried = 0;

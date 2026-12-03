@@ -18,6 +18,9 @@
 #include <thread>
 
 #include <xxhash.h>
+#if defined(__ANDROID__)
+#include <unistd.h>
+#endif
 
 #include <rex/graphics/pipeline/texture/conversion.h>
 #include <rex/graphics/pipeline/texture/info.h>
@@ -417,15 +420,22 @@ bool TextureCache::Initialize(const rex::ui::vulkan::VulkanDevice* device, Buffe
   resolved_ = resolved;
   {
 #if defined(__ANDROID__)
-    uint64_t budget_mb = 256;  // BC is usually decoded to RGBA8 there (4-8x larger)
+    // BC is often decoded to RGBA8 there (4-8x larger), so the budget follows
+    // the phone's RAM: 256 MB thrashed big scenes on 12 GB phones.
+    const long pages = sysconf(_SC_PHYS_PAGES), page_size = sysconf(_SC_PAGE_SIZE);
+    const uint64_t ram = pages > 0 && page_size > 0 ? uint64_t(pages) * uint64_t(page_size) : 0;
+    uint64_t budget_mb = ram >= (15ull << 29) ? 1024 : ram >= (11ull << 29) ? 512 : 256;
+    std::string source = ram ? fmt::format("{:.1f} GiB RAM", ram / 1073741824.0) : "RAM unknown";
 #else
     uint64_t budget_mb = 1024;
+    std::string source = "default";
 #endif
     if (const char* env = std::getenv("MANTRA_TEXTURE_BUDGET_MB"); env && *env) {
       budget_mb = std::max<uint64_t>(std::strtoull(env, nullptr, 10), 16);
+      source = "MANTRA_TEXTURE_BUDGET_MB";
     }
     budget_ = budget_mb << 20;
-    MANTRA_INFO("textures: {} MB cache budget", budget_mb);
+    MANTRA_INFO("textures: {} MB cache budget ({})", budget_mb, source);
   }
   // Not in the SDK's device function table.
   cmd_copy_image_ = reinterpret_cast<PFN_vkCmdCopyImage>(

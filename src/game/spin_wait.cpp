@@ -1,8 +1,10 @@
-// The game's D3D spin-wait step (sub_8299ECB8): every loop that waits for the
-// GPU (a query's result, a fence) calls it once per turn, and it returns 1 to
-// keep waiting (0 after 5 s without progress: a GPU hang). On the 360 its
-// db16cyc instructions pause the hardware thread; recompiled they are no-ops,
-// so the waiting thread spins a CPU core flat out. On a phone that core is
+// The game's GPU waits: D3D's spin-wait step (sub_8299ECB8), called once per
+// turn by the device's fence waits, returns 1 to keep waiting (0 after 5 s
+// without progress: a GPU hang); on the 360 its db16cyc instructions pause
+// the hardware thread, recompiled they are no-ops. And the render thread's
+// query wait (sub_828D1480) calls the query's GetData (sub_8299FAE8, 1 while
+// the GPU hasn't reached it) back to back with no pause at all. Either way
+// the waiting thread spins a CPU core flat out. On a phone that core is
 // one of the two fast ones the game threads need, and the heat throttles
 // the rest.
 //
@@ -29,15 +31,9 @@ bool BackOff() {
   return on;
 }
 
-}  // namespace
-
-extern "C" void __imp__sub_8299ECB8(PPCContext& ctx, uint8_t* base);
-extern "C" REX_FUNC(sub_8299ECB8) {
-  __imp__sub_8299ECB8(ctx, base);
-  if (!BackOff() || ctx.r3.u32 != 1) {
-    return;
-  }
-  // One wait is a run of calls on this thread less than 1 ms apart.
+// One turn of a wait that goes on. One wait is a run of turns on this thread
+// less than 1 ms apart (a one-off poll never gets past the first yield).
+void WaitTurn() {
   using Clock = std::chrono::steady_clock;
   thread_local Clock::time_point last;
   thread_local uint32_t turns = 0;
@@ -49,4 +45,23 @@ extern "C" REX_FUNC(sub_8299ECB8) {
     std::this_thread::sleep_for(std::chrono::microseconds(100));
   }
   last = Clock::now();
+}
+
+}  // namespace
+
+extern "C" void __imp__sub_8299ECB8(PPCContext& ctx, uint8_t* base);
+extern "C" REX_FUNC(sub_8299ECB8) {
+  __imp__sub_8299ECB8(ctx, base);
+  if (BackOff() && ctx.r3.u32 == 1) {
+    WaitTurn();
+  }
+}
+
+// GetData returns S_FALSE (1) while the query is pending.
+extern "C" void __imp__sub_8299FAE8(PPCContext& ctx, uint8_t* base);
+extern "C" REX_FUNC(sub_8299FAE8) {
+  __imp__sub_8299FAE8(ctx, base);
+  if (BackOff() && ctx.r3.u32 == 1) {
+    WaitTurn();
+  }
 }

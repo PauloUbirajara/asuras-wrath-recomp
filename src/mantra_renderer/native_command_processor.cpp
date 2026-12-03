@@ -1339,7 +1339,8 @@ bool NativeCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, uint32_t 
         [&](uint32_t start, uint32_t length) {
           lo = std::min(lo, start);
           hi = std::max(hi, start + length);
-        });
+        },
+        &texture_cache_.workers());
     if (hi > lo) buffer_cache_.NotifyGpuWrite(lo, hi - lo);
     if (TracingThisFrame()) {
       MANTRA_FRAME_TRACE("memexport vs {:016X} n {} ran {} wrote {:08X}..{:08X}",

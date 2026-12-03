@@ -29,6 +29,13 @@ const bool kHints = [] {
   // whole core on joystick polls and clock reads. Nothing here needs them
   // (they only mark the end of an SDL_PollEvent round).
   SDL_SetHint(SDL_HINT_POLL_SENTINEL, "0");
+  // Controllers through Android's own input (InputDevice), never SDL's HIDAPI
+  // drivers: HIDAPI claims 8BitDo, Xbox, PlayStation and Switch pads on USB
+  // or a 2.4 GHz receiver, which makes SDL's Android driver skip them, and
+  // then can't open them without a USB permission it never gets, so the pad
+  // was never seen. Controls › Controller setup also numbers buttons and axes
+  // as the Android driver does (SdlPad.kt).
+  SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI, "0");
 #endif
   return true;
 }();

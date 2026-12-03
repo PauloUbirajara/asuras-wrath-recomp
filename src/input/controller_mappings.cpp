@@ -211,7 +211,11 @@ void ApplyAndroidSetupTo(SDL_JoystickID id) {
 }
 
 bool SDLCALL AndroidSetupWatch(void*, SDL_Event* e) {
-  if (e->type == SDL_EVENT_JOYSTICK_ADDED) ApplyAndroidSetupTo(e->jdevice.which);
+  if (e->type == SDL_EVENT_JOYSTICK_ADDED) {
+    const char* name = SDL_GetJoystickNameForID(e->jdevice.which);
+    REXLOG_INFO("Controllers: SDL added \"{}\"", name ? name : "?");
+    ApplyAndroidSetupTo(e->jdevice.which);
+  }
   return true;
 }
 
@@ -222,6 +226,22 @@ bool SDLCALL AndroidSetupWatch(void*, SDL_Event* e) {
 // Android reported late, was never found. An empty event each second wakes
 // the wait for one pump.
 Uint32 SDLCALL WakeForControllers(void*, SDL_TimerID, Uint32 interval) {
+  // Once, 10 s in: what SDL has by then, for the log.
+  static int ticks = 0;
+  if (++ticks == 10) {
+    int count = 0;
+    std::string names;
+    if (SDL_JoystickID* ids = SDL_GetJoysticks(&count)) {
+      for (int i = 0; i < count; ++i) {
+        const char* name = SDL_GetJoystickNameForID(ids[i]);
+        names += fmt::format("{}\"{}\" {:04x}:{:04x}{}", i ? "; " : "", name ? name : "?",
+                             SDL_GetJoystickVendorForID(ids[i]), SDL_GetJoystickProductForID(ids[i]),
+                             SDL_IsGamepad(ids[i]) ? " gamepad" : "");
+      }
+      SDL_free(ids);
+    }
+    REXLOG_INFO("Controllers: SDL has {} joystick(s) after 10 s: {}", count, names);
+  }
   static const Uint32 type = SDL_RegisterEvents(1);
   if (type) {
     SDL_Event e{};
@@ -238,6 +258,8 @@ void ApplyAndroidControllerSetup(const std::filesystem::path& file) {
   if (!g_android_watch) {
     g_android_watch = SDL_AddEventWatch(&AndroidSetupWatch, nullptr);
     SDL_AddTimer(1000, &WakeForControllers, nullptr);
+    const char* devices = std::getenv("ASURA_ANDROID_INPUT_DEVICES");
+    REXLOG_INFO("Controllers: Android input devices: {}", devices && *devices ? devices : "(none)");
   }
   int count = 0;
   if (SDL_JoystickID* ids = SDL_GetJoysticks(&count)) {

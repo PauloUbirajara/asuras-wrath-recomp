@@ -29,6 +29,13 @@ class GameActivity : SDLActivity() {
         // left in: none from an earlier one (nor older builds' notes).
         for (note in listOf(".toast_example", ".open_game_menu", ".open_controller_setup")) File(folders.root, note).delete()
         current = this
+        // For the game's log (src/input/controller_mappings.cpp): the input
+        // devices Android has, to tell a pad Android doesn't report as one
+        // from one SDL doesn't take.
+        try {
+            android.system.Os.setenv("ASURA_ANDROID_INPUT_DEVICES", describeInputDevices(), true)
+        } catch (e: Exception) {
+        }
         super.onCreate(savedInstanceState)
         // The touch controls over the game's surface (Controls › Touch controls).
         touch = TouchControlsView(this).also {
@@ -38,6 +45,17 @@ class GameActivity : SDLActivity() {
     }
 
     private var touch: TouchControlsView? = null
+
+    private fun describeInputDevices(): String =
+        InputDevice.getDeviceIds().toList().mapNotNull { InputDevice.getDevice(it) }.joinToString("; ") { d ->
+            val gamepad = d.sources and InputDevice.SOURCE_GAMEPAD == InputDevice.SOURCE_GAMEPAD
+            val joystick = d.sources and InputDevice.SOURCE_JOYSTICK == InputDevice.SOURCE_JOYSTICK
+            "\"${d.name}\" %04x:%04x sources=0x%08x%s%s%s axes=%d".format(
+                d.vendorId, d.productId, d.sources,
+                if (gamepad) " gamepad" else "", if (joystick) " joystick" else "",
+                if (d.isVirtual) " virtual" else "", d.motionRanges.size,
+            )
+        }
 
     /**
      * SDL picks the orientation when the window is made: a resizable window

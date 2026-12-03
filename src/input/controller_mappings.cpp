@@ -171,7 +171,7 @@ void HintGuessedLayout(SDL_JoystickID id, const std::string& name) {
   }
   REXLOG_INFO("Controller setup: {} has no known layout, so its buttons are guessed", name);
 #ifdef __ANDROID__
-  const std::string message = std::string(name.empty() ? "Controller" : name) + ": " +
+  const std::string message = std::string(name.empty() ? asura::ui::T("Controller") : name) + ": " +
                               asura::ui::T("buttons wrong? Map them in Controls > Controller setup.");
   SDL_ShowAndroidToast(message.c_str(), 1, -1, 0, 0);
 #endif

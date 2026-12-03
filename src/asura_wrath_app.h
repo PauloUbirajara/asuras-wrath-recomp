@@ -182,6 +182,9 @@ class AsuraWrathApp : public rex::ReXApp {
     // game itself runs at 30 fps, so vsync costs nothing.
     asura::ui::ApplyLauncherDefaults(launcher_settings_);
     startup_settings_ = launcher_settings_;
+    // The language of text the game shows itself (Android has no ImGui
+    // launcher to set it): the controller setup hint, the trace note.
+    asura::ui::SetLauncherLanguage(launcher_settings_.language);
 #ifdef __ANDROID__
     // Settings > GPU driver (Android: a custom one: before the GPU is set up).
     asura::platform::LoadCustomGpuDriver(launcher_settings_.gpu_driver);
@@ -693,6 +696,7 @@ class AsuraWrathApp : public rex::ReXApp {
     if (s.Load(launcher_settings_path_)) {
       launcher_settings_ = s;
       asura::ui::ApplyLiveSettings(s);
+      asura::ui::SetLauncherLanguage(s.language);
       UpdateFpsCounter();
     }
     asura::input::ApplyAndroidControllerSetup(AndroidControllerSetupFile());

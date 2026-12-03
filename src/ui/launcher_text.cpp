@@ -1138,6 +1138,7 @@ constexpr Entry kEntries[] = {
     {"Added %d.", "%d 件追加しました。", "%d hinzugefügt.", "%d ajouté(s).", "%d añadido(s).", "%d aggiunto/i."},
     {"Close the game before adding downloadable content.", "ダウンロードコンテンツを追加する前にゲームを終了してください。", "Schließe das Spiel, bevor du Zusatzinhalte hinzufügst.", "Fermez le jeu avant d'ajouter du contenu téléchargeable.", "Cierra el juego antes de añadir contenido descargable.", "Chiudi il gioco prima di aggiungere contenuti scaricabili."},
     {"No downloadable content for this game there: ", "このゲームのダウンロードコンテンツがありません: ", "Dort sind keine Zusatzinhalte für dieses Spiel: ", "Aucun contenu téléchargeable pour ce jeu ici : ", "No hay contenido descargable para este juego ahí: ", "Nessun contenuto scaricabile per questo gioco lì: "},
+    {"buttons wrong? Map them in Controls > Controller setup.", "ボタンの割り当てが違う？ 操作設定 > コントローラー設定 で設定してください。", "Tasten falsch? Belege sie unter Steuerung > Controller einrichten.", "Boutons incorrects ? Assignez-les dans Commandes > Configurer la manette.", "¿Botones cambiados? Asígnalos en Controles > Configurar el mando.", "Tasti sbagliati? Assegnali in Comandi > Configura il controller."},
 };
 
 // Português (Brasil) (language=9, the fan translation: translation.h), by the
@@ -1688,6 +1689,7 @@ constexpr std::pair<const char*, const char*> kPortugueseBrazil[] = {
     {"Added %d.", "%d adicionado(s)."},
     {"Close the game before adding downloadable content.", "Feche o jogo antes de adicionar conteúdo para download."},
     {"No downloadable content for this game there: ", "Nenhum conteúdo para download deste jogo aí: "},
+    {"buttons wrong? Map them in Controls > Controller setup.", "botões errados? Mapeie-os em Controles > Configuração do controle."},
 };
 
 // Русский (language=12, the fan translation: translation.h), by the English
@@ -2175,6 +2177,7 @@ constexpr std::pair<const char*, const char*> kRussian[] = {
     {"Added %d.", "Добавлено: %d."},
     {"Close the game before adding downloadable content.", "Закройте игру, прежде чем добавлять загружаемый контент."},
     {"No downloadable content for this game there: ", "Там нет загружаемого контента для этой игры: "},
+    {"buttons wrong? Map them in Controls > Controller setup.", "кнопки не те? Назначьте их в Управление > Настройка контроллера."},
 };
 
 std::atomic<uint32_t> g_language{1};

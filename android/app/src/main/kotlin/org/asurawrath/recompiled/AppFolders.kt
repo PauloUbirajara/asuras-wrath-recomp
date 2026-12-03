@@ -82,10 +82,12 @@ class AppFolders(private val context: Context) {
         }
     }
 
-    // The APK's assets/ui, assets/translations and assets/buttons (the repo's
-    // assets/ folder) as files, once per install: the fan translations' game
-    // files take the place of the game's own (src/game/translation.cpp), the
-    // PS3 QTE prompts the Xbox ones (src/game/button_prompts.cpp).
+    // The APK's assets/ui, assets/translations, assets/buttons and
+    // assets/controllers (the repo's assets/ folder) as files, once per
+    // install: the fan translations' game files take the place of the game's
+    // own (src/game/translation.cpp), the PS3 QTE prompts the Xbox ones
+    // (src/game/button_prompts.cpp), the controller database feeds SDL
+    // (src/input/controller_mappings.cpp).
     private fun unpackAssets() {
         val stamp = File(root, "assets/.installed")
         val version = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime.toString()
@@ -96,6 +98,7 @@ class AppFolders(private val context: Context) {
             copyAssetDir("translations", File(root, "assets/translations"))
             File(root, "assets/buttons").deleteRecursively()
             copyAssetDir("buttons", File(root, "assets/buttons"))
+            copyAssetDir("controllers", File(root, "assets/controllers"))
             stamp.writeText(version)
         } catch (e: Exception) {
             Log.e(TAG, "unpacking the assets failed", e)

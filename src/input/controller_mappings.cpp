@@ -4,14 +4,22 @@
 #include <cstdlib>
 #include <fstream>
 #include <mutex>
+#include <set>
+#include <string_view>
 #include <vector>
 
 #include <SDL3/SDL_gamepad.h>
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_joystick.h>
+#include <SDL3/SDL_stdinc.h>
+#include <SDL3/SDL_system.h>
 
+#include <rex/cvar.h>
 #include <rex/logging.h>
+
+#include "../platform/platform.h"
+#include "../ui/launcher_text.h"
 
 namespace asura::input {
 namespace {
@@ -50,12 +58,40 @@ bool IsModel(const std::string& line, const std::string& guid) {
          line[guid.size()] == ',';
 }
 
+// SDL reads one mappings file when its gamepad subsystem starts: the community
+// database (assets/controllers) first, then the player's own Setup lines, so
+// those win for the same controller. Without the database, the player's file.
+std::filesystem::path MergeWithDatabase(const std::filesystem::path& user) {
+  const auto db = platform::ExePath().parent_path() / "assets" / "controllers" /
+                  "gamecontrollerdb.txt";
+  std::error_code ec;
+  if (!std::filesystem::is_regular_file(db, ec)) return user;
+  const auto merged = user.parent_path() / ".controller_mappings_merged.txt";
+  std::filesystem::create_directories(merged.parent_path(), ec);
+  std::ofstream out(merged, std::ios::trunc);
+  for (const auto& source : {db, user}) {
+    std::ifstream in(source);
+    for (std::string line; std::getline(in, line);) out << line << '\n';
+  }
+  if (!out) {
+    REXLOG_WARN("Controller mappings: cannot write {}", merged.string());
+    return user;
+  }
+  return merged;
+}
+
 }  // namespace
 
 void SetControllerMappingsFile(const std::filesystem::path& file) {
   std::lock_guard lock(g_mutex);
   g_file = file;
-  SDL_SetHint(SDL_HINT_GAMECONTROLLERCONFIG_FILE, file.string().c_str());
+  const auto merged = MergeWithDatabase(file);
+  SDL_SetHint(SDL_HINT_GAMECONTROLLERCONFIG_FILE, merged.string().c_str());
+  // The SDK's own file (default "gamecontrollerdb.txt", relative to the working
+  // directory) would load after these and replace the player's mappings.
+  if (rex::cvar::GetFlagSource("hid_mappings_file") == rex::cvar::Source::kDefault) {
+    rex::cvar::SetFlagByName("hid_mappings_file", "");
+  }
 }
 
 std::filesystem::path ControllerMappingsFile() {
@@ -115,8 +151,34 @@ std::string Trimmed(std::string text) {
   return first == std::string::npos ? std::string() : text.substr(first, last - first + 1);
 }
 
+// A pad SDL doesn't know gets a layout guessed from Android's key codes (SDL
+// names that mapping "*"). Cheap pads share USB ids and often send the wrong
+// codes, so their buttons come out swapped: point the player to the setup.
+void HintGuessedLayout(SDL_JoystickID id, const std::string& name) {
+  char* mapping = SDL_GetGamepadMappingForID(id);
+  if (!mapping) return;
+  const std::string_view text = mapping;
+  const size_t comma = text.find(',');
+  const bool guessed = comma != std::string_view::npos && text.substr(comma + 1, 2) == "*,";
+  SDL_free(mapping);
+  if (!guessed) return;
+  {
+    // Once per connection, not on every resume; the watch runs on Android's UI thread.
+    static std::mutex mutex;
+    static std::set<SDL_JoystickID> hinted;
+    std::lock_guard lock(mutex);
+    if (!hinted.insert(id).second) return;
+  }
+  REXLOG_INFO("Controller setup: {} has no known layout, so its buttons are guessed", name);
+#ifdef __ANDROID__
+  const std::string message = std::string(name.empty() ? "Controller" : name) + ": " +
+                              asura::ui::T("buttons wrong? Map them in Controls > Controller setup.");
+  SDL_ShowAndroidToast(message.c_str(), 1, -1, 0, 0);
+#endif
+}
+
 // The setup line for this controller: by vendor and product, else (no
-// USB ids) by name.
+// USB ids) by name. None: a hint if SDL only guessed its layout.
 void ApplyAndroidSetupTo(SDL_JoystickID id) {
   const int vendor = SDL_GetJoystickVendorForID(id);
   const int product = SDL_GetJoystickProductForID(id);
@@ -144,6 +206,7 @@ void ApplyAndroidSetupTo(SDL_JoystickID id) {
     }
     return;
   }
+  HintGuessedLayout(id, name);
 }
 
 bool SDLCALL AndroidSetupWatch(void*, SDL_Event* e) {

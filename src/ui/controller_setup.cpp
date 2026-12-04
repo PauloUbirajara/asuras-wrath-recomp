@@ -39,6 +39,10 @@ constexpr PsStep kPsSteps[] = {
     {"Triangle", "Press Triangle (the top face button)"},
     {"L1", nullptr}, {"R1", nullptr}, {"L2", nullptr}, {"R2", nullptr},
     {"Select", nullptr}, {nullptr, nullptr}, {"L3", nullptr}, {"R3", nullptr},
+    {nullptr, nullptr}, {nullptr, nullptr}, {nullptr, nullptr}, {nullptr, nullptr},
+    {nullptr, nullptr}, {nullptr, nullptr}, {nullptr, nullptr}, {nullptr, nullptr},
+    {nullptr, nullptr}, {nullptr, nullptr}, {nullptr, nullptr}, {nullptr, nullptr},
+    {"PS", "Press the PS button"},
 };
 
 constexpr Step kStepList[] = {
@@ -66,6 +70,8 @@ constexpr Step kStepList[] = {
     {"+righty", "Right stick down", "Push the right stick down", Kind::kStick},
     {"-rightx", "Right stick left", "Push the right stick left", Kind::kStick},
     {"+rightx", "Right stick right", "Push the right stick right", Kind::kStick},
+    // Last: the game has no use for it (Controls > Controller > Menu button can).
+    {"guide", "Guide", "Press Guide (the Xbox, PS or Home button)", Kind::kButton},
 };
 static_assert(std::size(kStepList) == ControllerSetup::kSteps);
 

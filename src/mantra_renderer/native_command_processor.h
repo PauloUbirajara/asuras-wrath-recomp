@@ -237,6 +237,7 @@ class NativeCommandProcessor : public CommandProcessor, private mantra::TextureC
                             GeometryUpload& upload, uint32_t& spec_constants);
   // Begins (or keeps) dynamic rendering into this draw's render targets.
   // Returns false if no target could be bound.
+  static bool ClearsInPass();
   bool BeginDrawRendering(VkCommandBuffer cmd, uint32_t color_mask, bool use_depth,
                           mantra::PipelineKey& key, VkRect2D& render_area);
   // Ends the open dynamic rendering, if any; required before any other
@@ -317,6 +318,7 @@ class NativeCommandProcessor : public CommandProcessor, private mantra::TextureC
   uint32_t last_color_rscale_ = 40;  // kScaleOne
   // Resolved surfaces: native with a native HUD (resolves upscale the scene).
   static uint32_t SurfaceScaleUnits();
+  static bool NativeResolves();
 
   struct GuestDrawStats {
     uint64_t drawn = 0;

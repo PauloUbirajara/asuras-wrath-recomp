@@ -33,10 +33,17 @@ struct PassFormats {
 struct PassAttachment {
   VkImageView view = VK_NULL_HANDLE;  // VK_NULL_HANDLE: unused slot
   VkImageLayout layout = VK_IMAGE_LAYOUT_UNDEFINED;  // the image's layout throughout the pass
+  // LOAD, or CLEAR to `clear` over the pass's area: a pending clear that
+  // covers it (no read of the old contents: on tiled GPUs, Mali, the load
+  // of a whole attachment from memory is skipped). Stencil separately.
+  VkAttachmentLoadOp load = VK_ATTACHMENT_LOAD_OP_LOAD;
+  VkAttachmentLoadOp stencil_load = VK_ATTACHMENT_LOAD_OP_LOAD;
+  VkClearValue clear = {};
 };
 
-// One pass: attachments are loaded and stored (mantra keeps EDRAM contents in
-// them across passes), already in `layout` (the caller transitions them).
+// One pass: attachments are loaded (or cleared, see PassAttachment) and
+// stored (mantra keeps EDRAM contents in them across passes), already in
+// `layout` (the caller transitions them).
 struct PassBegin {
   PassFormats formats;
   PassAttachment color[kMaxPassColors];

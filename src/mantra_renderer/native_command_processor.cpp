@@ -562,12 +562,14 @@ void NativeCommandProcessor::ReportGpuProfile(double frames) {
   busy -= kind(GpuMarkKind::kStart);
   MANTRA_INFO("gpu profile: {:.1f} ms busy per frame: passes {:.1f} (draws {:.1f}, ends {:.1f}), "
               "pass setup {:.1f}, 7e3 conversions {:.1f}, fills {:.1f}, resolves {:.1f}, "
-              "present {:.1f}, tail {:.1f}; {} marks dropped; alias clears {} deferred, {} applied",
+              "present {:.1f}, tail {:.1f}; {} marks dropped; alias clears {} deferred, {} applied "
+              "({} as load ops)",
               busy, kind(GpuMarkKind::kDraw) + kind(GpuMarkKind::kPass),
               kind(GpuMarkKind::kDraw), kind(GpuMarkKind::kPass), kind(GpuMarkKind::kSetup),
               kind(GpuMarkKind::kConvert), kind(GpuMarkKind::kFill), kind(GpuMarkKind::kResolve),
               kind(GpuMarkKind::kPresent), kind(GpuMarkKind::kTail), p.overflows,
-              render_targets_.deferred_clears(), render_targets_.flushed_clears());
+              render_targets_.deferred_clears(), render_targets_.flushed_clears(),
+              render_targets_.clears_as_load());
   using Item = std::pair<const std::tuple<uint8_t, uint64_t, uint64_t>*, const GpuProfileEntry*>;
   std::vector<Item> passes, draws, others;
   for (const auto& [key, entry] : p.entries) {
@@ -1025,10 +1027,14 @@ mantra::RenderTarget* NativeCommandProcessor::GetColorTarget(
   // MANTRA_FULL_7E3_CONVERSIONS=1 converts everything.
   static const bool full_conversions = std::getenv("MANTRA_FULL_7E3_CONVERSIONS") != nullptr;
   if (!full_conversions) {
-    rect.height = std::min(rect.height, from->dirty_rows);
+    rect.height = std::min(rect.height, rt->full_sync ? std::max(from->dirty_rows,
+                                                                 from->written_rows)
+                                                      : from->dirty_rows);
   }
+  rt->full_sync = false;
   from->dirty_rows = 0;
   rt->dirty_rows = 0;
+  rt->written_rows = std::max(rt->written_rows, rect.height);
   if (!rect.height) {
     ++draw_stats_.float7e3_conversions_skipped;
     return rt;
@@ -1333,7 +1339,8 @@ bool NativeCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, uint32_t 
         [&](uint32_t start, uint32_t length) {
           lo = std::min(lo, start);
           hi = std::max(hi, start + length);
-        });
+        },
+        &texture_cache_.workers());
     if (hi > lo) buffer_cache_.NotifyGpuWrite(lo, hi - lo);
     if (TracingThisFrame()) {
       MANTRA_FRAME_TRACE("memexport vs {:016X} n {} ran {} wrote {:08X}..{:08X}",
@@ -1618,8 +1625,12 @@ bool NativeCommandProcessor::Resolve() {
           dest_address, std::max<uint32_t>(dest_pitch.copy_dest_pitch, rect.x + rect.width),
           std::max<uint32_t>(dest_pitch.copy_dest_height, rect.y + rect.height), dest_format,
           frame, false,
-          // A native-scale target (lookup tables) resolves texel for texel.
-          rt->image.rscale == mantra::kScaleOne ? mantra::kScaleOne : SurfaceScaleUnits());
+          // At the source's scale: a native-scale target (lookup tables, the
+          // presentation target) texel for texel, a scaled one without the
+          // cost of upscaling it (MANTRA_NATIVE_RESOLVES=1: the old way, every
+          // resolve native with the sharp HUD).
+          rt->image.rscale == mantra::kScaleOne || NativeResolves() ? SurfaceScaleUnits()
+                                                                    : rt->image.rscale);
       // The target the game presents from keeps the guest resolution (sharp
       // HUD); everything drawn before it may be scaled.
       if (last_frontbuffer_.address &&

@@ -41,6 +41,10 @@
         android:hardwareAccelerated="true"
         android:localeConfig="@xml/locales_config">
 
+        <!-- Lets adb shell simpleperf (with its app option) profile the release
+             build: CPU sampling only, no debugger, no data access. Android 10+. -->
+        <profileable android:shell="true" />
+
         <!-- The launcher: settings, folders, Play. No native code. -->
         <activity
             android:name=".LauncherActivity"

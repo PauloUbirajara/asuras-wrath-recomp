@@ -68,6 +68,9 @@ set(ASURAWRATH_SOURCES
     src/game/game_files.cpp
     src/game/graphics_effects.cpp
     src/game/button_prompts.cpp
+    src/game/package_unpack.cpp
+    src/game/bink_native.cpp
+    src/game/spin_wait.cpp
     src/game/cutscene_bars.cpp
     src/game/translation.cpp
     src/platform/gpu_driver.cpp
@@ -81,6 +84,7 @@ set(ASURAWRATH_SOURCES
     src/ui/game_toast.cpp
     src/ui/controller_setup.cpp
     src/ui/dlc.cpp
+    src/ui/beside_launcher.cpp
     src/ui/zip_reader.cpp
     src/ui/launcher.cpp
     src/ui/launcher_text.cpp
@@ -146,6 +150,32 @@ target_sources(asura_wrath PRIVATE "${CMAKE_SOURCE_DIR}/tools/mantra_shadergen/x
 target_include_directories(asura_wrath PRIVATE "${CMAKE_SOURCE_DIR}/tools/mantra_shadergen")
 target_link_libraries(asura_wrath PRIVATE mspack)
 
+# Native Bink video decoding (src/game/bink_native.cpp): FFmpeg's Bink
+# decoder, built from the SDK's FFmpeg sources (read only) over the SDK's
+# own libavcodec / libavutil builds, which leave it out. FFmpeg's symbols
+# stay hidden inside librexruntime, so this copy doesn't clash with it.
+enable_language(C)
+set(ASURA_FFMPEG_DIR "${REXSDK_DIR}/thirdparty/FFmpeg")
+add_library(asura_bink STATIC
+    "${ASURA_FFMPEG_DIR}/libavcodec/bink.c"
+    "${ASURA_FFMPEG_DIR}/libavcodec/binkdsp.c"
+    "${ASURA_FFMPEG_DIR}/libavcodec/blockdsp.c"
+    "${ASURA_FFMPEG_DIR}/libavcodec/hpeldsp.c"
+    src/game/bink_ffmpeg_stubs.c)
+target_include_directories(asura_bink PRIVATE "${ASURA_FFMPEG_DIR}")
+if(WIN32)
+    target_include_directories(asura_bink PRIVATE "${ASURA_FFMPEG_DIR}/compat/atomics/win32")
+else()
+    target_include_directories(asura_bink PRIVATE "${ASURA_FFMPEG_DIR}/compat/atomics/gcc")
+endif()
+target_compile_definitions(asura_bink PRIVATE HAVE_AV_CONFIG_H _USE_MATH_DEFINES)
+target_compile_options(asura_bink PRIVATE -w)
+set_target_properties(asura_bink PROPERTIES C_VISIBILITY_PRESET hidden POSITION_INDEPENDENT_CODE ON)
+target_link_libraries(asura_bink PUBLIC libavcodec libavutil)
+target_link_libraries(asura_wrath PRIVATE asura_bink)
+set_source_files_properties(src/game/bink_native.cpp PROPERTIES
+  INCLUDE_DIRECTORIES "${ASURA_FFMPEG_DIR}")
+
 # mantra: native-renderer GPU plugin, built from this repo (src/mantra_renderer).
 add_subdirectory(src/mantra_renderer)
 
@@ -177,6 +207,16 @@ endif()
 if(WIN32)
   # SHGetKnownFolderPath, ShellExecuteW, CommandLineToArgvW (platform_win.cpp).
   target_link_libraries(asura_wrath PRIVATE shell32 ole32)
+endif()
+
+# The single-file build's starter (tools/winpack): tools/package.sh --windows
+# appends the game's files to it.
+if(WIN32)
+  add_executable(asura_wrath_sfx WIN32 tools/winpack/sfx_stub.cpp src/res/asura_wrath.rc)
+  target_include_directories(asura_wrath_sfx PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/rexglue/thirdparty/stb)
+  target_link_libraries(asura_wrath_sfx PRIVATE shell32 ole32 user32)
+  set_target_properties(asura_wrath_sfx PROPERTIES CXX_STANDARD 20)
+  add_dependencies(asura_wrath asura_wrath_sfx)
 endif()
 
 # The project's own UI art (assets/), staged next to the executable.

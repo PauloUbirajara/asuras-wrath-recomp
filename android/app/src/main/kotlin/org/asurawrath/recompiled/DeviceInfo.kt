@@ -36,10 +36,26 @@ object DeviceInfo {
         rows += Row(R.string.info_memory, "Memory", String.format(Locale.ROOT, "%.1f GB", memory.totalMem / 1e9))
         rows += Row(R.string.info_gpu, "GPU", listOfNotNull(gpu(), vulkan(context)).joinToString(", "))
         val display = (context.getSystemService(Context.WINDOW_SERVICE) as WindowManager).let { wm ->
-            val bounds = wm.maximumWindowMetrics.bounds
-            val hz = context.display?.refreshRate ?: 0f
-            String.format(Locale.ROOT, "%d × %d, %.0f Hz", maxOf(bounds.width(), bounds.height()),
-                minOf(bounds.width(), bounds.height()), hz)
+            // maximumWindowMetrics and Context.display are Android 11+;
+            // Android 10 (minSdk 29) throws NoSuchMethodError on them.
+            val w: Int
+            val h: Int
+            val hz: Float
+            if (Build.VERSION.SDK_INT >= 30) {
+                val bounds = wm.maximumWindowMetrics.bounds
+                w = bounds.width(); h = bounds.height()
+                hz = context.display?.refreshRate ?: 0f
+            } else {
+                @Suppress("DEPRECATION")
+                val d = wm.defaultDisplay
+                val m = android.util.DisplayMetrics()
+                @Suppress("DEPRECATION")
+                d.getRealMetrics(m)
+                w = m.widthPixels; h = m.heightPixels
+                @Suppress("DEPRECATION")
+                hz = d.refreshRate
+            }
+            String.format(Locale.ROOT, "%d × %d, %.0f Hz", maxOf(w, h), minOf(w, h), hz)
         }
         rows += Row(R.string.info_screen, "Screen", display)
         return rows

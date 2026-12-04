@@ -22,6 +22,21 @@ namespace {
 const bool kHints = [] {
   SDL_SetHint(SDL_HINT_APP_ID, "asura_wrath_recomp");
   SDL_SetHint(SDL_HINT_APP_NAME, "Asura's Wrath Recompiled");
+#ifdef __ANDROID__
+  // SDL 3.4's SDL_WaitEvent on Android never sleeps with poll sentinels on:
+  // each turn re-queues the sentinel, queueing an event sends the lifecycle
+  // WAKE, and the wait returns at once to pump again: the UI thread spun a
+  // whole core on joystick polls and clock reads. Nothing here needs them
+  // (they only mark the end of an SDL_PollEvent round).
+  SDL_SetHint(SDL_HINT_POLL_SENTINEL, "0");
+  // Controllers through Android's own input (InputDevice), never SDL's HIDAPI
+  // drivers: HIDAPI claims 8BitDo, Xbox, PlayStation and Switch pads on USB
+  // or a 2.4 GHz receiver, which makes SDL's Android driver skip them, and
+  // then can't open them without a USB permission it never gets, so the pad
+  // was never seen. Controls › Controller setup also numbers buttons and axes
+  // as the Android driver does (SdlPad.kt).
+  SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI, "0");
+#endif
   return true;
 }();
 

@@ -33,7 +33,7 @@ class ControllerSetup {
   bool Back();
   bool Listening() const { return listening_ >= 0; }
 
-  static constexpr int kSteps = 24;
+  static constexpr int kSteps = 25;
   static constexpr int kListenSeconds = 10;
 
  private:

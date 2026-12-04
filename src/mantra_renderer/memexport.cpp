@@ -1,9 +1,11 @@
 #include "memexport.h"
+#include "worker_pool.h"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstring>
+#include <mutex>
 
 #include <rex/graphics/format/ucode.h>
 #include <rex/graphics/pipeline/shader/interpreter.h>
@@ -234,16 +236,12 @@ void Sink::Flush() {
 bool RunMemExportDraw(const rex::graphics::RegisterFile& regs, rex::memory::Memory& memory,
                       const rex::graphics::Shader& vs, uint32_t index_count,
                       const MemExportIndices* index_buffer,
-                      MemExportStats& stats, MemExportWritten written, void* context) {
+                      MemExportStats& stats, MemExportWritten written, void* context,
+                      WorkerPool* pool) {
   if (!ShaderInterpreter::CanInterpretShader(vs)) {
     ++stats.unsupported;
     return false;
   }
-  ShaderInterpreter interpreter(regs, memory);
-  interpreter.SetShader(vs);
-  Sink sink(memory, stats, written, context);
-  interpreter.SetExportSink(&sink);
-
   const uint32_t index_offset = regs[rex::graphics::XE_GPU_REG_VGT_INDX_OFFSET];
   const uint32_t min_index = regs[rex::graphics::XE_GPU_REG_VGT_MIN_VTX_INDX];
   const uint32_t max_index = regs[rex::graphics::XE_GPU_REG_VGT_MAX_VTX_INDX];
@@ -252,30 +250,73 @@ bool RunMemExportDraw(const rex::graphics::RegisterFile& regs, rex::memory::Memo
     indices = memory.TranslatePhysical<const uint8_t*>(index_buffer->guest_base);
     index_count = std::min<uint32_t>(index_count, index_buffer->count);
   }
-  for (uint32_t i = 0; i < index_count; ++i) {
-    uint32_t vertex_index = i;
-    if (indices) {
-      if (!index_buffer->is_32bit) {
-        uint16_t v;
-        std::memcpy(&v, indices + 2 * i, 2);
-        vertex_index = xenos::GpuSwap(uint32_t(v), index_buffer->endianness);
-      } else {
-        uint32_t v;
-        std::memcpy(&v, indices + 4 * i, 4);
-        vertex_index = xenos::GpuSwap(v, index_buffer->endianness);
+  // Vertices [begin, end) with an interpreter of their own.
+  auto run = [&](uint32_t begin, uint32_t end, MemExportStats& out, MemExportWritten out_written,
+                 void* out_context) {
+    ShaderInterpreter interpreter(regs, memory);
+    interpreter.SetShader(vs);
+    Sink sink(memory, out, out_written, out_context);
+    interpreter.SetExportSink(&sink);
+    for (uint32_t i = begin; i < end; ++i) {
+      uint32_t vertex_index = i;
+      if (indices) {
+        if (!index_buffer->is_32bit) {
+          uint16_t v;
+          std::memcpy(&v, indices + 2 * i, 2);
+          vertex_index = xenos::GpuSwap(uint32_t(v), index_buffer->endianness);
+        } else {
+          uint32_t v;
+          std::memcpy(&v, indices + 4 * i, 4);
+          vertex_index = xenos::GpuSwap(v, index_buffer->endianness);
+        }
+        vertex_index &= 0xFFFFFF;
       }
-      vertex_index &= 0xFFFFFF;
+      vertex_index =
+          std::min(max_index, std::max(min_index, (vertex_index + index_offset) & 0xFFFFFF));
+      float* r = interpreter.temp_registers();
+      r[0] = float(vertex_index);
+      r[1] = r[2] = r[3] = 0.0f;
+      interpreter.Execute();
+      sink.Flush();
+      ++out.vertices;
     }
-    vertex_index =
-        std::min(max_index, std::max(min_index, (vertex_index + index_offset) & 0xFFFFFF));
-    float* r = interpreter.temp_registers();
-    r[0] = float(vertex_index);
-    r[1] = r[2] = r[3] = 0.0f;
-    interpreter.Execute();
-    sink.Flush();
-    ++stats.vertices;
+    if (sink.bad_format) ++out.unsupported;
+  };
+
+  // Big draws (the game's texture pool moves, hundreds of thousands of
+  // vertices around a scene change, 100+ ms on one thread) are split over
+  // the pool. Vertices are independent, as on the GPU, which runs them in
+  // parallel too. Each chunk reports the one range it wrote.
+  constexpr uint32_t kChunk = 512;
+  if (pool && pool->helpers() && index_count >= 4 * kChunk) {
+    struct Range {
+      uint32_t lo = UINT32_MAX, hi = 0;
+    };
+    const size_t chunks = (index_count + kChunk - 1) / kChunk;
+    std::mutex merge;
+    bool any_bad = false;
+    pool->Run(chunks, [&](size_t c) {
+      MemExportStats local;
+      Range range;
+      const uint32_t begin = uint32_t(c) * kChunk;
+      run(begin, std::min(index_count, begin + kChunk), local,
+          [](void* ctx, uint32_t start, uint32_t length) {
+            auto* r = static_cast<Range*>(ctx);
+            r->lo = std::min(r->lo, start);
+            r->hi = std::max(r->hi, start + length);
+          },
+          &range);
+      std::lock_guard<std::mutex> lock(merge);
+      stats.vertices += local.vertices;
+      stats.elements += local.elements;
+      stats.bytes += local.bytes;
+      any_bad |= local.unsupported != 0;
+      if (range.hi > range.lo) written(context, range.lo, range.hi - range.lo);
+    });
+    if (any_bad) ++stats.unsupported;  // once per draw, as on one thread
+  } else {
+    run(0, index_count, stats, written, context);
   }
-  if (sink.bad_format) ++stats.unsupported;
   ++stats.draws;
   return true;
 }

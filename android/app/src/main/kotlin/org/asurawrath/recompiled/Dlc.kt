@@ -110,6 +110,66 @@ object Dlc {
         return PackageInfo(name.toString())
     }
 
+    /**
+     * The file names in a zip (paths inside it), read from its central
+     * directory (zip64 too) without inflating anything; empty when it can't
+     * be read.
+     */
+    fun zipNames(channel: FileChannel): List<String> = runCatching {
+        val size = channel.size()
+        fun read(at: Long, n: Int): ByteBuffer {
+            val b = ByteBuffer.allocate(n).order(ByteOrder.LITTLE_ENDIAN)
+            var p = at
+            while (b.hasRemaining()) { if (channel.read(b, p) <= 0) break; p = at + b.position() }
+            b.flip()
+            return b
+        }
+        val tailSize = minOf(size, 65557L).toInt()
+        val tail = read(size - tailSize, tailSize)
+        var eocd = -1
+        for (i in tailSize - 22 downTo 0) if (tail.getInt(i) == 0x06054b50) { eocd = i; break }
+        if (eocd < 0) return emptyList()
+        var count = (tail.getShort(eocd + 10).toInt() and 0xffff).toLong()
+        var cdSize = tail.getInt(eocd + 12).toLong() and 0xffffffffL
+        var cdOffset = tail.getInt(eocd + 16).toLong() and 0xffffffffL
+        if ((cdOffset == 0xffffffffL || count == 0xffffL) && eocd >= 20 && tail.getInt(eocd - 20) == 0x07064b50) {
+            val z = read(tail.getLong(eocd - 20 + 8), 56)
+            if (z.getInt(0) == 0x06064b50) {
+                count = z.getLong(32); cdSize = z.getLong(40); cdOffset = z.getLong(48)
+            }
+        }
+        if (cdSize <= 0 || cdSize > (64L shl 20) || cdOffset + cdSize > size) return emptyList()
+        val cd = read(cdOffset, cdSize.toInt())
+        val names = ArrayList<String>()
+        var p = 0
+        while (names.size < count && p + 46 <= cd.limit() && cd.getInt(p) == 0x02014b50) {
+            val nameLen = cd.getShort(p + 28).toInt() and 0xffff
+            val extra = cd.getShort(p + 30).toInt() and 0xffff
+            val comment = cd.getShort(p + 32).toInt() and 0xffff
+            if (p + 46 + nameLen > cd.limit()) break
+            val bytes = ByteArray(nameLen)
+            cd.position(p + 46); cd.get(bytes)
+            names += String(bytes, Charsets.UTF_8)
+            p += 46 + nameLen + extra + comment
+        }
+        names
+    }.getOrDefault(emptyList())
+
+    /**
+     * The display names of the add-ons already added that these match:
+     * each candidate is a package (file / folder) name and, when known, the
+     * package's own display name (a renamed download).
+     */
+    fun alreadyAdded(files: File, candidates: List<Pair<String, String?>>): List<String> {
+        val added = scan(files).filter { it.state == State.INSTALLED }
+        val found = LinkedHashSet<String>()
+        for ((pkg, display) in candidates) {
+            added.firstOrNull { it.pkg.equals(pkg, ignoreCase = true) || (display != null && it.name == display) }
+                ?.let { found += it.name }
+        }
+        return found.toList()
+    }
+
     /** The texts readHeader's errors use (string resources, from the caller). */
     interface Messages {
         val notPackage: String

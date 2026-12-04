@@ -94,8 +94,11 @@ class ControllerSetup(
         Step("dpup", Kind.BUTTON), Step("dpdown", Kind.BUTTON), Step("dpleft", Kind.BUTTON), Step("dpright", Kind.BUTTON),
         Step("-lefty", Kind.STICK), Step("+lefty", Kind.STICK), Step("-leftx", Kind.STICK), Step("+leftx", Kind.STICK),
         Step("-righty", Kind.STICK), Step("+righty", Kind.STICK), Step("-rightx", Kind.STICK), Step("+rightx", Kind.STICK),
+        // Last: the game has no use for it (Button remap's Menu row can).
+        Step("guide", Kind.BUTTON),
     )
     private val labels = context.resources.getStringArray(R.array.setup_labels).toList()
+    private val GUIDE = steps.size - 1
     private var prompts = context.resources.getStringArray(R.array.setup_prompts).toList()
     private val rows = Rows(context, views.rows, labels, { listen(it, sequence = false) })
 
@@ -104,7 +107,11 @@ class ControllerSetup(
         val all = context.resources.getStringArray(R.array.setup_prompts).toMutableList()
         val names = ButtonNames.long(context, ps)
         for (i in names.indices) rows.label(i, names[i])
-        if (ps) context.resources.getStringArray(R.array.setup_prompts_ps).forEachIndexed { i, p -> all[i] = p }
+        rows.label(GUIDE, if (ps) "PS" else labels[GUIDE])
+        if (ps) {
+            context.resources.getStringArray(R.array.setup_prompts_ps).forEachIndexed { i, p -> all[i] = p }
+            all[GUIDE] = context.getString(R.string.setup_prompt_ps_button)
+        }
         prompts = all
     }
 
@@ -326,14 +333,35 @@ class ButtonRemap(
 ) {
     private var short = ButtonNames.short(context, false)
     private var names = ButtonNames.long(context, false)
-    private val rows = Rows(context, list, names, ::listen) { target -> setSource(target, target) }
+    private var ps = false
+    // The controls, then MENU: the in-game menu's buttons (menu_button=), pressed together.
+    private val rows = Rows(context, list, names + context.getString(R.string.menu_row), ::listen) { target ->
+        if (target == MENU) setMenu(0) else setSource(target, target)
+    }
 
     /** Xbox 360 or PlayStation 3 names (Button prompts). */
     fun setPlayStation(ps: Boolean) {
+        this.ps = ps
         short = ButtonNames.short(context, ps)
         names = ButtonNames.long(context, ps)
         names.forEachIndexed { i, name -> rows.label(i, name) }
         show()
+    }
+
+    /** The menu button's name: "Back + Start", "Off". */
+    fun menuLabel(mask: Int): String {
+        if (mask == 0) return context.getString(R.string.menu_off)
+        val parts = ArrayList<String>()
+        if (mask and (1 shl PadState.GUIDE) != 0) parts += if (ps) "PS" else context.getString(R.string.menu_guide)
+        for (c in 0 until PadState.COUNT) if (mask and (1 shl c) != 0) parts += short[c]
+        return parts.joinToString(" + ")
+    }
+
+    private var chord = 0  // MENU: the buttons pressed so far
+
+    private fun setMenu(mask: Int) {
+        PadState.setMenuButtons(config(), mask)
+        onChanged()
     }
 
     private var listening = -1
@@ -360,6 +388,7 @@ class ButtonRemap(
         listening = target
         since = SystemClock.uptimeMillis()
         held = pad.buttons  // held now: wait for a fresh press
+        chord = 0
         handler.removeCallbacks(tick)
         handler.post(tick)
         show()
@@ -375,7 +404,18 @@ class ButtonRemap(
     fun onPad(): Boolean {
         if (listening < 0) return false
         held = held and pad.buttons
-        val fresh = pad.buttons and held.inv()
+        if (listening == MENU) {
+            chord = chord or (pad.buttons and held.inv())
+            if (chord != 0 && pad.buttons and chord == 0) {
+                val mask = chord
+                stop()
+                setMenu(mask)
+            } else {
+                show()
+            }
+            return true
+        }
+        val fresh = pad.buttons and held.inv() and PadState.CONTROLS
         if (fresh != 0) {
             setSource(listening, Integer.numberOfTrailingZeros(fresh))
             stop()
@@ -401,6 +441,7 @@ class ButtonRemap(
     fun resetAll() {
         val c = config()
         for (t in 0 until PadState.COUNT) c.remove("pad.${PadState.NAMES[t]}")
+        c.remove("menu_button")
         stop()
         onChanged()
     }
@@ -410,10 +451,18 @@ class ButtonRemap(
         prompt.visibility = if (listening >= 0) View.VISIBLE else View.GONE
         if (listening >= 0) {
             val left = ((ControllerSetup.LISTEN_MS - (SystemClock.uptimeMillis() - since)) / 1000 + 1).coerceIn(0, 10)
-            prompt.text = context.getString(R.string.remap_listening, names[listening], left)
+            val name = if (listening == MENU) context.getString(R.string.menu_row) else names[listening]
+            prompt.text = context.getString(R.string.remap_listening, name, left)
         }
         for (t in 0 until PadState.COUNT) {
             rows.set(t, if (t == listening) "…" else short[map[t]], map[t] == t, t == listening)
         }
+        val menu = PadState.menuButtons(config())
+        rows.set(MENU, if (listening == MENU) (if (chord != 0) menuLabel(chord) + " …" else "…") else menuLabel(menu),
+            menu == 0, listening == MENU)
+    }
+
+    companion object {
+        const val MENU = PadState.COUNT
     }
 }

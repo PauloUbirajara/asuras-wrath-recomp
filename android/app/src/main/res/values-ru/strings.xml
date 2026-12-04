@@ -39,7 +39,6 @@
         <item quantity="many">%1$d логов</item>
         <item quantity="other">%1$d лога</item>
     </plurals>
-    <string name="summary_controller">Вибрация %1$d%% · мёртвые зоны %2$d%% / %3$d%%</string>
     <string name="summary_display">Разрешение рендера %1$d%% · %2$s</string>
     <string name="summary_enhancements">Ограничение частоты кадров: %1$s</string>
     <string name="notice_game">Выберите папку игры: Данные игры › Папки</string>
@@ -152,6 +151,10 @@
     <string name="skip_intro_hint">Сразу открывает титульный экран, без предупреждения об автосохранении.</string>
     <string name="no_letterbox">Убрать чёрные полосы в роликах</string>
     <string name="no_letterbox_hint">Ролики на движке игры заполняют весь экран и показывают то, что закрывали полосы. У заранее записанных видео полосы остаются. Вступит в силу при следующем запуске игры.</string>
+    <string name="native_hud">Чёткий HUD при низком масштабе рендеринга</string>
+    <string name="native_hud_hint">HUD рисуется в полном разрешении, когда масштаб рендеринга ниже 100%. Выключено: читать труднее, но немного быстрее. Вступит в силу при следующем запуске игры.</string>
+    <string name="native_video">Декодировать видео нативно</string>
+    <string name="native_video_hint">Быстрее встроенного декодера игры, картинка та же. Выключите, если видео выглядят неправильно. Вступает в силу при следующем запуске игры.</string>
     <string name="about_text">Игра для Xbox 360, перекомпилированная для нативной работы на Android. Нужна ваша собственная копия игры.\n\nВ игре кнопка «Назад» открывает игровое меню (управление, настройки, выход).</string>
     <string name="about_repository">Репозиторий</string>
     <string name="about_version_label">Версия</string>
@@ -386,6 +389,7 @@
         <item>Правый стик вниз</item>
         <item>Правый стик влево</item>
         <item>Правый стик вправо</item>
+        <item>Guide</item>
     </string-array>
     <string-array name="setup_prompts_ps">
         <item>Нажмите Крест (нижняя кнопка)</item>
@@ -418,6 +422,7 @@
         <item>Отклоните правый стик вниз</item>
         <item>Отклоните правый стик влево</item>
         <item>Отклоните правый стик вправо</item>
+        <item>Нажмите Guide (кнопку Xbox, PS или Home)</item>
     </string-array>
     <string name="page_report">Сообщить о проблеме</string>
     <string name="section_report">Отчёт</string>
@@ -474,6 +479,9 @@
     <string name="dlc_other_game">Пакет для другой игры (%1$s)</string>
     <string name="dlc_not_add_on">Это не дополнение (тип контента %1$s)</string>
     <string name="dlc_bad_name">Неизвестное имя файла: оставьте имя пакета из 42 символов</string>
+    <string name="dlc_already_title">Уже добавлено</string>
+    <string name="dlc_already_text">Уже добавлено: %1$s. Повторная распаковка заменит то, что уже есть.</string>
+    <string name="dlc_extract_again">Распаковать заново</string>
     <string name="dlc_zip_empty">В этом .zip нет пакетов дополнений</string>
     <string name="dlc_no_space">Недостаточно места: нужно %1$s, свободно %2$s</string>
     <string name="dlc_shaders_missing">Загружаемый контент добавлен после сборки кэша: добавьте его шейдеры, иначе его сцены будут чёрными.</string>
@@ -491,6 +499,47 @@
     <string name="backup_hint">Сохраняет настройки лаунчера (графика, управление, язык и остальное) в файл, чтобы восстановить их позже или перенести на другой телефон или компьютер. При импорте папки и драйвер GPU этого устройства не меняются.</string>
     <string name="backup_exported">Настройки экспортированы</string>
     <string name="backup_imported">Настройки импортированы</string>
+    <string name="section_advanced">Дополнительно</string>
+    <string name="summary_advanced_none">Нет переменных окружения</string>
+    <string name="env_title">Переменные окружения</string>
+    <string name="env_hint">Для тестов и отчётов об ошибках. Оставьте пустым, если не просят. Применяется при следующем запуске игры.</string>
+    <string name="env_name">Имя</string>
+    <string name="env_value">Значение</string>
+    <string name="env_remove">Удалить</string>
+    <string name="env_add">Добавить переменную</string>
+    <string name="env_text_title">Текстом</string>
+    <string name="env_text_hint">Вставьте строки ИМЯ=значение, чтобы добавить их, или скопируйте список.</string>
+    <string name="env_text_placeholder">ИМЯ=значение, по одной на строку</string>
+    <string name="env_paste">Вставить</string>
+    <string name="env_apply_text">Добавить в список</string>
+    <string name="env_copy">Копировать список</string>
+    <string name="env_clear">Удалить все</string>
+    <string name="env_none_found">Строки ИМЯ=значение не найдены</string>
+    <string name="env_copied">Скопировано</string>
+    <string name="env_invalid">Только буквы, цифры и _, не с цифры в начале</string>
+    <plurals name="summary_advanced">
+        <item quantity="one">%d переменная</item>
+        <item quantity="few">%d переменные</item>
+        <item quantity="many">%d переменных</item>
+        <item quantity="other">%d переменной</item>
+    </plurals>
+    <plurals name="env_added">
+        <item quantity="one">Добавлено: %d</item>
+        <item quantity="few">Добавлено: %d</item>
+        <item quantity="many">Добавлено: %d</item>
+        <item quantity="other">Добавлено: %d</item>
+    </plurals>
     <string name="backup_not_settings">Это не файл настроек</string>
     <string name="backup_failed">Не удалось записать файл</string>
+    <string name="menu_button">Кнопка меню</string>
+    <string name="menu_button_hint">Открывает меню в игре. Другие кнопки: строка «Меню» в переназначении кнопок. Нажатые вместе, кнопки не доходят до игры.</string>
+    <string name="menu_row">Меню (в игре)</string>
+    <string name="menu_off">Выкл.</string>
+    <string name="menu_guide">Guide</string>
+    <string name="menu_back">Кнопка «Назад»</string>
+    <string name="menu_back_once">Открывает меню</string>
+    <string name="menu_back_twice">Нажать дважды</string>
+    <string name="menu_back_hint">Нажать дважды: первое «Назад» лишь просит второе, чтобы случайный жест не ставил игру на паузу.</string>
+    <string name="menu_back_again">Нажмите «Назад» ещё раз для меню</string>
+    <string name="setup_prompt_ps_button">Нажмите кнопку PS</string>
 </resources>

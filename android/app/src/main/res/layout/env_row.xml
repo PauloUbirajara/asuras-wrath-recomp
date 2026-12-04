@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings › Advanced: one environment variable, NAME = value (LauncherActivity.envRow). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:layout_marginTop="6dp"
+    android:orientation="horizontal" android:gravity="center_vertical">
+    <com.google.android.material.textfield.TextInputLayout
+        android:id="@+id/env_name_box"
+        style="@style/Widget.Material3.TextInputLayout.OutlinedBox.Dense"
+        android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+        android:hint="@string/env_name"
+        app:boxStrokeColor="@color/panel_text"
+        app:boxCornerRadiusTopStart="0dp" app:boxCornerRadiusTopEnd="0dp"
+        app:boxCornerRadiusBottomStart="0dp" app:boxCornerRadiusBottomEnd="0dp">
+        <com.google.android.material.textfield.TextInputEditText
+            android:id="@+id/env_name"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:inputType="textNoSuggestions|textCapCharacters" android:maxLines="1"
+            android:textColor="@color/panel_text" android:fontFamily="monospace" />
+    </com.google.android.material.textfield.TextInputLayout>
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:paddingStart="6dp" android:paddingEnd="6dp"
+        android:text="=" android:textColor="@color/panel_text" android:textSize="18sp" />
+    <com.google.android.material.textfield.TextInputLayout
+        style="@style/Widget.Material3.TextInputLayout.OutlinedBox.Dense"
+        android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+        android:hint="@string/env_value"
+        app:boxStrokeColor="@color/panel_text"
+        app:boxCornerRadiusTopStart="0dp" app:boxCornerRadiusTopEnd="0dp"
+        app:boxCornerRadiusBottomStart="0dp" app:boxCornerRadiusBottomEnd="0dp">
+        <com.google.android.material.textfield.TextInputEditText
+            android:id="@+id/env_value"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:inputType="textNoSuggestions" android:maxLines="1"
+            android:textColor="@color/panel_text" android:fontFamily="monospace" />
+    </com.google.android.material.textfield.TextInputLayout>
+    <Button android:id="@+id/env_remove" style="@style/Widget.Paper.Button"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_marginStart="6dp"
+        android:minWidth="0dp" android:text="✕"
+        android:contentDescription="@string/env_remove" />
+</LinearLayout>

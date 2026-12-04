@@ -58,13 +58,16 @@ class WorkerPool {
       fn_ = &fn;
       count_ = count;
       next_.store(0, std::memory_order_relaxed);
-      busy_ = unsigned(threads_.size());
       ++generation_;
     }
     wake_.notify_all();
     Drain(fn, count);
+    // Every item is claimed now; wait only for helpers still running one.
+    // Helpers that have not woken yet are not waited for (at their lower
+    // priority that can take milliseconds while the game's threads run):
+    // clearing fn_ here keeps them from joining this Run late.
     std::unique_lock<std::mutex> lock(mutex_);
-    done_.wait(lock, [this] { return busy_ == 0; });
+    done_.wait(lock, [this] { return active_ == 0; });
     fn_ = nullptr;
   }
 
@@ -90,11 +93,13 @@ class WorkerPool {
         seen = generation_;
         fn = fn_;
         count = count_;
+        if (!fn) continue;  // that Run already finished
+        ++active_;
       }
       Drain(*fn, count);
       {
         std::lock_guard<std::mutex> lock(mutex_);
-        if (--busy_ == 0) done_.notify_one();
+        if (--active_ == 0) done_.notify_one();
       }
     }
   }
@@ -105,7 +110,7 @@ class WorkerPool {
   const std::function<void(size_t)>* fn_ = nullptr;
   size_t count_ = 0;
   std::atomic<size_t> next_{0};
-  unsigned busy_ = 0;
+  unsigned active_ = 0;  // helpers inside Drain
   uint64_t generation_ = 0;
   bool quit_ = false;
 };

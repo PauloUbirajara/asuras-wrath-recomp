@@ -46,8 +46,9 @@ class RenderPassBackend final : public RenderingBackend {
     for (uint32_t i = 0; i < formats.color_count; ++i) {
       colors[i].layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
     }
-    const VkRenderPass pass =
-        GetRenderPass(formats, colors, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
+    PassAttachment depth;
+    depth.layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+    const VkRenderPass pass = GetRenderPass(formats, colors, depth);
     info.renderPass = pass;
     info.subpass = 0;
     return pass != VK_NULL_HANDLE;
@@ -60,8 +61,7 @@ class RenderPassBackend final : public RenderingBackend {
       if (!pass.color[i].view) formats.color[i] = VK_FORMAT_UNDEFINED;
     }
     if (!pass.depth_stencil.view) formats.depth_stencil = VK_FORMAT_UNDEFINED;
-    const VkRenderPass render_pass =
-        GetRenderPass(formats, pass.color, pass.depth_stencil.layout);
+    const VkRenderPass render_pass = GetRenderPass(formats, pass.color, pass.depth_stencil);
     if (!render_pass) {
       MANTRA_WARN_ONCE("rendering: no render pass for these attachments; pass skipped");
       began_ = false;
@@ -77,6 +77,15 @@ class RenderPassBackend final : public RenderingBackend {
     begin.renderPass = render_pass;
     begin.framebuffer = framebuffer;
     begin.renderArea = pass.area;
+    // Clear values by attachment number (the used slots, in order).
+    VkClearValue clears[kMaxPassColors + 1] = {};
+    uint32_t count = 0;
+    for (uint32_t i = 0; i < formats.color_count; ++i) {
+      if (formats.color[i]) clears[count++] = pass.color[i].clear;
+    }
+    if (formats.depth_stencil) clears[count++] = pass.depth_stencil.clear;
+    begin.clearValueCount = count;
+    begin.pClearValues = clears;
     device_->functions().vkCmdBeginRenderPass(cmd, &begin, VK_SUBPASS_CONTENTS_INLINE);
     began_ = true;
   }
@@ -102,23 +111,27 @@ class RenderPassBackend final : public RenderingBackend {
   }
 
  private:
-  // Formats, samples and layouts of every attachment.
-  using PassKey = std::array<uint32_t, 2 + 2 * (kMaxPassColors + 1)>;
+  // Formats, samples, layouts and load ops of every attachment.
+  using PassKey = std::array<uint32_t, 2 + 3 * (kMaxPassColors + 1)>;
   // Render pass, the views and the size.
   using FramebufferKey = std::array<uint64_t, 1 + kMaxPassColors + 1 + 1>;
   using SlotFramebuffers = std::map<FramebufferKey, VkFramebuffer>;
 
   VkRenderPass GetRenderPass(const PassFormats& formats, const PassAttachment* colors,
-                             VkImageLayout depth_layout) {
+                             const PassAttachment& depth) {
+    const VkImageLayout depth_layout = depth.layout;
     PassKey key = {};
     key[0] = formats.color_count;
     key[1] = uint32_t(formats.samples);
     for (uint32_t i = 0; i < formats.color_count; ++i) {
-      key[2 + 2 * i] = uint32_t(formats.color[i]);
-      key[3 + 2 * i] = formats.color[i] ? uint32_t(colors[i].layout) : 0;
+      key[2 + 3 * i] = uint32_t(formats.color[i]);
+      key[3 + 3 * i] = formats.color[i] ? uint32_t(colors[i].layout) : 0;
+      key[4 + 3 * i] = formats.color[i] ? uint32_t(colors[i].load) : 0;
     }
-    key[2 + 2 * kMaxPassColors] = uint32_t(formats.depth_stencil);
-    key[3 + 2 * kMaxPassColors] = formats.depth_stencil ? uint32_t(depth_layout) : 0;
+    key[2 + 3 * kMaxPassColors] = uint32_t(formats.depth_stencil);
+    key[3 + 3 * kMaxPassColors] = formats.depth_stencil ? uint32_t(depth_layout) : 0;
+    key[4 + 3 * kMaxPassColors] =
+        formats.depth_stencil ? uint32_t(depth.load) | (uint32_t(depth.stencil_load) << 8) : 0;
     // Pipelines are created on worker threads too (MANTRA_ASYNC_PIPELINES).
     std::lock_guard<std::mutex> lock(render_passes_mutex_);
     if (auto it = render_passes_.find(key); it != render_passes_.end()) return it->second;
@@ -135,7 +148,7 @@ class RenderPassBackend final : public RenderingBackend {
       VkAttachmentDescription& a = attachments[count];
       a.format = formats.color[i];
       a.samples = formats.samples;
-      a.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+      a.loadOp = colors[i].load;
       a.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
       a.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
       a.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
@@ -147,9 +160,9 @@ class RenderPassBackend final : public RenderingBackend {
       const bool stencil = HasStencil(formats.depth_stencil);
       a.format = formats.depth_stencil;
       a.samples = formats.samples;
-      a.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+      a.loadOp = depth.load;
       a.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-      a.stencilLoadOp = stencil ? VK_ATTACHMENT_LOAD_OP_LOAD : VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+      a.stencilLoadOp = stencil ? depth.stencil_load : VK_ATTACHMENT_LOAD_OP_DONT_CARE;
       a.stencilStoreOp = stencil ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE;
       a.initialLayout = a.finalLayout = depth_layout;
       depth_ref = {count++, depth_layout};

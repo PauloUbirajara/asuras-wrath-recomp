@@ -41,14 +41,18 @@ class DynamicRenderingBackend final : public RenderingBackend {
       a.imageView = pass.color[i].view;
       a.imageLayout = pass.color[i].view ? pass.color[i].layout
                                          : VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-      a.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+      a.loadOp = pass.color[i].view ? pass.color[i].load : VK_ATTACHMENT_LOAD_OP_LOAD;
       a.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+      a.clearValue = pass.color[i].clear;
     }
     VkRenderingAttachmentInfo depth = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
     depth.imageView = pass.depth_stencil.view;
     depth.imageLayout = pass.depth_stencil.layout;
-    depth.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+    depth.loadOp = pass.depth_stencil.load;
     depth.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+    depth.clearValue = pass.depth_stencil.clear;
+    VkRenderingAttachmentInfo stencil = depth;
+    stencil.loadOp = pass.depth_stencil.stencil_load;
     VkRenderingInfo info = {VK_STRUCTURE_TYPE_RENDERING_INFO};
     info.renderArea = pass.area;
     info.layerCount = 1;
@@ -56,7 +60,7 @@ class DynamicRenderingBackend final : public RenderingBackend {
     info.pColorAttachments = colors;
     if (pass.depth_stencil.view) {
       info.pDepthAttachment = &depth;
-      info.pStencilAttachment = &depth;
+      info.pStencilAttachment = &stencil;
     }
     device_->functions().vkCmdBeginRendering(cmd, &info);
   }

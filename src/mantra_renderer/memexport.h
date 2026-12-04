@@ -21,6 +21,8 @@ class Memory;
 
 namespace mantra {
 
+class WorkerPool;
+
 // The draw's index buffer (CommandProcessor::IndexBufferInfo is protected).
 struct MemExportIndices {
   uint32_t guest_base = 0;
@@ -45,26 +47,29 @@ template <typename F>
 bool RunMemExportDraw(const rex::graphics::RegisterFile& regs, rex::memory::Memory& memory,
                       const rex::graphics::Shader& vs, uint32_t index_count,
                       const MemExportIndices* index_buffer,
-                      MemExportStats& stats, F&& written);
+                      MemExportStats& stats, F&& written, WorkerPool* pool = nullptr);
 
 // Non-template core (written ranges reported through a function pointer).
+// With `pool`, big draws run on its threads too and `written` is called
+// from them, one at a time.
 using MemExportWritten = void (*)(void* context, uint32_t start, uint32_t length);
 bool RunMemExportDraw(const rex::graphics::RegisterFile& regs, rex::memory::Memory& memory,
                       const rex::graphics::Shader& vs, uint32_t index_count,
                       const MemExportIndices* index_buffer,
-                      MemExportStats& stats, MemExportWritten written, void* context);
+                      MemExportStats& stats, MemExportWritten written, void* context,
+                      WorkerPool* pool = nullptr);
 
 template <typename F>
 bool RunMemExportDraw(const rex::graphics::RegisterFile& regs, rex::memory::Memory& memory,
                       const rex::graphics::Shader& vs, uint32_t index_count,
                       const MemExportIndices* index_buffer,
-                      MemExportStats& stats, F&& written) {
+                      MemExportStats& stats, F&& written, WorkerPool* pool) {
   return RunMemExportDraw(
       regs, memory, vs, index_count, index_buffer, stats,
       [](void* context, uint32_t start, uint32_t length) {
         (*static_cast<std::remove_reference_t<F>*>(context))(start, length);
       },
-      const_cast<void*>(static_cast<const void*>(&written)));
+      const_cast<void*>(static_cast<const void*>(&written)), pool);
 }
 
 }  // namespace mantra

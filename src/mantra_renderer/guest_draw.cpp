@@ -216,6 +216,7 @@ VkBlendOp BlendOp(xenos::BlendOp op) {
 }
 
 VkSampleCountFlagBits SampleCount(xenos::MsaaSamples msaa) {
+  if (!mantra::RenderTargetPool::Msaa()) return VK_SAMPLE_COUNT_1_BIT;  // MANTRA_MSAA=0
   switch (msaa) {
     case xenos::MsaaSamples::k2X: return VK_SAMPLE_COUNT_2_BIT;
     case xenos::MsaaSamples::k4X: return VK_SAMPLE_COUNT_4_BIT;

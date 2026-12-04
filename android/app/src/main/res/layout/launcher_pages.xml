@@ -1115,6 +1115,15 @@
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:text="@string/native_hud_hint" />
         </LinearLayout>
+        <!-- The game's MSAA (msaa=, MANTRA_MSAA): off for drivers that corrupt multisampled edges. -->
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/msaa"
+                style="@style/Widget.Paper.Switch" android:text="@string/msaa" />
+            <TextView style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/msaa_hint" />
+        </LinearLayout>
         <!-- Movies: FFmpeg's Bink decoder in place of the game's (native_video=, game/bink_native.h). -->
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="vertical">

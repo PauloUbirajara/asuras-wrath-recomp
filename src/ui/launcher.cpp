@@ -398,6 +398,7 @@ bool LauncherSettings::Load(const std::filesystem::path& path) {
     else if (key == "no_letterbox") no_letterbox = on;
     else if (key == "native_video") native_video = on;
     else if (key == "native_hud") native_hud = on;
+    else if (key == "msaa") msaa = on;
     else if (key == "dlc_shaders") dlc_shaders = on;
     // Dynamic shadows was an effect before Shadow quality had Off.
     else if (key == "fx_shadows") {
@@ -500,7 +501,7 @@ std::string LauncherSettings::Serialize() const {
       << "\nhide_cursor=" << hide_cursor
       << "\nmute_background=" << mute_background << "\nskip_intro=" << skip_intro
       << "\nno_letterbox=" << no_letterbox << "\nnative_video=" << native_video
-      << "\nnative_hud=" << native_hud
+      << "\nnative_hud=" << native_hud << "\nmsaa=" << msaa
       << "\ndlc_shaders=" << dlc_shaders
       << "\ndetailed_logs=" << detailed_logs << "\nlog_files=" << log_files;
   for (size_t e = 0; e < game::kGraphicsEffectCount; ++e) {
@@ -704,6 +705,13 @@ void ApplyEnvironment(const LauncherSettings& s) {
     platform::SetEnv("MANTRA_NATIVE_HUD", s.native_hud ? "1" : "0");
     platform::SetEnv("ASURA_NATIVE_HUD_SET", "1");
   }
+  // Enhancements > Smooth edges, the same way (ASURA_MSAA_SET).
+  static const bool msaa_from_shell =
+      std::getenv("MANTRA_MSAA") != nullptr && std::getenv("ASURA_MSAA_SET") == nullptr;
+  if (!msaa_from_shell && !s.env.count("MANTRA_MSAA")) {
+    platform::SetEnv("MANTRA_MSAA", s.msaa ? "1" : "0");
+    platform::SetEnv("ASURA_MSAA_SET", "1");
+  }
 }
 
 size_t ParseEnvText(const std::string& text, std::map<std::string, std::string>& env) {
@@ -785,7 +793,7 @@ bool NeedsRestart(const LauncherSettings& before, const LauncherSettings& after)
          (before.fullscreen && before.exclusive) != (after.fullscreen && after.exclusive) ||
          (before.aspect == AspectMode::kFill) != (after.aspect == AspectMode::kFill) ||
          before.no_letterbox != after.no_letterbox || before.native_video != after.native_video ||
-         before.native_hud != after.native_hud || !(before.graphics == after.graphics) || before.env != after.env;
+         before.native_hud != after.native_hud || before.msaa != after.msaa || !(before.graphics == after.graphics) || before.env != after.env;
 }
 
 void ApplyOrangeAccent(ImGuiStyle& imgui_style, rex::ui::Style& ui_style) {
@@ -4721,6 +4729,11 @@ void LauncherDialog::DrawSettings(float scale) {
   hint(T("Draws the HUD at full resolution when the render scale is below 100%. Off: harder to "
          "read, a bit faster."));
 
+  restart_label(T("Edges"));
+  changed |= ImGui::Checkbox(T("Smooth edges (MSAA)"), &settings_.msaa);
+  hint(T("The game's anti-aliasing. Turn it off if the outlines of characters and scenery show "
+         "coloured specks (some GPU drivers), or for a bit more speed."));
+
   restart_label(T("Movies"));
   changed |= ImGui::Checkbox(T("Decode movies natively"), &settings_.native_video);
   hint(T("Faster than the game's own decoder, with the same picture. Turn it off if movies look "
@@ -4745,6 +4758,7 @@ void LauncherDialog::DrawSettings(float scale) {
     settings_.no_letterbox = defaults.no_letterbox;
     settings_.native_video = defaults.native_video;
     settings_.native_hud = defaults.native_hud;
+    settings_.msaa = defaults.msaa;
     settings_.hide_cursor = defaults.hide_cursor;
     settings_.mute_background = defaults.mute_background;
     changed = true;

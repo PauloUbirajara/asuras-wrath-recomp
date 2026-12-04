@@ -199,6 +199,8 @@
     <string name="no_letterbox_hint">In-game cutscenes fill the whole screen, showing what the bars covered. The pre-rendered movies keep theirs. Takes effect the next time the game starts.</string>
     <string name="native_hud">Sharp HUD at low render scale</string>
     <string name="native_hud_hint">Draws the HUD at full resolution when the render scale is below 100%. Off: harder to read, a bit faster. Takes effect the next time the game starts.</string>
+    <string name="msaa">Smooth edges (MSAA)</string>
+    <string name="msaa_hint">The game\'s anti-aliasing. Turn it off if the outlines of characters and scenery show coloured specks (some GPU drivers, such as Turnip builds), or for a bit more speed. Takes effect the next time the game starts.</string>
     <string name="native_video">Decode movies natively</string>
     <string name="native_video_hint">Faster than the game\'s own decoder, with the same picture. Turn it off if movies look wrong. Takes effect the next time the game starts.</string>
 

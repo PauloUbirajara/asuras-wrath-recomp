@@ -164,6 +164,8 @@
     <string name="no_letterbox_hint">Zwischensequenzen in Spielgrafik füllen den ganzen Bildschirm und zeigen, was die Balken verdeckt haben. Die vorgerenderten Videos behalten ihre. Wirkt beim nächsten Spielstart.</string>
     <string name="native_hud">Scharfes HUD bei niedriger Render-Skalierung</string>
     <string name="native_hud_hint">Zeichnet das HUD in voller Auflösung, wenn die Render-Skalierung unter 100 % liegt. Aus: schwerer lesbar, etwas schneller. Wirkt beim nächsten Spielstart.</string>
+    <string name="msaa">Kanten glätten (MSAA)</string>
+    <string name="msaa_hint">Die Kantenglättung des Spiels. Schalte sie aus, wenn die Umrisse von Figuren und Umgebung bunte Pünktchen zeigen (manche GPU-Treiber, etwa Turnip-Builds), oder für etwas mehr Tempo. Wirkt beim nächsten Spielstart.</string>
     <string name="native_video">Filme nativ dekodieren</string>
     <string name="native_video_hint">Schneller als der Decoder des Spiels, mit demselben Bild. Schalte es aus, wenn Filme falsch aussehen. Gilt ab dem nächsten Spielstart.</string>
     <string name="about_text">Das Xbox-360-Spiel, neu kompiliert, um nativ auf Android zu laufen. Du brauchst deine eigene Kopie des Spiels.\n\nIm Spiel öffnet Zurück das Spielmenü (Steuerung, Einstellungen, Beenden).</string>

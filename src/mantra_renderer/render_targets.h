@@ -205,6 +205,10 @@ class RenderTargetPool {
   // stays at the guest resolution; the rest uses the render scale.
   // MANTRA_NATIVE_HUD=0 scales everything.
   static bool NativeHud();
+  // MSAA as the game asks (2x/4x). MANTRA_MSAA=0 draws every target with one
+  // sample (no anti-aliasing): a workaround for drivers that corrupt
+  // multisampled edges (Turnip builds), and a bit faster.
+  static bool Msaa();
   // Native HUD: the game also borrows the presentation target mid-frame as a
   // 32bpp view of the 7e3 scene (Asura's Wrath's shadowed lights: a mask
   // drawn over the reinterpreted bits, resolved, then the scene restored).

@@ -28,6 +28,7 @@ constexpr VkFormat kColor64Formats[] = {
 };
 
 VkSampleCountFlagBits ToSampleCount(xenos::MsaaSamples msaa) {
+  if (!RenderTargetPool::Msaa()) return VK_SAMPLE_COUNT_1_BIT;
   switch (msaa) {
     case xenos::MsaaSamples::k2X: return VK_SAMPLE_COUNT_2_BIT;
     case xenos::MsaaSamples::k4X: return VK_SAMPLE_COUNT_4_BIT;
@@ -93,6 +94,14 @@ bool RenderTargetPool::NativeHud() {
     return !env || std::strcmp(env, "0") != 0;
   }();
   return native;
+}
+
+bool RenderTargetPool::Msaa() {
+  static const bool msaa = [] {
+    const char* env = std::getenv("MANTRA_MSAA");
+    return !env || std::strcmp(env, "0") != 0;
+  }();
+  return msaa;
 }
 
 const RenderTarget* RenderTargetPool::Current(const RtKey& key) const {

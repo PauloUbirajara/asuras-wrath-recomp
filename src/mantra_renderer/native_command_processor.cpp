@@ -1545,7 +1545,7 @@ bool NativeCommandProcessor::Resolve() {
                                 VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                                 mantra::kColorAttachmentStage, mantra::kColorAttachmentAccess);
         if (copy_pipelines_.Record(cmd, descriptor_pool, src_view,
-                                   msaa != xenos::MsaaSamples::k1X, surface->view,
+                                   rt->image.samples != VK_SAMPLE_COUNT_1_BIT, surface->view,
                                    VK_FORMAT_R32_SFLOAT, surface->image.width,
                                    surface->image.height, rect, constants,
                                    surface->image.rscale, rt->image.rscale)) {
@@ -1662,7 +1662,8 @@ bool NativeCommandProcessor::Resolve() {
             *rt, from_7e3 ? VK_FORMAT_R16G16B16A16_SFLOAT
                           : mantra::RenderTargetPool::HostColorFormat(color_info.color_format));
         if (src_view &&
-            copy_pipelines_.Record(cmd, descriptor_pool, src_view, msaa != xenos::MsaaSamples::k1X,
+            copy_pipelines_.Record(cmd, descriptor_pool, src_view,
+                                   rt->image.samples != VK_SAMPLE_COUNT_1_BIT,
                                    surface->view, dest_host_format, surface->image.width,
                                    surface->image.height, rect, constants, surface->image.rscale,
                                    rt->image.rscale, /*linear=*/true)) {
@@ -2203,7 +2204,22 @@ void NativeCommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontb
       const int value = every ? std::atoi(every) : 0;
       return value > 0 ? uint32_t(value) : 150u;
     }();
-    if (presented && capture_dir && *capture_dir &&
+    // MANTRA_CAPTURE_FROM / _TO: every frame in that swap range, without the
+    // resolved surfaces (a short flash between the regular captures).
+    static const uint64_t capture_from = [] {
+      const char* v = std::getenv("MANTRA_CAPTURE_FROM");
+      return v ? std::strtoull(v, nullptr, 10) : 0ull;
+    }();
+    static const uint64_t capture_to = [] {
+      const char* v = std::getenv("MANTRA_CAPTURE_TO");
+      return v ? std::strtoull(v, nullptr, 10) : 0ull;
+    }();
+    if (presented && capture_dir && *capture_dir && capture_to) {
+      if (swap_stats_.swaps >= capture_from && swap_stats_.swaps <= capture_to) {
+        CaptureSurface(*surface, width, height, fetch.swizzle,
+                       fmt::format("frame_{:06}", swap_stats_.swaps));
+      }
+    } else if (presented && capture_dir && *capture_dir &&
         (swap_stats_.swaps % capture_every == 0 ||
          (trace_swap_ && swap_stats_.swaps == trace_swap_))) {
       CaptureSurface(*surface, width, height, fetch.swizzle,

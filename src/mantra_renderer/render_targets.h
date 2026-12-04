@@ -261,6 +261,7 @@ class RenderTargetPool {
   std::unordered_map<uint64_t, std::unique_ptr<RenderTarget>> depth_twins_;  // native scale
   std::unordered_map<uint64_t, std::unique_ptr<RenderTarget>> work_twins_;   // render scale
   std::unordered_set<uint64_t> on_work_twin_;  // keys whose accesses go to the work twin
+  std::unordered_set<uint64_t> no_work_twin_;  // presented from the twin: native only
   std::vector<std::pair<uint64_t, std::unique_ptr<RenderTarget>>> retired_;
 };
 

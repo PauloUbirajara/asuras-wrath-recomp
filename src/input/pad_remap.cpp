@@ -374,7 +374,11 @@ std::unique_ptr<rex::system::IInputSystem> CreateInputSystem(bool tool_mode) {
     if (mnk->Setup() == X_STATUS_SUCCESS) input->AddDriver(std::move(mnk));
   }
   input->AddDriver(std::make_unique<nop::NopInputDriver>(nullptr, tool_mode ? 0 : 1));
-  input->SetDeviceAssignment(std::make_unique<SlotAssignment>());
+  // Every device plays as player 1. The game is single-player and asks the
+  // pad that pressed Start to be signed in; only user 0 is (the SDK's one
+  // profile), so a pad in another slot (a second or virtual controller,
+  // Steam Input, DS4Windows, a pad that reconnected) got "not signed in".
+  input->SetDeviceAssignment(std::make_unique<SharedAssignment>());
   return input;
 }
 

@@ -695,10 +695,13 @@ void ApplyEnvironment(const LauncherSettings& s) {
     REXLOG_INFO("Advanced settings: {}={}", name, value);
   }
   // Enhancements > Sharp HUD, read when mantra starts. The shell's value and
-  // Settings > Advanced win.
-  static const bool native_hud_from_shell = std::getenv("MANTRA_NATIVE_HUD") != nullptr;
+  // Settings > Advanced win. ASURA_NATIVE_HUD_SET marks a value this set, so
+  // the game Play starts (which inherits it) still follows the setting.
+  static const bool native_hud_from_shell = std::getenv("MANTRA_NATIVE_HUD") != nullptr &&
+                                            std::getenv("ASURA_NATIVE_HUD_SET") == nullptr;
   if (!native_hud_from_shell && !s.env.count("MANTRA_NATIVE_HUD")) {
     platform::SetEnv("MANTRA_NATIVE_HUD", s.native_hud ? "1" : "0");
+    platform::SetEnv("ASURA_NATIVE_HUD_SET", "1");
   }
 }
 

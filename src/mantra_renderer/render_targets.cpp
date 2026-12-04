@@ -81,6 +81,7 @@ void RenderTargetPool::Shutdown() {
   depth_twins_.clear();
   work_twins_.clear();
   on_work_twin_.clear();
+  no_work_twin_.clear();
   targets_.clear();
   retired_.clear();
   device_ = nullptr;
@@ -124,6 +125,15 @@ RenderTarget* RenderTargetPool::WorkTwin(VkCommandBuffer cmd, const RtKey& key, 
 void RenderTargetPool::SetPresentation(const RtKey& key) {
   if (key.cls == RtClass::kColor32 && presentation_keys_.insert(key.Hash()).second) {
     MANTRA_INFO("render scale: base {} pitch {} is the presentation target (native resolution)",
+                key.base_tiles, key.pitch_px);
+  }
+  // Presented while still on its work twin: the 7e3 scene was converted into
+  // it for the picture itself, not borrowed for a mask (with the post effects
+  // off the game tonemaps nothing and draws the HUD straight over the
+  // converted scene), so the HUD went to the scaled twin. That target keeps
+  // its native image from now on.
+  if (on_work_twin_.contains(key.Hash()) && no_work_twin_.insert(key.Hash()).second) {
+    MANTRA_INFO("render scale: base {} pitch {} presented from its work twin; staying native",
                 key.base_tiles, key.pitch_px);
   }
 }
@@ -219,7 +229,7 @@ RenderTarget* RenderTargetPool::GetColor(VkCommandBuffer cmd, uint32_t base_tile
         // (WorkTwins): do that at the render scale. The native image misses
         // what the twin gets, so its next conversion copies every row.
         if (key.cls == RtClass::kColor32 && targets_.contains(hash) && rt == targets_.at(hash).get() && WorkTwins() &&
-            o->dirty_rows && rt->image.rscale != RenderScaleUnits()) {
+            !no_work_twin_.contains(hash) && o->dirty_rows && rt->image.rscale != RenderScaleUnits()) {
           if (RenderTarget* twin = WorkTwin(cmd, key, frame)) {
             rt->full_sync = true;
             twin->full_sync = true;

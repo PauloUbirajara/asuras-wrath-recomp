@@ -95,14 +95,6 @@ bool RenderTargetPool::NativeHud() {
   return native;
 }
 
-bool RenderTargetPool::WorkTwins() {
-  static const bool on = [] {
-    const char* env = std::getenv("MANTRA_HUD_WORK_TWIN");
-    return !env || std::strcmp(env, "0") != 0;
-  }();
-  return on;
-}
-
 const RenderTarget* RenderTargetPool::Current(const RtKey& key) const {
   const uint64_t hash = key.Hash();
   if (on_work_twin_.contains(hash)) {
@@ -226,9 +218,9 @@ RenderTarget* RenderTargetPool::GetColor(VkCommandBuffer cmd, uint32_t base_tile
       // 32bpp after 7e3: the 7e3 bits. 7e3 after any 32bpp format: its bits as 7e3.
       if (key.cls == RtClass::kColor32 ? IsFloat7e3(o->last_format) : IsFloat7e3(format)) {
         // A native presentation target borrowed as the 7e3 scene's bits
-        // (WorkTwins): do that at the render scale. The native image misses
+        // (work twin): do that at the render scale. The native image misses
         // what the twin gets, so its next conversion copies every row.
-        if (key.cls == RtClass::kColor32 && targets_.contains(hash) && rt == targets_.at(hash).get() && WorkTwins() &&
+        if (key.cls == RtClass::kColor32 && targets_.contains(hash) && rt == targets_.at(hash).get() &&
             !no_work_twin_.contains(hash) && o->dirty_rows && rt->image.rscale != RenderScaleUnits()) {
           if (RenderTarget* twin = WorkTwin(cmd, key, frame)) {
             rt->full_sync = true;
@@ -503,14 +495,6 @@ VkImageView RenderTargetPool::GetDepthSampleView(RenderTarget& rt) {
   }
   rt.views.emplace(VK_FORMAT_UNDEFINED, view);
   return view;
-}
-
-bool RenderTargetPool::DeferAliasClears() {
-  static const bool defer = [] {
-    const char* env = std::getenv("MANTRA_LAZY_ALIAS_CLEARS");
-    return !env || std::strcmp(env, "0") != 0;
-  }();
-  return defer;
 }
 
 void RenderTargetPool::ClearAttachment(VkCommandBuffer cmd, RenderTarget& rt, VkImageView view,

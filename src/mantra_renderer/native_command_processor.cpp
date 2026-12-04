@@ -1024,13 +1024,9 @@ mantra::RenderTarget* NativeCommandProcessor::GetColorTarget(
   rect.height = std::min(rt->image.height, from->image.height);
   // Only the rows `from` wrote since the two were last the same (the main
   // 1280-pitch target is 1328 rows for EDRAM's sake; the game draws 720).
-  // MANTRA_FULL_7E3_CONVERSIONS=1 converts everything.
-  static const bool full_conversions = std::getenv("MANTRA_FULL_7E3_CONVERSIONS") != nullptr;
-  if (!full_conversions) {
-    rect.height = std::min(rect.height, rt->full_sync ? std::max(from->dirty_rows,
-                                                                 from->written_rows)
-                                                      : from->dirty_rows);
-  }
+  rect.height = std::min(rect.height, rt->full_sync ? std::max(from->dirty_rows,
+                                                               from->written_rows)
+                                                    : from->dirty_rows);
   rt->full_sync = false;
   from->dirty_rows = 0;
   rt->dirty_rows = 0;
@@ -1514,9 +1510,7 @@ bool NativeCommandProcessor::Resolve() {
       reg::RB_COLOR_INFO::rt_register_indices[info.rb_copy_control.copy_src_select & 3]);
 
   // Copy.
-  // Debug: MANTRA_NO_DEPTH_RESOLVE=1 leaves depth resolves unimplemented.
-  static const bool no_depth_resolve = std::getenv("MANTRA_NO_DEPTH_RESOLVE") != nullptr;
-  if (copying_depth && info.copy_dest_extent_length && !no_depth_resolve) {
+  if (copying_depth && info.copy_dest_extent_length) {
     // Depth -> an R32_SFLOAT surface with the guest depth values; the
     // k_24_8 / k_24_8_FLOAT texture decoders copy from it (shadow maps).
     const auto depth_info = regs.Get<reg::RB_DEPTH_INFO>();
@@ -1584,14 +1578,10 @@ bool NativeCommandProcessor::Resolve() {
     const VkFormat dest_host_format = mantra::ResolvedSurfaces::HostFormat(dest_format);
     // The raw 10:10:10:2 bits of a 7e3 target (the game decodes them itself):
     // encoded from the 7e3 image by the copy, instead of converting the whole
-    // target to 32bpp and back. MANTRA_DIRECT_7E3_RESOLVES=0 turns it off.
-    static const bool direct_7e3 = [] {
-      const char* env = std::getenv("MANTRA_DIRECT_7E3_RESOLVES");
-      return !env || *env != '0';
-    }();
+    // target to 32bpp and back.
     mantra::RenderTarget* rt = nullptr;
     bool from_7e3 = false;
-    if (direct_7e3 && msaa == xenos::MsaaSamples::k1X &&
+    if (msaa == xenos::MsaaSamples::k1X &&
         mantra::RenderTargetPool::HostColorFormat(color_info.color_format) ==
             VK_FORMAT_A2B10G10R10_UNORM_PACK32 &&
         !mantra::RenderTargetPool::IsFloat7e3(color_info.color_format)) {
@@ -1627,10 +1617,8 @@ bool NativeCommandProcessor::Resolve() {
           frame, false,
           // At the source's scale: a native-scale target (lookup tables, the
           // presentation target) texel for texel, a scaled one without the
-          // cost of upscaling it (MANTRA_NATIVE_RESOLVES=1: the old way, every
-          // resolve native with the sharp HUD).
-          rt->image.rscale == mantra::kScaleOne || NativeResolves() ? SurfaceScaleUnits()
-                                                                    : rt->image.rscale);
+          // cost of upscaling it.
+          rt->image.rscale == mantra::kScaleOne ? SurfaceScaleUnits() : rt->image.rscale);
       // The target the game presents from keeps the guest resolution (sharp
       // HUD); everything drawn before it may be scaled.
       if (last_frontbuffer_.address &&

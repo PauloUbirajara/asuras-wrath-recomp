@@ -186,7 +186,6 @@ NativeCommandProcessor::SolidFillResult NativeCommandProcessor::TrySolidFillRect
     return SolidFillResult::kUnsupported;
   }
   const uint64_t frame = submission_current_;
-  const bool defer_aliases = in_pass || mantra::RenderTargetPool::DeferAliasClears();
   struct InsideRendering {
     mantra::RenderTargetPool& pool;
     InsideRendering(mantra::RenderTargetPool& p, bool on) : pool(p) { pool.set_inside_rendering(on); }
@@ -247,7 +246,7 @@ NativeCommandProcessor::SolidFillResult NativeCommandProcessor::TrySolidFillRect
       }
       for (const auto& alias : render_targets_.Aliases(*rt, rect)) {
         render_targets_.ClearColorFloat(cmd, *alias.rt, color_info.color_format, alias.rect,
-                                        value, defer_aliases);
+                                        value, /*defer=*/true);
         render_targets_.MarkWritten(*alias.rt, color_info.color_format);
       }
       uint64_t route = XXH3_64bits(value, sizeof(value)) ^ (uint64_t(color_info.color_base) << 1) ^
@@ -298,19 +297,19 @@ NativeCommandProcessor::SolidFillResult NativeCommandProcessor::TrySolidFillRect
       for (const auto& alias : render_targets_.Aliases(*rt, rect)) {
         render_targets_.ClearDepthStencil(cmd, *alias.rt, alias.rect, write_depth, depth,
                                           write_stencil, stencil_ref,
-                                          defer_aliases);
+                                          /*defer=*/true);
         // HUD passes below 100% render scale use the alias's native twin
         // (e.g. Scaleform mask stencil cleared at 4x / half pitch).
         if (mantra::RenderTarget* twin = render_targets_.DepthTwin(*alias.rt)) {
           render_targets_.ClearDepthStencil(cmd, *twin, alias.rect, write_depth, depth,
                                             write_stencil, stencil_ref,
-                                            defer_aliases);
+                                            /*defer=*/true);
         }
       }
       // The native twin used by HUD passes (render scale with a native HUD).
       if (mantra::RenderTarget* twin = render_targets_.DepthTwin(*rt)) {
         render_targets_.ClearDepthStencil(cmd, *twin, rect, write_depth, depth, write_stencil,
-                                          stencil_ref, defer_aliases);
+                                          stencil_ref, /*defer=*/true);
       }
       // Depth and 32bpp color share EDRAM: a depth clear also overwrites the
       // color data in the same tiles. Games use that to fill color fast
@@ -342,7 +341,7 @@ NativeCommandProcessor::SolidFillResult NativeCommandProcessor::TrySolidFillRect
             continue;
           }
           render_targets_.ClearColor(cmd, *alias.rt, alias.rt->last_format, alias.rect, word,
-                                     defer_aliases);
+                                     /*defer=*/true);
           render_targets_.MarkWritten(*alias.rt, alias.rt->last_format);
           if (TracingThisFrame()) {
             MANTRA_FRAME_TRACE("fill depth -> color alias base {} pitch {} fmt {} rect {},{} {}x{} "
@@ -375,20 +374,15 @@ NativeCommandProcessor::SolidFillResult NativeCommandProcessor::TrySolidFillRect
 // Whether a solid fill only clears attachments of the open pass (same
 // targets, same formats, inside its area) and its alias clears (deferred)
 // touch none of them, so it can run as vkCmdClearAttachments in the pass.
-// MANTRA_FILLS_IN_PASS=0 turns it off.
 // A depth/stencil fill of another existing depth target (the shadow map
 // while the scene pass is open) is deferred instead (`*deferred_depth`).
 bool NativeCommandProcessor::FillFitsOpenPass(xenos::EdramMode edram_mode, uint32_t color_mask,
                                               bool depth_stencil, const VkRect2D& rect,
                                               mantra::RenderTarget** deferred_depth) {
   *deferred_depth = nullptr;
-  static const bool enabled = [] {
-    const char* env = std::getenv("MANTRA_FILLS_IN_PASS");
-    return !env || *env != '0';
-  }();
   const char*& why = fill_reject_;
-  why = !enabled ? "fill: off" : "fill: no open pass";
-  if (!enabled || !rendering_.active) {
+  why = "fill: no open pass";
+  if (!rendering_.active) {
     return false;
   }
   why = "fill: outside the pass area";

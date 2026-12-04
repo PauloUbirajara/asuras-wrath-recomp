@@ -192,8 +192,6 @@ class RenderTargetPool {
                          PassAttachment& attachment,
                          std::vector<RenderTarget::PendingClear>& in_pass);
   uint64_t clears_as_load() const { return clears_as_load_; }
-  // MANTRA_LAZY_ALIAS_CLEARS=0 applies alias clears right away.
-  static bool DeferAliasClears();
   uint64_t deferred_clears() const { return deferred_clears_; }
   uint64_t flushed_clears() const { return flushed_clears_; }
   // RB_DEPTH_CLEAR: depth in the upper 24 bits, stencil in the low 8.
@@ -211,9 +209,8 @@ class RenderTargetPool {
   // 32bpp view of the 7e3 scene (Asura's Wrath's shadowed lights: a mask
   // drawn over the reinterpreted bits, resolved, then the scene restored).
   // That work runs in a scaled "work twin" instead of at full resolution,
-  // from a 7e3 -> 32bpp conversion until the 7e3 target is used again.
-  // MANTRA_HUD_WORK_TWIN=0 keeps it native.
-  static bool WorkTwins();
+  // from a 7e3 -> 32bpp conversion until the 7e3 target is used again (or
+  // the target is presented from it: then it stays native).
   // A target resolved to the frontbuffer: native from its next lookup on.
   void SetPresentation(const RtKey& key);
   // The existing depth target GetDepth(rscale 0) would return, without
@@ -236,7 +233,7 @@ class RenderTargetPool {
   bool inside_rendering_ = false;
   bool keep_clears_ = false;
   uint64_t clears_as_load_ = 0;  // deferred clears done as a pass's load op
-  // `twin`: a native depth twin. `work`: a scaled work twin (WorkTwins).
+  // `twin`: a native depth twin. `work`: a scaled work twin.
   RenderTarget* Create(VkCommandBuffer cmd, const RtKey& key, bool twin = false,
                        bool work = false);
   // The target at `key` accesses go to now: its work twin while one is in use.

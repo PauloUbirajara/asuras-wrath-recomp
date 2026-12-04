@@ -514,10 +514,7 @@ bool TextureCache::Initialize(const rex::ui::vulkan::VulkanDevice* device, Buffe
       helpers = std::min(16u, unsigned(std::strtoul(env, nullptr, 10)));
     }
     workers_.Start(helpers);
-    const char* rh = std::getenv("MANTRA_TEXTURE_RELOAD_HASH");
-    reload_hash_ = !(rh && *rh == '0');
-    MANTRA_INFO("textures: {} load helper threads{}", helpers,
-                reload_hash_ ? "" : ", reload on every CPU write");
+    MANTRA_INFO("textures: {} load helper threads", helpers);
   }
   return true;
 }
@@ -703,10 +700,8 @@ TextureCache::Binding TextureCache::Get(const xenos::xe_gpu_texture_fetch_t& fet
       // negatives, ours can (rounding), and they show as saturated blocks
       // in blurred passes (Episode 2's green reflections). Read them signed;
       // non-negative values read the same either way.
-      // Debug: MANTRA_FIXED16_UNSIGNED=1 keeps the unsigned view.
-      static const bool keep_unsigned = std::getenv("MANTRA_FIXED16_UNSIGNED") != nullptr;
       const uint32_t base = (fetch.base_address << 12) & kPhysicalMask;
-      if (!keep_unsigned && base && ResolvedValid(base)) {
+      if (base && ResolvedValid(base)) {
         switch (host_format.format) {
           case VK_FORMAT_R16_UNORM: host_format.format = VK_FORMAT_R16_SNORM; break;
           case VK_FORMAT_R16G16_UNORM: host_format.format = VK_FORMAT_R16G16_SNORM; break;
@@ -803,7 +798,7 @@ TextureCache::Binding TextureCache::Get(const xenos::xe_gpu_texture_fetch_t& fet
                   !watcher_->RangeUnchanged(texture.mip_start, texture.mip_length, texture.epoch,
                                             texture.mip_checked);
   }
-  if (cpu_written && reload_hash_) {
+  if (cpu_written) {
     // Pages are watched, not bytes: writes next to the texture, or the game
     // rewriting the same data, need no reload. Watch again first, then
     // hash, so a write racing the hash is caught next time.
@@ -821,9 +816,7 @@ TextureCache::Binding TextureCache::Get(const xenos::xe_gpu_texture_fetch_t& fet
                                 ? uint8_t(std::min<uint32_t>(texture.quick_reloads + 1u, 255u))
                                 : 1;
     texture.last_reload_submission = submission;
-    // Debug: MANTRA_NO_VOLATILE_TEXTURES=1 keeps page-watching them.
-    static const bool no_volatile = std::getenv("MANTRA_NO_VOLATILE_TEXTURES") != nullptr;
-    if (!no_volatile && texture.quick_reloads >= kVolatileReloads) {
+    if (texture.quick_reloads >= kVolatileReloads) {
       texture.volatile_data = true;
       texture.unchanged_hashes = 0;
       texture.hashed_submission = submission;  // the reload below hashes it
@@ -866,9 +859,7 @@ TextureCache::Binding TextureCache::Get(const xenos::xe_gpu_texture_fetch_t& fet
   if (from_resolve) {
     using F = xenos::TextureFormat;
     const F base = rex::graphics::GetBaseFormat(fetch.format);
-    // Debug: MANTRA_NO_FIXED16_BIAS=1 reads them unscaled.
-    static const bool no_bias = std::getenv("MANTRA_NO_FIXED16_BIAS") != nullptr;
-    if (!no_bias && (base == F::k_16 || base == F::k_16_16 || base == F::k_16_16_16_16)) {
+    if (base == F::k_16 || base == F::k_16_16 || base == F::k_16_16_16_16) {
       // SNORM views read value / 32; UNORM views of the same bits read
       // value * 1024 / 65535 (non-negative values only).
       const bool snorm = texture.format == VK_FORMAT_R16_SNORM ||
@@ -1285,13 +1276,8 @@ bool TextureCache::LoadFromMemory(Texture& texture, uint64_t previously_used,
   // contents, so the upload can go ahead of all its commands, leaving the
   // open render pass alone (on a tiler a pass break stores and reloads every
   // attachment). A texture already bound reloads in order, between passes.
-  // Debug: MANTRA_EARLY_UPLOADS=0 records every upload in order.
-  static const bool early_uploads = [] {
-    const char* value = std::getenv("MANTRA_EARLY_UPLOADS");
-    return !value || *value != '0';
-  }();
   VkCommandBuffer cmd = VK_NULL_HANDLE;
-  if (early_uploads && previously_used != host.CurrentSubmission()) {
+  if (previously_used != host.CurrentSubmission()) {
     cmd = host.BeginUploadCommands();
     stats_.early_loads += cmd != VK_NULL_HANDLE;
   }
@@ -1387,9 +1373,7 @@ bool TextureCache::CopyFromResolved(Texture& texture, const xenos::xe_gpu_textur
   // Same format (or its sRGB view) and size: sample the surface itself
   // (normalized coordinates need the exact size). Saves a full-surface copy
   // per resolve.
-  // Debug: MANTRA_RESOLVE_COPY=1 always copies.
-  static const bool always_copy = std::getenv("MANTRA_RESOLVE_COPY") != nullptr;
-  if (!always_copy && texture.dimension == k2D && !texture.stacked &&
+  if (texture.dimension == k2D && !texture.stacked &&
       (surface->image.format == texture.format ||
        (surface->srgb_views && texture.format == VK_FORMAT_R8G8B8A8_SRGB)) &&
       surface->image.width == width_minus_1 + 1 &&

@@ -2495,13 +2495,21 @@ void SubHeading(ImFont* font, const char* text, float scale) {
   ImGui::PopFont();
 }
 
-// "(set by command line)" after a control whose flag was set elsewhere.
-bool LockedNote(std::string_view flag) {
+// "(set by command line)" after a control whose flag was set elsewhere, or
+// on the next line (at `next_line_x` if given) when the row has no room left:
+// wrapped into the little space after a full-width row, it stood one letter
+// per line and pushed the rest of the page down.
+bool LockedNote(std::string_view flag, float next_line_x = -1) {
   if (!SetElsewhere(flag)) return false;
+  const char* note = rex::cvar::GetFlagSource(flag) == rex::cvar::Source::kCommandLine
+                         ? T("(set by command line)")
+                         : T("(set by config)");
   ImGui::SameLine();
-  HintText("%s", rex::cvar::GetFlagSource(flag) == rex::cvar::Source::kCommandLine
-                                ? T("(set by command line)")
-                                : T("(set by config)"));
+  if (ImGui::GetContentRegionAvail().x < ImGui::CalcTextSize(note).x) {
+    ImGui::NewLine();
+    if (next_line_x >= 0) ImGui::SetCursorPosX(next_line_x);
+  }
+  HintText("%s", note);
   return true;
 }
 }  // namespace
@@ -3504,7 +3512,7 @@ void LauncherDialog::DrawGameFolder(float label_w, float scale) {
     }
   }
   ImGui::EndDisabled();
-  LockedNote("game_data_root");
+  LockedNote("game_data_root", label_w);
   ImGui::SetCursorPosX(label_w);
   if (GameDataValid()) {
     HintText("%s", T("default.xex found"));

@@ -94,6 +94,7 @@ set(ASURAWRATH_SOURCES
     src/ui/translation.cpp
     src/ui/window_icon.cpp
     $<$<PLATFORM_ID:Windows>:src/res/asura_wrath.rc>
+    $<$<PLATFORM_ID:Windows>:src/res/utf8.manifest>
 )
 
 if(WIN32)

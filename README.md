@@ -29,7 +29,7 @@ https://www.youtube.com/playlist?list=PLVyuezqTsTB0
 
 **To play**
 - Your copy of the Xbox 360 game ISO (`Asura's Wrath.iso`), or its extracted files.
-- A GPU with Vulkan 1.1+ and up-to-date drivers; 64-bit Linux or Windows 10+ (x64 or ARM64), or Android 10+ (arm64).
+- A GPU with Vulkan 1.1+ and up-to-date drivers; 64-bit Linux or Windows 10+ (x64 or ARM64), or Android 9+ (arm64).
 - Windows: the [Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe).
 
 **To build**
@@ -221,7 +221,7 @@ The launcher opens first:
 
 ### Android (experimental)
 
-Android 10+, arm64 (or x86_64), Vulkan 1.1.
+Android 9+, arm64 (or x86_64), Vulkan 1.1.
 
 1. Install the APK (`…-arm64-v8a.apk`, or the universal one).
 2. Pick the extracted game (**Game › Choose folder**), or extract the `.iso` on the phone (**Game › Extract an .iso…**).

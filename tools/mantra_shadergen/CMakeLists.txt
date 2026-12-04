@@ -61,6 +61,7 @@ add_executable(mantra_shadergen
     "${XENOS_RECOMP_SRC}/dxc_compiler.cpp"
     # Workers are this tool run again (platform::Process).
     ${ASURA_PLATFORM_SOURCES}
+    $<$<PLATFORM_ID:Windows>:${CMAKE_CURRENT_SOURCE_DIR}/../../src/res/utf8.manifest>
 )
 
 # XenosRecomp sources expect pch.h to be included first; DXC's WinAdapter.h

@@ -33,7 +33,6 @@
     <string name="section_enhancements">Mejoras</string>
     <string name="summary_game">Juego encontrado: %1$s</string>
     <string name="summary_saves">Guardada %1$s</string>
-    <string name="summary_controller">Vibración %1$d%% · zonas muertas %2$d%% / %3$d%%</string>
     <string name="summary_display">Resolución de renderizado %1$d%% · %2$s</string>
     <string name="summary_enhancements">Límite de fotogramas: %1$s</string>
     <string name="notice_game">Elige la carpeta del juego: Datos del juego › Carpetas</string>
@@ -146,6 +145,10 @@
     <string name="skip_intro_hint">Va directamente a la pantalla de título, sin el aviso de autoguardado.</string>
     <string name="no_letterbox">Quitar las franjas negras de las cinemáticas</string>
     <string name="no_letterbox_hint">Las cinemáticas en tiempo real llenan toda la pantalla y muestran lo que tapaban las franjas. Los vídeos prerrenderizados mantienen las suyas. Se aplica la próxima vez que inicies el juego.</string>
+    <string name="native_hud">HUD nítido con escala de renderizado baja</string>
+    <string name="native_hud_hint">Dibuja el HUD a resolución completa cuando la escala de renderizado es menor del 100 %. Desactivado: se lee peor, va algo más rápido. Se aplica la próxima vez que inicies el juego.</string>
+    <string name="native_video">Decodificar las películas de forma nativa</string>
+    <string name="native_video_hint">Más rápido que el decodificador del juego, con la misma imagen. Desactívalo si las películas se ven mal. Se aplica la próxima vez que se inicie el juego.</string>
     <string name="about_text">El juego de Xbox 360, recompilado para funcionar de forma nativa en Android. Necesitas tu propia copia del juego.\n\nDurante el juego, Atrás abre el menú del juego (controles, ajustes, salir).</string>
     <string name="about_repository">Repositorio</string>
     <string name="about_version_label">Versión</string>
@@ -376,6 +379,7 @@
         <item>Stick derecho abajo</item>
         <item>Stick derecho izquierda</item>
         <item>Stick derecho derecha</item>
+        <item>Guía</item>
     </string-array>
     <!-- setup_prompts' first four, with PlayStation 3 button prompts. -->
     <string-array name="setup_prompts_ps">
@@ -409,6 +413,7 @@
         <item>Mueve el stick derecho hacia abajo</item>
         <item>Mueve el stick derecho a la izquierda</item>
         <item>Mueve el stick derecho a la derecha</item>
+        <item>Pulsa Guía (el botón Xbox, PS o Home)</item>
     </string-array>
     <string name="page_report">Informar de un problema</string>
     <string name="section_report">Informe</string>
@@ -464,6 +469,9 @@
     <string name="dlc_other_game">Un paquete de otro juego (%1$s)</string>
     <string name="dlc_not_add_on">No es un contenido adicional (tipo de contenido %1$s)</string>
     <string name="dlc_bad_name">Nombre de archivo desconocido: conserva el nombre de 42 caracteres del paquete</string>
+    <string name="dlc_already_title">Ya añadido</string>
+    <string name="dlc_already_text">Ya añadido: %1$s. Extraerlo de nuevo reemplaza lo que hay.</string>
+    <string name="dlc_extract_again">Extraer de nuevo</string>
     <string name="dlc_zip_empty">No hay ningún paquete de contenido en este .zip</string>
     <string name="dlc_no_space">No hay espacio suficiente: se necesitan %1$s, hay %2$s libres</string>
     <string name="dlc_shaders_missing">Se añadió contenido descargable después de crear la caché: añade sus shaders o sus escenas se verán negras.</string>
@@ -480,6 +488,43 @@
     <string name="backup_hint">Guarda los ajustes del lanzador (gráficos, controles, idioma y demás) en un archivo, para restaurarlos más tarde o copiarlos a otro teléfono u ordenador. Al importar se conservan las carpetas y el controlador de GPU de este dispositivo.</string>
     <string name="backup_exported">Ajustes exportados</string>
     <string name="backup_imported">Ajustes importados</string>
+    <string name="section_advanced">Avanzado</string>
+    <string name="summary_advanced_none">Sin variables de entorno</string>
+    <string name="env_title">Variables de entorno</string>
+    <string name="env_hint">Para pruebas e informes de errores. Déjalo vacío salvo que te lo pidan. Se aplica al iniciar el juego.</string>
+    <string name="env_name">Nombre</string>
+    <string name="env_value">Valor</string>
+    <string name="env_remove">Quitar</string>
+    <string name="env_add">Añadir una variable</string>
+    <string name="env_text_title">Como texto</string>
+    <string name="env_text_hint">Pega líneas NOMBRE=valor para añadirlas, o copia la lista.</string>
+    <string name="env_text_placeholder">NOMBRE=valor, una por línea</string>
+    <string name="env_paste">Pegar</string>
+    <string name="env_apply_text">Añadir a la lista</string>
+    <string name="env_copy">Copiar la lista</string>
+    <string name="env_clear">Quitar todo</string>
+    <string name="env_none_found">No se encontraron líneas NOMBRE=valor</string>
+    <string name="env_copied">Copiado</string>
+    <string name="env_invalid">Solo letras, dígitos y _, sin empezar por un dígito</string>
+    <plurals name="summary_advanced">
+        <item quantity="one">%d variable</item>
+        <item quantity="other">%d variables</item>
+    </plurals>
+    <plurals name="env_added">
+        <item quantity="one">%d añadida</item>
+        <item quantity="other">%d añadidas</item>
+    </plurals>
     <string name="backup_not_settings">No es un archivo de ajustes</string>
     <string name="backup_failed">No se pudo escribir el archivo</string>
+    <string name="menu_button">Botón del menú</string>
+    <string name="menu_button_hint">Abre el menú en el juego. Otros botones: la fila Menú en Reasignación de botones. Pulsados a la vez, los botones no llegan al juego.</string>
+    <string name="menu_row">Menú (en el juego)</string>
+    <string name="menu_off">Desactivado</string>
+    <string name="menu_guide">Guía</string>
+    <string name="menu_back">Botón Atrás</string>
+    <string name="menu_back_once">Abre el menú</string>
+    <string name="menu_back_twice">Pulsar dos veces</string>
+    <string name="menu_back_hint">Pulsar dos veces: el primer Atrás solo pide un segundo, para que un gesto accidental no pause el juego.</string>
+    <string name="menu_back_again">Pulsa Atrás otra vez para el menú</string>
+    <string name="setup_prompt_ps_button">Pulsa el botón PS</string>
 </resources>

@@ -653,6 +653,24 @@ uint32_t NativeCommandProcessor::SurfaceScaleUnits() {
                                                                            : rscale;
 }
 
+bool NativeCommandProcessor::NativeResolves() {
+  static const bool on = [] {
+    const char* env = std::getenv("MANTRA_NATIVE_RESOLVES");
+    return env && *env == '1';
+  }();
+  return on;
+}
+
+// MANTRA_CLEARS_IN_PASS=0: deferred clears are applied in passes of their own
+// before a draw pass (the old way) instead of by it.
+bool NativeCommandProcessor::ClearsInPass() {
+  static const bool on = [] {
+    const char* env = std::getenv("MANTRA_CLEARS_IN_PASS");
+    return !env || *env != '0';
+  }();
+  return on;
+}
+
 bool NativeCommandProcessor::BeginDrawRendering(VkCommandBuffer cmd, uint32_t color_mask,
                                                 bool use_depth, mantra::PipelineKey& key,
                                                 VkRect2D& render_area) {
@@ -782,7 +800,11 @@ bool NativeCommandProcessor::BeginDrawRendering(VkCommandBuffer cmd, uint32_t co
                             use_depth ? " + depth" : "");
     }
     EndRendering();
+    // Their deferred clears stay pending: the pass below takes them as its
+    // load ops or clears them inside (MANTRA_CLEARS_IN_PASS=0: flushed here).
+    render_targets_.set_keep_clears(ClearsInPass());
     lookup(true);
+    render_targets_.set_keep_clears(false);
   }
 
   // One render scale per pass (a native HUD target with a scaled depth
@@ -863,6 +885,30 @@ bool NativeCommandProcessor::BeginDrawRendering(VkCommandBuffer cmd, uint32_t co
   const VkRect2D guest_area = {{0, 0}, {width, height}};
   pass.area = mantra::HostRect(guest_area, pass_rscale);
   pass.extent = {host_width, host_height};  // the smallest image (covers the area)
+  // Deferred clears of the attachments: a load op (CLEAR) where one covers
+  // the area, else inside the pass; ones that don't fit are applied first,
+  // in their own passes, as before.
+  struct InPassClear {
+    uint32_t attachment;  // color index, or kMaxPassColors for depth
+    mantra::RenderTarget::PendingClear clear;
+  };
+  std::vector<InPassClear> in_pass_clears;
+  {
+    std::vector<mantra::RenderTarget::PendingClear> taken;
+    auto take = [&](mantra::RenderTarget& rt, mantra::PassAttachment& attachment,
+                    uint32_t index) {
+      taken.clear();
+      if (!render_targets_.TakeClearsForPass(rt, attachment.view, pass.area, attachment, taken)) {
+        render_targets_.FlushClears(cmd, rt);
+        return;
+      }
+      for (const auto& c : taken) in_pass_clears.push_back({index, c});
+    };
+    for (uint32_t i = 0; i < color_count; ++i) {
+      if (color_rts[i]) take(*color_rts[i], pass.color[i], i);
+    }
+    if (depth_rt) take(*depth_rt, pass.depth_stencil, mantra::kMaxPassColors);
+  }
   GpuMarkHere(GpuMarkKind::kSetup);
   gpu_profiler_.pass_draws = 0;
   {
@@ -881,6 +927,16 @@ bool NativeCommandProcessor::BeginDrawRendering(VkCommandBuffer cmd, uint32_t co
   }
   rendering_backend_->Begin(cmd, pass);
   ++guest_draw_stats_.render_passes;
+  for (const InPassClear& c : in_pass_clears) {
+    VkClearAttachment clear = {};
+    clear.aspectMask = c.clear.aspects;
+    clear.colorAttachment = c.attachment < mantra::kMaxPassColors ? c.attachment : 0;
+    clear.clearValue = c.clear.value;
+    VkClearRect rect = {};
+    rect.rect = c.clear.rect;
+    rect.layerCount = 1;
+    vulkan_device_->functions().vkCmdClearAttachments(cmd, 1, &clear, 1, &rect);
+  }
 
   rendering_ = {};
   rendering_.active = true;

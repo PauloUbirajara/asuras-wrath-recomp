@@ -49,6 +49,7 @@
 #include "game/skip_intro.h"
 #include "game/translation.h"
 #include "game/button_prompts.h"
+#include "game/package_unpack.h"
 #include "game/graphics_effects.h"
 #include "input/controller_mappings.h"
 #include "input/pad_remap.h"
@@ -60,6 +61,7 @@
 #include "ui/game_toast.h"
 #include "ui/launcher.h"
 #include "ui/launcher_text.h"
+#include "ui/beside_launcher.h"
 #include "ui/notice_toast.h"
 #include "ui/window_icon.h"
 
@@ -181,6 +183,9 @@ class AsuraWrathApp : public rex::ReXApp {
     // game itself runs at 30 fps, so vsync costs nothing.
     asura::ui::ApplyLauncherDefaults(launcher_settings_);
     startup_settings_ = launcher_settings_;
+    // The language of text the game shows itself (Android has no ImGui
+    // launcher to set it): the controller setup hint, the trace note.
+    asura::ui::SetLauncherLanguage(launcher_settings_.language);
 #ifdef __ANDROID__
     // Settings > GPU driver (Android: a custom one: before the GPU is set up).
     asura::platform::LoadCustomGpuDriver(launcher_settings_.gpu_driver);
@@ -302,6 +307,7 @@ class AsuraWrathApp : public rex::ReXApp {
   // Game files swapped for copies (skip the logos, graphics effects): before
   // the game thread starts, which reads its config first thing.
   void OnPreLaunchModule() override {
+    UseUnpackedPackages();  // first: the replacements below win over these
     asura::game::ApplyTranslation(runtime(), launcher_settings_.language);
     if (launcher_settings_.skip_intro) asura::game::SkipIntroMovies(runtime());
     asura::game::ApplyGraphicsEffects(runtime(), launcher_settings_.graphics,
@@ -310,6 +316,21 @@ class AsuraWrathApp : public rex::ReXApp {
     asura::game::FixGameToc(runtime());  // after all the replacements
     UseProfileAchievements();
     StartMemoryLog();
+  }
+  // The game's packages unpacked once (game/package_unpack.h).
+  // ASURA_UNPACK_PACKAGES=1 unpacks what is missing first (blocking).
+  void UseUnpackedPackages() {
+    const char* env = std::getenv("ASURA_UNPACK_PACKAGES");
+    if (!env || *env != '1' || !runtime()) return;
+    std::string error;
+    const unsigned threads = std::max(1u, std::thread::hardware_concurrency() / 2);
+    if (!asura::game::UnpackGamePackages(runtime()->game_data_root(),
+                                         asura::game::UnpackedPackagesFolder(), threads, nullptr,
+                                         &error) &&
+        !error.empty()) {
+      REXLOG_WARN("Packages: {}", error);
+    }
+    asura::game::ApplyUnpackedPackages(runtime());
   }
   // Debug: ASURA_MEMORY_LOG=<seconds> logs the guest's free physical memory
   // (of 512 MB) that often, with the lowest seen.
@@ -427,7 +448,32 @@ class AsuraWrathApp : public rex::ReXApp {
     // launcher.cfg next to the launcher (it names the Files folder, so it
     // can't live in it).
     launcher_settings_path_ = asura::ui::LauncherSettings::Locate(paths.user_data_root);
+    std::error_code cfg_ec;
+    const bool fresh_install = !std::filesystem::exists(launcher_settings_path_, cfg_ec);
     launcher_settings_.Load(launcher_settings_path_);
+#ifndef __ANDROID__
+    // A fresh install (no launcher.cfg yet): what the player keeps next to
+    // the launcher (the extracted game; a Files folder with saves, ours or
+    // Xenia's "content"; add-ons, which the launcher adds). Never once the
+    // launcher has settings: the folders chosen there stay.
+    asura::ui::SetFreshInstall(fresh_install);
+    if (fresh_install) {
+      const auto beside = asura::ui::ScanBesideLauncher(asura::platform::LauncherDir());
+      bool changed = false;
+      if (launcher_settings_.data_folder.empty() && !beside.files.empty() &&
+          !asura::ui::HasSaveData(paths.user_data_root) &&
+          asura::platform::IsWritable(beside.files)) {
+        launcher_settings_.data_folder = beside.files.string();
+        changed = true;
+      }
+      if (launcher_settings_.game_data.empty() && !beside.game.empty() &&
+          rex::cvar::GetFlagSource("game_data_root") == rex::cvar::Source::kDefault) {
+        launcher_settings_.game_data = beside.game.string();
+        changed = true;
+      }
+      if (changed) launcher_settings_.Save(launcher_settings_path_);
+    }
+#endif
     // Controls > Setup's mappings, beside it (SDL reads them when its
     // gamepad subsystem starts: the launcher's and the game's).
     asura::input::SetControllerMappingsFile(launcher_settings_path_.parent_path() /
@@ -454,11 +500,15 @@ class AsuraWrathApp : public rex::ReXApp {
       std::exit(InstallDlcFrom(files, dlc) ? 0 : 1);
     }
     // The config TOML next to the executable if there is one (portable
-    // installs), else in the Files folder (the AppImage's folder is
-    // read-only).
+    // installs), or next to the AppImage / single-file .exe (LauncherDir:
+    // the executable runs from a mount or an unpacked copy), else in the
+    // Files folder.
     std::error_code ec;
     if (!std::filesystem::exists(paths.config_path, ec)) {
-      paths.config_path = paths.user_data_root / paths.config_path.filename();
+      const auto beside = asura::platform::LauncherDir() / paths.config_path.filename();
+      paths.config_path = std::filesystem::exists(beside, ec)
+                              ? beside
+                              : paths.user_data_root / paths.config_path.filename();
     }
     // Report an issue > Traces: the file that makes mantra trace the next frame
     // (one set in the shell wins). The game Play starts inherits it.
@@ -476,11 +526,12 @@ class AsuraWrathApp : public rex::ReXApp {
     if (rex::cvar::GetFlagSource("game_data_root") == rex::cvar::Source::kDefault) {
       if (launcher_settings_.game_data.empty()) {
         // First start: an "extracted" folder in the working directory or
-        // next to the executable.
+        // next to the executable (or the AppImage / single-file .exe).
         // (On Android ExePath() stands for the app's own storage folder.)
         for (const auto& dir : {std::filesystem::current_path(ec) / "extracted",
                                 rex::filesystem::GetExecutableFolder() / "extracted",
-                                asura::platform::ExePath().parent_path() / "extracted"}) {
+                                asura::platform::ExePath().parent_path() / "extracted",
+                                asura::platform::LauncherDir() / "extracted"}) {
           if (std::filesystem::is_regular_file(dir / "default.xex", ec)) {
             launcher_settings_.game_data = dir.string();
             break;
@@ -511,6 +562,14 @@ class AsuraWrathApp : public rex::ReXApp {
     // rebindable key. SDL calls the watch on the thread that queues the event
     // (Android's UI thread), so the work goes to this app's UI thread.
     SDL_AddEventWatch(&AsuraWrathApp::BackWatch, this);
+    // Controls > Controller > Menu button: on the input polling thread.
+    asura::input::SetMenuButtonHandler([this] {
+      app_context().CallInUIThreadDeferred([this] {
+        // Not while the launcher listens for the buttons to bind.
+        if (launcher_ && launcher_->CapturingPad()) return;
+        ToggleLauncherInGame();
+      });
+    });
 #ifdef __ANDROID__
     android_app_ = this;
     // Controls › Controller setup (the app's menu, ControllerSetup.kt).
@@ -668,6 +727,7 @@ class AsuraWrathApp : public rex::ReXApp {
     if (s.Load(launcher_settings_path_)) {
       launcher_settings_ = s;
       asura::ui::ApplyLiveSettings(s);
+      asura::ui::SetLauncherLanguage(s.language);
       UpdateFpsCounter();
     }
     asura::input::ApplyAndroidControllerSetup(AndroidControllerSetupFile());

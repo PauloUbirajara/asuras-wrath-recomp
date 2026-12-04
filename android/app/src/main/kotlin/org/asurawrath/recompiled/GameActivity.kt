@@ -3,6 +3,10 @@ package org.asurawrath.recompiled
 import android.content.Intent
 import android.os.Bundle
 import android.os.Process
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.widget.Toast
 import java.io.File
 import org.libsdl.app.SDLActivity
 
@@ -25,6 +29,13 @@ class GameActivity : SDLActivity() {
         // left in: none from an earlier one (nor older builds' notes).
         for (note in listOf(".toast_example", ".open_game_menu", ".open_controller_setup")) File(folders.root, note).delete()
         current = this
+        // For the game's log (src/input/controller_mappings.cpp): the input
+        // devices Android has, to tell a pad Android doesn't report as one
+        // from one SDL doesn't take.
+        try {
+            android.system.Os.setenv("ASURA_ANDROID_INPUT_DEVICES", describeInputDevices(), true)
+        } catch (e: Exception) {
+        }
         super.onCreate(savedInstanceState)
         // The touch controls over the game's surface (Controls › Touch controls).
         touch = TouchControlsView(this).also {
@@ -34,6 +45,17 @@ class GameActivity : SDLActivity() {
     }
 
     private var touch: TouchControlsView? = null
+
+    private fun describeInputDevices(): String =
+        InputDevice.getDeviceIds().toList().mapNotNull { InputDevice.getDevice(it) }.joinToString("; ") { d ->
+            val gamepad = d.sources and InputDevice.SOURCE_GAMEPAD == InputDevice.SOURCE_GAMEPAD
+            val joystick = d.sources and InputDevice.SOURCE_JOYSTICK == InputDevice.SOURCE_JOYSTICK
+            "\"${d.name}\" %04x:%04x sources=0x%08x%s%s%s axes=%d".format(
+                d.vendorId, d.productId, d.sources,
+                if (gamepad) " gamepad" else "", if (joystick) " joystick" else "",
+                if (d.isVirtual) " virtual" else "", d.motionRanges.size,
+            )
+        }
 
     /**
      * SDL picks the orientation when the window is made: a resizable window
@@ -48,8 +70,49 @@ class GameActivity : SDLActivity() {
     override fun onResume() {
         super.onResume()
         applyScreenPadding()
-        // After the in-game menu: its touch settings.
-        touch?.reload(LauncherConfig.load(AppFolders(this).config))
+        // After the in-game menu: its touch settings and the Back option.
+        val config = LauncherConfig.load(AppFolders(this).config)
+        touch?.reload(config)
+        backTwice = config["menu_back"] == "twice"
+        lastBack = 0L
+    }
+
+    // Controls › Controller › Back button: "Press twice" keeps the first
+    // Back (and its release) from the game, so a stray swipe doesn't open
+    // the menu; a second one within BACK_AGAIN_MS goes on to SDL (Back's
+    // usual way to the menu, asura_wrath_app.h BackWatch).
+    private var backTwice = false
+    private var lastBack = 0L
+    private var backHeld = false
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (backTwice && event.keyCode == KeyEvent.KEYCODE_BACK &&
+            !event.isFromSource(InputDevice.SOURCE_GAMEPAD) && !event.isFromSource(InputDevice.SOURCE_JOYSTICK)) {
+            when (event.action) {
+                KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0) {
+                    val now = SystemClock.uptimeMillis()
+                    if (now - lastBack > BACK_AGAIN_MS) {
+                        lastBack = now
+                        backHeld = true
+                        Toast.makeText(this, R.string.menu_back_again, Toast.LENGTH_SHORT).show()
+                        return true
+                    }
+                    lastBack = 0L
+                } else if (backHeld) return true
+                KeyEvent.ACTION_UP -> if (backHeld) {
+                    backHeld = false
+                    return true
+                }
+            }
+        }
+        // Guide (the Xbox / PS / Home button): SDL gets it, but it is never
+        // left unhandled, or Android turns it into its fallback key (Home on
+        // some phones) and leaves the game.
+        if (event.keyCode == KeyEvent.KEYCODE_BUTTON_MODE) {
+            super.dispatchKeyEvent(event)
+            return true
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     /**
@@ -92,6 +155,7 @@ class GameActivity : SDLActivity() {
     }
 
     companion object {
+        private const val BACK_AGAIN_MS = 2000L
         /** The running game (this process has one). */
         var current: GameActivity? = null
             private set

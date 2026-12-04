@@ -102,6 +102,15 @@ bool InstallDlcZip(const std::filesystem::path& files, const std::filesystem::pa
 // cache older than this lacks them (those draws come out black).
 std::optional<std::filesystem::file_time_type> LatestDlcInstall(const std::filesystem::path& files);
 
+// The display names of the add-ons among these (FindDlcPackages' results)
+// that are already added: package files and folders by name (or a package's
+// own display name, for renamed ones), zips by the file names in them
+// (zips inside them are not looked into).
+std::vector<std::string> AlreadyAddedDlcs(const std::filesystem::path& files,
+                                          const std::vector<std::filesystem::path>& packages,
+                                          const std::vector<std::filesystem::path>& folders,
+                                          const std::vector<std::filesystem::path>& zips);
+
 // Removes an installed package (folder or file) and its header.
 bool RemoveDlc(const std::filesystem::path& files, const std::string& package, std::string* error);
 

@@ -1,9 +1,11 @@
 #include "pad_remap.h"
 
 #include <algorithm>
+#include <map>
 #include <atomic>
 #include <chrono>
 #include <cstring>
+#include <mutex>
 #include <vector>
 
 #ifdef __ANDROID__
@@ -90,6 +92,41 @@ void ApplyTurbo(X_INPUT_GAMEPAD& pad, uint32_t mask) {
   }
 }
 
+std::atomic<uint16_t> g_menu_buttons{0};
+std::mutex g_menu_mutex;
+std::function<void()> g_menu_handler;
+
+// Per pad: the menu button opens the menu when its last button goes down;
+// from then until they're all up, its buttons are hidden from the game (so
+// Back + Start doesn't also pause the game; the button pressed first does
+// reach the game for the frames before the second).
+class MenuButtonWatch {
+ public:
+  void Filter(X_INPUT_GAMEPAD& pad) {
+    const uint16_t mask = g_menu_buttons.load(std::memory_order_relaxed);
+    const uint16_t buttons = uint16_t(pad.buttons);
+    if (mask && (buttons & mask) == mask) {
+      if (!held_) {
+        held_ = true;
+        std::function<void()> handler;
+        {
+          std::lock_guard lock(g_menu_mutex);
+          handler = g_menu_handler;
+        }
+        if (handler) handler();
+      }
+    } else if (!(buttons & mask)) {
+      held_ = false;
+    }
+    if (held_) pad.buttons = buttons & ~mask;
+    // The game has no use for Guide (an Xbox 360 game never sees it).
+    pad.buttons = uint16_t(pad.buttons) & ~X_INPUT_GAMEPAD_GUIDE;
+  }
+
+ private:
+  bool held_ = false;
+};
+
 uint8_t Value(const X_INPUT_GAMEPAD& pad, int control) {
   if (control == kPadLT) return pad.left_trigger;
   if (control == kPadRT) return pad.right_trigger;
@@ -108,6 +145,10 @@ class RemappedPadDriver final : public InputDriver {
   X_RESULT GetDeviceState(DeviceId id, X_INPUT_STATE* out_state) override {
     const X_RESULT result = inner_->GetDeviceState(id, out_state);
     if (result == X_ERROR_SUCCESS && out_state) {
+      {
+        std::lock_guard lock(watch_mutex_);
+        menu_watch_[id].Filter(out_state->gamepad);
+      }
       const PadMap map = GetPadMap();
       if (map != IdentityPadMap()) RemapPad(out_state->gamepad, map);
       if (const uint32_t turbo = g_turbo.load(std::memory_order_relaxed)) {
@@ -139,6 +180,8 @@ class RemappedPadDriver final : public InputDriver {
 
  private:
   std::unique_ptr<sdl::SDLInputDriver> inner_;
+  std::mutex watch_mutex_;
+  std::map<DeviceId, MenuButtonWatch> menu_watch_;
 };
 
 // Android's touch controls (GameActivity's TouchControlsView, through
@@ -248,6 +291,50 @@ void SetPadMap(const PadMap& map) { g_map = Pack(map); }
 void SetVibrationStrength(int percent) { g_vibration = std::clamp(percent, 0, 200); }
 void SetTurboControls(uint32_t mask) { g_turbo = mask & ((1u << kPadControlCount) - 1); }
 PadMap GetPadMap() { return Unpack(g_map); }
+
+uint16_t PadControlBit(int control) {
+  return control >= 0 && control < kPadControlCount ? kBits[control] : 0;
+}
+
+std::string MenuButtonsName(uint16_t buttons) {
+  std::string out;
+  auto add = [&](const char* name) {
+    if (!out.empty()) out += '+';
+    out += name;
+  };
+  if (buttons & X_INPUT_GAMEPAD_GUIDE) add("guide");
+  for (int c = 0; c < kPadControlCount; ++c) {
+    if (kBits[c] && (buttons & kBits[c])) add(kNames[c]);
+  }
+  return out;
+}
+
+uint16_t MenuButtonsFromName(std::string_view name) {
+  uint16_t buttons = 0;
+  while (!name.empty()) {
+    const size_t plus = name.find('+');
+    const std::string_view part = name.substr(0, plus);
+    if (part == "guide") {
+      buttons |= X_INPUT_GAMEPAD_GUIDE;
+    } else if (const int c = PadControlFromName(part); c >= 0) {
+      buttons |= kBits[c];
+    }
+    if (plus == std::string_view::npos) break;
+    name.remove_prefix(plus + 1);
+  }
+  return buttons;
+}
+
+void SetMenuButtons(uint16_t buttons) {
+  g_menu_buttons = buttons;
+  // The SDK's SDL driver drops Guide unless guide_button is on; the game
+  // never sees it either way (MenuButtonWatch).
+  if (buttons & X_INPUT_GAMEPAD_GUIDE) REXCVAR_SET(guide_button, true);
+}
+void SetMenuButtonHandler(std::function<void()> handler) {
+  std::lock_guard lock(g_menu_mutex);
+  g_menu_handler = std::move(handler);
+}
 
 bool PadDown(const X_INPUT_GAMEPAD& pad, int control) {
   return Value(pad, control) > X_INPUT_GAMEPAD_TRIGGER_THRESHOLD;

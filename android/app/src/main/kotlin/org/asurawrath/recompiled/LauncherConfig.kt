@@ -24,6 +24,15 @@ class LauncherConfig private constructor(private val file: File, private val lin
         lines.removeAll { !it.startsWith("#") && it.substringBefore('=', "") == key }
     }
 
+    /** The `prefix`NAME=value lines, as NAME to value, in file order. */
+    fun withPrefix(prefix: String): List<Pair<String, String>> =
+        lines.filter { !it.startsWith("#") && it.startsWith(prefix) && '=' in it }
+            .map { it.substringBefore('=').removePrefix(prefix) to it.substringAfter('=') }
+
+    fun removePrefix(prefix: String) {
+        lines.removeAll { !it.startsWith("#") && it.startsWith(prefix) && '=' in it }
+    }
+
     fun int(key: String, default: Int): Int = this[key]?.trim()?.toIntOrNull() ?: default
     fun double(key: String, default: Double = 0.0): Double = this[key]?.trim()?.toDoubleOrNull() ?: default
     fun bool(key: String, default: Boolean): Boolean =

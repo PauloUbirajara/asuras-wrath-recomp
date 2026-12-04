@@ -1,6 +1,8 @@
 #include "launcher.h"
+#include "beside_launcher.h"
 #include "report_bundle.h"
 
+#include <cctype>
 #include <cstdarg>
 
 #include <algorithm>
@@ -52,6 +54,7 @@
 #include "../mantra_renderer/render_scale.h"
 #include "../game/button_prompts.h"
 #include "../game/cutscene_bars.h"
+#include "../game/bink_native.h"
 #include "../game/graphics_effects.h"
 #include "../mantra_renderer/shader_cache_format.h"
 #include "../platform/platform.h"
@@ -240,10 +243,12 @@ std::string FlagDefault(std::string_view name) {
 }
 
 // The launcher's default key for a bind: the SDK's, except the performance
-// overlay (its F3 traces a frame instead) and the settings overlay (the
-// launcher has the settings), which have none.
+// overlay (its F3 traces a frame instead), the settings overlay (the
+// launcher has the settings) and the console (a debugging tool; players
+// opened it by accident), which have none. The console can still get a key
+// in Controls › Keyboard.
 std::string BindDefault(std::string_view name) {
-  if (name == "bind_debug_overlay" || name == "bind_settings") return {};
+  if (name == "bind_debug_overlay" || name == "bind_settings" || name == "bind_console") return {};
   return FlagDefault(name);
 }
 
@@ -382,12 +387,16 @@ bool LauncherSettings::Load(const std::filesystem::path& path) {
     else if (key == "deadzone_right") deadzone_right = std::strtod(value.c_str(), nullptr);
     else if (key == "vibration") vibration = std::clamp(std::atoi(value.c_str()), 0, 200);
     else if (key == "button_prompts") button_prompts = value == "ps3" ? 1u : 0u;
+    else if (key == "menu_button") menu_button = input::MenuButtonsFromName(value);
+    else if (key == "menu_back") menu_back_twice = value == "twice";
     else if (key == "show_fps") show_fps = on;
     else if (key == "fps_corner") fps_corner = std::clamp(std::atoi(value.c_str()), 0, 3);
     else if (key == "hide_cursor") hide_cursor = on;
     else if (key == "mute_background") mute_background = on;
     else if (key == "skip_intro") skip_intro = on;
     else if (key == "no_letterbox") no_letterbox = on;
+    else if (key == "native_video") native_video = on;
+    else if (key == "native_hud") native_hud = on;
     else if (key == "dlc_shaders") dlc_shaders = on;
     // Dynamic shadows was an effect before Shadow quality had Off.
     else if (key == "fx_shadows") {
@@ -448,6 +457,7 @@ bool LauncherSettings::Load(const std::filesystem::path& path) {
       trace_notice_position = std::clamp(std::atoi(value.c_str()), 0, 5);
     else if (key.rfind("pad.", 0) == 0) pad[key.substr(4)] = value;
     else if (key.rfind("flag.", 0) == 0) binds[key.substr(5)] = value;
+    else if (key.rfind("env.", 0) == 0 && ValidEnvName(key.substr(4))) env[key.substr(4)] = value;
   }
   if (!have_scale && native_render) {
     render_scale = std::clamp((render_height * 100 / 720 + 2) / 5 * 5, 5, 400);
@@ -480,13 +490,16 @@ std::string LauncherSettings::Serialize() const {
       << "\ngame_data=" << game_data << "\ndata_folder=" << data_folder << "\ngpu_driver=" << gpu_driver << "\ndeadzone_left=" << deadzone_left
       << "\ndeadzone_right=" << deadzone_right << "\nvibration=" << vibration
       << "\nbutton_prompts=" << (button_prompts == 1 ? "ps3" : "xbox360")
+      << "\nmenu_button=" << input::MenuButtonsName(menu_button)
+      << "\nmenu_back=" << (menu_back_twice ? "twice" : "once")
       << "\nshow_fps=" << show_fps << "\nfps_corner=" << fps_corner << "\nfps_cap=" << fps_cap << "\nrender_scale=" << render_scale
       << "\ntexture_resolution=" << TextureResolutionName(texture_resolution) << "\ntoasts=" << toasts << "\ntoast_position=" << toast_position << "\ntoast_size=" << toast_size
       << "\ntoast_seconds=" << toast_seconds << "\ntrace_picture=" << trace_picture
       << "\ntrace_notice=" << trace_notice << "\ntrace_notice_position=" << trace_notice_position
       << "\nhide_cursor=" << hide_cursor
       << "\nmute_background=" << mute_background << "\nskip_intro=" << skip_intro
-      << "\nno_letterbox=" << no_letterbox
+      << "\nno_letterbox=" << no_letterbox << "\nnative_video=" << native_video
+      << "\nnative_hud=" << native_hud
       << "\ndlc_shaders=" << dlc_shaders
       << "\ndetailed_logs=" << detailed_logs << "\nlog_files=" << log_files;
   for (size_t e = 0; e < game::kGraphicsEffectCount; ++e) {
@@ -504,6 +517,7 @@ std::string LauncherSettings::Serialize() const {
       << "\nachievements_view=" << (achievements_grid ? "grid" : "list") << "\n";
   for (const auto& [target, source] : pad) out << "pad." << target << "=" << source << "\n";
   for (const auto& [flag, value] : binds) out << "flag." << flag << "=" << value << "\n";
+  for (const auto& [name, value] : env) out << "env." << name << "=" << value << "\n";
   return out.str();
 }
 
@@ -602,13 +616,17 @@ void ApplyLauncherDefaults(const LauncherSettings& s) {
       entry.setter("");
     }
   }
+  // The console: no key unless one was set in Controls › Keyboard.
+  if (!s.binds.count("bind_console")) SetIfUnset("bind_console", "");
   SetIfUnset("left_stick_deadzone_percentage", std::to_string(s.deadzone_left));
   SetIfUnset("right_stick_deadzone_percentage", std::to_string(s.deadzone_right));
   input::SetPadMap(PadMapFrom(s));
   input::SetVibrationStrength(s.vibration);
   input::SetTurboControls(s.turbo);
+  input::SetMenuButtons(s.menu_button);
   game::SetFrameRateCap(s.fps_cap);
   game::SetCutsceneBarsRemoved(s.no_letterbox);
+  game::SetNativeBink(s.native_video);
   // The game presents every second guest vblank, so above 30 fps the
   // (emulated) display needs twice the cap. The SDK reads the rate once when
   // the GPU starts, so it is the most any cap needs (240 Hz = 120 presents a
@@ -646,6 +664,77 @@ void ApplyLauncherDefaults(const LauncherSettings& s) {
   // The game started by Play inherits it (its own settings set it live too).
   platform::SetEnv("MANTRA_TRACE_CAPTURE", s.trace_picture ? "1" : "0");
   SetTraceOptions({s.trace_notice, s.trace_notice_position, s.trace_picture});
+  // Last: Settings > Advanced wins over the values set above.
+  ApplyEnvironment(s);
+}
+
+bool ValidEnvName(const std::string& name) {
+  if (name.empty() || std::isdigit(static_cast<unsigned char>(name[0]))) return false;
+  return std::all_of(name.begin(), name.end(), [](char c) {
+    return std::isalnum(static_cast<unsigned char>(c)) || c == '_';
+  });
+}
+
+void ApplyEnvironment(const LauncherSettings& s) {
+  // Each name this set: whether it was set before, and to what.
+  static std::map<std::string, std::pair<bool, std::string>> before;
+  for (auto it = before.begin(); it != before.end();) {
+    if (s.env.count(it->first)) {
+      ++it;
+      continue;
+    }
+    platform::SetEnv(it->first.c_str(), it->second.first ? it->second.second.c_str() : nullptr);
+    it = before.erase(it);
+  }
+  for (const auto& [name, value] : s.env) {
+    if (!before.count(name)) {
+      const char* old = std::getenv(name.c_str());
+      before[name] = {old != nullptr, old ? old : ""};
+    }
+    platform::SetEnv(name.c_str(), value.c_str());
+    REXLOG_INFO("Advanced settings: {}={}", name, value);
+  }
+  // Enhancements > Sharp HUD, read when mantra starts. The shell's value and
+  // Settings > Advanced win.
+  static const bool native_hud_from_shell = std::getenv("MANTRA_NATIVE_HUD") != nullptr;
+  if (!native_hud_from_shell && !s.env.count("MANTRA_NATIVE_HUD")) {
+    platform::SetEnv("MANTRA_NATIVE_HUD", s.native_hud ? "1" : "0");
+  }
+}
+
+size_t ParseEnvText(const std::string& text, std::map<std::string, std::string>& env) {
+  size_t read = 0;
+  std::istringstream lines(text);
+  for (std::string line; std::getline(lines, line);) {
+    auto trim = [](std::string& t) {
+      const size_t a = t.find_first_not_of(" \t\r\n");
+      const size_t b = t.find_last_not_of(" \t\r\n");
+      t = a == std::string::npos ? std::string() : t.substr(a, b - a + 1);
+    };
+    trim(line);
+    if (line.empty() || line[0] == '#') continue;
+    if (line.rfind("export ", 0) == 0) line = line.substr(7);
+    if (line.rfind("env.", 0) == 0) line = line.substr(4);  // launcher.cfg lines
+    const size_t eq = line.find('=');
+    if (eq == std::string::npos) continue;
+    std::string name = line.substr(0, eq), value = line.substr(eq + 1);
+    trim(name);
+    trim(value);
+    if (value.size() >= 2 && (value.front() == '"' || value.front() == '\'') &&
+        value.back() == value.front()) {
+      value = value.substr(1, value.size() - 2);
+    }
+    if (!ValidEnvName(name)) continue;
+    env[name] = value;
+    ++read;
+  }
+  return read;
+}
+
+std::string EnvText(const std::map<std::string, std::string>& env) {
+  std::string text;
+  for (const auto& [name, value] : env) text += name + "=" + value + "\n";
+  return text;
 }
 
 input::PadMap PadMapFrom(const LauncherSettings& s) {
@@ -677,8 +766,9 @@ void ApplyLiveSettings(const LauncherSettings& s) {
   input::SetPadMap(PadMapFrom(s));
   input::SetVibrationStrength(s.vibration);
   input::SetTurboControls(s.turbo);
+  input::SetMenuButtons(s.menu_button);
   game::SetFrameRateCap(s.fps_cap);
-  // no_letterbox applies at start only (ApplyStartup): NeedsRestart.
+  // no_letterbox and native_video apply at start only (ApplyStartup): NeedsRestart.
   if (!RenderScaleFromEnvironment()) RequestRenderScale(RenderScale(s));
   SetToastOptions(ToastOptionsFrom(s));
   SetFpsCorner(s.fps_corner);
@@ -690,7 +780,8 @@ bool NeedsRestart(const LauncherSettings& before, const LauncherSettings& after)
          before.monitor != after.monitor ||
          (before.fullscreen && before.exclusive) != (after.fullscreen && after.exclusive) ||
          (before.aspect == AspectMode::kFill) != (after.aspect == AspectMode::kFill) ||
-         before.no_letterbox != after.no_letterbox || !(before.graphics == after.graphics);
+         before.no_letterbox != after.no_letterbox || before.native_video != after.native_video ||
+         before.native_hud != after.native_hud || !(before.graphics == after.graphics) || before.env != after.env;
 }
 
 void ApplyOrangeAccent(ImGuiStyle& imgui_style, rex::ui::Style& ui_style) {
@@ -1667,6 +1758,10 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
   if (playing_) return;
   LimitFrameRate(io);
   ApplyPicked();
+  if (!dlc_beside_checked_) {
+    dlc_beside_checked_ = true;
+    if (FreshInstall()) AddDlcBesideLauncher();  // first start only
+  }
   if (bool failed; game_.Running() && !game_.Poll(&failed)) {
     // The game may have changed settings (Esc in game), saves and
     // achievements.
@@ -2252,6 +2347,8 @@ void LauncherDialog::DrawSidebar(const ImVec2& pos, const ImVec2& size, float sc
     }
     if (!in_game) {
       message_.clear();
+      // The game inherits this process's environment: Settings > Advanced as now.
+      ApplyEnvironment(settings_);
       if (std::string error; !game_.Start(&error)) message_ = error;
       play_without_shaders_ = false;
       return;
@@ -2458,6 +2555,21 @@ const char* PadShort(int control) {
   return control >= input::kPadUp ? T(kPadShort[control]) : kPadShort[control];
 }
 
+// The menu button's buttons (input::SetMenuButtons): "Back + Start", "Off".
+std::string MenuLabel(uint16_t buttons) {
+  if (!buttons) return T("Off");
+  std::string out;
+  auto add = [&](const char* name) {
+    if (!out.empty()) out += " + ";
+    out += name;
+  };
+  if (buttons & rex::input::X_INPUT_GAMEPAD_GUIDE) add(g_ps_names ? "PS" : T("Guide"));
+  for (int c = 0; c < input::kPadControlCount; ++c) {
+    if (input::PadControlBit(c) & buttons) add(PadShort(c));
+  }
+  return out;
+}
+
 // The width of a button with this text.
 float ButtonWidth(const char* text) {
   return ImGui::CalcTextSize(text).x + 2 * ImGui::GetStyle().FramePadding.x;
@@ -2530,7 +2642,7 @@ bool LauncherDialog::ReadPad(rex::input::X_INPUT_GAMEPAD* out) {
   // As the SDK's SDL driver converts them (sdl_input_driver.cpp).
   static constexpr uint16_t kButtons[] = {
       X_INPUT_GAMEPAD_A,           X_INPUT_GAMEPAD_B,          X_INPUT_GAMEPAD_X,
-      X_INPUT_GAMEPAD_Y,           X_INPUT_GAMEPAD_BACK,       0 /* guide */,
+      X_INPUT_GAMEPAD_Y,           X_INPUT_GAMEPAD_BACK,       X_INPUT_GAMEPAD_GUIDE,
       X_INPUT_GAMEPAD_START,       X_INPUT_GAMEPAD_LEFT_THUMB, X_INPUT_GAMEPAD_RIGHT_THUMB,
       X_INPUT_GAMEPAD_LEFT_SHOULDER, X_INPUT_GAMEPAD_RIGHT_SHOULDER, X_INPUT_GAMEPAD_DPAD_UP,
       X_INPUT_GAMEPAD_DPAD_DOWN,   X_INPUT_GAMEPAD_DPAD_LEFT,  X_INPUT_GAMEPAD_DPAD_RIGHT,
@@ -2631,7 +2743,18 @@ void LauncherDialog::DrawController(float scale, bool test) {
   }
 
   // Rebinding: the first control pressed after the click.
-  if (pad_capture_ >= 0 && connected) {
+  // The Menu row: the buttons pressed together, set once they're all up.
+  if (pad_capture_ == input::kPadControlCount && connected) {
+    const uint16_t down = uint16_t(raw.buttons);
+    pad_capture_held_ &= down;
+    menu_capture_ |= down & ~uint16_t(pad_capture_held_);
+    if (menu_capture_ && !(down & menu_capture_)) {
+      settings_.menu_button = menu_capture_;
+      input::SetMenuButtons(menu_capture_);
+      SaveSettings();
+      pad_capture_ = -1;
+    }
+  } else if (pad_capture_ >= 0 && connected) {
     uint32_t down = 0;
     for (int c = 0; c < input::kPadControlCount; ++c) {
       if (input::PadDown(raw, c)) down |= 1u << c;
@@ -2652,21 +2775,50 @@ void LauncherDialog::DrawController(float scale, bool test) {
   ImGui::Spacing();
   const ImVec2 origin = ImGui::GetCursorScreenPos();
   const float radius = 46 * scale, bar_w = 16 * scale, gap = 24 * scale;
-  const float view_h = radius * 2 + ImGui::GetTextLineHeight() + 6 * scale;
+  const float chip_w = 58 * scale, chip_h = 26 * scale, chip_gap = 6 * scale;
+  // Top to bottom: the buttons laid out as on a controller (a 3-row grid),
+  // the shoulder and stick buttons, then their triggers and sticks. The
+  // grid and the sticks are centred on each other.
+  const float cell = (radius * 2 - 2 * chip_gap) / 3;  // the grid's square keys
+  const float step = cell + chip_gap;
+  const float grid_h = 3 * cell + 2 * chip_gap;
+  const float grid_w = 2 * cell + 4 * step + 1.5f * gap + 3 * chip_w + 2 * chip_gap;
+  const float sticks_w = 2 * std::max(bar_w, chip_w) + 4 * radius + 3 * gap;
+  const float view_w = std::max(grid_w, sticks_w);
+  const float grid_x = origin.x + (view_w - grid_w) * 0.5f;
+  const float shoulder_y = origin.y + grid_h + 12 * scale;
+  const float top = shoulder_y + chip_h + 8 * scale;
+  const float view_h = grid_h + 12 * scale + chip_h + 8 * scale + radius * 2 +
+                       ImGui::GetTextLineHeight() + 6 * scale;
   ImGui::Dummy(ImVec2(0, view_h));
-  float x = origin.x;
-  auto trigger = [&](uint8_t value, const char* label) {
-    const ImVec2 a(x, origin.y), b(x + bar_w, origin.y + radius * 2);
+  auto chip = [&](float cx, float y, const char* label, bool down) {
+    const ImVec2 a(cx - chip_w * 0.5f, y), b(cx + chip_w * 0.5f, y + chip_h);
+    draw->AddRectFilled(a, b, down ? accent : field, 4 * scale);
+    draw->AddRect(a, b, line, 4 * scale);
+    const ImVec2 ts = ImGui::CalcTextSize(label);
+    draw->AddText(ImVec2(cx - ts.x * 0.5f, y + (chip_h - ts.y) * 0.5f),
+                  down ? IM_COL32(250, 246, 238, 255) : line, label);
+  };
+  // Buttons as the game sees them (after the remap).
+  auto pad_chip = [&](float cx, float y, int c) { chip(cx, y, PadShort(c), input::PadDown(mapped, c)); };
+  float x = origin.x + (view_w - sticks_w) * 0.5f;
+  auto trigger = [&](uint8_t value, const char* label, int shoulder) {
+    const float col_w = std::max(bar_w, chip_w);
+    const float bx = x + (col_w - bar_w) * 0.5f;
+    pad_chip(x + col_w * 0.5f, shoulder_y, shoulder);
+    const ImVec2 a(bx, top), b(bx + bar_w, top + radius * 2);
     draw->AddRectFilled(a, b, field);
     const float fill = (b.y - a.y) * value / 255.0f;
     draw->AddRectFilled(ImVec2(a.x, b.y - fill), b,
                         value > rex::input::X_INPUT_GAMEPAD_TRIGGER_THRESHOLD ? accent : dim);
     draw->AddRect(a, b, line);
-    draw->AddText(ImVec2(a.x, b.y + 4 * scale), line, label);
-    x += bar_w + gap;
+    const ImVec2 ts = ImGui::CalcTextSize(label);
+    draw->AddText(ImVec2(bx + (bar_w - ts.x) * 0.5f, b.y + 4 * scale), line, label);
+    x += col_w + gap;
   };
-  auto stick = [&](int16_t sx, int16_t sy, double deadzone, const char* label) {
-    const ImVec2 c(x + radius, origin.y + radius);
+  auto stick = [&](int16_t sx, int16_t sy, double deadzone, const char* label, int press) {
+    pad_chip(x + radius, shoulder_y, press);
+    const ImVec2 c(x + radius, top + radius);
     draw->AddCircleFilled(c, radius, field, 48);
     if (deadzone > 0) draw->AddCircleFilled(c, float(radius * deadzone), dim, 32);
     draw->AddCircle(c, radius, line, 48);
@@ -2676,29 +2828,85 @@ void LauncherDialog::DrawController(float scale, bool test) {
                           moving ? accent : line, 16);
     char text[48];
     std::snprintf(text, sizeof(text), "%s  %+.2f %+.2f", label, fx, -fy);
-    draw->AddText(ImVec2(x, origin.y + radius * 2 + 4 * scale), line, text);
+    draw->AddText(ImVec2(x, top + radius * 2 + 4 * scale), line, text);
     x += radius * 2 + gap;
   };
-  trigger(mapped.left_trigger, g_ps_names ? "L2" : "LT");
-  stick(raw.thumb_lx, raw.thumb_ly, settings_.deadzone_left, "L");
-  stick(raw.thumb_rx, raw.thumb_ry, settings_.deadzone_right, "R");
-  trigger(mapped.right_trigger, g_ps_names ? "R2" : "RT");
-  // Buttons the game sees (after the remap), two rows.
+  trigger(mapped.left_trigger, g_ps_names ? "L2" : "LT", input::kPadLB);
+  stick(raw.thumb_lx, raw.thumb_ly, settings_.deadzone_left, "L", input::kPadLS);
+  stick(raw.thumb_rx, raw.thumb_ry, settings_.deadzone_right, "R", input::kPadRS);
+  trigger(mapped.right_trigger, g_ps_names ? "R2" : "RT", input::kPadRB);
+  // The other buttons laid out as on a controller, in the 3-row grid on top:
+  // the d-pad's diamond, Back / Guide / Start, the face buttons' diamond.
   {
-    const float chip_w = 58 * scale, chip_h = 26 * scale, chip_gap = 6 * scale;
-    for (int c = 0; c < input::kPadControlCount; ++c) {
-      if (c == input::kPadLT || c == input::kPadRT) continue;
-      const int slot = c < input::kPadLT ? c : c - 2;  // 14 chips, 7 per row
-      const ImVec2 a(x + (slot % 7) * (chip_w + chip_gap),
-                     origin.y + 10 * scale + (slot / 7) * (chip_h + chip_gap));
-      const ImVec2 b(a.x + chip_w, a.y + chip_h);
-      const bool down = input::PadDown(mapped, c);
+    const float glyph = cell * 0.22f;
+    const ImU32 lit = IM_COL32(250, 246, 238, 255);
+    auto key = [&](float cx, float cy, bool down) {
+      const ImVec2 a(cx - cell * 0.5f, cy - cell * 0.5f), b(cx + cell * 0.5f, cy + cell * 0.5f);
       draw->AddRectFilled(a, b, down ? accent : field, 4 * scale);
       draw->AddRect(a, b, line, 4 * scale);
-      const char* label = PadShort(c);
+      return down ? lit : line;
+    };
+    auto label_key = [&](float cx, float cy, int c, const char* label) {
+      const ImU32 col = key(cx, cy, input::PadDown(mapped, c));
       const ImVec2 ts = ImGui::CalcTextSize(label);
-      draw->AddText(ImVec2(a.x + (chip_w - ts.x) * 0.5f, a.y + (chip_h - ts.y) * 0.5f),
-                    down ? IM_COL32(250, 246, 238, 255) : line, label);
+      draw->AddText(ImVec2(cx - ts.x * 0.5f, cy - ts.y * 0.5f), col, label);
+    };
+    // dx, dy: the arrow's direction.
+    auto arrow_key = [&](float cx, float cy, int c, float dx, float dy) {
+      const ImU32 col = key(cx, cy, input::PadDown(mapped, c));
+      const ImVec2 tip(cx + dx * glyph, cy + dy * glyph);
+      const ImVec2 l(cx - dx * glyph * 0.6f - dy * glyph, cy - dy * glyph * 0.6f - dx * glyph);
+      const ImVec2 r(cx - dx * glyph * 0.6f + dy * glyph, cy - dy * glyph * 0.6f + dx * glyph);
+      draw->AddTriangleFilled(tip, l, r, col);
+    };
+    const float y1 = origin.y + step + cell * 0.5f;  // the middle row
+    // D-pad.
+    const float dx = grid_x + cell * 0.5f + step;  // its centre column
+    arrow_key(dx, y1 - step, input::kPadUp, 0, -1);
+    arrow_key(dx - step, y1, input::kPadLeft, -1, 0);
+    arrow_key(dx + step, y1, input::kPadRight, 1, 0);
+    arrow_key(dx, y1 + step, input::kPadDown, 0, 1);
+    // Back, Guide, Start.
+    float mx = dx + step + cell * 0.5f + gap * 0.75f + chip_w * 0.5f;
+    chip(mx, y1 - chip_h * 0.5f, PadShort(input::kPadBack), input::PadDown(mapped, input::kPadBack));
+    mx += chip_w + chip_gap;
+    // Guide never reaches the game: as the controller has it (the menu button can use it).
+    chip(mx, y1 - chip_h * 0.5f, g_ps_names ? "PS" : T("Guide"),
+         (uint16_t(raw.buttons) & rex::input::X_INPUT_GAMEPAD_GUIDE) != 0);
+    mx += chip_w + chip_gap;
+    chip(mx, y1 - chip_h * 0.5f, PadShort(input::kPadStart), input::PadDown(mapped, input::kPadStart));
+    // Face buttons: PlayStation shapes, or the Xbox letters.
+    const float fx = mx + chip_w * 0.5f + gap * 0.75f + cell * 0.5f + step;
+    struct Face {
+      int control;
+      float x, y;
+    };
+    const Face faces[] = {{input::kPadY, fx, y1 - step}, {input::kPadX, fx - step, y1},
+                          {input::kPadB, fx + step, y1}, {input::kPadA, fx, y1 + step}};
+    for (const Face& f : faces) {
+      if (!g_ps_names) {
+        label_key(f.x, f.y, f.control, PadShort(f.control));
+        continue;
+      }
+      const ImU32 col = key(f.x, f.y, input::PadDown(mapped, f.control));
+      const float g = glyph * 1.1f, w = 2 * scale;
+      switch (f.control) {
+        case input::kPadA:  // cross
+          draw->AddLine(ImVec2(f.x - g, f.y - g), ImVec2(f.x + g, f.y + g), col, w);
+          draw->AddLine(ImVec2(f.x - g, f.y + g), ImVec2(f.x + g, f.y - g), col, w);
+          break;
+        case input::kPadB:  // circle
+          draw->AddCircle(ImVec2(f.x, f.y), g, col, 24, w);
+          break;
+        case input::kPadX:  // square
+          draw->AddRect(ImVec2(f.x - g * 0.9f, f.y - g * 0.9f), ImVec2(f.x + g * 0.9f, f.y + g * 0.9f),
+                        col, 0, 0, w);
+          break;
+        default:  // triangle
+          draw->AddTriangle(ImVec2(f.x, f.y - g), ImVec2(f.x - g * 1.1f, f.y + g * 0.8f),
+                            ImVec2(f.x + g * 1.1f, f.y + g * 0.8f), col, w);
+          break;
+      }
     }
   }
   ImGui::Spacing();
@@ -2706,10 +2914,8 @@ void LauncherDialog::DrawController(float scale, bool test) {
   HintText("%s", T("The buttons light up as the game sees them, after the changes in "
                               "Controller; the shaded circles are the stick deadzones."));
   ImGui::PopTextWrapPos();
-  return;
-  }
-
-  // Deadzones.
+  // Deadzones and vibration, next to the live view.
+  ImGui::Spacing();
   const float label_w = 220 * scale;
   auto deadzone = [&](const char* label, const char* flag, double* value) {
     ImGui::AlignTextToFramePadding();
@@ -2751,6 +2957,11 @@ void LauncherDialog::DrawController(float scale, bool test) {
     ImGui::SetTooltip("%s", T("Vibrates the controller at this strength."));
   }
 
+  return;
+  }
+
+  const float label_w = 220 * scale;
+
   // The game's button glyphs: Xbox 360 or PlayStation 3 (game/button_prompts.h).
   // Read at the next game start.
   ImGui::AlignTextToFramePadding();
@@ -2770,6 +2981,31 @@ void LauncherDialog::DrawController(float scale, bool test) {
       ImGui::EndCombo();
     }
   }
+
+  // The in-game menu from the controller (pad_remap.h MenuButton); the
+  // keyboard's key is Keyboard > Launcher (in game).
+  ImGui::AlignTextToFramePadding();
+  ImGui::TextUnformatted(T("Menu button"));
+  ImGui::SameLine(label_w);
+  ImGui::SetNextItemWidth(260 * scale);
+  {
+    if (ImGui::BeginCombo("##menu_button", MenuLabel(settings_.menu_button).c_str())) {
+      for (const uint16_t preset : input::kMenuPresets) {
+        const std::string label = MenuLabel(preset);
+        if (ImGui::Selectable(label.c_str(), settings_.menu_button == preset) &&
+            settings_.menu_button != preset) {
+          settings_.menu_button = preset;
+          input::SetMenuButtons(preset);
+          SaveSettings();
+        }
+      }
+      ImGui::EndCombo();
+    }
+  }
+  ImGui::SetCursorPosX(label_w);
+  ImGui::PushTextWrapPos(0);
+  HintText("%s", T("Opens the menu in game; other buttons: the Menu row below. Held together, the buttons don't reach the game."));
+  ImGui::PopTextWrapPos();
 
   // Held buttons repeat (controller, after the remap).
   ImGui::AlignTextToFramePadding();
@@ -2846,6 +3082,41 @@ void LauncherDialog::DrawController(float scale, bool test) {
       ImGui::Dummy(ImVec2(20 * scale, h));
       ImGui::PopID();
     }
+    // Menu: the in-game menu's buttons (Menu button above), pressed together.
+    {
+      ImGui::PushID("menu");
+      ImGui::TableNextRow();
+      ImGui::TableNextColumn();
+      ImGui::AlignTextToFramePadding();
+      ImGui::TextUnformatted(T("Menu (in game)"));
+      ImGui::TableNextColumn();
+      const bool capturing = pad_capture_ == input::kPadControlCount;
+      const std::string text = capturing ? (menu_capture_ ? MenuLabel(menu_capture_) + "..."
+                                                          : std::string(T("Press a button...")))
+                                         : MenuLabel(settings_.menu_button);
+      if (capturing) ImGui::PushStyleColor(ImGuiCol_Button, kAccent);
+      if (ImGui::Button(text.c_str(), ImVec2(-1, 0))) {
+        pad_capture_ = input::kPadControlCount;
+        menu_capture_ = 0;
+        pad_capture_held_ = uint16_t(raw.buttons);  // ignore what is already held
+      }
+      if (capturing) ImGui::PopStyleColor();
+      if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
+        settings_.menu_button = 0;
+        input::SetMenuButtons(0);
+        SaveSettings();
+        pad_capture_ = -1;
+      }
+      ImGui::TableNextColumn();
+      const ImVec2 p = ImGui::GetCursorScreenPos();
+      const float h = ImGui::GetFrameHeight();
+      const bool down = settings_.menu_button &&
+                        (uint16_t(raw.buttons) & settings_.menu_button) == settings_.menu_button;
+      ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(p.x + 10 * scale, p.y + h * 0.5f),
+                                                  6 * scale, down ? accent : dim, 16);
+      ImGui::Dummy(ImVec2(20 * scale, h));
+      ImGui::PopID();
+    }
     ImGui::EndTable();
   }
   if (ResetButton("pad")) {
@@ -2857,6 +3128,8 @@ void LauncherDialog::DrawController(float scale, bool test) {
     input::SetVibrationStrength(100);
     settings_.turbo = 0;
     input::SetTurboControls(0);
+    settings_.menu_button = 0;
+    input::SetMenuButtons(0);
     SetIfUnset("left_stick_deadzone_percentage", "0");
     SetIfUnset("right_stick_deadzone_percentage", "0");
     SaveSettings();
@@ -2961,9 +3234,14 @@ void LauncherDialog::DrawKeyboard(float scale) {
     SaveSettings();
   }
   ImGui::SameLine();
-  HintText(T("In game: %s trace a frame, %s achievements, %s console."),
-                      FlagValue("bind_trace").c_str(), FlagValue("bind_achievements").c_str(),
-                      FlagValue("bind_console").c_str());
+  if (FlagValue("bind_console").empty()) {
+    HintText(T("In game: %s trace a frame, %s achievements."), FlagValue("bind_trace").c_str(),
+             FlagValue("bind_achievements").c_str());
+  } else {
+    HintText(T("In game: %s trace a frame, %s achievements, %s console."),
+             FlagValue("bind_trace").c_str(), FlagValue("bind_achievements").c_str(),
+             FlagValue("bind_console").c_str());
+  }
 }
 
 void LauncherDialog::ShowAchievements() {
@@ -3570,6 +3848,119 @@ void LauncherDialog::DrawFilesFolder(float label_w, float scale) {
     ImGui::SetCursorPosX(label_w);
     HintText("%s%s", T("Failed: "), move_files_.Message().c_str());
   }
+}
+
+bool LauncherDialog::DrawAdvanced(float scale) {
+  bool changed = false;
+  auto load_rows = [&] {
+    env_rows_.clear();
+    for (const auto& [name, value] : settings_.env) {
+      EnvRow row;
+      std::snprintf(row.name, sizeof(row.name), "%s", name.c_str());
+      std::snprintf(row.value, sizeof(row.value), "%s", value.c_str());
+      env_rows_.push_back(row);
+    }
+    env_rows_loaded_ = true;
+  };
+  // Rows typed here go back to the settings (a name the environment can't
+  // take, or an empty one, stays a row only; the first of a repeated name wins).
+  auto store_rows = [&] {
+    std::map<std::string, std::string> env;
+    for (const EnvRow& row : env_rows_) {
+      if (ValidEnvName(row.name) && !env.count(row.name)) env[row.name] = row.value;
+    }
+    if (env != settings_.env) {
+      settings_.env = std::move(env);
+      changed = true;
+    }
+  };
+  if (!env_rows_loaded_) load_rows();
+
+  ImGui::PushTextWrapPos(0);
+  ImGui::TextUnformatted(T("Environment variables"));
+  ImGui::SameLine(0, 3 * scale);
+  ImGui::TextColored(kRestartMark, "*");
+  HintText("%s", T("For testing and bug reports. Leave empty unless asked."));
+  ImGui::PopTextWrapPos();
+  ImGui::Spacing();
+
+  const float name_w = 300 * scale, value_w = 360 * scale;
+  int remove = -1;
+  for (size_t i = 0; i < env_rows_.size(); ++i) {
+    EnvRow& row = env_rows_[i];
+    ImGui::PushID(int(i));
+    ImGui::SetNextItemWidth(name_w);
+    bool edited = ImGui::InputTextWithHint("##name", T("Name"), row.name, sizeof(row.name));
+    ImGui::SameLine();
+    ImGui::TextUnformatted("=");
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(value_w);
+    edited |= ImGui::InputTextWithHint("##value", T("Value"), row.value, sizeof(row.value));
+    ImGui::SameLine();
+    if (ImGui::Button(T("Remove"))) remove = int(i);
+    if (row.name[0] && !ValidEnvName(row.name)) {
+      HintText("%s", T("Not a valid name: letters, digits and _ only, not starting with a digit."));
+    }
+    ImGui::PopID();
+    if (edited) store_rows();
+  }
+  if (remove >= 0) {
+    env_rows_.erase(env_rows_.begin() + remove);
+    store_rows();
+  }
+  if (ImGui::Button(T("Add a variable"))) env_rows_.emplace_back();
+
+  ImGui::Spacing();
+  ImGui::Separator();
+  ImGui::Spacing();
+  ImGui::TextUnformatted(T("As text"));
+  ImGui::PushTextWrapPos(0);
+  HintText("%s", T("Paste NAME=value lines to add them, or copy the list."));
+  ImGui::PopTextWrapPos();
+  ImGui::InputTextMultiline("##env_text", env_text_, sizeof(env_text_),
+                            ImVec2(name_w + value_w + ImGui::CalcTextSize("=").x +
+                                       ImGui::GetStyle().ItemSpacing.x * 2,
+                                   120 * scale));
+  if (ImGui::Button(T("Paste"))) {
+    if (char* clip = SDL_GetClipboardText()) {
+      std::snprintf(env_text_, sizeof(env_text_), "%s", clip);
+      SDL_free(clip);
+    }
+  }
+  ImGui::SameLine();
+  ImGui::BeginDisabled(!env_text_[0]);
+  if (ImGui::Button(T("Add to the list"))) {
+    std::map<std::string, std::string> env = settings_.env;
+    const size_t read = ParseEnvText(env_text_, env);
+    if (read) {
+      settings_.env = std::move(env);
+      load_rows();
+      changed = true;
+      env_text_[0] = 0;
+    }
+    env_message_ = read ? std::to_string(read) + " " + T("added") : T("No NAME=value lines found");
+  }
+  ImGui::EndDisabled();
+  ImGui::SameLine();
+  ImGui::BeginDisabled(settings_.env.empty());
+  if (ImGui::Button(T("Copy the list"))) {
+    const std::string text = EnvText(settings_.env);
+    std::string error;
+    const bool copied = platform::CopyText(text, &error) || SDL_SetClipboardText(text.c_str());
+    env_message_ = copied ? T("Copied") : T("Could not copy");
+  }
+  ImGui::SameLine();
+  if (ImGui::Button(T("Remove all"))) {
+    settings_.env.clear();
+    load_rows();
+    changed = true;
+  }
+  ImGui::EndDisabled();
+  if (!env_message_.empty()) {
+    ImGui::SameLine();
+    HintText("%s", env_message_.c_str());
+  }
+  return changed;
 }
 
 void LauncherDialog::DrawBackup(float scale) {
@@ -4196,6 +4587,16 @@ void LauncherDialog::DrawSettings(float scale) {
   hint(T("In-game cutscenes fill the whole screen, showing what the bars covered. The "
          "pre-rendered movies keep theirs."));
 
+  restart_label(T("HUD"));
+  changed |= ImGui::Checkbox(T("Sharp HUD at low render scale"), &settings_.native_hud);
+  hint(T("Draws the HUD at full resolution when the render scale is below 100%. Off: harder to "
+         "read, a bit faster."));
+
+  restart_label(T("Movies"));
+  changed |= ImGui::Checkbox(T("Decode movies natively"), &settings_.native_video);
+  hint(T("Faster than the game's own decoder, with the same picture. Turn it off if movies look "
+         "wrong."));
+
   label(T("Mouse cursor"));
   changed |= ImGui::Checkbox(T("Hide it in game while the mouse isn't moving"),
                              &settings_.hide_cursor);
@@ -4213,6 +4614,8 @@ void LauncherDialog::DrawSettings(float scale) {
     settings_.fps_cap = defaults.fps_cap;
     settings_.skip_intro = defaults.skip_intro;
     settings_.no_letterbox = defaults.no_letterbox;
+    settings_.native_video = defaults.native_video;
+    settings_.native_hud = defaults.native_hud;
     settings_.hide_cursor = defaults.hide_cursor;
     settings_.mute_background = defaults.mute_background;
     changed = true;
@@ -4223,6 +4626,13 @@ void LauncherDialog::DrawSettings(float scale) {
 
   if (tab(T("Backup"), kSettingsBackup)) {
     DrawBackup(scale);
+    ImGui::EndChild();  // ##tab_body
+    ImGui::EndTabItem();
+  }
+
+  if (tab(T("Advanced"), kSettingsAdvanced)) {
+    changed |= DrawAdvanced(scale);
+    restart_legend();
     ImGui::EndChild();  // ##tab_body
     ImGui::EndTabItem();
   }
@@ -4884,7 +5294,7 @@ bool LauncherDialog::StartDlcShaderUpdate() {
   return true;
 }
 
-bool LauncherDialog::InstallDlc(const std::filesystem::path& path) {
+bool LauncherDialog::InstallDlc(const std::filesystem::path& path, bool again) {
   std::vector<std::filesystem::path> packages, folders, zips;
   FindDlcPackages(path, &packages, &folders, &zips);
   if (packages.empty() && folders.empty() && zips.empty()) return false;
@@ -4899,6 +5309,25 @@ bool LauncherDialog::InstallDlc(const std::filesystem::path& path) {
     dlc_message_ = T("Wait for the current task to finish");
     return true;
   }
+  dlc_pending_.clear();
+  dlc_pending_names_.clear();
+  // Already added: say so first (adding again replaces it).
+  if (!again) {
+    std::vector<std::string> names = AlreadyAddedDlcs(platform::FilesDir(), packages, folders, zips);
+    if (!names.empty()) {
+      dlc_pending_ = path;
+      dlc_pending_names_ = std::move(names);
+      dlc_message_.clear();
+      return true;
+    }
+  }
+  StartDlcInstall(std::move(packages), std::move(folders), std::move(zips));
+  return true;
+}
+
+void LauncherDialog::StartDlcInstall(std::vector<std::filesystem::path> packages,
+                                     std::vector<std::filesystem::path> folders,
+                                     std::vector<std::filesystem::path> zips) {
   dlc_job_.Join();
   dlc_job_.progress.done = 0;
   dlc_job_.progress.total = 0;
@@ -4949,7 +5378,40 @@ bool LauncherDialog::InstallDlc(const std::filesystem::path& path) {
     dlc_job_.message = errors.empty() ? std::string(text) : std::string(text) + "\n" + errors;
     dlc_job_.state = errors.empty() ? DlcJob::kDone : DlcJob::kFailed;
   });
-  return true;
+}
+
+void LauncherDialog::AddDlcBesideLauncher() {
+  if (game_.Running() || OverGame() || dlc_job_.state == DlcJob::kRunning) return;
+  namespace fs = std::filesystem;
+  const fs::path files = platform::FilesDir();
+  std::error_code ec;
+  const fs::path installed = fs::weakly_canonical(DlcFolder(files), ec);
+  std::vector<fs::path> packages, folders, zips;
+  FindDlcPackages(platform::LauncherDir(), &packages, &folders, &zips, 3);
+  // Not the installed ones themselves (a Files folder kept there), nor
+  // what is added already.
+  auto keep_new = [&](std::vector<fs::path>& list, int kind) {
+    std::vector<fs::path> kept;
+    for (const fs::path& p : list) {
+      std::error_code pec;
+      const fs::path rel = fs::weakly_canonical(p, pec).lexically_relative(installed);
+      if (!installed.empty() && !rel.empty() && *rel.begin() != "..") continue;
+      const std::vector<fs::path> one{p}, none;
+      if (!AlreadyAddedDlcs(files, kind == 0 ? one : none, kind == 1 ? one : none,
+                            kind == 2 ? one : none).empty()) {
+        continue;
+      }
+      kept.push_back(p);
+    }
+    list = std::move(kept);
+  };
+  keep_new(packages, 0);
+  keep_new(folders, 1);
+  keep_new(zips, 2);
+  if (packages.empty() && folders.empty() && zips.empty()) return;
+  page_ = Page::kSaves;
+  saves_tab_request_ = kSavesDlc;
+  StartDlcInstall(std::move(packages), std::move(folders), std::move(zips));
 }
 
 // Game data > DLC: the add-ons, whether each is there, and adding them.
@@ -5055,6 +5517,26 @@ void LauncherDialog::DrawDlc(float scale) {
       if (added && settings_.dlc_shaders && StartDlcShaderUpdate()) {
         dlc_message_ += std::string("\n") + T("Adding its shaders to the shader cache (Game data > Shaders).");
       }
+    }
+    if (!dlc_pending_.empty()) {
+      std::string names;
+      for (const std::string& n : dlc_pending_names_) names += (names.empty() ? "" : ", ") + n;
+      ImGui::PushTextWrapPos(0);
+      ImGui::TextColored(kRestartMark, "%s%s", T("Already added: "), names.c_str());
+      HintText("%s", T("Extracting it again replaces what is there."));
+      ImGui::PopTextWrapPos();
+      ImGui::BeginDisabled(game_.Running() || OverGame());
+      if (ImGui::Button(T("Extract again"))) {
+        const std::filesystem::path pending = dlc_pending_;
+        InstallDlc(pending, true);
+      }
+      ImGui::EndDisabled();
+      ImGui::SameLine();
+      if (ImGui::Button(T("Cancel"))) {
+        dlc_pending_.clear();
+        dlc_pending_names_.clear();
+      }
+      ImGui::Spacing();
     }
     if (ImGui::Checkbox(T("Rebuild the shader cache after adding DLC"), &settings_.dlc_shaders)) {
       SaveSettings();

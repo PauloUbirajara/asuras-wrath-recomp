@@ -33,7 +33,6 @@
     <string name="section_enhancements">Améliorations</string>
     <string name="summary_game">Jeu trouvé : %1$s</string>
     <string name="summary_saves">Dernière sauvegarde %1$s</string>
-    <string name="summary_controller">Vibration %1$d%% · zones mortes %2$d%% / %3$d%%</string>
     <string name="summary_display">Résolution de rendu %1$d%% · %2$s</string>
     <string name="summary_enhancements">Limite d\'images par seconde : %1$s</string>
     <string name="notice_game">Choisissez le dossier du jeu : Données du jeu › Dossiers</string>
@@ -146,6 +145,10 @@
     <string name="skip_intro_hint">Va directement à l\'écran titre, sans l\'avis de sauvegarde automatique.</string>
     <string name="no_letterbox">Retirer les bandes noires des cinématiques</string>
     <string name="no_letterbox_hint">Les cinématiques en temps réel remplissent tout l\'écran et montrent ce que les bandes cachaient. Les vidéos précalculées gardent les leurs. Prend effet au prochain lancement du jeu.</string>
+    <string name="native_hud">HUD net en faible échelle de rendu</string>
+    <string name="native_hud_hint">Affiche le HUD en pleine résolution quand l\'échelle de rendu est sous 100 %. Désactivé : moins lisible, un peu plus rapide. Prend effet au prochain lancement du jeu.</string>
+    <string name="native_video">Décoder les films en natif</string>
+    <string name="native_video_hint">Plus rapide que le décodeur du jeu, avec la même image. Désactivez-le si les films s\'affichent mal. Prend effet au prochain lancement du jeu.</string>
     <string name="about_text">Le jeu Xbox 360, recompilé pour tourner nativement sur Android. Il vous faut votre propre copie du jeu.\n\nEn jeu, Retour ouvre le menu en jeu (commandes, paramètres, quitter).</string>
     <string name="about_repository">Dépôt</string>
     <string name="about_version_label">Version</string>
@@ -376,6 +379,7 @@
         <item>Stick droit bas</item>
         <item>Stick droit gauche</item>
         <item>Stick droit droite</item>
+        <item>Guide</item>
     </string-array>
     <!-- setup_prompts' first four, with PlayStation 3 button prompts. -->
     <string-array name="setup_prompts_ps">
@@ -409,6 +413,7 @@
         <item>Poussez le stick droit vers le bas</item>
         <item>Poussez le stick droit vers la gauche</item>
         <item>Poussez le stick droit vers la droite</item>
+        <item>Appuyez sur Guide (le bouton Xbox, PS ou Home)</item>
     </string-array>
     <string name="page_report">Signaler un problème</string>
     <string name="section_report">Rapport</string>
@@ -464,6 +469,9 @@
     <string name="dlc_other_game">Un paquet pour un autre jeu (%1$s)</string>
     <string name="dlc_not_add_on">Pas un contenu supplémentaire (type de contenu %1$s)</string>
     <string name="dlc_bad_name">Nom de fichier inconnu : gardez le nom de 42 caractères du paquet</string>
+    <string name="dlc_already_title">Déjà ajouté</string>
+    <string name="dlc_already_text">Déjà ajouté : %1$s. L\'extraire à nouveau remplace ce qui est là.</string>
+    <string name="dlc_extract_again">Extraire à nouveau</string>
     <string name="dlc_zip_empty">Aucun paquet de contenu dans ce .zip</string>
     <string name="dlc_no_space">Espace libre insuffisant : %1$s nécessaires, %2$s libres</string>
     <string name="dlc_shaders_missing">Du contenu téléchargeable a été ajouté après la création du cache : ajoutez ses shaders, sinon ses scènes s\'affichent en noir.</string>
@@ -480,6 +488,43 @@
     <string name="backup_hint">Enregistre les paramètres du lanceur (graphismes, commandes, langue, etc.) dans un fichier, pour les restaurer plus tard ou les copier sur un autre téléphone ou un ordinateur. L\'importation conserve les dossiers et le pilote GPU de cet appareil.</string>
     <string name="backup_exported">Paramètres exportés</string>
     <string name="backup_imported">Paramètres importés</string>
+    <string name="section_advanced">Avancé</string>
+    <string name="summary_advanced_none">Aucune variable d\'environnement</string>
+    <string name="env_title">Variables d\'environnement</string>
+    <string name="env_hint">Pour les tests et les rapports de bug. Laissez vide sauf si on vous le demande. S\'applique au prochain lancement.</string>
+    <string name="env_name">Nom</string>
+    <string name="env_value">Valeur</string>
+    <string name="env_remove">Retirer</string>
+    <string name="env_add">Ajouter une variable</string>
+    <string name="env_text_title">En texte</string>
+    <string name="env_text_hint">Collez des lignes NOM=valeur pour les ajouter, ou copiez la liste.</string>
+    <string name="env_text_placeholder">NOM=valeur, une par ligne</string>
+    <string name="env_paste">Coller</string>
+    <string name="env_apply_text">Ajouter à la liste</string>
+    <string name="env_copy">Copier la liste</string>
+    <string name="env_clear">Tout supprimer</string>
+    <string name="env_none_found">Aucune ligne NOM=valeur trouvée</string>
+    <string name="env_copied">Copié</string>
+    <string name="env_invalid">Lettres, chiffres et _ uniquement, sans chiffre au début</string>
+    <plurals name="summary_advanced">
+        <item quantity="one">%d variable</item>
+        <item quantity="other">%d variables</item>
+    </plurals>
+    <plurals name="env_added">
+        <item quantity="one">%d ajoutée</item>
+        <item quantity="other">%d ajoutées</item>
+    </plurals>
     <string name="backup_not_settings">Pas un fichier de paramètres</string>
     <string name="backup_failed">Impossible d\'écrire le fichier</string>
+    <string name="menu_button">Bouton du menu</string>
+    <string name="menu_button_hint">Ouvre le menu en jeu. Autres boutons : la ligne Menu dans Réaffectation des boutons. Pressés ensemble, les boutons n\'atteignent pas le jeu.</string>
+    <string name="menu_row">Menu (en jeu)</string>
+    <string name="menu_off">Désactivé</string>
+    <string name="menu_guide">Guide</string>
+    <string name="menu_back">Bouton Retour</string>
+    <string name="menu_back_once">Ouvre le menu</string>
+    <string name="menu_back_twice">Appuyer deux fois</string>
+    <string name="menu_back_hint">Appuyer deux fois : le premier Retour en demande juste un second, pour qu\'un geste involontaire ne mette pas le jeu en pause.</string>
+    <string name="menu_back_again">Appuyez à nouveau sur Retour pour le menu</string>
+    <string name="setup_prompt_ps_button">Appuyez sur le bouton PS</string>
 </resources>

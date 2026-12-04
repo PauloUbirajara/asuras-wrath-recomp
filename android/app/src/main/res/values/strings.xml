@@ -45,7 +45,6 @@
         <item quantity="one">%1$d log</item>
         <item quantity="other">%1$d logs</item>
     </plurals>
-    <string name="summary_controller">Vibration %1$d%% · deadzones %2$d%% / %3$d%%</string>
     <string name="summary_display">Render resolution %1$d%% · %2$s</string>
     <string name="summary_enhancements">Frame rate limit: %1$s</string>
 
@@ -181,6 +180,10 @@
     <string name="skip_intro_hint">Goes straight to the title screen, without the autosave notice.</string>
     <string name="no_letterbox">Remove the black bars in cutscenes</string>
     <string name="no_letterbox_hint">In-game cutscenes fill the whole screen, showing what the bars covered. The pre-rendered movies keep theirs. Takes effect the next time the game starts.</string>
+    <string name="native_hud">Sharp HUD at low render scale</string>
+    <string name="native_hud_hint">Draws the HUD at full resolution when the render scale is below 100%. Off: harder to read, a bit faster. Takes effect the next time the game starts.</string>
+    <string name="native_video">Decode movies natively</string>
+    <string name="native_video_hint">Faster than the game\'s own decoder, with the same picture. Turn it off if movies look wrong. Takes effect the next time the game starts.</string>
 
     <!-- About -->
     <string name="about_text">The Xbox 360 game, recompiled to run natively on Android. It needs your own copy of the game.\n\nIn game, Back opens the in-game menu (controls, settings, quit).</string>
@@ -419,6 +422,7 @@
         <item>Right stick down</item>
         <item>Right stick left</item>
         <item>Right stick right</item>
+        <item>Guide</item>
     </string-array>
     <!-- setup_prompts' first four, with PlayStation 3 button prompts. -->
     <string-array name="setup_prompts_ps">
@@ -452,6 +456,7 @@
         <item>Push the right stick down</item>
         <item>Push the right stick left</item>
         <item>Push the right stick right</item>
+        <item>Press Guide (the Xbox, PS or Home button)</item>
     </string-array>
     <string name="page_report">Report an issue</string>
     <string name="section_report">Report</string>
@@ -507,6 +512,9 @@
     <string name="dlc_other_game">A package for another game (%1$s)</string>
     <string name="dlc_not_add_on">Not an add-on (content type %1$s)</string>
     <string name="dlc_bad_name">Unknown file name: keep the package\'s 42-character name</string>
+    <string name="dlc_already_title">Already added</string>
+    <string name="dlc_already_text">Already added: %1$s. Extracting it again replaces what is there.</string>
+    <string name="dlc_extract_again">Extract again</string>
     <string name="dlc_zip_empty">No add-on package in this .zip</string>
     <string name="dlc_no_space">Not enough free space: %1$s needed, %2$s free</string>
     <string name="dlc_shaders_missing">Downloadable content was added after the cache was built: add its shaders, or its scenes draw black.</string>
@@ -522,6 +530,43 @@
     <string name="backup_hint">Saves the launcher\'s settings (graphics, controls, language and the rest) to a file, to restore them later or copy them to another phone or computer. Importing keeps this device\'s folders and GPU driver.</string>
     <string name="backup_exported">Settings exported</string>
     <string name="backup_imported">Settings imported</string>
+    <string name="section_advanced">Advanced</string>
+    <string name="summary_advanced_none">No environment variables</string>
+    <string name="env_title">Environment variables</string>
+    <string name="env_hint">For testing and bug reports. Leave empty unless asked. Applies the next time the game starts.</string>
+    <string name="env_name">Name</string>
+    <string name="env_value">Value</string>
+    <string name="env_remove">Remove</string>
+    <string name="env_add">Add a variable</string>
+    <string name="env_text_title">As text</string>
+    <string name="env_text_hint">Paste NAME=value lines to add them, or copy the list.</string>
+    <string name="env_text_placeholder">NAME=value, one per line</string>
+    <string name="env_paste">Paste</string>
+    <string name="env_apply_text">Add to the list</string>
+    <string name="env_copy">Copy the list</string>
+    <string name="env_clear">Remove all</string>
+    <string name="env_none_found">No NAME=value lines found</string>
+    <string name="env_copied">Copied</string>
+    <string name="env_invalid">Letters, digits and _ only, not starting with a digit</string>
+    <plurals name="summary_advanced">
+        <item quantity="one">%d variable</item>
+        <item quantity="other">%d variables</item>
+    </plurals>
+    <plurals name="env_added">
+        <item quantity="one">%d added</item>
+        <item quantity="other">%d added</item>
+    </plurals>
     <string name="backup_not_settings">Not a settings file</string>
     <string name="backup_failed">Could not write the file</string>
+    <string name="menu_button">Menu button</string>
+    <string name="menu_button_hint">Opens the menu in game. Other buttons: the Menu row in Button remap. Held together, the buttons don\'t reach the game.</string>
+    <string name="menu_row">Menu (in game)</string>
+    <string name="menu_off">Off</string>
+    <string name="menu_guide">Guide</string>
+    <string name="menu_back">Back button</string>
+    <string name="menu_back_once">Opens the menu</string>
+    <string name="menu_back_twice">Press twice</string>
+    <string name="menu_back_hint">Press twice: the first Back only asks for a second one, so a stray swipe doesn\'t pause the game.</string>
+    <string name="menu_back_again">Press Back again for the menu</string>
+    <string name="setup_prompt_ps_button">Press the PS button</string>
 </resources>

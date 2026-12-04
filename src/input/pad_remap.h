@@ -9,7 +9,9 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <memory>
+#include <string>
 #include <string_view>
 
 #include <rex/input/input.h>
@@ -44,6 +46,21 @@ void SetVibrationStrength(int percent);
 // held, the game sees it pressed and released about 12 times a second.
 void SetTurboControls(uint32_t mask);
 PadMap GetPadMap();
+
+// Menu button: controller buttons (X_INPUT_GAMEPAD_* bits, Guide included)
+// that, held together, open the in-game menu (launcher.cfg menu_button=,
+// e.g. "back+start"; empty = none). Read from the pad before the remap;
+// while held they don't reach the game.
+void SetMenuButtons(uint16_t buttons);
+// "guide", "back+start", ...: PadControlName's names joined by '+'.
+std::string MenuButtonsName(uint16_t buttons);
+uint16_t MenuButtonsFromName(std::string_view name);
+// The menu button choices offered before any rebinding (none first).
+constexpr uint16_t kMenuPresets[] = {0, 0x0400 /* guide */, 0x0020 | 0x0010 /* back+start */,
+                                     0x0040 | 0x0080 /* ls+rs */};
+// The XInput button bit of a pad control (0 for the triggers).
+uint16_t PadControlBit(int control);
+void SetMenuButtonHandler(std::function<void()> handler);
 
 // Whether `control` is down on `pad` (triggers past the XInput threshold).
 bool PadDown(const rex::input::X_INPUT_GAMEPAD& pad, int control);

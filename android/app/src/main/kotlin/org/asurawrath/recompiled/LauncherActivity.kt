@@ -12,6 +12,7 @@ import android.hardware.input.InputManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.OpenableColumns
 import android.text.format.DateFormat
 import android.text.format.Formatter
 import android.util.TypedValue
@@ -52,8 +53,12 @@ import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.google.android.material.slider.Slider
 import com.google.android.material.textfield.MaterialAutoCompleteTextView
+import com.google.android.material.textfield.TextInputEditText
+import com.google.android.material.textfield.TextInputLayout
+import androidx.core.widget.doAfterTextChanged
 import java.io.DataInputStream
 import java.io.File
+import java.io.FileInputStream
 import kotlin.math.roundToInt
 import java.io.InputStream
 import java.io.RandomAccessFile
@@ -69,12 +74,13 @@ import java.util.Locale
  *   Game data   Folders, Shader cache (built here by ShaderBuildService or
  *               imported), Saves, Logs; Traces and Progress listed, not yet
  *               on Android
- *   Controls    Test (the controller live), Controller (vibration, Turbo,
- *               deadzones, the button remap), Controller setup (ControllerSetup:
+ *   Controls    Test (the controller live, vibration, deadzones), Controller
+ *               (button prompts, menu button, Turbo, the button remap), Controller setup (ControllerSetup:
  *               what the game reads from each control), Touch controls
  *               (TouchControlsView), Touch layout (TouchLayoutActivity)
  *   Settings    System (language: also this launcher's), Display, Enhancements,
- *               GPU driver (Snapdragon phones: GpuDrivers)
+ *               GPU driver (Snapdragon phones: GpuDrivers), Backup, Advanced
+ *               (environment variables for the game: launcher.cfg env.NAME=value)
  *   About       the build, this device (Copy), the notice
  *
  * It edits launcher.cfg (LauncherConfig) and starts GameActivity. In game,
@@ -113,6 +119,7 @@ open class LauncherActivity : AppCompatActivity() {
         ENHANCEMENTS(R.id.section_enhancements, R.string.section_enhancements),
         GPU(R.id.section_gpu, R.string.gpu_driver),  // Android only; listed where GpuDrivers.supported
         BACKUP(R.id.section_backup, R.string.section_backup),
+        ADVANCED(R.id.section_advanced, R.string.section_advanced),
     }
 
     private enum class Page(val menu: Int, val title: Int, val sections: List<Section>, val view: Int = 0) {
@@ -120,7 +127,7 @@ open class LauncherActivity : AppCompatActivity() {
             listOf(Section.FOLDERS, Section.DLC, Section.SHADERS, Section.SAVES, Section.PROGRESS)),
         CONTROLS(R.id.menu_controls, R.string.page_controls, listOf(Section.TEST, Section.CONTROLLER, Section.SETUP, Section.TOUCH, Section.TOUCH_LAYOUT)),
         ACHIEVEMENTS(R.id.menu_achievements, R.string.page_achievements, emptyList(), R.id.page_achievements),
-        SETTINGS(R.id.menu_settings, R.string.page_settings, listOf(Section.SYSTEM, Section.DISPLAY, Section.GRAPHICS, Section.ENHANCEMENTS, Section.GPU, Section.BACKUP)),
+        SETTINGS(R.id.menu_settings, R.string.page_settings, listOf(Section.SYSTEM, Section.DISPLAY, Section.GRAPHICS, Section.ENHANCEMENTS, Section.GPU, Section.BACKUP, Section.ADVANCED)),
         REPORT(R.id.menu_report, R.string.page_report, listOf(Section.REPORT, Section.LOGS, Section.TRACES)),
         ABOUT(R.id.menu_about, R.string.page_about, emptyList(), R.id.page_about),
     }
@@ -389,6 +396,7 @@ open class LauncherActivity : AppCompatActivity() {
             Section.TRACES -> refreshTraces()
             Section.TEST -> refreshPad()
             Section.SETUP -> setup.refresh()
+            Section.ADVANCED -> refreshEnv()
             else -> if (p == Page.ACHIEVEMENTS) refreshAchievements()
         }
     }
@@ -485,8 +493,7 @@ open class LauncherActivity : AppCompatActivity() {
         } ?: getString(R.string.saves_none_short)
         Section.TEST -> PadState.connectedPad()?.let { getString(R.string.pad_connected, it.name) }
             ?: getString(R.string.pad_none_short)
-        Section.CONTROLLER -> getString(R.string.summary_controller, config.int("vibration", 100),
-            percent(config.double("deadzone_left")), percent(config.double("deadzone_right")))
+        Section.CONTROLLER -> if (ButtonNames.playStation(config)) "PlayStation 3" else "Xbox 360"
         Section.TOUCH -> touchSummary()
         Section.TOUCH_LAYOUT -> touchLayoutSummary()
         Section.SETUP -> setups.count().let {
@@ -498,12 +505,122 @@ open class LauncherActivity : AppCompatActivity() {
         Section.GRAPHICS -> graphicsSummary()
         Section.GPU -> currentDriverLabel()
         Section.BACKUP -> getString(R.string.summary_backup)
+        Section.ADVANCED -> config.withPrefix(ENV_PREFIX).size.let {
+            if (it == 0) getString(R.string.summary_advanced_none)
+            else resources.getQuantityString(R.plurals.summary_advanced, it, it)
+        }
         Section.ENHANCEMENTS -> config.int("fps_cap", 30).let {
             getString(R.string.summary_enhancements, if (it == 0) getString(R.string.fps_unlimited) else it.toString())
         }
     }
 
     private fun percent(fraction: Double) = (fraction * 100 + 0.5).toInt()
+
+    // --- Advanced: environment variables -----------------------------------------
+    // launcher.cfg env.NAME=value lines; the game sets them when it starts
+    // (src/ui/launcher.cpp ApplyEnvironment), as the desktop's Settings › Advanced.
+
+    private val envName = Regex("[A-Za-z_][A-Za-z0-9_]*")
+
+    private fun setupEnv() {
+        val rows = findViewById<LinearLayout>(R.id.env_rows)
+        val text = findViewById<TextView>(R.id.env_text)
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        findViewById<Button>(R.id.env_add).setOnClickListener {
+            val row = envRow(rows, "", "")
+            rows.addView(row)
+            row.findViewById<View>(R.id.env_name).requestFocus()
+        }
+        findViewById<Button>(R.id.env_paste).setOnClickListener {
+            clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.let {
+                text.text = it.toString()
+            }
+        }
+        findViewById<Button>(R.id.env_apply_text).setOnClickListener {
+            val read = parseEnv(text.text.toString())
+            if (read.isEmpty()) {
+                toast(getString(R.string.env_none_found))
+                return@setOnClickListener
+            }
+            writeEnv(config.withPrefix(ENV_PREFIX).toMap() + read)
+            text.text = ""
+            refreshEnv()
+            toast(resources.getQuantityString(R.plurals.env_added, read.size, read.size))
+        }
+        findViewById<Button>(R.id.env_copy).setOnClickListener {
+            val lines = config.withPrefix(ENV_PREFIX).joinToString("") { (n, v) -> "$n=$v\n" }
+            clipboard.setPrimaryClip(ClipData.newPlainText(getString(R.string.env_title), lines))
+            toast(getString(R.string.env_copied))
+        }
+        findViewById<Button>(R.id.env_clear).setOnClickListener {
+            writeEnv(emptyMap())
+            refreshEnv()
+        }
+    }
+
+    /** The rows: launcher.cfg's variables (rows being typed are dropped). */
+    private fun refreshEnv() {
+        val rows = findViewById<LinearLayout>(R.id.env_rows)
+        rows.removeAllViews()
+        for ((name, value) in config.withPrefix(ENV_PREFIX)) rows.addView(envRow(rows, name, value))
+    }
+
+    private fun envRow(parent: ViewGroup, name: String, value: String): View {
+        val row = LayoutInflater.from(this).inflate(R.layout.env_row, parent, false)
+        val box = row.findViewById<TextInputLayout>(R.id.env_name_box)
+        val nameField = row.findViewById<TextInputEditText>(R.id.env_name)
+        val valueField = row.findViewById<TextInputEditText>(R.id.env_value)
+        nameField.setText(name)
+        valueField.setText(value)
+        val changed = { _: android.text.Editable? ->
+            val n = nameField.text.toString().trim()
+            box.error = if (n.isNotEmpty() && !envName.matches(n)) getString(R.string.env_invalid) else null
+            storeEnv()
+        }
+        nameField.doAfterTextChanged(changed)
+        valueField.doAfterTextChanged(changed)
+        row.findViewById<Button>(R.id.env_remove).setOnClickListener {
+            parent.removeView(row)
+            storeEnv()
+        }
+        return row
+    }
+
+    /** The rows into launcher.cfg: valid names only, the first of a name wins. */
+    private fun storeEnv() {
+        val rows = findViewById<LinearLayout>(R.id.env_rows)
+        val env = LinkedHashMap<String, String>()
+        for (i in 0 until rows.childCount) {
+            val row = rows.getChildAt(i)
+            val n = row.findViewById<TextView>(R.id.env_name).text.toString().trim()
+            if (envName.matches(n) && n !in env) env[n] = row.findViewById<TextView>(R.id.env_value).text.toString()
+        }
+        writeEnv(env)
+    }
+
+    private fun writeEnv(env: Map<String, String>) {
+        if (env == config.withPrefix(ENV_PREFIX).toMap()) return
+        config.removePrefix(ENV_PREFIX)
+        for ((n, v) in env) config[ENV_PREFIX + n] = v
+        config.save()
+    }
+
+    /** NAME=value lines: an env.txt, shell export lines, launcher.cfg env. lines; # comments. */
+    private fun parseEnv(text: String): Map<String, String> {
+        val env = LinkedHashMap<String, String>()
+        for (raw in text.lines()) {
+            var line = raw.trim()
+            if (line.isEmpty() || line.startsWith("#")) continue
+            line = line.removePrefix("export ").removePrefix(ENV_PREFIX)
+            val eq = line.indexOf('=')
+            if (eq <= 0) continue
+            val n = line.substring(0, eq).trim()
+            var v = line.substring(eq + 1).trim()
+            if (v.length >= 2 && (v[0] == '"' || v[0] == '\'') && v.last() == v[0]) v = v.substring(1, v.length - 1)
+            if (envName.matches(n)) env[n] = v
+        }
+        return env
+    }
 
     // --- Folders ---------------------------------------------------------------
 
@@ -743,8 +860,54 @@ open class LauncherActivity : AppCompatActivity() {
         ) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         }
-        DlcInstallService.start(this, uris, folders.files(config))
+        // Already added? Say so first: adding again replaces it.
+        val files = folders.files(config)
+        Thread {
+            val names = Dlc.alreadyAdded(files, uris.flatMap { dlcCandidates(it) })
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (names.isEmpty()) {
+                    startDlcInstall(uris, files)
+                } else {
+                    MaterialAlertDialogBuilder(this)
+                        .setTitle(R.string.dlc_already_title)
+                        .setMessage(getString(R.string.dlc_already_text, names.joinToString(", ")))
+                        .setPositiveButton(R.string.dlc_extract_again) { _, _ -> startDlcInstall(uris, files) }
+                        .setNegativeButton(R.string.cancel, null)
+                        .show()
+                }
+            }
+        }.start()
+    }
+
+    private fun startDlcInstall(uris: List<Uri>, files: File) {
+        if (inGame) return
+        DlcInstallService.start(this, uris, files)
         showDlcInstall(DlcInstallService.status)
+    }
+
+    /** What a picked file may be, for Dlc.alreadyAdded: a package, or the files in a zip. */
+    private fun dlcCandidates(uri: Uri): List<Pair<String, String?>> = runCatching {
+        val fileName = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { if (it.moveToFirst()) it.getString(0) else null } ?: uri.lastPathSegment?.substringAfterLast('/') ?: ""
+        contentResolver.openFileDescriptor(uri, "r")?.use { fd ->
+            FileInputStream(fd.fileDescriptor).channel.use { channel ->
+                val head = Dlc.head(channel)
+                if (head.size >= 2 && head[0] == 'P'.code.toByte() && head[1] == 'K'.code.toByte()) {
+                    Dlc.zipNames(channel).filter { !it.endsWith("/") }.map { it.substringAfterLast('/') to null }
+                } else {
+                    val display = runCatching { Dlc.readHeader(head, dlcMessages).displayName }.getOrNull()
+                    listOf(fileName.substringBeforeLast('.').takeIf { Dlc.isPackageName(it) }.orEmpty().ifEmpty { fileName } to display)
+                }
+            }
+        } ?: emptyList()
+    }.getOrDefault(emptyList())
+
+    private val dlcMessages = object : Dlc.Messages {
+        override val notPackage = ""
+        override val titleUpdate = ""
+        override fun otherGame(title: String) = ""
+        override fun notAddOn(type: String) = ""
     }
 
     private fun showDlcInstall(s: DlcInstallService.Status) {
@@ -1475,6 +1638,19 @@ open class LauncherActivity : AppCompatActivity() {
     private lateinit var setups: SdlPad.Setups
     private lateinit var setup: ControllerSetup
     private lateinit var remap: ButtonRemap
+    private val menuChips = intArrayOf(R.id.menu_off, R.id.menu_guide, R.id.menu_back_start, R.id.menu_sticks)
+
+    /** Menu button: the preset chips' names, the current one checked (none for one set in the remap). */
+    private fun showMenuButton() {
+        if (!::remap.isInitialized) return
+        val current = PadState.menuButtons(config)
+        menuChips.forEachIndexed { i, id ->
+            findViewById<Chip>(id).apply {
+                text = remap.menuLabel(PadState.MENU_PRESETS[i])
+                isChecked = PadState.MENU_PRESETS[i] == current
+            }
+        }
+    }
 
     private fun setUpControls() {
         setups = SdlPad.Setups(File(folders.root, "controller_setup_android.txt"))
@@ -1488,8 +1664,24 @@ open class LauncherActivity : AppCompatActivity() {
             config.save()
             refreshPad()
             remap.show()
+            showMenuButton()
         }
         findViewById<Button>(R.id.remap_reset).setOnClickListener { remap.resetAll() }
+        // Menu button presets (PadState.MENU_PRESETS; others from the remap's Menu row).
+        menuChips.forEachIndexed { i, id ->
+            findViewById<Chip>(id).setOnClickListener {
+                if (binding) return@setOnClickListener
+                PadState.setMenuButtons(config, PadState.MENU_PRESETS[i])
+                config.save()
+                remap.show()
+                showMenuButton()
+            }
+        }
+        findViewById<ChipGroup>(R.id.back_chips).setOnCheckedStateChangeListener { _, ids ->
+            if (binding) return@setOnCheckedStateChangeListener
+            config["menu_back"] = if (R.id.back_twice in ids) "twice" else "once"
+            save()
+        }
         // Controls › Touch layout.
         findViewById<Button>(R.id.touch_layout_edit).setOnClickListener {
             startActivity(Intent(this, TouchLayoutActivity::class.java))
@@ -1533,11 +1725,13 @@ open class LauncherActivity : AppCompatActivity() {
         val short = ButtonNames.short(this, ps)
         findViewById<PadTestView>(R.id.pad_test).apply {
             labels = short
+            playStation = ps
             invalidate()
         }
         // Turbo chips: A B X Y LB RB, PadState's first six.
         turboChips.forEachIndexed { i, (id, _) -> findViewById<Chip>(id).text = short[i] }
         if (::remap.isInitialized) remap.setPlayStation(ps)
+        showMenuButton()
         if (::setup.isInitialized) setup.setPlayStation(ps)
     }
 
@@ -1587,6 +1781,22 @@ open class LauncherActivity : AppCompatActivity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         // Controller setup listening: every key of the controller is its.
         if (section == Section.SETUP && setup.onKey(event)) return true
+        // Guide is always handled here: left unhandled, Android turns it into
+        // its fallback key (Home on some phones). In the in-game menu, when
+        // Guide alone opens the menu, it closes it too.
+        if (event.keyCode == KeyEvent.KEYCODE_BUTTON_MODE) {
+            pad.onKey(event)
+            if (remap.onPad()) return true
+            if (testing()) {
+                findViewById<PadTestView>(R.id.pad_test).invalidate()
+                return true
+            }
+            if (inGame && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
+                PadState.menuButtons(config) == 1 shl PadState.GUIDE) {
+                resume()
+            }
+            return true
+        }
         val wasNamed = pad.device != null
         val padKey = pad.onKey(event)
         if (padKey && remap.onPad()) return true
@@ -1654,6 +1864,7 @@ open class LauncherActivity : AppCompatActivity() {
         findViewById<Button>(R.id.backup_import).setOnClickListener {
             importSettingsFrom.launch(arrayOf("*/*"))
         }
+        setupEnv()
         findViewById<Button>(R.id.gpu_driver_install).setOnClickListener {
             pickDriver.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
         }
@@ -1785,9 +1996,17 @@ open class LauncherActivity : AppCompatActivity() {
             }
         }
         // This screen's shape, for Wide screens.
-        val bounds = windowManager.maximumWindowMetrics.bounds
-        val w = maxOf(bounds.width(), bounds.height())
-        val h = minOf(bounds.width(), bounds.height())
+        // maximumWindowMetrics is Android 11+ (minSdk 29: Android 10 throws).
+        val (sw, sh) = if (Build.VERSION.SDK_INT >= 30) {
+            windowManager.maximumWindowMetrics.bounds.let { it.width() to it.height() }
+        } else {
+            val m = android.util.DisplayMetrics()
+            @Suppress("DEPRECATION")
+            windowManager.defaultDisplay.getRealMetrics(m)
+            m.widthPixels to m.heightPixels
+        }
+        val w = maxOf(sw, sh)
+        val h = minOf(sw, sh)
         findViewById<TextView>(R.id.aspect_screen).text =
             getString(R.string.aspect_screen, String.format(Locale.ROOT, "%.2f", w.toFloat() / h))
     }
@@ -1795,7 +2014,7 @@ open class LauncherActivity : AppCompatActivity() {
     // Switch -> launcher.cfg key, and the native launcher's default.
     private val switches = listOf(
         R.id.show_fps to "show_fps", R.id.skip_intro to "skip_intro", R.id.dlc_shaders to "dlc_shaders",
-        R.id.no_letterbox to "no_letterbox",
+        R.id.no_letterbox to "no_letterbox", R.id.native_hud to "native_hud", R.id.native_video to "native_video",
         R.id.toasts to "toasts", R.id.detailed_logs to "detailed_logs", R.id.report_detailed_logs to "detailed_logs", R.id.log_files to "log_files", R.id.trace_picture to "trace_picture",
         // Effects (src/game/graphics_effects.h kGraphicsEffects: the same keys).
         R.id.fx_bloom to "fx_bloom", R.id.fx_depth_of_field to "fx_depth_of_field",
@@ -1814,7 +2033,7 @@ open class LauncherActivity : AppCompatActivity() {
     private fun turboSet(): Set<String> =
         (config["turbo"] ?: "").split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
     private val switchDefaults = mapOf(
-        "show_fps" to false, "skip_intro" to false, "no_letterbox" to false, "dlc_shaders" to false, "toasts" to true, "detailed_logs" to false, "log_files" to true, "trace_picture" to true,
+        "show_fps" to false, "skip_intro" to false, "no_letterbox" to false, "native_video" to true, "native_hud" to true, "dlc_shaders" to false, "toasts" to true, "detailed_logs" to false, "log_files" to true, "trace_picture" to true,
         "fx_bloom" to true, "fx_depth_of_field" to true, "fx_motion_blur" to true, "fx_radial_blur" to true,
         "fx_ambient_occlusion" to true, "fx_light_shafts" to true, "fx_lens_flares" to true,
         "fx_distortion" to true, "touch_show" to true, "touch_hide_with_pad" to true,
@@ -2007,6 +2226,9 @@ open class LauncherActivity : AppCompatActivity() {
             findViewById<Slider>(R.id.render_scale).value = renderScale.toFloat()
             showRenderScale(config.int("render_scale", 100))
             findViewById<TextView>(R.id.gpu_driver_value).text = currentDriverLabel()
+            findViewById<ChipGroup>(R.id.back_chips).check(
+                if (config["menu_back"] == "twice") R.id.back_twice else R.id.back_once)
+            showMenuButton()
             findViewById<ChipGroup>(R.id.prompts_chips).check(
                 if (config["button_prompts"] == "ps3") R.id.prompts_ps3 else R.id.prompts_xbox)
             showButtonNames()
@@ -2207,6 +2429,9 @@ open class LauncherActivity : AppCompatActivity() {
             (start["game_data"] ?: "") != (config["game_data"] ?: "") ||
             (start["gpu_driver"] ?: "") != (config["gpu_driver"] ?: "") ||
             start.bool("no_letterbox", false) != config.bool("no_letterbox", false) ||
+            start.bool("native_video", true) != config.bool("native_video", true) ||
+            start.bool("native_hud", true) != config.bool("native_hud", true) ||
+            start.withPrefix(ENV_PREFIX).toMap() != config.withPrefix(ENV_PREFIX).toMap() ||
             switches.any { (_, key) ->
                 key.startsWith("fx_") && start.bool(key, true) != config.bool(key, true)
             } ||
@@ -2374,6 +2599,8 @@ open class LauncherActivity : AppCompatActivity() {
     companion object {
         private const val KEY_PAGE = "page"
         private const val KEY_SECTION = "section"
+        // Settings › Advanced: launcher.cfg env.NAME=value (src/ui/launcher.cpp).
+        private const val ENV_PREFIX = "env."
         private val QUALITY_LEVELS = listOf("off", "low", "medium", "high", "ultra")
         private const val FPS_UNLIMITED_SLOT = 245  // the frame rate slider's far end
         // Settings › Backup: a settings file's first line (LauncherConfig,

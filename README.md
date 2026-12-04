@@ -18,7 +18,7 @@ https://www.youtube.com/playlist?list=PLVyuezqTsTB0
 
 1. Have your copy of the game ISO ready.
 2. Download your platform's build from [Releases](https://github.com/PauloUbirajara/asuras-wrath-recomp/releases) (or [build it](#3-build)).
-3. Start `asura_wrath` (`asura_wrath.exe` on Windows, the APK on Android): the launcher opens.
+3. Start `asura_wrath` (the `.AppImage` on Linux, the single `.exe` or the zip's `asura_wrath.exe` on Windows, the APK on Android): the launcher opens. On a first start it picks up a game folder, saves and DLC `.zip`s placed next to it.
 4. **Game data > Folders**: drop the `.iso` on the window and let it extract (Android: **Game › Extract an .iso…**).
 5. **Game data > Shaders**: build the shader cache (about 10 minutes, once), or **Import** `mantra_shaders.mshc` from the release.
 6. **Play**.
@@ -27,11 +27,16 @@ https://www.youtube.com/playlist?list=PLVyuezqTsTB0
 
 ## 1. Requirements
 
-- A copy of the Xbox 360 game ISO (`Asura's Wrath.iso`).
-- Optional: [extract-xiso](https://github.com/XboxDev/extract-xiso) to extract the `.iso` yourself (the launcher can also extract it).
+**To play**
+- Your copy of the Xbox 360 game ISO (`Asura's Wrath.iso`), or its extracted files.
+- A GPU with Vulkan 1.1+ and up-to-date drivers; 64-bit Linux or Windows 10+ (x64 or ARM64), or Android 10+ (arm64).
+- Windows: the [Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe).
+
+**To build**
+- The extracted game (`extracted/default.xex`): the first build recompiles it. [extract-xiso](https://github.com/XboxDev/extract-xiso) extracts the `.iso`.
 - Linux: clang-20, CMake 3.25+, Ninja, glslc (shaderc), Vulkan drivers, Git.
 - Windows (native build): Visual Studio 2022 Build Tools (Windows SDK + C runtime), LLVM clang 20+ on PATH, CMake 3.25+, Ninja, Git, the Vulkan SDK.
-- Windows (cross build from Linux): the Linux requirements plus lld-20 and llvm-20 (`llvm-rc`, `llvm-ar`, `llvm-mt`); `tools/setup_windows_cross.sh` downloads Microsoft's SDK and runtime (see below).
+- Windows (cross build from Linux): the Linux requirements plus lld-20, llvm-20 (`llvm-rc`, `llvm-ar`, `llvm-mt`) and Python 3 (packaging); `tools/setup_windows_cross.sh` downloads Microsoft's SDK and runtime (see below).
 - Android (built on Linux): JDK 17+, the Android SDK (`platforms;android-35`, `build-tools;35.0.0`, `ndk;28.2.13676358`) in `$ANDROID_HOME` or `~/Android/Sdk`, CMake 3.25+, Ninja (details in [android/README.md](android/README.md)).
 
 ---
@@ -133,10 +138,10 @@ tools/package.sh --appimage --clean --version 0.1.0
 
 Without `--version`, the files are named after the git tag on HEAD (`v0.1.0` → `0.1.0`), else the short commit; uncommitted changes only print a warning. `--clean` deletes earlier packages in `out/package`; the staging folders are always removed. The AppImage needs appimagetool (`APPIMAGETOOL=<path>`, PATH, or `../appimagetool/appimagetool`), which downloads its runtime unless `APPIMAGE_RUNTIME=<file>` is set.
 
-Windows packages are a `.zip` (binaries, `assets/`, a `README.txt`):
+Windows packages are a `.zip` (binaries, `assets/`, a `README.txt`) and, from the cross build, the same files as one `.exe`: it unpacks them once per version into `%LOCALAPPDATA%\asura_wrath_recomp\app\` and starts the game from there, keeping `launcher.cfg` next to itself, as the AppImage does (`tools/winpack/`).
 
 ```bash
-# Cross build on Linux: out/package/asuras-wrath-recomp-<version>-windows-x86_64.zip + SHA256SUMS-windows
+# Cross build on Linux: out/package/asuras-wrath-recomp-<version>-windows-x86_64.{zip,exe} + SHA256SUMS-windows
 ./build.sh --windows --portable
 tools/package.sh --windows --version 0.1.0
 ```
@@ -170,169 +175,62 @@ For a GitHub release, attach the files in `out/package`. The default build is tu
 
 ---
 
-## 4. Game Setup
+## 4. Run
 
-The launcher (first window when starting the game) finds `extracted/` in the current directory or next to the executable. Otherwise, in **Game data > Folders**, drop the extracted folder or the `.iso` on the window, pick it with *Browse...* / *Disc image...*, or type the path. An `.iso` is extracted to a folder you can change (by default inside the *Files folder* when you set one, else next to the `.iso`).
+### Folder layout
 
-```bash
-# Or extract the game ISO yourself
-mkdir -p extracted/
-extract-xiso -x asura_wrath.iso -d extracted/
+The AppImage and the single `.exe` are one file. A folder next to it is optional; on a first start the launcher picks these up:
+
+```
+├── asura_wrath(.AppImage / .exe)   # or the tar.gz / zip contents
+├── extracted/                       # the game (default.xex); or set in Game data > Folders
+├── <saves folder>/                  # optional: a Files folder or Xenia's content/
+└── *.zip                            # optional: DLC
 ```
 
-DLC: **Game data > DLC**, drop the DLC `.zip`s (or the package files) on the window.
+### Where files go
 
-If extracted game is somewhere else, it can also be specified via the `--game_data_root` argument:
+Everything the game writes goes to one *Files folder*, set in **Game data > Folders**:
 
-```bash
-asura_wrath --game_data_root=/path/to/extracted/game
-```
-
-Available ReXGlue Path Configuration Flags:
-| Flag | Description | Default |
-| - | - | - |
-| `--cache_root` | Directory for the SDK's shader and pipeline storage. | `~/.local/share/asura_wrath_recomp/cache` |
-| `--game_data_root` | Root directory containing extracted game files. | launcher setting, or `extracted` (if exists) |
-| `--metadata_root` | Directory for game metadata. | `(empty)` |
-| `--update_data_root` | Directory containing game update / DLC patches. | `(empty)` |
-| `--user_data_root` | Directory for user save games and profile data. | `~/.local/share/asura_wrath_recomp` |
-
-The mantra shader cache lives in `~/.cache/asura_wrath_recomp/mantra_shaders.mshc`, or in the launcher's *Files folder* (`ASURA_DATA_DIR`) when one is set (`MANTRA_SHADER_CACHE` to override). Build it once from the launcher (**Game data > Shaders**, about 10 minutes on all cores) or from the command line:
-
-```bash
-mantra_shadergen --game extracted --out ~/.cache/asura_wrath_recomp/mantra_shaders.mshc
-```
-
-A build can be stopped (**Stop the build**, or closing the launcher): it saves its progress every half minute and on stop in `mantra_shaders.mshc.partial`, and the next build continues from there (**Continue the build**; **Start over** drops it). From the command line, creating `<out>.stop` stops it the same way, the next run continues, and `--fresh` starts over; `--parent <pid>` stops it once that process exits.
-
-Some shaders only exist once the game patches them at runtime (e.g. the menu text). mantra keeps those in `~/.cache/asura_wrath_recomp/shader_dumps/` while you play; **Game data > Shaders** then says how many are missing, and **Add the N new shaders** translates only those, keeping the rest of the cache (**Rebuild all** starts over). From the command line: `--dumps ~/.cache/asura_wrath_recomp/shader_dumps` (repeatable), plus `--update` to keep what the `--out` cache already has (only for a cache of the same format version; otherwise it translates everything).
-
-Without a cache, mantra can't draw what uses an untranslated shader (the screen stays black, audio plays). Once a game started with **Play** has closed, the launcher translates the shaders it used but the cache lacks, in the background at low priority (`mantra_shadergen --update --requested-only --background`); the next run uses them. It also does this while the in-game menu (Esc) is open, since the picture behind the menu can take the swap. It doesn't do it during play: reloading the cache and swapping shaders mid-game caused stutters and briefly missing models. Build the full cache before playing.
-
----
-
-## 5. Run
-
-### Expected Folder Structure Before Running
-
-#### Linux
-```
-├── asura_wrath          # Executable
-├── extracted/           # .iso contents (or set in the launcher)
-├── assets/              # launcher / toast art, app icon (assets/ui/icon.png)
-├── librexgpu-mantra.so  # mantra renderer
-├── librexruntime.so
-├── mantra_shadergen     # shader cache builder
-└── libdxcompiler.so     # used by mantra_shadergen
-```
-
-#### Windows
-```
-├── asura_wrath.exe      # Executable
-├── extracted/           # .iso contents (or set in the launcher)
-├── assets/              # launcher / toast art, app icon
-├── rexgpu-mantra.dll    # mantra renderer
-├── rexruntime.dll
-├── mantra_shadergen.exe # shader cache builder
-├── dxcompiler.dll       # used by mantra_shadergen
-└── dxil.dll
-```
-
-### Save Locations
-
-| OS | Location |
+| OS | Default *Files folder* |
 | :--- | :--- |
-| Linux | `~/.local/share/asura_wrath_recomp` (saves, achievements, `cache/`, `logs/`, `asura_wrath_recomp.toml`), or the launcher's *Files folder* |
-| Windows | `Documents\asura_wrath_recomp` (saves, achievements, `cache\`, `logs\`), or the launcher's *Files folder* |
+| Linux | `~/.local/share/asura_wrath_recomp` |
+| Windows | `Documents\asura_wrath_recomp` |
 | Android | `Android/data/org.asurawrath.recompiled/files/asura_wrath_recomp` |
 
-The launcher's own settings, `launcher.cfg`, sit next to the launcher: beside `asura_wrath` (`asura_wrath.exe`), or beside the `.AppImage`. If that folder can't be written (e.g. a system install), they stay in the folder above. An older `launcher.cfg` from the folder above moves next to the launcher the first time.
+Inside: saves and achievements (`<profile>/43430817/`, the same layout as Xenia's `content` folder), `cache/` (shader cache, fonts), `logs/`, `traces/` and installed DLC.
+
+`launcher.cfg` (the launcher's settings) sits next to the launcher (the program, `.AppImage` or `.exe`). If that folder isn't writable, it goes in the default *Files folder*. The single `.exe` unpacks its program files to `%LOCALAPPDATA%\asura_wrath_recomp\app\`.
 
 ### Launcher
-```bash
-asura_wrath
-```
 
 The launcher opens first:
 
 | Page | What's there |
 |---|---|
-| **Game data** | Game folder or `.iso` (drop it on the window), *Files folder* (saves, cache, logs), shader cache (build, import, add missing), DLC (drop the `.zip`s or packages), saves and progress |
-| **Controls** | Button test, remapping, deadzones, vibration, Turbo, keyboard/mouse, *Setup* for controllers read wrongly |
-| **Achievements** | List or grid, unlocked / locked |
-| **Settings** | Language (incl. fan translations: PT-BR, Russian), display and resolution, graphics (texture, filtering, model, draw distance and shadow quality; effects on/off), frame rate limit, skip intro |
-| **Report an issue** | Frame traces, logs, and one `.zip` with what a bug report needs |
-| **About** | Version and system details (*Copy*) |
+| **Game data** | Game folder or `.iso`, *Files folder*, shader cache, DLC, saves |
+| **Controls** | Button test, remapping, deadzones, vibration, Turbo, keyboard/mouse, controller setup |
+| **Achievements** | Unlocked / locked |
+| **Settings** | Language (incl. PT-BR and Russian fan translations), display, graphics, frame rate, skip intro |
+| **Report an issue** | Logs, frame traces, and one `.zip` for a bug report |
+| **About** | Version and system details |
 
-**Play** starts the game; **Esc** in game opens the launcher over it (*Resume*, or *Restart* for settings that need it). Keys (rebindable in *Controls > Keyboard*): F3 trace a frame, F7 achievements, `` ` `` console.
+**Play** starts the game; **Esc** in game opens the launcher over it. Keys (rebindable): F3 trace a frame, F7 achievements, `` ` `` console.
 
-The launcher's fonts and achievement icons come from your game files, cached in the *Files folder*. Before a game folder is set it uses Noto Serif from `assets/ui` (SIL Open Font License, `assets/ui/OFL.txt`); `NotoSerifJP-Launcher.awf` holds the Japanese characters of the launcher's text (rerun `tools/make_launcher_font.py` after adding Japanese text).
-
-*Settings > Graphics* changes the game's own Unreal Engine settings (applied at the next start): texture detail, texture filtering, model and particle detail, draw distance and shadow quality (Low, Medium, High = the Xbox 360's, and Ultra where the game has more to give; shadows also have Off), plus effects that can be turned off (bloom, depth of field, motion blur, radial blur, ambient occlusion, light shafts, lens flares, heat haze). Textures and models have no Ultra: the disc's world textures have their largest sizes stripped, and the models already use their most detailed versions.
-
-The render resolution is also `MANTRA_RENDER_SCALE` (a factor such as `1.5`, or a height such as `1080`).
+*Settings > Graphics* changes the game's own Unreal Engine settings (next start): Low / Medium / High (= Xbox 360) / Ultra where the game has more, and effects that can be turned off.
 
 ### Android (experimental)
 
-Runs on Android 10+ with an arm64 (or x86_64) CPU and Vulkan 1.1. On-screen touch controls show over the game; they hide while a controller (USB or Bluetooth) is connected (*Controls > Touch controls*). A Hide button between Back and Start hides the rest until tapped again (for cutscenes), and *Controls > Touch layout* moves and resizes each one. Snapdragon phones can also load a custom Vulkan driver such as Turnip (*Settings > GPU driver*).
+Android 10+, arm64 (or x86_64), Vulkan 1.1.
 
-1. Install the APK (`…-android-arm64-v8a.apk` for phones, or the universal one).
-2. Copy the extracted game (the folder with `default.xex`) to the phone, then pick it in the launcher (**Game › Choose folder**, which asks for "All files access"). A copy in `Android/data/org.asurawrath.recompiled/files/extracted/` is found without asking. Or extract the `.iso` on the phone with **Game › Extract an .iso…** (into that folder).
-3. **Shader cache**: build it on the phone (slow; keep it charging), or build it on a computer (**Game data > Shaders**) and **Import** the `.mshc` (the same file works on every platform).
-4. **Play**. In game, Back opens the in-game menu: the launcher's own pages (controls, button remap, controller setup, achievements, settings) with Resume, Restart and Quit. The desktop's in-game menu isn't used on Android.
+1. Install the APK (`…-arm64-v8a.apk`, or the universal one).
+2. Pick the extracted game (**Game › Choose folder**), or extract the `.iso` on the phone (**Game › Extract an .iso…**).
+3. Build the shader cache on the phone (slow; keep it charging), or **Import** one built on a computer (the `.mshc` works on every platform).
+4. **Play**. Back opens the in-game menu.
 
-What to expect: it is slow on mid-range phones (well below 30 fps on a Snapdragon 695 / Adreno 619 class device), and some character voices can drop out in cutscenes when the frame rate is low. Lowering *Render resolution* (*Settings > Display*), and lowering the qualities or turning off some effects in *Settings > Graphics*, helps. Logs and frame traces (under *Game data*) are welcome in bug reports. More details: [android/README.md](android/README.md).
+Touch controls hide while a controller is connected; *Controls > Touch layout* moves them. Snapdragon phones can load a custom driver such as Turnip (*Settings > GPU driver*). Expect low frame rates on mid-range phones; lower *Render resolution* and *Graphics* settings help. More: [android/README.md](android/README.md).
 
-## 6. Custom Run Flags
-
-#### Skip the Launcher
-```bash
-asura_wrath --launcher=false --game_data_root=extracted
-```
-
-#### Custom Resolution
-```bash
-asura_wrath --fullscreen=false --window_width=1920 --window_height=1080
-```
-
-The game renders 1280x720 (16:9) and is scaled to the window. On wider screens, `--present_letterbox=false` stretches it.
-
-#### Selecting GPU Device
-
-The launcher lists the GPUs. From the command line, list available GPUs and their index numbers on your system:
-```bash
-vulkaninfo --summary | grep -E 'GPU[0-9]+:|deviceName'
-```
-
-Output:
-```text
-GPU0:
-        deviceName         = Intel(R) UHD Graphics (CML GT2)
-GPU1:
-        deviceName         = NVIDIA GeForce GTX 1650
-GPU2:
-        deviceName         = llvmpipe (LLVM 20.1.8, 256 bits)
-```
-
-Pass `--vulkan_device=<index>` to target a specific GPU (e.g., index `1` for discrete NVIDIA GPU):
-```bash
-asura_wrath --vulkan_device=1
-```
-
-> The SDK's numbering can differ from `vulkaninfo`'s; the launcher's list uses the SDK's order.
-
-#### Logs and Debugging
-```bash
-asura_wrath --log_file=out/run.log
-```
-
-Without `--log_file`, each start writes `logs/asura_wrath_recomp_NNN.log` in the *Files folder* when one is set, else next to the executable (or under the user data folder if that isn't writable), and the game started by Play writes `asura_wrath_recomp_NNN.game.log` beside it, with the same number. With `--log_file=out/run.log`, the game's log is `out/run-game.log`. **Game data > Logs** lists them, newest first.
-
-At the default `info` level the renderer logs a `frame times` line every 5 seconds and a `hitch:` line for slow frames; the other periodic stats (`cpu:`, shaders, pipelines, textures, draw census) need `--log_level=debug` or *Detailed logs*. Frame traces go to `<Files folder>/traces/` (`MANTRA_TRACE_DIR` to override). `MANTRA_*` environment variables (traces, captures, per-frame stats) are documented where they are read in `src/mantra_renderer/`. Two game-side debug switches: `ASURA_TEXTURE_POOL=<MB>` sets UE3's texture streaming pool (the game's is 160), and `ASURA_MEMORY_LOG=<seconds>` logs the free guest memory at that interval.
-
----
-
-## 7. Credits
+## 5. Credits
 
 - Powered by **ReXGlue** (https://github.com/rexglue/rexglue-sdk), an open-source static recompilation framework for Xbox 360 software.
 - Shader translation by **XenosRecomp** (https://github.com/hedge-dev/XenosRecomp), © hedge-dev and contributors, MIT License (`thirdparty/XenosRecomp/LICENSE.md`): `mantra_shadergen` uses it to turn the game's Xenos shaders into the shader cache.
@@ -344,7 +242,7 @@ At the default `info` level the renderer logs a `frame times` line every 5 secon
 
 ---
 
-## 9. Issues
+## 6. Issues
 
 - Most episodes seem to work, though might not reflect 1:1 with console.
 - There is a cutscene in episode 11 that has a minor visual inconsistency when fps > 30 (might happen in other episodes that I did not look)
@@ -354,7 +252,7 @@ At the default `info` level the renderer logs a `frame times` line every 5 secon
 
 ---
 
-## 10. TODO
+## 7. TODO
 
 - [ ] Port to Android (experimental build available; needs performance work)
 - [ ] Test all episodes

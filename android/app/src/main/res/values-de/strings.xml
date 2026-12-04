@@ -33,7 +33,6 @@
     <string name="section_enhancements">Verbesserungen</string>
     <string name="summary_game">Spiel gefunden: %1$s</string>
     <string name="summary_saves">Zuletzt gespeichert %1$s</string>
-    <string name="summary_controller">Vibration %1$d%% · Totzonen %2$d%% / %3$d%%</string>
     <string name="summary_display">Renderauflösung %1$d%% · %2$s</string>
     <string name="summary_enhancements">Bildratenlimit: %1$s</string>
     <string name="notice_game">Wähle den Spielordner: Spieldaten › Ordner</string>
@@ -146,6 +145,10 @@
     <string name="skip_intro_hint">Geht direkt zum Titelbildschirm, ohne den Autospeicher-Hinweis.</string>
     <string name="no_letterbox">Schwarze Balken in Zwischensequenzen entfernen</string>
     <string name="no_letterbox_hint">Zwischensequenzen in Spielgrafik füllen den ganzen Bildschirm und zeigen, was die Balken verdeckt haben. Die vorgerenderten Videos behalten ihre. Wirkt beim nächsten Spielstart.</string>
+    <string name="native_hud">Scharfes HUD bei niedriger Render-Skalierung</string>
+    <string name="native_hud_hint">Zeichnet das HUD in voller Auflösung, wenn die Render-Skalierung unter 100 % liegt. Aus: schwerer lesbar, etwas schneller. Wirkt beim nächsten Spielstart.</string>
+    <string name="native_video">Filme nativ dekodieren</string>
+    <string name="native_video_hint">Schneller als der Decoder des Spiels, mit demselben Bild. Schalte es aus, wenn Filme falsch aussehen. Gilt ab dem nächsten Spielstart.</string>
     <string name="about_text">Das Xbox-360-Spiel, neu kompiliert, um nativ auf Android zu laufen. Du brauchst deine eigene Kopie des Spiels.\n\nIm Spiel öffnet Zurück das Spielmenü (Steuerung, Einstellungen, Beenden).</string>
     <string name="about_repository">Repository</string>
     <string name="about_version_label">Version</string>
@@ -376,6 +379,7 @@
         <item>Rechter Stick runter</item>
         <item>Rechter Stick links</item>
         <item>Rechter Stick rechts</item>
+        <item>Guide</item>
     </string-array>
     <!-- setup_prompts' first four, with PlayStation 3 button prompts. -->
     <string-array name="setup_prompts_ps">
@@ -409,6 +413,7 @@
         <item>Drücke den rechten Stick nach unten</item>
         <item>Drücke den rechten Stick nach links</item>
         <item>Drücke den rechten Stick nach rechts</item>
+        <item>Drücke Guide (die Xbox-, PS- oder Home-Taste)</item>
     </string-array>
     <string name="page_report">Problem melden</string>
     <string name="section_report">Bericht</string>
@@ -464,6 +469,9 @@
     <string name="dlc_other_game">Ein Paket für ein anderes Spiel (%1$s)</string>
     <string name="dlc_not_add_on">Kein Zusatzinhalt (Inhaltstyp %1$s)</string>
     <string name="dlc_bad_name">Unbekannter Dateiname: Behalte den 42-stelligen Namen des Pakets</string>
+    <string name="dlc_already_title">Bereits hinzugefügt</string>
+    <string name="dlc_already_text">Bereits hinzugefügt: %1$s. Erneutes Entpacken ersetzt das Vorhandene.</string>
+    <string name="dlc_extract_again">Erneut entpacken</string>
     <string name="dlc_zip_empty">Kein Zusatzinhalt-Paket in dieser .zip</string>
     <string name="dlc_no_space">Nicht genug freier Speicher: %1$s nötig, %2$s frei</string>
     <string name="dlc_shaders_missing">Nach dem Erstellen des Caches wurden Zusatzinhalte hinzugefügt: Füge ihre Shader hinzu, sonst werden ihre Szenen schwarz gezeichnet.</string>
@@ -479,6 +487,43 @@
     <string name="backup_hint">Speichert die Einstellungen des Launchers (Grafik, Steuerung, Sprache und den Rest) in einer Datei, um sie später wiederherzustellen oder auf ein anderes Handy oder einen Computer zu kopieren. Beim Import bleiben Ordner und GPU-Treiber dieses Geräts erhalten.</string>
     <string name="backup_exported">Einstellungen exportiert</string>
     <string name="backup_imported">Einstellungen importiert</string>
+    <string name="section_advanced">Erweitert</string>
+    <string name="summary_advanced_none">Keine Umgebungsvariablen</string>
+    <string name="env_title">Umgebungsvariablen</string>
+    <string name="env_hint">Zum Testen und für Fehlerberichte. Leer lassen, wenn nicht danach gefragt wird. Wirkt beim nächsten Spielstart.</string>
+    <string name="env_name">Name</string>
+    <string name="env_value">Wert</string>
+    <string name="env_remove">Entfernen</string>
+    <string name="env_add">Variable hinzufügen</string>
+    <string name="env_text_title">Als Text</string>
+    <string name="env_text_hint">Füge NAME=Wert-Zeilen ein, um sie hinzuzufügen, oder kopiere die Liste.</string>
+    <string name="env_text_placeholder">NAME=Wert, eine pro Zeile</string>
+    <string name="env_paste">Einfügen</string>
+    <string name="env_apply_text">Zur Liste hinzufügen</string>
+    <string name="env_copy">Liste kopieren</string>
+    <string name="env_clear">Alle entfernen</string>
+    <string name="env_none_found">Keine NAME=Wert-Zeilen gefunden</string>
+    <string name="env_copied">Kopiert</string>
+    <string name="env_invalid">Nur Buchstaben, Ziffern und _, nicht mit einer Ziffer beginnend</string>
+    <plurals name="summary_advanced">
+        <item quantity="one">%d Variable</item>
+        <item quantity="other">%d Variablen</item>
+    </plurals>
+    <plurals name="env_added">
+        <item quantity="one">%d hinzugefügt</item>
+        <item quantity="other">%d hinzugefügt</item>
+    </plurals>
     <string name="backup_not_settings">Keine Einstellungsdatei</string>
     <string name="backup_failed">Die Datei konnte nicht geschrieben werden</string>
+    <string name="menu_button">Menütaste</string>
+    <string name="menu_button_hint">Öffnet im Spiel das Menü. Andere Tasten: die Zeile Menü unter Tastenbelegung. Zusammen gedrückt erreichen die Tasten das Spiel nicht.</string>
+    <string name="menu_row">Menü (im Spiel)</string>
+    <string name="menu_off">Aus</string>
+    <string name="menu_guide">Guide</string>
+    <string name="menu_back">Zurück-Taste</string>
+    <string name="menu_back_once">Öffnet das Menü</string>
+    <string name="menu_back_twice">Zweimal drücken</string>
+    <string name="menu_back_hint">Zweimal drücken: das erste Zurück fragt nur nach einem zweiten, damit eine versehentliche Wischgeste das Spiel nicht pausiert.</string>
+    <string name="menu_back_again">Noch einmal Zurück für das Menü</string>
+    <string name="setup_prompt_ps_button">Drücke die PS-Taste</string>
 </resources>

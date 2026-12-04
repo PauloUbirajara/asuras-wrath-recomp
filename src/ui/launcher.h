@@ -77,14 +77,21 @@ struct LauncherSettings {
   std::string gpu_driver;                   // Android: a custom Vulkan driver (gpu_driver.h), empty = the system's
   std::map<std::string, std::string> binds;  // keybind_* flag -> keys
   std::map<std::string, std::string> pad;    // controller remap: target -> source (pad_remap.h)
+  // Settings > Advanced: environment variables for the game (env.NAME=value),
+  // for debugging and testing (e.g. MANTRA_GPU_PROFILE=pass). Applied at start.
+  std::map<std::string, std::string> env;
   double deadzone_left = 0, deadzone_right = 0;  // stick deadzones, fraction of the range
   int vibration = 100;                       // controller vibration strength, percent
   uint32_t button_prompts = 0;               // game/button_prompts.h: 0 Xbox 360, 1 PlayStation 3
+  uint16_t menu_button = 0;                  // controller buttons for the in-game menu (input::SetMenuButtons)
+  bool menu_back_twice = false;              // Android: Back opens the in-game menu on a second press (GameActivity)
   bool show_fps = false;                     // frame rate counter on screen
   int fps_corner = 0;                        // 0 top left, 1 top right, 2 bottom left, 3 bottom right
   int fps_cap = 30;                          // frame rate limit, 30 = the game's, 0 = unlimited
   bool skip_intro = false;                   // skip the logos and the autosave notice at start
   bool no_letterbox = false;                 // realtime cutscenes without black bars (game/cutscene_bars.h)
+  bool native_hud = true;                    // HUD at full resolution below 1x render scale (MANTRA_NATIVE_HUD)
+  bool native_video = true;                  // decode the Bink movies with FFmpeg (game/bink_native.h)
   bool dlc_shaders = false;                  // Game data > DLC: add a DLC's shaders to the cache once it's added
   game::GraphicsOptions graphics;            // Settings > Graphics: quality_<key>=, fx_<key>= (game/graphics_effects.h)
   bool detailed_logs = false;                // Report an issue > Logs: log_level debug, for bug reports
@@ -145,6 +152,17 @@ ShaderCacheFit ShaderCacheFitFor(const LauncherSettings& s);
 // The render scale mantra uses, as a factor (1 = the game's 1280x720).
 double RenderScale(const LauncherSettings& s);
 bool NeedsRestart(const LauncherSettings& before, const LauncherSettings& after);
+// Settings > Advanced: sets the variables in this process (the game Play
+// starts inherits them). One removed since the last call gets back the value
+// it had before (the shell's, or none).
+void ApplyEnvironment(const LauncherSettings& settings);
+// A variable name the environment takes: letters, digits, _ (not first a digit).
+bool ValidEnvName(const std::string& name);
+// NAME=value lines (env.txt, a shell's export lines; # comments) into `env`,
+// replacing the same names. Returns how many it read.
+size_t ParseEnvText(const std::string& text, std::map<std::string, std::string>& env);
+// The variables as NAME=value lines.
+std::string EnvText(const std::map<std::string, std::string>& env);
 
 // Turns the SDK's green ImGui accents (all overlays) orange.
 void ApplyOrangeAccent(ImGuiStyle& imgui_style, rex::ui::Style& ui_style);
@@ -211,6 +229,8 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   // need a restart wait for the next start). Nothing on the launcher's own
   // first page.
   void Back();
+  // Controls > Controller: listening for a controller button to bind.
+  bool CapturingPad() const { return pad_capture_ >= 0; }
   // The Achievements page (F7 in game, bind_achievements), and whether it's
   // the one showing.
   void ShowAchievements();
@@ -420,7 +440,18 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   // After adding DLC: translate its shaders into the existing cache (false
   // when that can't start now: no cache, a build running, the game running).
   bool StartDlcShaderUpdate();
-  bool InstallDlc(const std::filesystem::path& path);
+  // `again`: the user confirmed adding again what is already added.
+  bool InstallDlc(const std::filesystem::path& path, bool again = false);
+  // Installs these (found by FindDlcPackages) in the background.
+  void StartDlcInstall(std::vector<std::filesystem::path> packages,
+                       std::vector<std::filesystem::path> folders,
+                       std::vector<std::filesystem::path> zips);
+  // Add-ons kept next to the launcher and not added yet: added on start.
+  void AddDlcBesideLauncher();
+  bool dlc_beside_checked_ = false;
+  // What InstallDlc found already added, waiting for Extract again / Cancel.
+  std::filesystem::path dlc_pending_;
+  std::vector<std::string> dlc_pending_names_;
   void DrawGameFolder(float label_w, float scale);
   // Game data > Folders: where the game's files go (shader cache, logs...).
   void DrawFilesFolder(float label_w, float scale);
@@ -500,10 +531,21 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   int capture_slot_ = 0;            // 0 = primary key, 1 = alternate
   int controls_tab_ = 0;            // 0 test, 1 controller, 2 keyboard, 3 setup
   std::unique_ptr<ControllerSetup> setup_;  // while Controls > Setup is shown
-  enum { kSettingsSystem, kSettingsDisplay, kSettingsGraphics, kSettingsEnhancements, kSettingsBackup };
+  enum { kSettingsSystem, kSettingsDisplay, kSettingsGraphics, kSettingsEnhancements, kSettingsBackup,
+         kSettingsAdvanced };
   // Settings > Backup: launcher.cfg to and from another file (this device's
   // folders, GPU and window stay as they are on import).
   void DrawBackup(float scale);
+  // Settings > Advanced: environment variables, as rows and as text.
+  bool DrawAdvanced(float scale);
+  struct EnvRow {
+    char name[128] = {};
+    char value[1024] = {};
+  };
+  std::vector<EnvRow> env_rows_;      // the rows shown (settings_.env, plus ones being typed)
+  bool env_rows_loaded_ = false;
+  char env_text_[8192] = {};          // the paste box
+  std::string env_message_;           // after Add from text / Copy
   void ExportSettings(std::filesystem::path path);
   void ImportSettings(const std::filesystem::path& path);
   std::string backup_message_;
@@ -518,6 +560,7 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   std::string pad_name_;
   int pad_capture_ = -1;            // controller button being rebound
   uint32_t pad_capture_held_ = 0;   // controls already down when it started
+  uint16_t menu_capture_ = 0;       // Menu row: the buttons pressed so far (set when all are up)
   ShaderBuild& shader_build_ = SharedShaderBuild();
   size_t shaders_not_in_cache_ = 0;
   bool dlc_shaders_missing_ = false;  // DLC added after the cache was built

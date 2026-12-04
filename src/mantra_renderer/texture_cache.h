@@ -112,6 +112,8 @@ class TextureCache {
   void Trim(uint64_t completed_submission, uint64_t current_submission);
 
   const Stats& stats() const { return stats_; }
+  // The load helpers, lent to other CPU-heavy render-thread work (memexport).
+  WorkerPool& workers() { return workers_; }
   size_t size() const { return textures_.size(); }
   uint64_t bytes() const { return texture_bytes_; }
   uint64_t retired_bytes() const { return retired_bytes_; }

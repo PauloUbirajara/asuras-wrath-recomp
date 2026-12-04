@@ -41,7 +41,7 @@ android {
         applicationId = "org.asurawrath.recompiled"
         // Android 10: arm64 devices there ship Vulkan 1.1, and the SDK's
         // shared memory (ASharedMemory) is there.
-        minSdk = 29
+        minSdk = 28
         targetSdk = 35
         // From git, like the desktop builds: "0.4.4" on a tag, else
         // "0.4.3-17-ga94ca74" (tag, commits since, commit). The code is the

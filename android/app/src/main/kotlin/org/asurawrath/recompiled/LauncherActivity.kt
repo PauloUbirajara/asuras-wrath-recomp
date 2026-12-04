@@ -499,7 +499,7 @@ open class LauncherActivity : AppCompatActivity() {
         Section.TRACES -> traceFiles().size.let {
             if (it == 0) getString(R.string.traces_none) else resources.getQuantityString(R.plurals.summary_traces, it, it)
         }
-        Section.PROGRESS -> latestProgress()?.let { progress ->
+        Section.PROGRESS -> shownProgress()?.let { progress ->
             val (cleared, total) = episodeCount(progress, episodes())
             if (total > 0) getString(R.string.episodes_cleared, cleared, total)
             else getString(R.string.battle_points_value, progress.battlePoints)
@@ -1010,58 +1010,94 @@ open class LauncherActivity : AppCompatActivity() {
         }
     }
 
+    // As the desktop's Game data › Saves: the list of saves (SaveSlots), the
+    // one in use first, each with its story and achievements.
     private fun refreshSaves() {
         val list = findViewById<LinearLayout>(R.id.saves_list)
         list.removeAllViews()
-        val saves = scanSaves()
-        if (saves.isEmpty()) {
+        val files = folders.files(config)
+        val slots = SaveSlots.list(files)
+        if (slots.isEmpty()) {
             list.addView(body(getString(R.string.saves_none)))
-            list.addView(labelled(getString(R.string.folder), folders.files(config).absolutePath))
+            list.addView(labelled(getString(R.string.folder), files.absolutePath))
         }
-        for (save in saves) {
+        val achievements = Achievements.load(files).size
+        val episodes = episodes()
+        for (slot in slots) {
             val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            card.addView(TextView(this).apply { setTextAppearance(R.style.Text_Paper_Heading); text = save.name })
-            card.addView(labelled(getString(R.string.save_last), DateFormat.getDateFormat(this).format(save.modified) +
-                " " + DateFormat.getTimeFormat(this).format(save.modified)))
-            card.addView(labelled(getString(R.string.save_size), Formatter.formatShortFileSize(this, save.bytes)))
-            card.addView(labelled(getString(R.string.save_profile), save.profile))
-            Achievements.load(folders.files(config)).takeIf { it.isNotEmpty() }?.let { all ->
-                card.addView(labelled(getString(R.string.page_achievements), "${all.count { it.unlocked }} / ${all.size}"))
-            }
-            card.addView(labelled(getString(R.string.folder), save.folder.absolutePath +
-                "\n" + save.files.joinToString(", ") { "${it.name} (${Formatter.formatShortFileSize(this, it.length())})" }))
-            card.addView((LayoutInflater.from(this).inflate(R.layout.paper_button, card, false) as Button).apply {
-                text = getString(R.string.save_delete)
-                setOnClickListener { deleteSave(save) }
+            card.addView(TextView(this).apply {
+                setTextAppearance(R.style.Text_Paper_Heading)
+                text = getString(if (slot.active) R.string.save_in_use else R.string.save_waiting)
             })
+            card.addView(labelled(getString(R.string.save_from), slot.source.ifEmpty { getString(R.string.save_from_device) }))
+            val modified = slot.save.takeIf(File::isFile)?.lastModified()
+            card.addView(labelled(getString(R.string.save_last), modified?.let {
+                DateFormat.getDateFormat(this).format(it) + " " + DateFormat.getTimeFormat(this).format(it)
+            } ?: getString(R.string.saves_none_short)))
+            if (modified != null) {
+                card.addView(labelled(getString(R.string.save_size), Formatter.formatShortFileSize(this, slot.save.length())))
+            }
+            val progress = slot.save.takeIf(File::isFile)?.let(GameProgress::readSave)
+            if (progress != null) {
+                val (cleared, total) = episodeCount(progress, episodes)
+                if (total > 0) card.addView(labelled(getString(R.string.episodes), getString(R.string.episodes_cleared, cleared, total)))
+            }
+            if (achievements > 0) {
+                card.addView(labelled(getString(R.string.page_achievements), "${SaveSlots.countUnlocked(slot.achievements)} / $achievements"))
+            }
+            val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            fun button(label: Int, onClick: () -> Unit) =
+                (LayoutInflater.from(this).inflate(R.layout.paper_button, buttons, false) as Button).apply {
+                    text = getString(label)
+                    setOnClickListener { onClick() }
+                    buttons.addView(this)
+                }
+            if (!slot.active) button(R.string.save_use) { useSlot(slot) }.isEnabled = !inGame
+            if (progress != null) button(R.string.section_progress) {
+                progressSlot = if (slot.active) "" else slot.id
+                showPage(page, Section.PROGRESS)
+            }
+            button(R.string.save_delete) { deleteSave(slot) }.isEnabled = !(slot.active && inGame)
+            card.addView(buttons)
             list.addView(card)
         }
         LauncherArt.applyFonts(list)
         refreshSaveImport()
     }
 
-    // --- Saves › Missing your save? ----------------------------------------------
-    // As src/ui/save_import.cpp: a save from elsewhere becomes the one in use;
-    // the one there is kept in <Files>/save_backups/<date time>/.
+    /** Game data › Progress shows this slot's story (id); empty: the one in use. */
+    private var progressSlot = ""
 
-    private fun saveFileIn(files: File) = File(files, "B13EBABEBABEBABE/43430817/00000001/SAVEDATA.DAT/SAVEDATA.DAT")
+    private fun useSlot(slot: SaveSlots.Slot) {
+        val error = SaveSlots.use(folders.files(config), slot.id)
+        toast(if (error == null) getString(R.string.save_switched) else getString(R.string.save_import_failed, error))
+        refreshSaves()
+    }
+
+    // --- Saves › Missing your save? ----------------------------------------------
 
     private fun refreshSaveImport() {
         findViewById<Button>(R.id.save_import).isEnabled = !inGame
         findViewById<TextView>(R.id.save_import_in_game).isVisible = inGame
         val elsewhere = findViewById<LinearLayout>(R.id.saves_elsewhere)
         elsewhere.removeAllViews()
-        // The default Files folder, after picking another one.
-        val other = saveFileIn(folders.defaultFiles)
-        if (folders.files(config) == folders.defaultFiles || !other.isFile) return
+        // The default Files folder, after picking another one, if its save isn't in the list.
+        val files = folders.files(config)
+        val other = SaveSlots.saveFileIn(folders.defaultFiles)
+        if (files == folders.defaultFiles || !other.isFile) return
+        val bytes = other.readBytes()
+        if (SaveSlots.list(files).any { it.save.isFile && it.save.readBytes().contentEquals(bytes) }) return
         val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         card.addView(labelled(getString(R.string.save_elsewhere), other.absolutePath + "\n" +
             DateFormat.getDateFormat(this).format(other.lastModified()) + " " +
             DateFormat.getTimeFormat(this).format(other.lastModified())))
         card.addView((LayoutInflater.from(this).inflate(R.layout.paper_button, card, false) as Button).apply {
-            text = getString(R.string.save_use)
+            text = getString(R.string.save_add_to_list)
             isEnabled = !inGame
-            setOnClickListener { Thread { importSave(other.readBytes()) }.start() }
+            setOnClickListener {
+                val toml = File(folders.defaultFiles, "B13EBABEBABEBABE/achievements/43430817.toml")
+                Thread { addSave(bytes, toml.takeIf(File::isFile)?.readBytes(), folders.defaultFiles.absolutePath) }.start()
+            }
         })
         elsewhere.addView(card)
         LauncherArt.applyFonts(elsewhere)
@@ -1069,30 +1105,44 @@ open class LauncherActivity : AppCompatActivity() {
 
     private fun importSaveFrom(tree: Uri) {
         Thread {
+            val found = try { findSaveInTree(tree) } catch (e: Exception) { null }
             val bytes = try {
-                findSaveInTree(tree)?.let { uri -> contentResolver.openInputStream(uri)?.use { it.readBytes() } }
+                found?.let { contentResolver.openInputStream(it.save)?.use { s -> s.readBytes() } }
             } catch (e: Exception) {
                 null
             }
-            if (bytes == null) {
+            if (found == null || bytes == null) {
                 runOnUiThread { toast(getString(R.string.save_import_none)) }
             } else {
-                importSave(bytes)
+                val achievements = try {
+                    found.achievements?.let { contentResolver.openInputStream(it)?.use { s -> s.readBytes() } }
+                } catch (e: Exception) {
+                    null
+                }
+                addSave(bytes, achievements, found.path)
             }
         }.start()
     }
 
-    /** The newest SAVEDATA.DAT that reads as a save, up to 5 folders down the picked one. */
-    private fun findSaveInTree(tree: Uri): Uri? {
+    private class FoundSave(val save: Uri, val achievements: Uri?, val path: String)
+
+    /**
+     * The newest SAVEDATA.DAT that reads as a save, up to 5 folders down the
+     * picked one, and its profile's unlocks if there
+     * (<profile>/achievements/43430817.toml, or one folder up).
+     */
+    private fun findSaveInTree(tree: Uri): FoundSave? {
         val columns = arrayOf(
             DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME,
             DocumentsContract.Document.COLUMN_MIME_TYPE, DocumentsContract.Document.COLUMN_LAST_MODIFIED,
             DocumentsContract.Document.COLUMN_SIZE,
         )
         var best: Uri? = null
+        var bestPath = emptyList<String>()
         var bestTime = Long.MIN_VALUE
+        val tomls = HashMap<List<String>, Uri>()  // folder path (names) of each achievements/43430817.toml
         var budget = 5000  // a whole drive: stop looking
-        fun walk(id: String, depth: Int) {
+        fun walk(id: String, path: List<String>, depth: Int) {
             val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, id)
             contentResolver.query(children, columns, null, null, null)?.use { c ->
                 while (budget-- > 0 && c.moveToNext()) {
@@ -1100,8 +1150,10 @@ open class LauncherActivity : AppCompatActivity() {
                     val name = c.getString(1) ?: ""
                     if (c.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR) {
                         if (depth > 0 && !name.startsWith(".") && name !in listOf("cache", "logs", "traces", "0000000000000000")) {
-                            walk(child, depth - 1)
+                            walk(child, path + name, depth - 1)
                         }
+                    } else if (name == "43430817.toml" && path.lastOrNull() == "achievements") {
+                        tomls[path.dropLast(1)] = DocumentsContract.buildDocumentUriUsingTree(tree, child)
                     } else if (name.equals("SAVEDATA.DAT", ignoreCase = true) && c.getLong(4) < (16L shl 20)) {
                         val time = c.getLong(3)
                         val uri = DocumentsContract.buildDocumentUriUsingTree(tree, child)
@@ -1109,43 +1161,34 @@ open class LauncherActivity : AppCompatActivity() {
                             contentResolver.openInputStream(uri)?.use { GameProgress.readSave(it.readBytes()) } != null
                         ) {
                             best = uri
+                            bestPath = path
                             bestTime = time
                         }
                     }
                 }
             }
         }
-        walk(DocumentsContract.getTreeDocumentId(tree), 5)
-        return best
+        val root = DocumentsContract.getTreeDocumentId(tree)
+        walk(root, emptyList(), 5)
+        val save = best ?: return null
+        // <profile>/43430817/00000001/SAVEDATA.DAT/ holds the file.
+        val profile = bestPath.dropLast(3)
+        val achievements = tomls[profile] ?: tomls[profile.dropLast(1)]
+        // "From": the folder picked.
+        return FoundSave(save, achievements, StorageAccess.treePath(tree)?.absolutePath ?: root)
     }
 
-    /** On a worker thread: `bytes` (checked to be a save) become the save in use. */
-    private fun importSave(bytes: ByteArray) {
-        val result = try {
-            val target = saveFileIn(folders.files(config))
-            val folder = target.parentFile!!
+    /** On a worker thread: adds `bytes` (a save) as a slot and puts it in use. */
+    private fun addSave(bytes: ByteArray, achievements: ByteArray?, source: String) {
+        val result = if (GameProgress.readSave(bytes) == null) {
+            getString(R.string.save_import_none)
+        } else {
+            val (error, listed) = SaveSlots.add(folders.files(config), bytes, achievements, source)
             when {
-                GameProgress.readSave(bytes) == null -> getString(R.string.save_import_none)
-                target.isFile && target.readBytes().contentEquals(bytes) -> getString(R.string.save_import_same)
-                else -> {
-                    var backup: File? = null
-                    if (folder.exists()) {
-                        val stamp = java.text.SimpleDateFormat("yyyy-MM-dd_HHmmss", java.util.Locale.US).format(java.util.Date())
-                        val keep = File(folders.files(config), "save_backups/$stamp")
-                        keep.mkdirs()
-                        if (!folder.renameTo(File(keep, "SAVEDATA.DAT"))) throw IllegalStateException("move failed")
-                        backup = keep
-                    }
-                    folder.mkdirs()
-                    val temp = File(folder, "SAVEDATA.DAT.tmp")
-                    temp.writeBytes(bytes)
-                    if (!temp.renameTo(target)) throw IllegalStateException("rename failed")
-                    if (backup == null) getString(R.string.save_imported)
-                    else getString(R.string.save_imported_backup, backup.absolutePath)
-                }
+                error != null -> getString(R.string.save_import_failed, error)
+                listed -> getString(R.string.save_import_same)
+                else -> getString(R.string.save_imported)
             }
-        } catch (e: Exception) {
-            getString(R.string.save_import_failed, e.message ?: "")
         }
         runOnUiThread {
             if (isFinishing || isDestroyed) return@runOnUiThread
@@ -1154,12 +1197,20 @@ open class LauncherActivity : AppCompatActivity() {
         }
     }
 
-    private fun deleteSave(save: Save) {
+    private fun deleteSave(slot: SaveSlots.Slot) {
         dialog()
             .setTitle(R.string.save_delete_title)
-            .setMessage(R.string.save_delete_text)
+            .setMessage(if (slot.active) R.string.save_delete_text else R.string.save_delete_slot_text)
             .setPositiveButton(R.string.save_delete) { _, _ ->
-                val ok = save.folder.deleteRecursively().also { if (it) save.header.delete() }
+                val ok = if (slot.active) {
+                    // The save itself (the game starts over); the slot stays, empty.
+                    val folder = slot.save.parentFile!!
+                    folder.deleteRecursively().also {
+                        if (it) File(folder.parentFile!!.parentFile, "Headers/00000001/${folder.name}.header").delete()
+                    }
+                } else {
+                    SaveSlots.delete(folders.files(config), slot.id)
+                }
                 toast(getString(if (ok) R.string.save_deleted else R.string.save_delete_failed))
                 refreshSaves()
             }
@@ -1187,9 +1238,13 @@ open class LauncherActivity : AppCompatActivity() {
     private fun episodes(): List<GameProgress.Episode> =
         gameFolder()?.takeIf { gameFound() }?.let { GameProgress.episodes(it, language()) } ?: emptyList()
 
-    /** The most recent save's progress. */
-    private fun latestProgress(): GameProgress.Summary? =
-        scanSaves().sortedByDescending { it.modified }.firstNotNullOfOrNull { GameProgress.readSaveFolder(it.folder) }
+    /** The progress of the slot chosen in Saves (progressSlot), else the one in use. */
+    private fun shownProgress(): GameProgress.Summary? {
+        val slots = SaveSlots.list(folders.files(config))
+        val slot = slots.firstOrNull { if (progressSlot.isEmpty()) it.active else it.id == progressSlot }
+            ?: slots.firstOrNull { it.active }.also { progressSlot = "" }
+        return slot?.save?.takeIf(File::isFile)?.let(GameProgress::readSave)
+    }
 
     // The hidden True Episode 18 (18_B) only counts once it is reached.
     private fun episodeCount(progress: GameProgress.Summary, episodes: List<GameProgress.Episode>): Pair<Int, Int> {
@@ -1209,7 +1264,27 @@ open class LauncherActivity : AppCompatActivity() {
     private fun refreshProgress() {
         val list = findViewById<LinearLayout>(R.id.progress_list)
         list.removeAllViews()
-        val progress = latestProgress()
+        // Several saves with a story: which one (the one in use, or one waiting in the list).
+        val withStory = SaveSlots.list(folders.files(config)).filter { it.save.isFile && GameProgress.readSave(it.save) != null }
+        val progress = shownProgress()
+        if (withStory.size > 1) {
+            list.addView(ChipGroup(this).apply {
+                isSingleSelection = true
+                isSelectionRequired = true
+                for (slot in withStory) {
+                    addView(Chip(context).apply {
+                        text = if (slot.active) getString(R.string.save_in_use)
+                               else getString(R.string.save_waiting) + " · " + DateFormat.getDateFormat(context).format(slot.save.lastModified())
+                        isCheckable = true
+                        isChecked = if (progressSlot.isEmpty()) slot.active else slot.id == progressSlot
+                        setOnClickListener {
+                            progressSlot = if (slot.active) "" else slot.id
+                            refreshProgress()
+                        }
+                    })
+                }
+            })
+        }
         if (progress == null) {
             list.addView(body(getString(R.string.saves_none)))
             LauncherArt.applyFonts(list)
@@ -1933,7 +2008,45 @@ open class LauncherActivity : AppCompatActivity() {
             findViewById<PadTestView>(R.id.pad_test).invalidate()
             return true
         }
+        if (padKey && navigateWithPad(event)) return true
         return super.dispatchKeyEvent(event)
+    }
+
+    /**
+     * A controller moves through the menu as a D-pad would (Android's focus;
+     * A presses, B goes back), plus: LB / RB the previous / next page, Start
+     * resumes the game. With nothing focused yet (after touching), the first
+     * press focuses Resume, or the page's button.
+     */
+    private fun navigateWithPad(event: KeyEvent): Boolean {
+        val code = event.keyCode
+        if (code != KeyEvent.KEYCODE_BUTTON_L1 && code != KeyEvent.KEYCODE_BUTTON_R1 &&
+            code != KeyEvent.KEYCODE_BUTTON_START && code !in NAV_KEYS
+        ) return false
+        if (event.action != KeyEvent.ACTION_DOWN) {
+            return code == KeyEvent.KEYCODE_BUTTON_L1 || code == KeyEvent.KEYCODE_BUTTON_R1 ||
+                (code == KeyEvent.KEYCODE_BUTTON_START && inGame)
+        }
+        if (code in NAV_KEYS) {
+            if (currentFocus != null) return false
+            val first = if (inGame) findViewById<View>(R.id.resume) else findViewById<View>(page.menu)
+            return first.requestFocus()
+        }
+        if (event.repeatCount > 0) return true
+        when (code) {
+            KeyEvent.KEYCODE_BUTTON_START -> {
+                if (!inGame) return false
+                resume()
+            }
+            else -> {
+                val pages = Page.entries
+                val step = if (code == KeyEvent.KEYCODE_BUTTON_R1) 1 else -1
+                val next = pages[(pages.indexOf(page) + step + pages.size) % pages.size]
+                showPage(next)
+                findViewById<View>(next.menu).requestFocus()
+            }
+        }
+        return true
     }
 
     // --- Settings --------------------------------------------------------------
@@ -2725,6 +2838,11 @@ open class LauncherActivity : AppCompatActivity() {
     }
 
     companion object {
+        /** Keys that move or press with a controller (A arrives as itself, or as DPAD_CENTER). */
+        private val NAV_KEYS = setOf(
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT,
+            KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_BUTTON_A,
+        )
         private const val KEY_PAGE = "page"
         private const val KEY_SECTION = "section"
         // Settings › Advanced: launcher.cfg env.NAME=value (src/ui/launcher.cpp).

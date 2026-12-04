@@ -110,16 +110,22 @@
     <string name="save_deleted">Save excluído.</string>
     <string name="save_delete_failed">Não foi possível excluir o save.</string>
     <string name="save_import_title">Seu save sumiu?</string>
-    <string name="save_import_hint">Traga um de outro aparelho, da pasta de uma versão anterior ou do Xenia: escolha a pasta que o contém (qualquer pasta acima do SAVEDATA.DAT). O save atual fica guardado em save_backups.</string>
-    <string name="save_import">Importar um save…</string>
+    <string name="save_import_hint">Adicione um de outro aparelho, da pasta de uma versão anterior ou do Xenia: escolha a pasta que o contém (qualquer pasta acima do SAVEDATA.DAT). Ele entra na lista como o save em uso; os outros ficam para você voltar a eles.</string>
+    <string name="save_import">Adicionar um save…</string>
     <string name="save_elsewhere">Encontrado em outro lugar</string>
     <string name="save_use">Usar este save</string>
     <string name="save_import_in_game">Feche o jogo antes: ele salvaria por cima do importado.</string>
-    <string name="save_imported">Save importado.</string>
-    <string name="save_imported_backup">Save importado. O anterior está em %1$s</string>
+    <string name="save_imported">Save adicionado: agora é o que está em uso.</string>
     <string name="save_import_none">Nenhum save deste jogo aí.</string>
-    <string name="save_import_same">Esse já é o save em uso.</string>
+    <string name="save_import_same">Esse save já está na lista: agora é o que está em uso.</string>
     <string name="save_import_failed">Não foi possível importar o save: %1$s</string>
+    <string name="save_delete_slot_text">Ele sai da lista. Não dá para desfazer.</string>
+    <string name="save_add_to_list">Adicionar à lista</string>
+    <string name="save_switched">Save trocado.</string>
+    <string name="save_from_device">Este aparelho</string>
+    <string name="save_from">Origem</string>
+    <string name="save_waiting">Save</string>
+    <string name="save_in_use">Em uso</string>
 
     <!-- Game data › Logs -->
     <string name="logs_hint">Cada vez que o jogo inicia, ele grava um .game.log aqui. Toque em um log para lê-lo ou compartilhá-lo (para relatar bugs).</string>

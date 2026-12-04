@@ -42,6 +42,7 @@
 #include "controller_setup.h"
 #include "dlc.h"
 #include "save_data.h"
+#include "save_slots.h"
 
 struct SDL_Gamepad;
 
@@ -390,6 +391,13 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   // The first connected controller's raw state (SDL), false if none.
   bool ReadPad(rex::input::X_INPUT_GAMEPAD* out);
   void ClosePad();
+  // A controller drives the launcher (ImGui's gamepad navigation; LB/RB
+  // change pages, B goes back). Not while Controls listens to it.
+  void FeedGamepadNav(ImGuiIO& io);
+  void SelectPage(Page page);
+  std::vector<SDL_Gamepad*> nav_pads_;  // opened here for the navigation
+  bool nav_subsystem_ = false;          // SDL_INIT_GAMEPAD held for it
+  uint32_t nav_held_ = 0;               // last frame's buttons (bit = SDL_GamepadButton)
   void SetPadSource(int target, int source);
   void DrawAchievements(float scale);
   void DrawSystem(float scale);  // Settings > System
@@ -516,9 +524,22 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   uint32_t episodes_language_ = 0;
   std::string confirm_;       // the delete button waiting for a second click
   std::string save_message_;  // result of the last save action
-  // Game data > Saves: saves in other places (the default Files folder,
-  // next to the launcher), found by ScanSaves.
+  // Game data > Saves: the slots (save_slots.h), each with its story and
+  // achievements, and saves in other places (the default Files folder, next
+  // to the launcher), found by ScanSaves.
+  struct SlotView {
+    SaveSlot slot;
+    bool has_progress = false;
+    SaveSummary progress;
+    std::string modified;  // the save's last write; empty: no save yet
+    uint64_t bytes = 0;
+    int unlocked = 0;
+  };
+  std::vector<SlotView> slots_;
+  std::string progress_slot_;  // Progress shows this slot's story (id), else the one in use
   std::vector<std::filesystem::path> other_saves_;
+  // Episodes cleared and counted (the hidden True Episode only once reached).
+  std::pair<int, int> StoryCleared(const SaveSummary& progress);
   int saves_tab_shown_ = -1;  // the Game data tab drawn last frame
   bool CanImportSave();
   void ImportSaveFrom(const std::filesystem::path& where);

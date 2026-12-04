@@ -460,25 +460,62 @@ constexpr Entry kEntries[] = {
      "Partite salvate"},
     {"Missing your save?", "セーブデータが見つかりませんか？", "Spielstand fehlt?",
      "Sauvegarde introuvable ?", "¿Falta tu partida?", "Manca il salvataggio?"},
-    {"Bring one from another computer, an older version's folder or Xenia: pick the folder that "
-     "has it, or drop the folder or its SAVEDATA.DAT here. The save in use is kept in "
-     "save_backups.",
-     "別のPC、旧バージョンのフォルダ、Xenia からセーブデータを持ってこられます。セーブのあるフォルダを"
-     "選ぶか、フォルダか SAVEDATA.DAT をここにドロップしてください。今のセーブは save_backups に残ります。",
-     "Hol ihn von einem anderen PC, aus dem Ordner einer älteren Version oder aus Xenia: Wähle den "
-     "Ordner, der ihn enthält, oder zieh den Ordner oder seine SAVEDATA.DAT hierher. Der aktuelle "
-     "Spielstand bleibt in save_backups erhalten.",
-     "Récupérez-la d'un autre PC, du dossier d'une ancienne version ou de Xenia : choisissez le "
-     "dossier qui la contient, ou déposez ici le dossier ou son SAVEDATA.DAT. La sauvegarde "
-     "actuelle est conservée dans save_backups.",
-     "Tráela de otro PC, de la carpeta de una versión anterior o de Xenia: elige la carpeta que "
-     "la contiene, o arrastra aquí la carpeta o su SAVEDATA.DAT. La partida actual se guarda en "
-     "save_backups.",
-     "Prendilo da un altro PC, dalla cartella di una versione precedente o da Xenia: scegli la "
-     "cartella che lo contiene, o trascina qui la cartella o il suo SAVEDATA.DAT. Il salvataggio "
-     "attuale resta in save_backups."},
-    {"Import a save...", "セーブデータを取り込む...", "Spielstand importieren...",
-     "Importer une sauvegarde...", "Importar una partida...", "Importa un salvataggio..."},
+    {"Add one from another computer, an older version's folder or Xenia: pick the folder that has "
+     "it, or drop the folder or its SAVEDATA.DAT here. It joins the list as the save in use; the "
+     "others stay to switch back to.",
+     "別のPC、旧バージョンのフォルダ、Xenia からセーブデータを追加できます。セーブのあるフォルダを選ぶか、"
+     "フォルダか SAVEDATA.DAT をここにドロップしてください。リストに加わって使用中になり、ほかのセーブも"
+     "残るので切り替えて戻せます。",
+     "Füge einen von einem anderen PC, aus dem Ordner einer älteren Version oder aus Xenia hinzu: "
+     "Wähle den Ordner, der ihn enthält, oder zieh den Ordner oder seine SAVEDATA.DAT hierher. Er "
+     "kommt als aktueller Spielstand in die Liste; die anderen bleiben, um zurückzuwechseln.",
+     "Ajoutez-en une d'un autre PC, du dossier d'une ancienne version ou de Xenia : choisissez le "
+     "dossier qui la contient, ou déposez ici le dossier ou son SAVEDATA.DAT. Elle rejoint la liste "
+     "comme sauvegarde utilisée ; les autres restent pour y revenir.",
+     "Añade una de otro PC, de la carpeta de una versión anterior o de Xenia: elige la carpeta que "
+     "la contiene, o arrastra aquí la carpeta o su SAVEDATA.DAT. Se une a la lista como la partida "
+     "en uso; las demás se quedan para volver a ellas.",
+     "Aggiungine uno da un altro PC, dalla cartella di una versione precedente o da Xenia: scegli la "
+     "cartella che lo contiene, o trascina qui la cartella o il suo SAVEDATA.DAT. Entra nella lista "
+     "come salvataggio in uso; gli altri restano per tornarci."},
+    {"Saves added here wait in the list; switch to one to play it.",
+     "ここで追加したセーブはリストに残ります。遊ぶセーブに切り替えてください。",
+     "Hier hinzugefügte Spielstände warten in der Liste; wechsle zu einem, um ihn zu spielen.",
+     "Les sauvegardes ajoutées ici attendent dans la liste ; passez à l'une d'elles pour la jouer.",
+     "Las partidas añadidas aquí esperan en la lista; cambia a una para jugarla.",
+     "I salvataggi aggiunti qui restano nella lista; passa a uno per giocarlo."},
+    {"Add a save...", "セーブデータを追加...", "Spielstand hinzufügen...", "Ajouter une sauvegarde...",
+     "Añadir una partida...", "Aggiungi un salvataggio..."},
+    {"Add to the list", "リストに追加", "Zur Liste hinzufügen", "Ajouter à la liste", "Añadir a la lista",
+     "Aggiungi alla lista"},
+    {"Save added: it is now the one in use.", "セーブデータを追加し、使用中にしました。",
+     "Spielstand hinzugefügt und jetzt in Verwendung.", "Sauvegarde ajoutée : c'est maintenant celle utilisée.",
+     "Partida añadida: ahora es la que está en uso.", "Salvataggio aggiunto: ora è quello in uso."},
+    {"That save is already in the list: it is now the one in use.",
+     "そのセーブはすでにリストにあります。使用中にしました。",
+     "Dieser Spielstand ist schon in der Liste und jetzt in Verwendung.",
+     "Cette sauvegarde est déjà dans la liste : c'est maintenant celle utilisée.",
+     "Esa partida ya está en la lista: ahora es la que está en uso.",
+     "Quel salvataggio è già nella lista: ora è quello in uso."},
+    {"In use", "使用中", "In Verwendung", "Utilisée", "En uso", "In uso"},
+    {"Saved game", "セーブデータ", "Spielstand", "Sauvegarde", "Partida", "Salvataggio"},
+    {"From", "入手元", "Herkunft", "Provenance", "Origen", "Provenienza"},
+    {"This computer", "このPC", "Dieser PC", "Cet ordinateur", "Este equipo", "Questo computer"},
+    {"No save yet", "セーブなし", "Noch kein Spielstand", "Pas encore de sauvegarde", "Aún sin partida",
+     "Ancora nessun salvataggio"},
+    {"Switched saves.", "セーブデータを切り替えました。", "Spielstand gewechselt.", "Sauvegarde changée.",
+     "Partida cambiada.", "Salvataggio cambiato."},
+    {"Removes it from the list", "リストから削除します", "Entfernt ihn aus der Liste",
+     "La retire de la liste", "La quita de la lista", "Lo toglie dalla lista"},
+    {"That save is gone: ", "そのセーブはもうありません: ", "Dieser Spielstand ist weg: ",
+     "Cette sauvegarde n'existe plus : ", "Esa partida ya no está: ", "Quel salvataggio non c'è più: "},
+    {"Could not switch: ", "切り替えられませんでした: ", "Wechsel fehlgeschlagen: ",
+     "Changement impossible : ", "No se pudo cambiar: ", "Impossibile cambiare: "},
+    {"exists", "が存在します", "ist vorhanden", "existe", "existe", "esiste"},
+    {"The save in use can't be deleted here.", "使用中のセーブはここでは削除できません。",
+     "Der aktuelle Spielstand lässt sich hier nicht löschen.",
+     "La sauvegarde utilisée ne peut pas être supprimée ici.",
+     "La partida en uso no se puede borrar aquí.", "Il salvataggio in uso non si può eliminare qui."},
     {"Found elsewhere", "他の場所", "Anderswo gefunden", "Trouvée ailleurs", "Encontrada en otro sitio",
      "Trovato altrove"},
     {"Use this save", "このセーブを使う", "Diesen Spielstand nehmen", "Utiliser cette sauvegarde",
@@ -489,22 +526,9 @@ constexpr Entry kEntries[] = {
      "Fermez d'abord le jeu : il écraserait la sauvegarde importée.",
      "Cierra antes el juego: sobrescribiría la partida importada.",
      "Chiudi prima il gioco: sovrascriverebbe il salvataggio importato."},
-    {"Save imported.", "セーブデータを取り込みました。", "Spielstand importiert.",
-     "Sauvegarde importée.", "Partida importada.", "Salvataggio importato."},
-    {"Save imported. The previous one is in ", "取り込みました。以前のセーブの場所: ",
-     "Spielstand importiert. Der vorherige liegt in ",
-     "Sauvegarde importée. La précédente est dans ", "Partida importada. La anterior está en ",
-     "Salvataggio importato. Il precedente è in "},
     {"No save of this game there: ", "このゲームのセーブデータがありません: ",
      "Dort ist kein Spielstand dieses Spiels: ", "Aucune sauvegarde de ce jeu ici : ",
      "No hay ninguna partida de este juego ahí: ", "Nessun salvataggio di questo gioco qui: "},
-    {"That is already the save in use.", "それは今使っているセーブデータです。",
-     "Das ist bereits der aktuelle Spielstand.", "C'est déjà la sauvegarde utilisée.",
-     "Esa ya es la partida en uso.", "È già il salvataggio in uso."},
-    {"Could not move the current save aside: ", "今のセーブデータを移動できませんでした: ",
-     "Der aktuelle Spielstand ließ sich nicht verschieben: ",
-     "Impossible de mettre de côté la sauvegarde actuelle : ",
-     "No se pudo apartar la partida actual: ", "Impossibile spostare il salvataggio attuale: "},
     {"Could not copy the save: ", "セーブデータをコピーできませんでした: ",
      "Der Spielstand ließ sich nicht kopieren: ", "Impossible de copier la sauvegarde : ",
      "No se pudo copiar la partida: ", "Impossibile copiare il salvataggio: "},
@@ -1399,22 +1423,35 @@ constexpr std::pair<const char*, const char*> kPortugueseBrazil[] = {
     {"The game starts over from the beginning", "O jogo recomeça do início"},
     {"Saved games", "Jogos salvos"},
     {"Missing your save?", "Seu save sumiu?"},
-    {"Bring one from another computer, an older version's folder or Xenia: pick the folder that "
-     "has it, or drop the folder or its SAVEDATA.DAT here. The save in use is kept in "
-     "save_backups.",
-     "Traga um de outro computador, da pasta de uma versão anterior ou do Xenia: escolha a pasta "
-     "que o contém, ou solte aqui a pasta ou o SAVEDATA.DAT dela. O save atual fica guardado em "
-     "save_backups."},
-    {"Import a save...", "Importar um save..."},
+    {"Add one from another computer, an older version's folder or Xenia: pick the folder that has "
+     "it, or drop the folder or its SAVEDATA.DAT here. It joins the list as the save in use; the "
+     "others stay to switch back to.",
+     "Adicione um de outro computador, da pasta de uma versão anterior ou do Xenia: escolha a pasta "
+     "que o contém, ou solte aqui a pasta ou o SAVEDATA.DAT dela. Ele entra na lista como o save em "
+     "uso; os outros ficam para você voltar a eles."},
+    {"Saves added here wait in the list; switch to one to play it.",
+     "Os saves adicionados aqui ficam na lista; troque para um para jogá-lo."},
+    {"Add a save...", "Adicionar um save..."},
+    {"Add to the list", "Adicionar à lista"},
+    {"Save added: it is now the one in use.", "Save adicionado: agora é o que está em uso."},
+    {"That save is already in the list: it is now the one in use.",
+     "Esse save já está na lista: agora é o que está em uso."},
+    {"In use", "Em uso"},
+    {"Saved game", "Save"},
+    {"From", "Origem"},
+    {"This computer", "Este computador"},
+    {"No save yet", "Nenhum save ainda"},
+    {"Switched saves.", "Save trocado."},
+    {"Removes it from the list", "Remove da lista"},
+    {"That save is gone: ", "Esse save não existe mais: "},
+    {"Could not switch: ", "Não foi possível trocar: "},
+    {"exists", "existe"},
+    {"The save in use can't be deleted here.", "O save em uso não pode ser excluído aqui."},
     {"Found elsewhere", "Encontrado em outro lugar"},
     {"Use this save", "Usar este save"},
     {"Close the game first: it would save over the imported one.",
      "Feche o jogo antes: ele salvaria por cima do importado."},
-    {"Save imported.", "Save importado."},
-    {"Save imported. The previous one is in ", "Save importado. O anterior está em "},
     {"No save of this game there: ", "Nenhum save deste jogo aí: "},
-    {"That is already the save in use.", "Esse já é o save em uso."},
-    {"Could not move the current save aside: ", "Não foi possível guardar o save atual: "},
     {"Could not copy the save: ", "Não foi possível copiar o save: "},
     {"No saves yet. The game makes one when you start a new game.",
      "Nenhum save ainda. O jogo cria um quando você começa um novo jogo."},
@@ -1945,22 +1982,35 @@ constexpr std::pair<const char*, const char*> kRussian[] = {
     {"The game starts over from the beginning", "Игра начнётся с самого начала"},
     {"Saved games", "Сохранения"},
     {"Missing your save?", "Пропало сохранение?"},
-    {"Bring one from another computer, an older version's folder or Xenia: pick the folder that "
-     "has it, or drop the folder or its SAVEDATA.DAT here. The save in use is kept in "
-     "save_backups.",
-     "Перенесите его с другого компьютера, из папки старой версии или из Xenia: выберите папку с "
-     "ним или перетащите сюда папку или её SAVEDATA.DAT. Текущее сохранение останется в "
-     "save_backups."},
-    {"Import a save...", "Импортировать сохранение..."},
+    {"Add one from another computer, an older version's folder or Xenia: pick the folder that has "
+     "it, or drop the folder or its SAVEDATA.DAT here. It joins the list as the save in use; the "
+     "others stay to switch back to.",
+     "Добавьте его с другого компьютера, из папки старой версии или из Xenia: выберите папку с ним "
+     "или перетащите сюда папку или её SAVEDATA.DAT. Оно попадёт в список как текущее; остальные "
+     "останутся, чтобы к ним вернуться."},
+    {"Saves added here wait in the list; switch to one to play it.",
+     "Добавленные сохранения ждут в списке; переключитесь на нужное, чтобы играть."},
+    {"Add a save...", "Добавить сохранение..."},
+    {"Add to the list", "Добавить в список"},
+    {"Save added: it is now the one in use.", "Сохранение добавлено и теперь используется."},
+    {"That save is already in the list: it is now the one in use.",
+     "Это сохранение уже в списке и теперь используется."},
+    {"In use", "Используется"},
+    {"Saved game", "Сохранение"},
+    {"From", "Откуда"},
+    {"This computer", "Этот компьютер"},
+    {"No save yet", "Сохранения пока нет"},
+    {"Switched saves.", "Сохранение переключено."},
+    {"Removes it from the list", "Убирает его из списка"},
+    {"That save is gone: ", "Этого сохранения больше нет: "},
+    {"Could not switch: ", "Не удалось переключить: "},
+    {"exists", "уже есть"},
+    {"The save in use can't be deleted here.", "Текущее сохранение здесь удалить нельзя."},
     {"Found elsewhere", "Найдено в другом месте"},
     {"Use this save", "Использовать это сохранение"},
     {"Close the game first: it would save over the imported one.",
      "Сначала закройте игру: она перезапишет импортированное сохранение."},
-    {"Save imported.", "Сохранение импортировано."},
-    {"Save imported. The previous one is in ", "Сохранение импортировано. Прежнее лежит в "},
     {"No save of this game there: ", "Там нет сохранения этой игры: "},
-    {"That is already the save in use.", "Это и есть текущее сохранение."},
-    {"Could not move the current save aside: ", "Не удалось отложить текущее сохранение: "},
     {"Could not copy the save: ", "Не удалось скопировать сохранение: "},
     {"No saves yet. The game makes one when you start a new game.", "Сохранений пока нет. Игра создаст его, когда вы начнёте новую игру."},
     {"Size", "Размер"},

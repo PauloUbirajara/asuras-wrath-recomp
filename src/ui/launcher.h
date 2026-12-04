@@ -536,7 +536,14 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
     int unlocked = 0;
   };
   std::vector<SlotView> slots_;
-  std::string progress_slot_;  // Progress shows this slot's story (id), else the one in use
+  std::string progress_slot_;      // Progress shows this slot's story (id), else the one in use
+  std::string achievements_slot_;  // Achievements shows this slot's unlocks (id), else the one in use
+  // "#2 · Saved game · <last saved>": how a slot is named in the save choosers.
+  std::string SlotName(const SlotView& view) const;
+  // A save chooser (combo) over the slots (only those with a story if
+  // `with_progress`); *chosen is the slot's id, empty for the one in use.
+  // True when the choice changed.
+  bool SlotCombo(const char* id, std::string* chosen, bool with_progress);
   std::vector<std::filesystem::path> other_saves_;
   // Episodes cleared and counted (the hidden True Episode only once reached).
   std::pair<int, int> StoryCleared(const SaveSummary& progress);

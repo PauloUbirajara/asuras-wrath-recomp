@@ -31,6 +31,7 @@ object SaveSlots {
         val active: Boolean,
         val save: File,          // its SAVEDATA.DAT (missing: no save yet)
         val achievements: File,  // its unlocks (.toml)
+        val number: Int = 1,     // #1, #2...: in the order added (stays when switching)
     )
 
     fun saveFileIn(root: File) = File(root, "$PROFILE/$TITLE/00000001/SAVEDATA.DAT/SAVEDATA.DAT")
@@ -69,7 +70,9 @@ object SaveSlots {
             val inUse = dir.name == active
             val root = if (inUse) files else dir
             Slot(dir.name, prop("source"), prop("added"), inUse, saveFileIn(root), achievementsIn(root))
-        }.sortedWith(compareByDescending<Slot> { it.active }.thenByDescending { it.added })
+        }.sortedWith(compareBy<Slot> { it.added }.thenBy { it.id })  // numbered in the order added
+            .mapIndexed { i, s -> Slot(s.id, s.source, s.added, s.active, s.save, s.achievements, i + 1) }
+            .sortedByDescending { it.active }  // in use first (stable)
     }
 
     /** Puts slot `id` in use (the one in use goes back to its slot). Null on success, else the error. */

@@ -1486,7 +1486,18 @@ void LauncherDialog::LoadAchievements() {
   }
   // [unlocked.<id>] / filetime = <FILETIME>, in the profiles' files (one in
   // practice; with several, an achievement any of them unlocked, earliest).
-  for (const auto& path : AchievementUnlockFiles(platform::FilesDir(), kTitleId)) {
+  // A slot not in use (Achievements' save chooser): its own file.
+  std::vector<std::filesystem::path> unlock_files;
+  for (const SlotView& view : slots_) {
+    if (!achievements_slot_.empty() && view.slot.id == achievements_slot_ && !view.slot.active) {
+      unlock_files.push_back(view.slot.achievements);
+    }
+  }
+  if (unlock_files.empty()) {
+    achievements_slot_.clear();
+    unlock_files = AchievementUnlockFiles(platform::FilesDir(), kTitleId);
+  }
+  for (const auto& path : unlock_files) {
     std::ifstream unlocks(path);
     Achievement* current = nullptr;
     while (unlocks && std::getline(unlocks, line)) {
@@ -3361,9 +3372,16 @@ void LauncherDialog::ShowAchievements() {
   confirm_.clear();
   drawer_open_ = false;
   achievements_loaded_ = false;  // unlocks since the list was read
+  saves_scanned_ = false;        // and the saves to choose from
 }
 
 void LauncherDialog::DrawAchievements(float scale) {
+  if (!saves_scanned_) ScanSaves();
+  // Several saves: whose unlocks (the one in use, or one waiting in the list).
+  if (slots_.size() > 1) {
+    if (SlotCombo("##achievements_slot", &achievements_slot_, false)) achievements_loaded_ = false;
+    ImGui::Spacing();
+  }
   if (!achievements_loaded_) LoadAchievements();
   if (achievements_.empty()) {
     if (asset_job_.running) {
@@ -6080,7 +6098,9 @@ void LauncherDialog::DrawSaves(float scale) {
     const SlotView& view = slots_[i];
     const SaveSlot& slot = view.slot;
     ImGui::PushID(int(i));
-    SubHeading(HeadingFont(), slot.active ? T("In use") : T("Saved game"), scale);
+    SubHeading(HeadingFont(),
+               ("#" + std::to_string(slot.number) + "  " + (slot.active ? T("In use") : T("Saved game"))).c_str(),
+               scale);
     label(T("From"));
     ImGui::PushTextWrapPos(0);
     ImGui::TextUnformatted(slot.source.empty() ? T("This computer") : slot.source.c_str());
@@ -6204,22 +6224,14 @@ void LauncherDialog::DrawSaves(float scale) {
     int with_progress = 0;
     for (const SlotView& view : slots_) with_progress += view.has_progress;
     if (with_progress > 1) {
-      // Which save: the one in use, or one waiting in the list.
-      auto name = [&](const SlotView& view) {
-        return view.slot.active ? std::string(T("In use"))
-                                : std::string(T("Saved game")) + " (" + view.modified + ")";
-      };
       label(T("Saved games"));
-      ImGui::SetNextItemWidth(-1);
-      if (ImGui::BeginCombo("##progress_slot", shown ? name(*shown).c_str() : "")) {
+      if (SlotCombo("##progress_slot", &progress_slot_, true)) {
+        shown = nullptr;
         for (const SlotView& view : slots_) {
-          if (!view.has_progress) continue;
-          if (ImGui::Selectable((name(view) + "##" + view.slot.id).c_str(), &view == shown)) {
-            progress_slot_ = view.slot.active ? std::string() : view.slot.id;
-          }
+          if (progress_slot_.empty() ? view.slot.active : view.slot.id == progress_slot_) shown = &view;
         }
-        ImGui::EndCombo();
       }
+      ImGui::Spacing();
     }
     const bool any = shown != nullptr;
     if (shown) DrawStory(shown->progress, label_w, scale);
@@ -6230,6 +6242,32 @@ void LauncherDialog::DrawSaves(float scale) {
     ImGui::EndTabItem();
   }
   ImGui::EndTabBar();
+}
+
+std::string LauncherDialog::SlotName(const SlotView& view) const {
+  return "#" + std::to_string(view.slot.number) + " · " + (view.slot.active ? T("In use") : T("Saved game")) +
+         " · " + (view.modified.empty() ? T("No save yet") : view.modified);
+}
+
+bool LauncherDialog::SlotCombo(const char* id, std::string* chosen, bool with_progress) {
+  const SlotView* shown = nullptr;
+  for (const SlotView& view : slots_) {
+    if (chosen->empty() ? view.slot.active : view.slot.id == *chosen) shown = &view;
+  }
+  bool changed = false;
+  ImGui::SetNextItemWidth(-1);
+  if (ImGui::BeginCombo(id, shown ? SlotName(*shown).c_str() : "")) {
+    for (const SlotView& view : slots_) {
+      if (with_progress && !view.has_progress) continue;
+      if (ImGui::Selectable((SlotName(view) + "##" + view.slot.id).c_str(), &view == shown)) {
+        *chosen = view.slot.active ? std::string() : view.slot.id;
+        changed = true;
+      }
+      if (&view == shown) ImGui::SetItemDefaultFocus();
+    }
+    ImGui::EndCombo();
+  }
+  return changed;
 }
 
 void LauncherDialog::DrawStory(const SaveSummary& progress, float label_w, float scale) {

@@ -140,7 +140,7 @@ std::vector<SaveSlot> ListSaveSlots(const fs::path& files) {
       // Its achievements may still be in the SDK's shared file (moved at start).
       fs::path toml = AchievementsIn(files);
       if (!fs::exists(toml, ec)) toml = files / "achievements" / (std::string(kTitle) + ".toml");
-      slots.push_back({"", "", "", true, SaveFileIn(files), toml});
+      slots.push_back({"", "", "", true, 1, SaveFileIn(files), toml});
     }
     return slots;
   }
@@ -160,7 +160,12 @@ std::vector<SaveSlot> ListSaveSlots(const fs::path& files) {
     }
     slots.push_back(std::move(slot));
   }
+  // Numbered in the order added (the first one has no date), shown in use first.
   std::sort(slots.begin(), slots.end(), [](const SaveSlot& a, const SaveSlot& b) {
+    return a.added != b.added ? a.added < b.added : a.id < b.id;
+  });
+  for (size_t i = 0; i < slots.size(); ++i) slots[i].number = int(i) + 1;
+  std::stable_sort(slots.begin(), slots.end(), [](const SaveSlot& a, const SaveSlot& b) {
     if (a.active != b.active) return a.active;
     return a.added > b.added;
   });

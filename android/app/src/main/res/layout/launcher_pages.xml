@@ -1196,6 +1196,12 @@
     <LinearLayout
         android:id="@+id/page_achievements"
         style="@style/Section">
+        <!-- Several saves: whose unlocks (refreshAchievements). -->
+        <com.google.android.material.chip.ChipGroup android:id="@+id/achievements_slots"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:visibility="gone"
+            app:singleSelection="true" app:selectionRequired="true" />
         <TextView android:id="@+id/achievements_summary" style="@style/Text.Paper.Body"
             android:layout_width="match_parent" android:layout_height="wrap_content" />
         <com.google.android.material.progressindicator.LinearProgressIndicator

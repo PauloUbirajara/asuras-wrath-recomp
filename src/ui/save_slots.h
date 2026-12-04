@@ -27,6 +27,7 @@ struct SaveSlot {
   std::string source;                  // where it was added from; empty for the first one
   std::string added;                   // "YYYY-MM-DD HH:MM"; empty for the first one
   bool active = false;                 // the one the game uses
+  int number = 1;                      // #1, #2...: in the order added (stays when switching)
   std::filesystem::path save;          // its SAVEDATA.DAT (missing: no save yet)
   std::filesystem::path achievements;  // its unlocks (.toml; missing: none)
 };

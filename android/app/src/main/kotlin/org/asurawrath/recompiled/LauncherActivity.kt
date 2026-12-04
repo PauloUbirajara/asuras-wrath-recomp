@@ -1027,7 +1027,7 @@ open class LauncherActivity : AppCompatActivity() {
             val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             card.addView(TextView(this).apply {
                 setTextAppearance(R.style.Text_Paper_Heading)
-                text = getString(if (slot.active) R.string.save_in_use else R.string.save_waiting)
+                text = "#${slot.number}  " + getString(if (slot.active) R.string.save_in_use else R.string.save_waiting)
             })
             card.addView(labelled(getString(R.string.save_from), slot.source.ifEmpty { getString(R.string.save_from_device) }))
             val modified = slot.save.takeIf(File::isFile)?.lastModified()
@@ -1048,6 +1048,7 @@ open class LauncherActivity : AppCompatActivity() {
             val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             fun button(label: Int, onClick: () -> Unit) =
                 (LayoutInflater.from(this).inflate(R.layout.paper_button, buttons, false) as Button).apply {
+                    (layoutParams as ViewGroup.MarginLayoutParams).marginEnd = (8 * resources.displayMetrics.density).toInt()
                     text = getString(label)
                     setOnClickListener { onClick() }
                     buttons.addView(this)
@@ -1067,6 +1068,31 @@ open class LauncherActivity : AppCompatActivity() {
 
     /** Game data › Progress shows this slot's story (id); empty: the one in use. */
     private var progressSlot = ""
+
+    /** Achievements shows this slot's unlocks (id); empty: the one in use. */
+    private var achievementsSlot = ""
+
+    /** "#2 · Saved game · <last saved>": how a slot is named in the save choosers. */
+    private fun slotName(slot: SaveSlots.Slot): String {
+        val saved = slot.save.takeIf(File::isFile)?.lastModified()?.let {
+            DateFormat.getDateFormat(this).format(it) + " " + DateFormat.getTimeFormat(this).format(it)
+        } ?: getString(R.string.saves_none_short)
+        return "#${slot.number} · " + getString(if (slot.active) R.string.save_in_use else R.string.save_waiting) + " · " + saved
+    }
+
+    /** A chip per slot in `group`; `chosen` is the slot's id, empty for the one in use. */
+    private fun slotChips(group: ChipGroup, slots: List<SaveSlots.Slot>, chosen: String, pick: (String) -> Unit) {
+        group.removeAllViews()
+        for (slot in slots) {
+            group.addView(Chip(this).apply {
+                text = slotName(slot)
+                isCheckable = true
+                isChecked = if (chosen.isEmpty()) slot.active else slot.id == chosen
+                setOnClickListener { pick(if (slot.active) "" else slot.id) }
+            })
+        }
+        LauncherArt.applyFonts(group)
+    }
 
     private fun useSlot(slot: SaveSlots.Slot) {
         val error = SaveSlots.use(folders.files(config), slot.id)
@@ -1271,18 +1297,7 @@ open class LauncherActivity : AppCompatActivity() {
             list.addView(ChipGroup(this).apply {
                 isSingleSelection = true
                 isSelectionRequired = true
-                for (slot in withStory) {
-                    addView(Chip(context).apply {
-                        text = if (slot.active) getString(R.string.save_in_use)
-                               else getString(R.string.save_waiting) + " · " + DateFormat.getDateFormat(context).format(slot.save.lastModified())
-                        isCheckable = true
-                        isChecked = if (progressSlot.isEmpty()) slot.active else slot.id == progressSlot
-                        setOnClickListener {
-                            progressSlot = if (slot.active) "" else slot.id
-                            refreshProgress()
-                        }
-                    })
-                }
+                slotChips(this, withStory, progressSlot) { progressSlot = it; refreshProgress() }
             })
         }
         if (progress == null) {
@@ -1370,7 +1385,15 @@ open class LauncherActivity : AppCompatActivity() {
     // filter, then icon, name, description, date.
     private fun refreshAchievements() {
         val files = folders.files(config)
-        val all = Achievements.load(files)
+        // Several saves: whose unlocks (the one in use, or one waiting in the list).
+        val slots = SaveSlots.list(files)
+        val chosen = slots.firstOrNull { !it.active && it.id == achievementsSlot }
+        if (chosen == null) achievementsSlot = ""
+        findViewById<ChipGroup>(R.id.achievements_slots).apply {
+            isVisible = slots.size > 1
+            if (slots.size > 1) slotChips(this, slots, achievementsSlot) { achievementsSlot = it; refreshAchievements() }
+        }
+        val all = Achievements.load(files, chosen?.achievements)
         val list = findViewById<LinearLayout>(R.id.achievements_list)
         list.removeAllViews()
         val summary = findViewById<TextView>(R.id.achievements_summary)

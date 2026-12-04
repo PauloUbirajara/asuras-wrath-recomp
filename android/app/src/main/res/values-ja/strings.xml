@@ -119,6 +119,7 @@
     <string name="pad_none">コントローラーが見つかりません。接続するとここで確認できます。</string>
     <string name="pad_none_short">コントローラーが見つかりません</string>
     <string name="pad_test_hint">ボタンは割り当て変更後の、ゲームから見た状態で光ります。影の円はスティックのデッドゾーンです。</string>
+    <string name="pad_hold_back">B（マル）を1秒長押しすると、コントローラーでメニューを操作できるようになります。</string>
     <string name="pad_up">上</string>
     <string name="pad_down">下</string>
     <string name="pad_left">左</string>

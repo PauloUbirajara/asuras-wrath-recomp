@@ -142,6 +142,7 @@
     <string name="pad_none">No controller found. Connect one to test it here.</string>
     <string name="pad_none_short">No controller found</string>
     <string name="pad_test_hint">The buttons light up as the game sees them, after the remap; the shaded circles are the stick deadzones.</string>
+    <string name="pad_hold_back">Hold B (Circle) for a second to use the menu with the controller again.</string>
     <string name="pad_up">Up</string>
     <string name="pad_down">Down</string>
     <string name="pad_left">Left</string>

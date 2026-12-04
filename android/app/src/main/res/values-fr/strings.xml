@@ -119,6 +119,7 @@
     <string name="pad_none">Aucune manette trouvée. Branchez-en une pour la tester ici.</string>
     <string name="pad_none_short">Aucune manette trouvée</string>
     <string name="pad_test_hint">Les boutons s\'allument comme le jeu les voit, après la réaffectation ; les cercles ombrés sont les zones mortes des sticks.</string>
+    <string name="pad_hold_back">Maintenez B (Rond) une seconde pour utiliser à nouveau le menu à la manette.</string>
     <string name="pad_up">Haut</string>
     <string name="pad_down">Bas</string>
     <string name="pad_left">Gauche</string>

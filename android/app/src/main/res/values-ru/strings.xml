@@ -125,6 +125,7 @@
     <string name="pad_none">Контроллер не найден. Подключите его, чтобы проверить здесь.</string>
     <string name="pad_none_short">Контроллер не найден</string>
     <string name="pad_test_hint">Кнопки подсвечиваются так, как их видит игра, с учётом переназначения; затенённые круги — мёртвые зоны стиков.</string>
+    <string name="pad_hold_back">Удерживайте B (Круг) секунду, чтобы снова управлять меню с контроллера.</string>
     <string name="pad_up">Вверх</string>
     <string name="pad_down">Вниз</string>
     <string name="pad_left">Влево</string>

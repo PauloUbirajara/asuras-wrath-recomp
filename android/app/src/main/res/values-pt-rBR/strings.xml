@@ -141,6 +141,7 @@
     <string name="pad_none">Nenhum controle encontrado. Conecte um para testá-lo aqui.</string>
     <string name="pad_none_short">Nenhum controle encontrado</string>
     <string name="pad_test_hint">Os botões acendem como o jogo os vê, após o remapeamento; os círculos sombreados são as zonas mortas dos analógicos.</string>
+    <string name="pad_hold_back">Segure B (Círculo) por um segundo para voltar a usar o menu com o controle.</string>
     <string name="pad_up">Cima</string>
     <string name="pad_down">Baixo</string>
     <string name="pad_left">Esquerda</string>

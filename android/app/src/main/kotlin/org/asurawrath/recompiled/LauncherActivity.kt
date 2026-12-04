@@ -1027,7 +1027,7 @@ open class LauncherActivity : AppCompatActivity() {
             val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             card.addView(TextView(this).apply {
                 setTextAppearance(R.style.Text_Paper_Heading)
-                text = "#${slot.number}  " + getString(if (slot.active) R.string.save_in_use else R.string.save_waiting)
+                text = "${slot.number}. " + getString(if (slot.active) R.string.save_in_use else R.string.save_waiting)
             })
             card.addView(labelled(getString(R.string.save_from), slot.source.ifEmpty { getString(R.string.save_from_device) }))
             val modified = slot.save.takeIf(File::isFile)?.lastModified()
@@ -1072,12 +1072,12 @@ open class LauncherActivity : AppCompatActivity() {
     /** Achievements shows this slot's unlocks (id); empty: the one in use. */
     private var achievementsSlot = ""
 
-    /** "#2 · Saved game · <last saved>": how a slot is named in the save choosers. */
+    /** "2. Saved game (<last saved>)" (the game's fonts have no '#' or '·'): how a slot is named in the save choosers. */
     private fun slotName(slot: SaveSlots.Slot): String {
         val saved = slot.save.takeIf(File::isFile)?.lastModified()?.let {
             DateFormat.getDateFormat(this).format(it) + " " + DateFormat.getTimeFormat(this).format(it)
         } ?: getString(R.string.saves_none_short)
-        return "#${slot.number} · " + getString(if (slot.active) R.string.save_in_use else R.string.save_waiting) + " · " + saved
+        return "${slot.number}. " + getString(if (slot.active) R.string.save_in_use else R.string.save_waiting) + " ($saved)"
     }
 
     /** A chip per slot in `group`; `chosen` is the slot's id, empty for the one in use. */
@@ -2004,7 +2004,26 @@ open class LauncherActivity : AppCompatActivity() {
         return super.dispatchGenericMotionEvent(event)
     }
 
+    /** B held in Controls › Test or Setup left them: its events until it is up. */
+    private var heldBackLeft = false
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // Test and Setup take every button: B held for a second leaves them
+        // (back to the Controls list, which the controller navigates).
+        if (event.keyCode == KeyEvent.KEYCODE_BUTTON_B) {
+            if (heldBackLeft) {
+                if (event.action == KeyEvent.ACTION_UP) heldBackLeft = false
+                return true
+            }
+            if ((testing() || section == Section.SETUP) && event.action == KeyEvent.ACTION_DOWN &&
+                event.eventTime - event.downTime >= 1000) {
+                heldBackLeft = true
+                pad.onKey(KeyEvent.changeAction(event, KeyEvent.ACTION_UP))  // not held in the test
+                showPage(page)
+                findViewById<LinearLayout>(R.id.section_list).getChildAt(0)?.requestFocus()
+                return true
+            }
+        }
         // Controller setup listening: every key of the controller is its.
         if (section == Section.SETUP && setup.onKey(event)) return true
         // Guide is always handled here: left unhandled, Android turns it into
@@ -2043,12 +2062,10 @@ open class LauncherActivity : AppCompatActivity() {
      */
     private fun navigateWithPad(event: KeyEvent): Boolean {
         val code = event.keyCode
-        if (code != KeyEvent.KEYCODE_BUTTON_L1 && code != KeyEvent.KEYCODE_BUTTON_R1 &&
-            code != KeyEvent.KEYCODE_BUTTON_START && code !in NAV_KEYS
-        ) return false
+        val shoulder = code in SHOULDER_KEYS
+        if (!shoulder && code != KeyEvent.KEYCODE_BUTTON_START && code !in NAV_KEYS) return false
         if (event.action != KeyEvent.ACTION_DOWN) {
-            return code == KeyEvent.KEYCODE_BUTTON_L1 || code == KeyEvent.KEYCODE_BUTTON_R1 ||
-                (code == KeyEvent.KEYCODE_BUTTON_START && inGame)
+            return shoulder || (code == KeyEvent.KEYCODE_BUTTON_START && inGame)
         }
         if (code in NAV_KEYS) {
             if (currentFocus != null) return false
@@ -2062,14 +2079,37 @@ open class LauncherActivity : AppCompatActivity() {
                 resume()
             }
             else -> {
+                // L1 / R1: the previous / next section of the page (from its
+                // list: the first or last), past the ends the page before or
+                // after. L2 / R2: the previous / next page.
+                val step = if (code == KeyEvent.KEYCODE_BUTTON_R1 || code == KeyEvent.KEYCODE_BUTTON_R2) 1 else -1
+                if (code == KeyEvent.KEYCODE_BUTTON_L1 || code == KeyEvent.KEYCODE_BUTTON_R1) {
+                    val sections = padSections(page)
+                    val at = sections.indexOf(section)
+                    val next = when {
+                        sections.isEmpty() -> null
+                        section == null || at < 0 -> if (step > 0) sections.first() else null
+                        else -> sections.getOrNull(at + step)
+                    }
+                    if (next != null) {
+                        showPage(page, next)
+                        findViewById<View>(page.menu).requestFocus()
+                        return true
+                    }
+                }
                 val pages = Page.entries
-                val step = if (code == KeyEvent.KEYCODE_BUTTON_R1) 1 else -1
-                val next = pages[(pages.indexOf(page) + step + pages.size) % pages.size]
-                showPage(next)
-                findViewById<View>(next.menu).requestFocus()
+                val nextPage = pages[(pages.indexOf(page) + step + pages.size) % pages.size]
+                showPage(nextPage)
+                findViewById<View>(nextPage.menu).requestFocus()
             }
         }
         return true
+    }
+
+    /** The sections L1 / R1 step through: not those that take the controller or the screen. */
+    private fun padSections(p: Page) = p.sections.filter {
+        it != Section.TEST && it != Section.SETUP && it != Section.TOUCH_LAYOUT &&
+            (it != Section.GPU || GpuDrivers.supported) && it.enabled
     }
 
     // --- Settings --------------------------------------------------------------
@@ -2863,6 +2903,10 @@ open class LauncherActivity : AppCompatActivity() {
 
     companion object {
         /** Keys that move or press with a controller (A arrives as itself, or as DPAD_CENTER). */
+        private val SHOULDER_KEYS = setOf(
+            KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1,
+            KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2,
+        )
         private val NAV_KEYS = setOf(
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT,
             KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_BUTTON_A,

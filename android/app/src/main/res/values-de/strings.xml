@@ -119,6 +119,7 @@
     <string name="pad_none">Kein Controller gefunden. Schließe einen an, um ihn hier zu testen.</string>
     <string name="pad_none_short">Kein Controller gefunden</string>
     <string name="pad_test_hint">Die Tasten leuchten so, wie das Spiel sie nach der Neubelegung sieht; die schattierten Kreise sind die Totzonen der Sticks.</string>
+    <string name="pad_hold_back">Halte B (Kreis) eine Sekunde gedrückt, um das Menü wieder mit dem Controller zu bedienen.</string>
     <string name="pad_up">Oben</string>
     <string name="pad_down">Unten</string>
     <string name="pad_left">Links</string>

@@ -1711,6 +1711,9 @@ void LauncherDialog::SelectPage(Page page) {
   if (page_ == Page::kSaves) saves_scanned_ = false;
 }
 
+// FeedGamepadNav's button bits past SDL's buttons: the triggers.
+constexpr int kNavLeftTrigger = 30, kNavRightTrigger = 31;
+
 void LauncherDialog::FeedGamepadNav(ImGuiIO& io) {
   if (!nav_subsystem_ && !SDL_WasInit(SDL_INIT_GAMEPAD)) {
     nav_subsystem_ = SDL_InitSubSystem(SDL_INIT_GAMEPAD);
@@ -1724,19 +1727,40 @@ void LauncherDialog::FeedGamepadNav(ImGuiIO& io) {
       SDL_Gamepad* pad = SDL_GetGamepadFromID(ids[i]);
       if (!pad && (pad = SDL_OpenGamepad(ids[i]))) nav_pads_.push_back(pad);
       if (!pad) continue;
-      for (int b = 0; b < SDL_GAMEPAD_BUTTON_COUNT && b < 32; ++b) {
+      for (int b = 0; b < SDL_GAMEPAD_BUTTON_COUNT && b < kNavLeftTrigger; ++b) {
         if (SDL_GetGamepadButton(pad, SDL_GamepadButton(b))) buttons |= 1u << b;
       }
+      // The triggers, as buttons (past half way).
+      if (SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 16384) buttons |= 1u << kNavLeftTrigger;
+      if (SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 16384) buttons |= 1u << kNavRightTrigger;
       const float x = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX) / 32767.0f;
       const float y = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTY) / 32767.0f;
       if (x * x + y * y > lx * lx + ly * ly) lx = x, ly = y;
     }
     SDL_free(ids);
   }
-  // Controls listens to the controller itself (its test view, binding a
-  // button, the setup): nothing goes to the navigation.
-  // The game Play started (its own window) has them too.
-  if (page_ == Page::kControls || pad_capture_ >= 0 || game_.Running()) buttons = 0, lx = ly = 0;
+  // Controls > Test and Setup listen to the controller themselves (every
+  // button), as does binding one: nothing goes to the navigation, but B (or
+  // Circle) held for a second goes back to the Controller tab, which navigates.
+  // The game Play started (its own window) has the controller too.
+  const bool listening = page_ == Page::kControls && (controls_tab_ == 0 || controls_tab_ == 3) &&
+                         pad_capture_ < 0;
+  const auto now = std::chrono::steady_clock::now();
+  if (listening && (buttons >> SDL_GAMEPAD_BUTTON_EAST) & 1) {
+    if (nav_back_since_ == std::chrono::steady_clock::time_point{}) nav_back_since_ = now;
+    if (now - nav_back_since_ > std::chrono::milliseconds(1000)) {
+      controls_tab_request_ = 1;
+      nav_wait_release_ = true;
+      nav_back_since_ = {};
+    }
+  } else {
+    nav_back_since_ = {};
+  }
+  if (nav_wait_release_ && !buttons) nav_wait_release_ = false;
+  if (listening || nav_wait_release_ || pad_capture_ >= 0 || game_.Running()) {
+    nav_held_ = buttons;  // pressed before: not a press once navigation is back
+    buttons = 0, lx = ly = 0;
+  }
   io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
   if (count > 0) {
     io.BackendFlags |= ImGuiBackendFlags_HasGamepad;
@@ -1761,16 +1785,33 @@ void LauncherDialog::FeedGamepadNav(ImGuiIO& io) {
   const uint32_t pressed = buttons & ~nav_held_;
   nav_held_ = buttons;
   if (pressed) last_input_ = std::chrono::steady_clock::now();
-  // LB / RB: the previous / next page, as the sidebar lists them.
+  // A page just entered with LB / RB: its first or last tab.
+  if (enter_tab_edge_ && page_tabs_of_ == page_) {
+    if (!page_tabs_.empty()) NavTab(enter_tab_edge_ > 0 ? page_tabs_.front() : page_tabs_.back());
+    enter_tab_edge_ = 0;
+  }
+  // LB / RB: the previous / next tab, then page (as the sidebar lists them);
+  // LT / RT: the previous / next page.
   constexpr Page kPages[] = {Page::kSaves, Page::kControls, Page::kAchievements,
                              Page::kSettings, Page::kReport, Page::kAbout};
   const int pages = int(std::size(kPages));
-  const int step = ((pressed >> SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) & 1) -
-                   ((pressed >> SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) & 1);
-  if (step && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId)) {
-    int at = 0;
-    while (at < pages && kPages[at] != page_) ++at;
-    SelectPage(kPages[(at + step + pages) % pages]);
+  const int tab_step = ((pressed >> SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) & 1) -
+                       ((pressed >> SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) & 1);
+  const int page_step = ((pressed >> kNavRightTrigger) & 1) - ((pressed >> kNavLeftTrigger) & 1);
+  if ((tab_step || page_step) && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId)) {
+    const auto shown = std::find(page_tabs_.begin(), page_tabs_.end(), page_tab_shown_);
+    const int at_tab = shown == page_tabs_.end() ? -1 : int(shown - page_tabs_.begin());
+    const int next_tab = at_tab + tab_step;
+    if (tab_step && page_tabs_of_ == page_ && at_tab >= 0 && next_tab >= 0 &&
+        next_tab < int(page_tabs_.size())) {
+      NavTab(page_tabs_[next_tab]);
+    } else {
+      const int step = tab_step ? tab_step : page_step;
+      int at = 0;
+      while (at < pages && kPages[at] != page_) ++at;
+      SelectPage(kPages[(at + step + pages) % pages]);
+      enter_tab_edge_ = tab_step ? tab_step : 1;
+    }
   }
   // B (or Start) with nothing for ImGui to close: the launcher's Back (in
   // game, resume; with Quit's or Restart's confirmation open, Cancel).
@@ -1778,6 +1819,15 @@ void LauncherDialog::FeedGamepadNav(ImGuiIO& io) {
   const bool other_popup =
       ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId) && !quit_confirm_ && !restart_confirm_;
   if (back && !other_popup && !ImGui::IsAnyItemActive()) Back();
+}
+
+void LauncherDialog::NavTab(int id) {
+  switch (page_) {
+    case Page::kSettings: settings_tab_request_ = id; break;
+    case Page::kSaves: saves_tab_request_ = id; break;
+    case Page::kControls: controls_tab_request_ = id; break;
+    default: break;
+  }
 }
 
 void LauncherDialog::Back() {
@@ -2588,6 +2638,9 @@ float LauncherDialog::DrawPanel(const ImVec2& pos, const ImVec2& size, float sca
                         ImGuiChildFlags_NavFlattened)) {
     // Controls > Setup holds the controller open only while shown.
     if (page_ != Page::kControls && setup_) setup_.reset();
+    page_tabs_.clear();
+    page_tab_shown_ = -1;
+    page_tabs_of_ = page_;
     switch (page_) {
       case Page::kControls: DrawControls(scale); break;
       case Page::kAchievements: DrawAchievements(scale); break;
@@ -2815,7 +2868,11 @@ void LauncherDialog::DrawControls(float scale) {
   if (ImGui::BeginTabBar("##controls_tabs")) {
     // Test: the live view. Controller: bindings, deadzones, vibration.
     for (int tab = 0; tab < 2; ++tab) {
-      if (!ImGui::BeginTabItem(T(tab == 0 ? "Test" : "Controller"))) continue;
+      if (tab == 1) page_tabs_.push_back(tab);  // Test and Setup take the controller: not stepped to
+      if (!ImGui::BeginTabItem(T(tab == 0 ? "Test" : "Controller"), nullptr,
+                               controls_tab_request_ == tab ? ImGuiTabItemFlags_SetSelected : 0)) {
+        continue;
+      }
       if (controls_tab_ == 2) capture_flag_.clear();
       if (controls_tab_ != tab) pad_capture_ = -1;
       controls_tab_ = tab;
@@ -2825,7 +2882,9 @@ void LauncherDialog::DrawControls(float scale) {
       ImGui::EndChild();
       ImGui::EndTabItem();
     }
-    if (ImGui::BeginTabItem(T("Keyboard"))) {
+    page_tabs_.push_back(2);
+    if (ImGui::BeginTabItem(T("Keyboard"), nullptr,
+                            controls_tab_request_ == 2 ? ImGuiTabItemFlags_SetSelected : 0)) {
       if (controls_tab_ != 2) pad_capture_ = -1;
       controls_tab_ = 2;
       ImGui::Spacing();
@@ -2845,12 +2904,18 @@ void LauncherDialog::DrawControls(float scale) {
       if (!setup_) setup_ = std::make_unique<ControllerSetup>();
       ImGui::Spacing();
       setup_->SetPlayStation(settings_.button_prompts == game::kButtonsPs3);
-      if (ImGui::BeginChild("##tab_body", ImVec2(0, 0), ImGuiChildFlags_NavFlattened)) setup_->Draw(scale);
+      if (ImGui::BeginChild("##tab_body", ImVec2(0, 0), ImGuiChildFlags_NavFlattened)) {
+        HintText(T("Hold %s for a second to use the menu with the controller again."),
+                 settings_.button_prompts == game::kButtonsPs3 ? T("Circle") : "B");
+        setup_->Draw(scale);
+      }
       ImGui::EndChild();
       ImGui::EndTabItem();
     } else if (setup_) {
       setup_.reset();
     }
+    controls_tab_request_ = -1;
+    page_tab_shown_ = controls_tab_;
     ImGui::EndTabBar();
   }
 }
@@ -2868,6 +2933,11 @@ void LauncherDialog::DrawController(float scale, bool test) {
     ImGui::Text(T("Controller: %s"), pad_name_.empty() ? "?" : pad_name_.c_str());
   } else {
     HintText("%s", T("No controller found. Connect one to test it here."));
+  }
+  // The controller is all the test's: how to get the menu back.
+  if (test && connected) {
+    HintText(T("Hold %s for a second to use the menu with the controller again."),
+             g_ps_names ? T("Circle") : "B");
   }
 
   // Rebinding: the first control pressed after the click.
@@ -4400,7 +4470,9 @@ void LauncherDialog::DrawSettings(float scale) {
   auto tab = [&](const char* name, int index) {
     const ImGuiTabItemFlags flags =
         settings_tab_request_ == index ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None;
+    page_tabs_.push_back(index);
     if (!ImGui::BeginTabItem(name, nullptr, flags)) return false;
+    page_tab_shown_ = index;
     if (settings_tab_request_ == index) settings_tab_request_ = -1;
     ImGui::Spacing();
     // The contents scroll under the tab bar, which stays put.
@@ -6054,7 +6126,9 @@ void LauncherDialog::DrawSaves(float scale) {
   auto tab = [&](const char* name, int index) {
     const ImGuiTabItemFlags flags =
         saves_tab_request_ == index ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None;
+    page_tabs_.push_back(index);
     if (!ImGui::BeginTabItem(name, nullptr, flags)) return false;
+    page_tab_shown_ = index;
     if (saves_tab_request_ == index) saves_tab_request_ = -1;
     saves_tab_shown_ = index;
     ImGui::Spacing();
@@ -6113,7 +6187,7 @@ void LauncherDialog::DrawSaves(float scale) {
     const SaveSlot& slot = view.slot;
     ImGui::PushID(int(i));
     SubHeading(HeadingFont(),
-               ("#" + std::to_string(slot.number) + "  " + (slot.active ? T("In use") : T("Saved game"))).c_str(),
+               (std::to_string(slot.number) + ". " + (slot.active ? T("In use") : T("Saved game"))).c_str(),
                scale);
     label(T("From"));
     ImGui::PushTextWrapPos(0);
@@ -6259,8 +6333,9 @@ void LauncherDialog::DrawSaves(float scale) {
 }
 
 std::string LauncherDialog::SlotName(const SlotView& view) const {
-  return "#" + std::to_string(view.slot.number) + " · " + (view.slot.active ? T("In use") : T("Saved game")) +
-         " · " + (view.modified.empty() ? T("No save yet") : view.modified);
+  // "1. In use (2026-12-04 19:07)": the game's fonts have no '#' or '·'.
+  return std::to_string(view.slot.number) + ". " + (view.slot.active ? T("In use") : T("Saved game")) +
+         " (" + (view.modified.empty() ? T("No save yet") : view.modified) + ")";
 }
 
 bool LauncherDialog::SlotCombo(const char* id, std::string* chosen, bool with_progress) {

@@ -119,6 +119,7 @@
     <string name="pad_none">Nessun controller trovato. Collegane uno per provarlo qui.</string>
     <string name="pad_none_short">Nessun controller trovato</string>
     <string name="pad_test_hint">I tasti si accendono come li vede il gioco, dopo la rimappatura; i cerchi ombreggiati sono le zone morte delle levette.</string>
+    <string name="pad_hold_back">Tieni premuto B (Cerchio) per un secondo per tornare a usare il menu con il controller.</string>
     <string name="pad_up">Su</string>
     <string name="pad_down">Giù</string>
     <string name="pad_left">Sinistra</string>

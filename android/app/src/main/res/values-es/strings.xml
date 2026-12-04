@@ -119,6 +119,7 @@
     <string name="pad_none">No se encontró ningún mando. Conecta uno para probarlo aquí.</string>
     <string name="pad_none_short">No se encontró ningún mando</string>
     <string name="pad_test_hint">Los botones se iluminan como los ve el juego, tras la reasignación; los círculos sombreados son las zonas muertas de los sticks.</string>
+    <string name="pad_hold_back">Mantén B (Círculo) un segundo para volver a usar el menú con el mando.</string>
     <string name="pad_up">Arriba</string>
     <string name="pad_down">Abajo</string>
     <string name="pad_left">Izquierda</string>

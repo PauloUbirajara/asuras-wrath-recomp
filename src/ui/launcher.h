@@ -539,7 +539,7 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   std::vector<SlotView> slots_;
   std::string progress_slot_;      // Progress shows this slot's story (id), else the one in use
   std::string achievements_slot_;  // Achievements shows this slot's unlocks (id), else the one in use
-  // "#2 · Saved game · <last saved>": how a slot is named in the save choosers.
+  // "2. Saved game (<last saved>)": how a slot is named in the save choosers.
   std::string SlotName(const SlotView& view) const;
   // A save chooser (combo) over the slots (only those with a story if
   // `with_progress`); *chosen is the slot's id, empty for the one in use.
@@ -565,6 +565,18 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   std::string capture_flag_;        // keybind being rebound
   int capture_slot_ = 0;            // 0 = primary key, 1 = alternate
   int controls_tab_ = 0;            // 0 test, 1 controller, 2 keyboard, 3 setup
+  int controls_tab_request_ = -1;   // a tab to switch to (controller navigation)
+  // Controller LB / RB: the tabs of the page drawn last (their ids, in order,
+  // those the controller steps through) and the one shown; past the first or
+  // last, the page before or after, opened on its last or first tab.
+  std::vector<int> page_tabs_;
+  int page_tab_shown_ = -1;
+  Page page_tabs_of_ = Page::kSaves;
+  int enter_tab_edge_ = 0;  // +1: open the page's first tab, -1: its last
+  void NavTab(int id);      // asks the current page's tab bar for tab `id`
+  // Controls > Test / Setup read every button: B held this long leaves them.
+  std::chrono::steady_clock::time_point nav_back_since_{};
+  bool nav_wait_release_ = false;   // no navigation until the controller's buttons are up
   std::unique_ptr<ControllerSetup> setup_;  // while Controls > Setup is shown
   enum { kSettingsSystem, kSettingsDisplay, kSettingsGraphics, kSettingsEnhancements, kSettingsBackup,
          kSettingsAdvanced };

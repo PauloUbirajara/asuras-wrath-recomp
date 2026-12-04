@@ -91,6 +91,17 @@
     <string name="save_delete_text">Das Spiel beginnt von vorn. Das lässt sich nicht rückgängig machen.</string>
     <string name="save_deleted">Spielstand gelöscht.</string>
     <string name="save_delete_failed">Der Spielstand konnte nicht gelöscht werden.</string>
+    <string name="save_import_title">Spielstand fehlt?</string>
+    <string name="save_import_hint">Hol ihn von einem anderen Gerät, aus dem Ordner einer älteren Version oder aus Xenia: Wähle den Ordner, der ihn enthält (jeden Ordner über SAVEDATA.DAT). Der aktuelle Spielstand bleibt in save_backups erhalten.</string>
+    <string name="save_import">Spielstand importieren…</string>
+    <string name="save_elsewhere">Anderswo gefunden</string>
+    <string name="save_use">Diesen Spielstand nehmen</string>
+    <string name="save_import_in_game">Beende zuerst das Spiel: Es würde den importierten Spielstand überschreiben.</string>
+    <string name="save_imported">Spielstand importiert.</string>
+    <string name="save_imported_backup">Spielstand importiert. Der vorherige liegt in %1$s</string>
+    <string name="save_import_none">Dort ist kein Spielstand dieses Spiels.</string>
+    <string name="save_import_same">Das ist bereits der aktuelle Spielstand.</string>
+    <string name="save_import_failed">Der Spielstand ließ sich nicht importieren: %1$s</string>
     <string name="logs_hint">Bei jedem Start schreibt das Spiel hier eine .game.log. Tippe auf ein Protokoll, um es zu lesen oder zu teilen (für Fehlerberichte).</string>
     <string name="logs_none">Noch keine Protokolle: das Spiel schreibt bei jedem Start eines.</string>
     <string name="detailed_logs">Ausführliche Logs</string>
@@ -185,7 +196,6 @@
         <item quantity="one">%1$d Protokoll</item>
         <item quantity="other">%1$d Protokolle</item>
     </plurals>
-    <string name="section_info">Info</string>
     <string name="page_achievements">Erfolge</string>
     <string name="filter_all">Alle</string>
     <string name="filter_unlocked">Freigeschaltet</string>

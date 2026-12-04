@@ -91,6 +91,17 @@
     <string name="save_delete_text">Il gioco ricomincia dall\'inizio. Non si può annullare.</string>
     <string name="save_deleted">Salvataggio eliminato.</string>
     <string name="save_delete_failed">Impossibile eliminare il salvataggio.</string>
+    <string name="save_import_title">Manca il salvataggio?</string>
+    <string name="save_import_hint">Prendilo da un altro dispositivo, dalla cartella di una versione precedente o da Xenia: scegli la cartella che lo contiene (qualsiasi cartella sopra SAVEDATA.DAT). Il salvataggio attuale resta in save_backups.</string>
+    <string name="save_import">Importa un salvataggio…</string>
+    <string name="save_elsewhere">Trovato altrove</string>
+    <string name="save_use">Usa questo salvataggio</string>
+    <string name="save_import_in_game">Chiudi prima il gioco: sovrascriverebbe il salvataggio importato.</string>
+    <string name="save_imported">Salvataggio importato.</string>
+    <string name="save_imported_backup">Salvataggio importato. Il precedente è in %1$s</string>
+    <string name="save_import_none">Nessun salvataggio di questo gioco qui.</string>
+    <string name="save_import_same">È già il salvataggio in uso.</string>
+    <string name="save_import_failed">Impossibile importare il salvataggio: %1$s</string>
     <string name="logs_hint">A ogni avvio il gioco scrive qui un .game.log. Tocca un log per leggerlo o condividerlo (per segnalare bug).</string>
     <string name="logs_none">Ancora nessun log: il gioco ne scrive uno a ogni avvio.</string>
     <string name="detailed_logs">Log dettagliati</string>
@@ -185,7 +196,6 @@
         <item quantity="one">%1$d log</item>
         <item quantity="other">%1$d log</item>
     </plurals>
-    <string name="section_info">Info</string>
     <string name="page_achievements">Obiettivi</string>
     <string name="filter_all">Tutti</string>
     <string name="filter_unlocked">Sbloccati</string>

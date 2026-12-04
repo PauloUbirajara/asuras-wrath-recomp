@@ -109,6 +109,17 @@
     <string name="save_delete_text">O jogo recomeça do início. Isso não pode ser desfeito.</string>
     <string name="save_deleted">Save excluído.</string>
     <string name="save_delete_failed">Não foi possível excluir o save.</string>
+    <string name="save_import_title">Seu save sumiu?</string>
+    <string name="save_import_hint">Traga um de outro aparelho, da pasta de uma versão anterior ou do Xenia: escolha a pasta que o contém (qualquer pasta acima do SAVEDATA.DAT). O save atual fica guardado em save_backups.</string>
+    <string name="save_import">Importar um save…</string>
+    <string name="save_elsewhere">Encontrado em outro lugar</string>
+    <string name="save_use">Usar este save</string>
+    <string name="save_import_in_game">Feche o jogo antes: ele salvaria por cima do importado.</string>
+    <string name="save_imported">Save importado.</string>
+    <string name="save_imported_backup">Save importado. O anterior está em %1$s</string>
+    <string name="save_import_none">Nenhum save deste jogo aí.</string>
+    <string name="save_import_same">Esse já é o save em uso.</string>
+    <string name="save_import_failed">Não foi possível importar o save: %1$s</string>
 
     <!-- Game data › Logs -->
     <string name="logs_hint">Cada vez que o jogo inicia, ele grava um .game.log aqui. Toque em um log para lê-lo ou compartilhá-lo (para relatar bugs).</string>
@@ -218,7 +229,6 @@
     <string name="files_not_writable">O jogo não consegue gravar nesta pasta.</string>
 
     <!-- Achievements; Game data › Info and › Progress -->
-    <string name="section_info">Informações</string>
     <string name="page_achievements">Conquistas</string>
     <string name="filter_all">Todas</string>
     <string name="filter_unlocked">Desbloqueadas</string>

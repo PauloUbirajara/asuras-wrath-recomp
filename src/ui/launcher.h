@@ -460,7 +460,7 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   // pick is applied on the next frame.
   enum class PickFor {
     kGame, kDiscImage, kFiles, kExtractTo, kShaderCache, kDlcPackage, kDlcFolder,
-    kSettingsExport, kSettingsImport
+    kSettingsExport, kSettingsImport, kSaveImport
   };
   void Pick(PickFor what);
   void ApplyPicked();
@@ -516,6 +516,12 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   uint32_t episodes_language_ = 0;
   std::string confirm_;       // the delete button waiting for a second click
   std::string save_message_;  // result of the last save action
+  // Game data > Saves: saves in other places (the default Files folder,
+  // next to the launcher), found by ScanSaves.
+  std::vector<std::filesystem::path> other_saves_;
+  int saves_tab_shown_ = -1;  // the Game data tab drawn last frame
+  bool CanImportSave();
+  void ImportSaveFrom(const std::filesystem::path& where);
   Image logo_, panel_, title_, button_;
   Page page_ = Page::kSaves;
   std::vector<GpuInfo> gpus_;

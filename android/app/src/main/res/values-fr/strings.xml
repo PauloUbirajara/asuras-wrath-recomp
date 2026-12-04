@@ -91,6 +91,17 @@
     <string name="save_delete_text">Le jeu repart du début. C\'est irréversible.</string>
     <string name="save_deleted">Sauvegarde supprimée.</string>
     <string name="save_delete_failed">Impossible de supprimer la sauvegarde.</string>
+    <string name="save_import_title">Sauvegarde introuvable ?</string>
+    <string name="save_import_hint">Récupérez-la d\'un autre appareil, du dossier d\'une ancienne version ou de Xenia : choisissez le dossier qui la contient (n\'importe quel dossier au-dessus de SAVEDATA.DAT). La sauvegarde actuelle est conservée dans save_backups.</string>
+    <string name="save_import">Importer une sauvegarde…</string>
+    <string name="save_elsewhere">Trouvée ailleurs</string>
+    <string name="save_use">Utiliser cette sauvegarde</string>
+    <string name="save_import_in_game">Fermez d\'abord le jeu : il écraserait la sauvegarde importée.</string>
+    <string name="save_imported">Sauvegarde importée.</string>
+    <string name="save_imported_backup">Sauvegarde importée. La précédente est dans %1$s</string>
+    <string name="save_import_none">Aucune sauvegarde de ce jeu ici.</string>
+    <string name="save_import_same">C\'est déjà la sauvegarde utilisée.</string>
+    <string name="save_import_failed">Impossible d\'importer la sauvegarde : %1$s</string>
     <string name="logs_hint">À chaque lancement, le jeu écrit ici un .game.log. Touchez un journal pour le lire ou le partager (pour signaler un bug).</string>
     <string name="logs_none">Pas encore de journal : le jeu en écrit un à chaque lancement.</string>
     <string name="detailed_logs">Journaux détaillés</string>
@@ -185,7 +196,6 @@
         <item quantity="one">%1$d journal</item>
         <item quantity="other">%1$d journaux</item>
     </plurals>
-    <string name="section_info">Infos</string>
     <string name="page_achievements">Succès</string>
     <string name="filter_all">Tous</string>
     <string name="filter_unlocked">Débloqués</string>

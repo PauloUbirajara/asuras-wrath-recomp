@@ -104,8 +104,11 @@ object GameProgress {
     }
 
     /** The save's story progress; null if the file isn't a save. */
-    fun readSave(file: File): Summary? {
-        val d = try { file.readBytes() } catch (e: Exception) { return null }
+    fun readSave(file: File): Summary? =
+        try { readSave(file.readBytes()) } catch (e: Exception) { null }
+
+    /** The same, from the file's bytes (a save picked through the system's picker). */
+    fun readSave(d: ByteArray): Summary? {
         if (d.size < 16) return null
         // u32 0, u32 payload size, then the properties.
         val props = readProps(Reader(d, d.size, 8), d.size, 0)

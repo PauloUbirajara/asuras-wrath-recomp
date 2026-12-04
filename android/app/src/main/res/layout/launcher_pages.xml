@@ -179,6 +179,27 @@
             android:orientation="vertical"
             android:showDividers="middle"
             android:divider="@drawable/section_gap" />
+        <!-- A save from elsewhere (LauncherActivity importSave). -->
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:orientation="vertical">
+            <TextView style="@style/Text.Paper.Heading"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/save_import_title" />
+            <TextView style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/save_import_hint" />
+            <Button android:id="@+id/save_import" style="@style/Widget.Paper.Button"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/save_import" />
+            <TextView android:id="@+id/save_import_in_game" style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/save_import_in_game"
+                android:visibility="gone" />
+            <LinearLayout android:id="@+id/saves_elsewhere"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical" />
+        </LinearLayout>
     </LinearLayout>
 
     <!-- Game data › Progress: the save's story (GameProgress), as the desktop's Saves › Progress. -->

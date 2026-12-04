@@ -110,6 +110,17 @@
     <string name="save_delete_text">The game starts over from the beginning. This can\'t be undone.</string>
     <string name="save_deleted">Save deleted.</string>
     <string name="save_delete_failed">Could not delete the save.</string>
+    <string name="save_import_title">Missing your save?</string>
+    <string name="save_import_hint">Bring one from another device, an older version\'s folder or Xenia: pick the folder that has it (any folder above SAVEDATA.DAT). The save in use is kept in save_backups.</string>
+    <string name="save_import">Import a save…</string>
+    <string name="save_elsewhere">Found elsewhere</string>
+    <string name="save_use">Use this save</string>
+    <string name="save_import_in_game">Close the game first: it would save over the imported one.</string>
+    <string name="save_imported">Save imported.</string>
+    <string name="save_imported_backup">Save imported. The previous one is in %1$s</string>
+    <string name="save_import_none">No save of this game there.</string>
+    <string name="save_import_same">That is already the save in use.</string>
+    <string name="save_import_failed">Could not import the save: %1$s</string>
 
     <!-- Game data › Logs -->
     <string name="logs_hint">Each time the game starts it writes a .game.log here. Tap a log to read it or share it (for bug reports).</string>
@@ -226,7 +237,6 @@
 
     <!-- Achievements; Game data › Info and › Progress -->
     <string name="achievements_summary" translatable="false">%1$d / %2$d</string>
-    <string name="section_info">Info</string>
     <string name="page_achievements">Achievements</string>
     <string name="filter_all">All</string>
     <string name="filter_unlocked">Unlocked</string>

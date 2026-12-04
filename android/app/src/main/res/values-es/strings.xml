@@ -91,6 +91,17 @@
     <string name="save_delete_text">El juego empieza desde el principio. No se puede deshacer.</string>
     <string name="save_deleted">Partida borrada.</string>
     <string name="save_delete_failed">No se pudo borrar la partida.</string>
+    <string name="save_import_title">¿Falta tu partida?</string>
+    <string name="save_import_hint">Tráela de otro dispositivo, de la carpeta de una versión anterior o de Xenia: elige la carpeta que la contiene (cualquier carpeta por encima de SAVEDATA.DAT). La partida actual se guarda en save_backups.</string>
+    <string name="save_import">Importar una partida…</string>
+    <string name="save_elsewhere">Encontrada en otro sitio</string>
+    <string name="save_use">Usar esta partida</string>
+    <string name="save_import_in_game">Cierra antes el juego: sobrescribiría la partida importada.</string>
+    <string name="save_imported">Partida importada.</string>
+    <string name="save_imported_backup">Partida importada. La anterior está en %1$s</string>
+    <string name="save_import_none">No hay ninguna partida de este juego ahí.</string>
+    <string name="save_import_same">Esa ya es la partida en uso.</string>
+    <string name="save_import_failed">No se pudo importar la partida: %1$s</string>
     <string name="logs_hint">Cada vez que se inicia, el juego escribe aquí un .game.log. Toca un registro para leerlo o compartirlo (para informar de errores).</string>
     <string name="logs_none">Aún no hay registros: el juego escribe uno cada vez que se inicia.</string>
     <string name="detailed_logs">Registros detallados</string>
@@ -185,7 +196,6 @@
         <item quantity="one">%1$d registro</item>
         <item quantity="other">%1$d registros</item>
     </plurals>
-    <string name="section_info">Información</string>
     <string name="page_achievements">Logros</string>
     <string name="filter_all">Todos</string>
     <string name="filter_unlocked">Desbloqueados</string>

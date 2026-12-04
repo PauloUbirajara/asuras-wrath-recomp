@@ -12,6 +12,7 @@ import android.hardware.input.InputManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.text.format.DateFormat
 import android.text.format.Formatter
@@ -103,7 +104,7 @@ open class LauncherActivity : AppCompatActivity() {
         FOLDERS(R.id.section_folders, R.string.section_folders),
         DLC(R.id.section_dlc, R.string.section_dlc),
         SHADERS(R.id.section_shaders, R.string.section_shaders),
-        SAVES(R.id.section_saves, R.string.section_info),
+        SAVES(R.id.section_saves, R.string.section_saves),
         REPORT(R.id.section_report, R.string.section_report),
         LOGS(R.id.section_logs, R.string.section_logs),
         TRACES(R.id.section_traces, R.string.section_traces),
@@ -171,6 +172,17 @@ open class LauncherActivity : AppCompatActivity() {
     private val importSettingsFrom = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(::importSettings)
     }
+    private val pickSave = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        uri?.let(::importSaveFrom)
+    }
+
+    /**
+     * Every dialog here: Guide is handled in a dialog too (its own window,
+     * which the activity's dispatchKeyEvent never sees), or Android turns it
+     * into its fallback key (Home on some phones) and leaves the game.
+     */
+    private fun dialog(): MaterialAlertDialogBuilder = MaterialAlertDialogBuilder(this)
+        .setOnKeyListener { _, code, _ -> code == KeyEvent.KEYCODE_BUTTON_MODE }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -210,6 +222,7 @@ open class LauncherActivity : AppCompatActivity() {
         findViewById<Button>(R.id.shaders_import).setOnClickListener {
             pickShaders.launch(arrayOf("*/*"))
         }
+        findViewById<Button>(R.id.save_import).setOnClickListener { pickSave.launch(null) }
         findViewById<Button>(R.id.shaders_build).setOnClickListener {
             if (ShaderBuildService.status.state == ShaderBuildService.State.RUNNING) {
                 ShaderBuildService.stop(this)
@@ -633,7 +646,7 @@ open class LauncherActivity : AppCompatActivity() {
 
     private fun choose(picker: androidx.activity.result.ActivityResultLauncher<Uri?>) {
         if (!StorageAccess.granted(this)) {
-            MaterialAlertDialogBuilder(this)
+            dialog()
                 .setTitle(R.string.access_title)
                 .setMessage(R.string.access_text)
                 .setPositiveButton(R.string.open_settings) { _, _ -> StorageAccess.request(this) }
@@ -869,7 +882,7 @@ open class LauncherActivity : AppCompatActivity() {
                 if (names.isEmpty()) {
                     startDlcInstall(uris, files)
                 } else {
-                    MaterialAlertDialogBuilder(this)
+                    dialog()
                         .setTitle(R.string.dlc_already_title)
                         .setMessage(getString(R.string.dlc_already_text, names.joinToString(", ")))
                         .setPositiveButton(R.string.dlc_extract_again) { _, _ -> startDlcInstall(uris, files) }
@@ -1024,10 +1037,125 @@ open class LauncherActivity : AppCompatActivity() {
             list.addView(card)
         }
         LauncherArt.applyFonts(list)
+        refreshSaveImport()
+    }
+
+    // --- Saves › Missing your save? ----------------------------------------------
+    // As src/ui/save_import.cpp: a save from elsewhere becomes the one in use;
+    // the one there is kept in <Files>/save_backups/<date time>/.
+
+    private fun saveFileIn(files: File) = File(files, "B13EBABEBABEBABE/43430817/00000001/SAVEDATA.DAT/SAVEDATA.DAT")
+
+    private fun refreshSaveImport() {
+        findViewById<Button>(R.id.save_import).isEnabled = !inGame
+        findViewById<TextView>(R.id.save_import_in_game).isVisible = inGame
+        val elsewhere = findViewById<LinearLayout>(R.id.saves_elsewhere)
+        elsewhere.removeAllViews()
+        // The default Files folder, after picking another one.
+        val other = saveFileIn(folders.defaultFiles)
+        if (folders.files(config) == folders.defaultFiles || !other.isFile) return
+        val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        card.addView(labelled(getString(R.string.save_elsewhere), other.absolutePath + "\n" +
+            DateFormat.getDateFormat(this).format(other.lastModified()) + " " +
+            DateFormat.getTimeFormat(this).format(other.lastModified())))
+        card.addView((LayoutInflater.from(this).inflate(R.layout.paper_button, card, false) as Button).apply {
+            text = getString(R.string.save_use)
+            isEnabled = !inGame
+            setOnClickListener { Thread { importSave(other.readBytes()) }.start() }
+        })
+        elsewhere.addView(card)
+        LauncherArt.applyFonts(elsewhere)
+    }
+
+    private fun importSaveFrom(tree: Uri) {
+        Thread {
+            val bytes = try {
+                findSaveInTree(tree)?.let { uri -> contentResolver.openInputStream(uri)?.use { it.readBytes() } }
+            } catch (e: Exception) {
+                null
+            }
+            if (bytes == null) {
+                runOnUiThread { toast(getString(R.string.save_import_none)) }
+            } else {
+                importSave(bytes)
+            }
+        }.start()
+    }
+
+    /** The newest SAVEDATA.DAT that reads as a save, up to 5 folders down the picked one. */
+    private fun findSaveInTree(tree: Uri): Uri? {
+        val columns = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE, DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+            DocumentsContract.Document.COLUMN_SIZE,
+        )
+        var best: Uri? = null
+        var bestTime = Long.MIN_VALUE
+        var budget = 5000  // a whole drive: stop looking
+        fun walk(id: String, depth: Int) {
+            val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, id)
+            contentResolver.query(children, columns, null, null, null)?.use { c ->
+                while (budget-- > 0 && c.moveToNext()) {
+                    val child = c.getString(0) ?: continue
+                    val name = c.getString(1) ?: ""
+                    if (c.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR) {
+                        if (depth > 0 && !name.startsWith(".") && name !in listOf("cache", "logs", "traces", "0000000000000000")) {
+                            walk(child, depth - 1)
+                        }
+                    } else if (name.equals("SAVEDATA.DAT", ignoreCase = true) && c.getLong(4) < (16L shl 20)) {
+                        val time = c.getLong(3)
+                        val uri = DocumentsContract.buildDocumentUriUsingTree(tree, child)
+                        if ((best == null || time > bestTime) &&
+                            contentResolver.openInputStream(uri)?.use { GameProgress.readSave(it.readBytes()) } != null
+                        ) {
+                            best = uri
+                            bestTime = time
+                        }
+                    }
+                }
+            }
+        }
+        walk(DocumentsContract.getTreeDocumentId(tree), 5)
+        return best
+    }
+
+    /** On a worker thread: `bytes` (checked to be a save) become the save in use. */
+    private fun importSave(bytes: ByteArray) {
+        val result = try {
+            val target = saveFileIn(folders.files(config))
+            val folder = target.parentFile!!
+            when {
+                GameProgress.readSave(bytes) == null -> getString(R.string.save_import_none)
+                target.isFile && target.readBytes().contentEquals(bytes) -> getString(R.string.save_import_same)
+                else -> {
+                    var backup: File? = null
+                    if (folder.exists()) {
+                        val stamp = java.text.SimpleDateFormat("yyyy-MM-dd_HHmmss", java.util.Locale.US).format(java.util.Date())
+                        val keep = File(folders.files(config), "save_backups/$stamp")
+                        keep.mkdirs()
+                        if (!folder.renameTo(File(keep, "SAVEDATA.DAT"))) throw IllegalStateException("move failed")
+                        backup = keep
+                    }
+                    folder.mkdirs()
+                    val temp = File(folder, "SAVEDATA.DAT.tmp")
+                    temp.writeBytes(bytes)
+                    if (!temp.renameTo(target)) throw IllegalStateException("rename failed")
+                    if (backup == null) getString(R.string.save_imported)
+                    else getString(R.string.save_imported_backup, backup.absolutePath)
+                }
+            }
+        } catch (e: Exception) {
+            getString(R.string.save_import_failed, e.message ?: "")
+        }
+        runOnUiThread {
+            if (isFinishing || isDestroyed) return@runOnUiThread
+            toast(result)
+            refreshSaves()
+        }
     }
 
     private fun deleteSave(save: Save) {
-        MaterialAlertDialogBuilder(this)
+        dialog()
             .setTitle(R.string.save_delete_title)
             .setMessage(R.string.save_delete_text)
             .setPositiveButton(R.string.save_delete) { _, _ ->
@@ -1282,7 +1410,7 @@ open class LauncherActivity : AppCompatActivity() {
             setPadding((16 * dp).toInt(), (8 * dp).toInt(), (16 * dp).toInt(), (8 * dp).toInt())
         }
         val scroll = ScrollView(this).apply { addView(view) }
-        MaterialAlertDialogBuilder(this)
+        dialog()
             .setTitle(log.name)
             .setView(scroll)
             .setPositiveButton(R.string.log_share) { _, _ -> shareLog(log) }
@@ -1349,7 +1477,7 @@ open class LauncherActivity : AppCompatActivity() {
         val names = files.map { it.name }
         val checked = BooleanArray(names.size) { names[it] in picked }
         val labels = files.map { "${it.name} · ${Formatter.formatShortFileSize(this, it.length())}" }.toTypedArray()
-        MaterialAlertDialogBuilder(this)
+        dialog()
             .setTitle(title)
             .setMultiChoiceItems(labels, checked) { _, i, on -> checked[i] = on }
             .setPositiveButton(android.R.string.ok) { _, _ ->
@@ -1558,7 +1686,7 @@ open class LauncherActivity : AppCompatActivity() {
         actions += getString(R.string.save_delete) to {
             deleteAll(listOfNotNull(trace, picture.takeIf { it.isFile }), R.string.delete_trace_title) { refreshTraces() }
         }
-        MaterialAlertDialogBuilder(this)
+        dialog()
             .setTitle(trace.name)
             .setItems(actions.map { it.first }.toTypedArray()) { _, i -> actions[i].second() }
             .setNegativeButton(R.string.close, null)
@@ -1570,7 +1698,7 @@ open class LauncherActivity : AppCompatActivity() {
             toast(getString(R.string.nothing_to_delete))
             return
         }
-        MaterialAlertDialogBuilder(this)
+        dialog()
             .setTitle(title)
             .setMessage(resources.getQuantityString(R.plurals.delete_files, files.size, files.size))
             .setPositiveButton(R.string.save_delete) { _, _ ->
@@ -2134,7 +2262,7 @@ open class LauncherActivity : AppCompatActivity() {
             driverLabel(d) + (if (d.author.isNotEmpty()) " · " + d.author else "")
         }
         var picked = installed.indexOfFirst { it.id == current } + 1  // 0: the phone's
-        MaterialAlertDialogBuilder(this)
+        dialog()
             .setTitle(R.string.gpu_driver)
             .setSingleChoiceItems(labels.toTypedArray(), picked) { _, which -> picked = which }
             .setPositiveButton(R.string.gpu_driver_use) { _, _ ->
@@ -2411,7 +2539,7 @@ open class LauncherActivity : AppCompatActivity() {
     }
 
     private fun confirm(title: Int, text: String, yes: Int, action: () -> Unit) {
-        MaterialAlertDialogBuilder(this)
+        dialog()
             .setTitle(title)
             .setMessage(text)
             .setPositiveButton(yes) { _, _ -> action() }
@@ -2444,7 +2572,7 @@ open class LauncherActivity : AppCompatActivity() {
             finish()
             return
         }
-        MaterialAlertDialogBuilder(this)
+        dialog()
             .setTitle(R.string.restart_title)
             .setMessage(getString(R.string.restart_needed) + "\n\n" + getString(R.string.progress_lost))
             .setPositiveButton(R.string.restart) { _, _ -> restartGame() }
@@ -2501,7 +2629,7 @@ open class LauncherActivity : AppCompatActivity() {
         // built in game): build it first, then the game starts by itself.
         val state = shaderState(folders.shaderCache(config)).first
         if (state != ShaderState.READY) {
-            MaterialAlertDialogBuilder(this)
+            dialog()
                 .setMessage(R.string.shaders_needed_build)
                 .setPositiveButton(R.string.build_and_play) { _, _ ->
                     playAfterBuild = true

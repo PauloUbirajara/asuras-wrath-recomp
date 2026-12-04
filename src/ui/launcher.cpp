@@ -1,6 +1,7 @@
 #include "launcher.h"
 #include "beside_launcher.h"
 #include "report_bundle.h"
+#include "save_import.h"
 
 #include <cctype>
 #include <cstdarg>
@@ -1624,6 +1625,13 @@ bool LauncherDialog::GameProcess::Poll(bool* failed) {
 
 void LauncherDialog::UseDroppedPath(const std::filesystem::path& path) {
   std::error_code ec;
+  // A save: its file, or any folder while Game data > Saves shows.
+  if ((page_ == Page::kSaves && saves_tab_shown_ == kSavesInfo &&
+       !std::filesystem::is_regular_file(path / "default.xex", ec)) ||
+      (std::filesystem::is_regular_file(path, ec) && !FindSaveFile(path).empty())) {
+    ImportSaveFrom(path);
+    return;
+  }
   page_ = Page::kSaves;
   saves_tab_request_ = kSavesFolders;
   if (path.filename() == "default.xex") {
@@ -1735,6 +1743,10 @@ void LauncherDialog::OnKeyDown(rex::ui::KeyEvent& e) {
 }
 
 void LauncherDialog::LimitFrameRate(ImGuiIO& io) {
+  // Over the game the window paints at the game's rate anyway, and a sleep
+  // here would hold back the game's frames too (the FPS counter, which
+  // counts the game's own frames, wouldn't show it).
+  if (OverGame()) return;
   using clock = std::chrono::steady_clock;
   const auto now = clock::now();
   bool active = io.MouseDelta.x != 0 || io.MouseDelta.y != 0 || io.MouseWheel != 0 ||
@@ -3587,7 +3599,8 @@ void LauncherDialog::Pick(PickFor what) {
     case PickFor::kShaderCache:
     case PickFor::kDlcPackage:
     case PickFor::kDlcFolder:
-    case PickFor::kSettingsImport: break;  // the dialog's own default
+    case PickFor::kSettingsImport:
+    case PickFor::kSaveImport: break;  // the dialog's own default
     case PickFor::kSettingsExport:
       if (const char* docs = SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS)) {
         request->start = (std::filesystem::path(docs) / "asura_wrath_settings.cfg").string();
@@ -3663,6 +3676,7 @@ void LauncherDialog::ApplyPicked() {
     case PickFor::kShaderCache: ImportShaderCache(path); break;
     case PickFor::kSettingsExport: ExportSettings(path); break;
     case PickFor::kSettingsImport: ImportSettings(path); break;
+    case PickFor::kSaveImport: ImportSaveFrom(path); break;
     case PickFor::kDlcPackage:
     case PickFor::kDlcFolder:
       if (!InstallDlc(path)) {
@@ -4795,6 +4809,45 @@ void LauncherDialog::ScanSaves() {
     ec.clear();
     if (!profile.saves.empty()) profiles_.push_back(std::move(profile));
   }
+  // Saves elsewhere: the default Files folder (after picking another, or an
+  // older version's), and next to the launcher.
+  other_saves_.clear();
+  const auto in_use = SaveFileIn(platform::FilesDir());
+  for (const auto& dir : {platform::DefaultFilesDir(), ScanBesideLauncher(platform::LauncherDir()).files}) {
+    if (dir.empty()) continue;
+    const auto file = FindSaveFile(dir);
+    if (file.empty() || std::filesystem::equivalent(file, in_use, ec)) continue;
+    if (std::find(other_saves_.begin(), other_saves_.end(), file) == other_saves_.end()) {
+      other_saves_.push_back(file);
+    }
+  }
+}
+
+bool LauncherDialog::CanImportSave() {
+  if (!game_.Running() && !OverGame()) return true;
+  save_message_ = T("Close the game first: it would save over the imported one.");
+  return false;
+}
+
+void LauncherDialog::ImportSaveFrom(const std::filesystem::path& where) {
+  page_ = Page::kSaves;
+  saves_tab_request_ = kSavesInfo;
+  if (!CanImportSave()) return;
+  const auto file = FindSaveFile(where);
+  if (file.empty()) {
+    save_message_ = T("No save of this game there: ") + where.string();
+    return;
+  }
+  std::filesystem::path backup;
+  const std::string error = ImportSave(file, platform::FilesDir(), &backup);
+  if (!error.empty()) {
+    save_message_ = error;
+  } else {
+    REXLOG_INFO("launcher: imported the save {} (previous one: {})", file.string(), backup.string());
+    save_message_ = backup.empty() ? std::string(T("Save imported."))
+                                   : T("Save imported. The previous one is in ") + backup.string();
+  }
+  saves_scanned_ = false;
 }
 
 // Game data > Shaders: the shader cache (build, update, where it is).
@@ -5840,10 +5893,41 @@ void LauncherDialog::DrawSaves(float scale) {
         saves_tab_request_ == index ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None;
     if (!ImGui::BeginTabItem(name, nullptr, flags)) return false;
     if (saves_tab_request_ == index) saves_tab_request_ = -1;
+    saves_tab_shown_ = index;
     ImGui::Spacing();
     return true;
   };
-  // Info: the save itself (when, size, folder, open/delete).
+  // Saves: the save itself (when, size, folder, open/delete), and one
+  // brought in from elsewhere.
+  auto import_section = [&] {
+    SubHeading(HeadingFont(), T("Missing your save?"), scale);
+    ImGui::PushTextWrapPos(0);
+    HintText("%s", T("Bring one from another computer, an older version's folder or Xenia: pick "
+                     "the folder that has it, or drop the folder or its SAVEDATA.DAT here. The "
+                     "save in use is kept in save_backups."));
+    ImGui::PopTextWrapPos();
+    const bool can = !game_.Running() && !OverGame();
+    ImGui::BeginDisabled(!can);
+    ImGui::SetCursorPosX(label_w);
+    if (ImGui::Button(T("Import a save..."))) Pick(PickFor::kSaveImport);
+    for (const auto& file : other_saves_) {
+      ImGui::PushID(file.string().c_str());
+      label(T("Found elsewhere"));
+      ImGui::PushTextWrapPos(0);
+      std::error_code ec;
+      ImGui::TextUnformatted(
+          (file.string() + "  (" + FormatTime(std::filesystem::last_write_time(file, ec)) + ")").c_str());
+      ImGui::PopTextWrapPos();
+      ImGui::SetCursorPosX(label_w);
+      if (ImGui::Button(T("Use this save"))) ImportSaveFrom(file);
+      ImGui::PopID();
+    }
+    ImGui::EndDisabled();
+    if (!can) {
+      ImGui::SetCursorPosX(label_w);
+      HintText("%s", T("Close the game first: it would save over the imported one."));
+    }
+  };
   auto info = [&] {
   ImGui::PushTextWrapPos(0);
   HintText("%s", T("The game keeps one save with all your progress and loads it by "
@@ -5858,6 +5942,7 @@ void LauncherDialog::DrawSaves(float scale) {
     ImGui::TextUnformatted(platform::FilesDir().string().c_str());
     ImGui::SetCursorPosX(label_w);
     if (ImGui::Button(T("Open the folder"))) open_folder(platform::FilesDir());
+    import_section();
     return;
   }
 
@@ -5917,6 +6002,7 @@ void LauncherDialog::DrawSaves(float scale) {
       ImGui::PopID();
     }
   }
+  import_section();
   };
   // Where the game is and where its files go.
   if (tab(T("Folders"), kSavesFolders)) {
@@ -5939,7 +6025,7 @@ void LauncherDialog::DrawSaves(float scale) {
     ImGui::EndChild();
     ImGui::EndTabItem();
   }
-  if (tab(T("Info"), kSavesInfo)) {
+  if (tab(T("Saves"), kSavesInfo)) {
     // The contents scroll under the tab bar, which stays put.
     if (ImGui::BeginChild("##tab_body")) info();
     ImGui::EndChild();

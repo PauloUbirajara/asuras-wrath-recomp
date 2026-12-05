@@ -26,6 +26,14 @@ size_t ReplaceGameFiles(rex::Runtime* runtime, const char* device,
                         const std::filesystem::path& host_folder, const std::string& game_folder,
                         const std::vector<std::string>& names);
 
+// Puts each file in `host_folder` in place of the file of the same name in
+// the VFS folder `vfs_folder` (a full path, "\\Device\\Content\\1\\DLC\\..."),
+// whatever device it is on: the new entry belongs to that folder's device
+// (a host path device) and opens our file. For folders mounted while the
+// game runs (downloadable content). Returns how many were replaced.
+size_t ReplaceFilesInFolder(rex::Runtime* runtime, const std::string& vfs_folder,
+                            const std::filesystem::path& host_folder);
+
 // The game reads its packages by the sizes in BCGame\Xbox360TOC.txt, and an
 // async read past the listed size never completes (the game stalls while
 // loading). Call after all ReplaceGameFiles: if a copy's size differs from

@@ -115,6 +115,8 @@
     <string name="log_files">ログファイルを保存</string>
     <string name="log_files_hint">オフ: ディスクには何も書き込まないため、不具合の報告にログが付きません。次回の起動から適用されます。</string>
     <string name="log_share">共有</string>
+    <string name="log_part_end">%2$s のうち最後の %1$s。共有するとファイル全体が送られます。</string>
+    <string name="log_part_start">%2$s のうち最初の %1$s。共有するとファイル全体が送られます。</string>
     <string name="pad_connected">コントローラー: %1$s</string>
     <string name="pad_none">コントローラーが見つかりません。接続するとここで確認できます。</string>
     <string name="pad_none_short">コントローラーが見つかりません</string>
@@ -143,11 +145,13 @@
     <string name="texture_resolution_hint">低くするとゲームのテクスチャを小さいサイズで読み込みます。ぼやけますが、1段階ごとにメモリは4分の1になり、メモリ不足のスマートフォンで役立ちます。自動ではフルから始め、テクスチャがメモリに収まらない間は下げます。次にゲームを起動したときに反映されます。</string>
     <string name="aspect">ワイド画面の表示</string>
     <string name="aspect_screen">この画面は %1$s:1、ゲームは 16:9（1.78:1）です。</string>
-    <string name="aspect_fit">16:9 のまま表示（黒い余白あり）</string>
-    <string name="aspect_fill">画面に合わせて上下を切り取る</string>
+    <string name="aspect_fit">高さに合わせる: 画像全体を表示（左右に黒い余白）</string>
+    <string name="aspect_fill">幅に合わせる: 画面いっぱいに表示（上下を切り取る）</string>
+    <string name="aspect_fit_tall">幅に合わせる: 画像全体を表示（上下に黒い余白）</string>
+    <string name="aspect_fill_tall">高さに合わせる: 画面いっぱいに表示（左右を切り取る）</string>
     <string name="aspect_stretch">画面いっぱいに引き伸ばす（ゆがみあり）</string>
-    <string name="aspect_fit_short">16:9 のまま</string>
-    <string name="aspect_fill_short">切り取り</string>
+    <string name="aspect_fit_height">高さに合わせる</string>
+    <string name="aspect_fit_width">幅に合わせる</string>
     <string name="aspect_stretch_short">引き伸ばし</string>
     <string name="aspect_hint">16:9 でない画面（多くのスマートフォンは 19.5:9 や 20:9）で、ゲームの 16:9 の映像を残りの部分にどう合わせるかを選びます。</string>
     <string name="screen_padding">画面の余白</string>
@@ -433,7 +437,7 @@
     </string-array>
     <string name="page_report">問題を報告</string>
     <string name="section_report">報告</string>
-    <string name="report_hint">バグ報告に必要なものを共有用の .zip にまとめます。何をしたか、何が起きたかと一緒に、プロジェクトのページの報告に添付してください。</string>
+    <string name="report_hint">バグ報告に必要なものを共有用の .zip にまとめます。\n1. 画面がおかしい場合は、先にトレースを取ります: その場面でゲーム中に 戻る › トレース (または下の「次のフレームを記録」をタップしてゲームに戻る)。\n2. 下で含めるものを選び、「報告を作成」をタップします。\n3. .zip を共有し、何をしたか、何が起きたかと一緒に、プロジェクトのページの報告に添付してください。</string>
     <string name="report_system">この端末</string>
     <string name="report_system_hint">バージョン、システム、グラフィック</string>
     <string name="report_settings">設定</string>

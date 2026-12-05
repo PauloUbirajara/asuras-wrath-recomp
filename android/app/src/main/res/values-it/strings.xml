@@ -115,6 +115,8 @@
     <string name="log_files">Scrivi i file di log</string>
     <string name="log_files_hint">Disattivato: non viene scritto nulla nella memoria, quindi le segnalazioni di bug non avranno log. Vale dal prossimo avvio.</string>
     <string name="log_share">Condividi</string>
+    <string name="log_part_end">Gli ultimi %1$s di %2$s. Condividi invia il file intero.</string>
+    <string name="log_part_start">I primi %1$s di %2$s. Condividi invia il file intero.</string>
     <string name="pad_connected">Controller: %1$s</string>
     <string name="pad_none">Nessun controller trovato. Collegane uno per provarlo qui.</string>
     <string name="pad_none_short">Nessun controller trovato</string>
@@ -143,11 +145,13 @@
     <string name="texture_resolution_hint">Più bassa carica le texture del gioco a dimensione ridotta: più sfocate, ma ogni passo usa un quarto della memoria, il che aiuta i telefoni che la esauriscono. Automatica parte a dimensione piena e la riduce finché le texture non entrano in memoria. Vale dal prossimo avvio del gioco.</string>
     <string name="aspect">Schermi larghi</string>
     <string name="aspect_screen">Questo schermo è %1$s:1; il gioco è 16:9 (1,78:1).</string>
-    <string name="aspect_fit">Adatta: 16:9 con bande nere</string>
-    <string name="aspect_fill">Riempi: taglia sopra e sotto</string>
+    <string name="aspect_fit">Adatta all\'altezza: l\'immagine intera, con bande nere ai lati</string>
+    <string name="aspect_fill">Adatta alla larghezza: riempie lo schermo, tagliando sopra e sotto</string>
+    <string name="aspect_fit_tall">Adatta alla larghezza: l\'immagine intera, con bande nere sopra e sotto</string>
+    <string name="aspect_fill_tall">Adatta all\'altezza: riempie lo schermo, tagliando i lati</string>
     <string name="aspect_stretch">Allarga: tutto lo schermo, deformato</string>
-    <string name="aspect_fit_short">Adatta</string>
-    <string name="aspect_fill_short">Riempi</string>
+    <string name="aspect_fit_height">Adatta all\'altezza</string>
+    <string name="aspect_fit_width">Adatta alla larghezza</string>
     <string name="aspect_stretch_short">Allarga</string>
     <string name="aspect_hint">Sugli schermi non 16:9, come la maggior parte dei telefoni (19,5:9, 20:9), come l\'immagine 16:9 del gioco riempie il resto.</string>
     <string name="screen_padding">Margine dello schermo</string>
@@ -436,7 +440,7 @@
     </string-array>
     <string name="page_report">Segnala un problema</string>
     <string name="section_report">Segnalazione</string>
-    <string name="report_hint">Raccoglie ciò che serve a una segnalazione in un .zip da condividere: allegalo alla tua segnalazione sulla pagina del progetto, con cosa hai fatto e cosa è andato storto.</string>
+    <string name="report_hint">Raccoglie ciò che serve a una segnalazione in un .zip da condividere.\n1. L\'immagine è sbagliata? Prima fai una traccia: in quel momento del gioco, Indietro › Traccia (oppure tocca Traccia il prossimo fotogramma qui sotto e riprendi).\n2. Scegli cosa includere qui sotto, poi tocca Crea la segnalazione.\n3. Condividi il .zip e allegalo alla tua segnalazione sulla pagina del progetto, con cosa hai fatto e cosa è andato storto.</string>
     <string name="report_system">Questo dispositivo</string>
     <string name="report_system_hint">Versione, sistema, grafica</string>
     <string name="report_settings">Impostazioni</string>

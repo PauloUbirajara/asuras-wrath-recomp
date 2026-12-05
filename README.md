@@ -217,6 +217,8 @@ The launcher opens first:
 
 **Play** starts the game; **Esc** in game opens the launcher over it. Keys (rebindable): F3 trace a frame, F7 achievements, `` ` `` console.
 
+To report a bug: if the picture looks wrong, trace that moment (F3, or Back › Trace on Android), then *Report an issue > Make the report* and attach the `.zip` to your issue with what you did and what went wrong.
+
 *Settings > Graphics* changes the game's own Unreal Engine settings (next start): Low / Medium / High (= Xbox 360) / Ultra where the game has more, and effects that can be turned off.
 
 ### Android (experimental)

@@ -115,6 +115,8 @@
     <string name="log_files">Écrire les journaux</string>
     <string name="log_files_hint">Désactivé : rien n\'est écrit sur le stockage, les rapports de bug n\'auront donc pas de journal. S\'applique au prochain démarrage.</string>
     <string name="log_share">Partager</string>
+    <string name="log_part_end">Les derniers %1$s sur %2$s. Partager envoie le fichier entier.</string>
+    <string name="log_part_start">Les premiers %1$s sur %2$s. Partager envoie le fichier entier.</string>
     <string name="pad_connected">Manette : %1$s</string>
     <string name="pad_none">Aucune manette trouvée. Branchez-en une pour la tester ici.</string>
     <string name="pad_none_short">Aucune manette trouvée</string>
@@ -143,11 +145,13 @@
     <string name="texture_resolution_hint">Plus bas charge les textures du jeu en plus petit : plus floues, mais chaque cran divise la mémoire par quatre, ce qui aide les téléphones qui en manquent. Automatique commence en pleine taille et la baisse tant que les textures ne tiennent pas en mémoire. S\'applique au prochain lancement du jeu.</string>
     <string name="aspect">Écrans larges</string>
     <string name="aspect_screen">Cet écran est en %1$s:1 ; le jeu est en 16:9 (1,78:1).</string>
-    <string name="aspect_fit">Ajuster : 16:9 avec bandes noires</string>
-    <string name="aspect_fill">Remplir : rogner le haut et le bas</string>
+    <string name="aspect_fit">Ajuster en hauteur : l\'image entière, avec des bandes noires sur les côtés</string>
+    <string name="aspect_fill">Ajuster en largeur : remplit l\'écran, en rognant le haut et le bas</string>
+    <string name="aspect_fit_tall">Ajuster en largeur : l\'image entière, avec des bandes noires en haut et en bas</string>
+    <string name="aspect_fill_tall">Ajuster en hauteur : remplit l\'écran, en rognant les côtés</string>
     <string name="aspect_stretch">Étirer : tout l\'écran, déformé</string>
-    <string name="aspect_fit_short">Ajuster</string>
-    <string name="aspect_fill_short">Remplir</string>
+    <string name="aspect_fit_height">Ajuster en hauteur</string>
+    <string name="aspect_fit_width">Ajuster en largeur</string>
     <string name="aspect_stretch_short">Étirer</string>
     <string name="aspect_hint">Sur les écrans qui ne sont pas en 16:9, comme la plupart des téléphones (19,5:9, 20:9), comment l\'image 16:9 du jeu remplit le reste.</string>
     <string name="screen_padding">Marge de l’écran</string>
@@ -436,7 +440,7 @@
     </string-array>
     <string name="page_report">Signaler un problème</string>
     <string name="section_report">Rapport</string>
-    <string name="report_hint">Rassemble ce dont un rapport de bug a besoin dans un .zip à partager : joignez-le à votre rapport sur la page du projet, avec ce que vous avez fait et ce qui n\'a pas marché.</string>
+    <string name="report_hint">Rassemble ce dont un rapport de bug a besoin dans un .zip à partager.\n1. L\'image est incorrecte ? Faites d\'abord une trace : à ce moment du jeu, Retour › Tracer (ou touchez Tracer l\'image suivante ci-dessous, puis reprenez).\n2. Choisissez ce qui va dedans ci-dessous, puis touchez Créer le rapport.\n3. Partagez le .zip et joignez-le à votre rapport sur la page du projet, avec ce que vous avez fait et ce qui n\'a pas marché.</string>
     <string name="report_system">Cet appareil</string>
     <string name="report_system_hint">Version, système, graphismes</string>
     <string name="report_settings">Paramètres</string>

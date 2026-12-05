@@ -52,8 +52,9 @@ The first build also cross-builds DXC, the shader compiler `mantra_shadergen` us
 - **Button remap:** Controls › Controller: tap a button's row, then press the controller button that should act as it.
 - **Touch controls:** shown over the game, hidden while a controller is connected (Controls › Touch controls). Hide, between Back and Start at the top, hides the others until tapped again. Controls › Touch layout › Edit layout opens them full screen: drag one to move it, the slider sets its size.
 - **Graphics:** Settings › Graphics has the same quality choices as the desktop (texture, filtering, model, draw distance and shadow quality) and the effects that can be turned off. Lower ones help on slower phones; they apply at the next game start.
+- **Report an issue:** for a wrong picture, trace it first (in game: Back › Trace); then Report an issue › Make the report puts the device details, settings, logs, traces and optionally the save into one `.zip` to share.
 - **GPU driver:** Snapdragon phones can load a custom Vulkan driver .zip (Settings › GPU driver, through libadrenotools).
-- **Language:** Settings › System › Language sets the game's, the achievements' and the launcher's language, as on the desktop, including the *Português (Brasil) - joao13* fan translation. Its files come with the APK and are unpacked to `files/assets/translations/` on the first start after an install or update.
+- **Language:** Settings › System › Language sets the game's, the achievements' and the launcher's language, as on the desktop, including the *Português (Brasil) - joao13* and *Русский - void2012* fan translations. Their files come with the APK and are unpacked to `files/assets/translations/` on the first start after an install or update.
 
 ## Back button
 

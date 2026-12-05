@@ -135,6 +135,8 @@
     <string name="log_files">Gravar arquivos de log</string>
     <string name="log_files_hint">Desligado: nada é gravado no armazenamento, então os relatos de bug ficam sem log. Vale a partir da próxima inicialização.</string>
     <string name="log_share">Compartilhar</string>
+    <string name="log_part_end">Os últimos %1$s de %2$s. Compartilhar envia o arquivo inteiro.</string>
+    <string name="log_part_start">Os primeiros %1$s de %2$s. Compartilhar envia o arquivo inteiro.</string>
 
     <!-- Controls -->
     <string name="pad_connected">Controle: %1$s</string>
@@ -170,11 +172,13 @@
     <string name="texture_resolution_hint">Menor carrega as texturas do jogo num tamanho menor: mais borradas, mas cada passo usa um quarto da memória, o que ajuda celulares que ficam sem ela. Automática começa no tamanho cheio e reduz enquanto as texturas não cabem na memória. Vale na próxima vez que o jogo iniciar.</string>
     <string name="aspect">Telas largas</string>
     <string name="aspect_screen">Esta tela é %1$s:1; o jogo é 16:9 (1,78:1).</string>
-    <string name="aspect_fit">Ajustar: 16:9 com barras pretas</string>
-    <string name="aspect_fill">Preencher: cortar em cima e embaixo</string>
+    <string name="aspect_fit">Ajustar à altura: a imagem inteira, com barras pretas nas laterais</string>
+    <string name="aspect_fill">Ajustar à largura: preenche a tela, cortando em cima e embaixo</string>
+    <string name="aspect_fit_tall">Ajustar à largura: a imagem inteira, com barras pretas em cima e embaixo</string>
+    <string name="aspect_fill_tall">Ajustar à altura: preenche a tela, cortando as laterais</string>
     <string name="aspect_stretch">Esticar: preencher a tela, com distorção</string>
-    <string name="aspect_fit_short">Ajustar</string>
-    <string name="aspect_fill_short">Preencher</string>
+    <string name="aspect_fit_height">Ajustar à altura</string>
+    <string name="aspect_fit_width">Ajustar à largura</string>
     <string name="aspect_stretch_short">Esticar</string>
     <string name="aspect_hint">Em telas que não são 16:9, como a maioria dos celulares (19,5:9, 20:9), como a imagem 16:9 do jogo preenche o resto.</string>
     <string name="screen_padding">Margem da tela</string>
@@ -475,7 +479,7 @@
     </string-array>
     <string name="page_report">Relatar um problema</string>
     <string name="section_report">Relato</string>
-    <string name="report_hint">Junta o que um relato de bug precisa em um .zip para compartilhar: anexe-o ao seu relato na página do projeto, com o que você fez e o que deu errado.</string>
+    <string name="report_hint">Junta o que um relato de bug precisa em um .zip para compartilhar.\n1. A imagem está errada? Registre um quadro antes: nesse momento do jogo, Voltar › Registrar (ou toque em Registrar o próximo quadro abaixo e volte ao jogo).\n2. Escolha o que vai no relato abaixo e toque em Criar o relato.\n3. Compartilhe o .zip e anexe-o ao seu relato na página do projeto, com o que você fez e o que deu errado.</string>
     <string name="report_system">Este aparelho</string>
     <string name="report_system_hint">Versão, sistema, gráficos</string>
     <string name="report_settings">Configurações</string>

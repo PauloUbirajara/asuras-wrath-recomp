@@ -26,6 +26,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import android.widget.Button
+import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.RadioButton
@@ -431,7 +432,7 @@ open class LauncherActivity : AppCompatActivity() {
     }
 
     private fun row(title: String, summary: String?, enabled: Boolean = true, summaryView: ((TextView) -> Unit)? = null,
-                    onClick: (() -> Unit)?): View {
+                    share: (() -> Unit)? = null, onClick: (() -> Unit)?): View {
         val dp = resources.displayMetrics.density
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -456,6 +457,14 @@ open class LauncherActivity : AppCompatActivity() {
             })
         }
         row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        if (share != null) {
+            row.addView(ImageButton(this).apply {
+                setImageResource(R.drawable.ic_share)
+                contentDescription = getString(R.string.log_share)
+                background = ContextCompat.getDrawable(context, R.drawable.row_background)
+                setOnClickListener { share() }
+            }, LinearLayout.LayoutParams((48 * dp).toInt(), (48 * dp).toInt()))
+        }
         if (onClick != null) {
             row.addView(TextView(this).apply {
                 text = "›"
@@ -514,7 +523,7 @@ open class LauncherActivity : AppCompatActivity() {
         }
         Section.SYSTEM -> languageName()
         Section.DISPLAY -> getString(R.string.summary_display, config.int("render_scale", 100),
-            getString(aspectNames.getValue(config["aspect"] ?: "fit")))
+            getString(aspectName(config["aspect"] ?: "fit")))
         Section.GRAPHICS -> graphicsSummary()
         Section.GPU -> currentDriverLabel()
         Section.BACKUP -> getString(R.string.summary_backup)
@@ -1481,40 +1490,69 @@ open class LauncherActivity : AppCompatActivity() {
         for (log in logs) {
             val when_ = DateFormat.getDateFormat(this).format(log.lastModified()) + " " +
                 DateFormat.getTimeFormat(this).format(log.lastModified())
-            list.addView(row(log.name, "${Formatter.formatShortFileSize(this, log.length())} · $when_") { showLog(log) })
+            list.addView(row(log.name, "${Formatter.formatShortFileSize(this, log.length())} · $when_",
+                share = { shareLog(log) }) { showLog(log) })
         }
         LauncherArt.applyFonts(list)
     }
 
-    /** The log's end (its last 256 KB) in a dialog; Share sends the whole file. */
-    private fun showLog(log: File) {
-        val text = try {
-            RandomAccessFile(log, "r").use { f ->
-                val start = maxOf(0L, f.length() - 256 * 1024)
-                f.seek(start)
-                val bytes = ByteArray((f.length() - start).toInt())
-                f.readFully(bytes)
-                String(bytes, Charsets.UTF_8).let { if (start > 0) "…\n" + it.substringAfter('\n') else it }
+    /**
+     * Part of a text file in a dialog: a long TextView stutters, so only its
+     * last 48 KB (a log: the end is what matters) or first 48 KB (a trace),
+     * read off the UI thread. Share sends the whole file (share()).
+     */
+    private fun showLog(log: File, fromStart: Boolean = false, share: () -> Unit = { shareLog(log) }) {
+        val limit = 48 * 1024L
+        Thread {
+            var length = 0L
+            val text = try {
+                RandomAccessFile(log, "r").use { f ->
+                    length = f.length()
+                    val start = if (fromStart) 0L else maxOf(0L, length - limit)
+                    f.seek(start)
+                    val bytes = ByteArray(minOf(limit, length - start).toInt())
+                    f.readFully(bytes)
+                    val s = String(bytes, Charsets.UTF_8)
+                    when {
+                        length <= limit -> s
+                        fromStart -> s.substringBeforeLast('\n') + "\n…"
+                        else -> "…\n" + s.substringAfter('\n')
+                    }
+                }
+            } catch (e: Exception) {
+                e.message ?: e.toString()
             }
-        } catch (e: Exception) {
-            e.message ?: e.toString()
-        }
-        val dp = resources.displayMetrics.density
-        val view = TextView(this).apply {
-            this.text = text
-            typeface = Typeface.MONOSPACE
-            textSize = 11f
-            setTextIsSelectable(true)
-            setPadding((16 * dp).toInt(), (8 * dp).toInt(), (16 * dp).toInt(), (8 * dp).toInt())
-        }
-        val scroll = ScrollView(this).apply { addView(view) }
-        dialog()
-            .setTitle(log.name)
-            .setView(scroll)
-            .setPositiveButton(R.string.log_share) { _, _ -> shareLog(log) }
-            .setNegativeButton(R.string.close, null)
-            .show()
-        scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                val dp = resources.displayMetrics.density
+                val pad = (16 * dp).toInt()
+                val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                if (length > limit) {
+                    val part = Formatter.formatShortFileSize(this, limit)
+                    val whole = Formatter.formatShortFileSize(this, length)
+                    content.addView(TextView(this).apply {
+                        setTextAppearance(R.style.Text_Paper_Hint)
+                        this.text = getString(if (fromStart) R.string.log_part_start else R.string.log_part_end, part, whole)
+                        setPadding(pad, (8 * dp).toInt(), pad, 0)
+                    })
+                }
+                content.addView(TextView(this).apply {
+                    this.text = text
+                    typeface = Typeface.MONOSPACE
+                    textSize = 11f
+                    setTextIsSelectable(true)
+                    setPadding(pad, (8 * dp).toInt(), pad, (8 * dp).toInt())
+                })
+                val scroll = ScrollView(this).apply { addView(content) }
+                dialog()
+                    .setTitle(log.name)
+                    .setView(scroll)
+                    .setPositiveButton(R.string.log_share) { _, _ -> share() }
+                    .setNegativeButton(R.string.close, null)
+                    .show()
+                if (!fromStart) scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+            }
+        }.start()
     }
 
     private fun shareLog(log: File) {
@@ -1769,18 +1807,16 @@ open class LauncherActivity : AppCompatActivity() {
             val details = listOfNotNull(getString(R.string.trace_frame, frame),
                 Formatter.formatShortFileSize(this, trace.length()),
                 getString(R.string.picture).takeIf { picture.isFile }).joinToString(" · ")
-            list.addView(row(when_, details) { showTrace(trace, picture) })
+            list.addView(row(when_, details, share = { shareTrace(trace, picture) }) { showTrace(trace, picture) })
         }
         LauncherArt.applyFonts(list)
     }
 
     private fun showTrace(trace: File, picture: File) {
         val actions = ArrayList<Pair<String, () -> Unit>>()
-        actions += getString(R.string.trace_read) to { showLog(trace) }
+        actions += getString(R.string.trace_read) to { showLog(trace, fromStart = true) { shareTrace(trace, picture) } }
         if (picture.isFile) actions += getString(R.string.picture) to { viewFile(picture, "image/png") }
-        actions += getString(R.string.log_share) to {
-            shareFiles(listOfNotNull(trace, picture.takeIf { it.isFile }), trace.name)
-        }
+        actions += getString(R.string.log_share) to { shareTrace(trace, picture) }
         actions += getString(R.string.save_delete) to {
             deleteAll(listOfNotNull(trace, picture.takeIf { it.isFile }), R.string.delete_trace_title) { refreshTraces() }
         }
@@ -1790,6 +1826,10 @@ open class LauncherActivity : AppCompatActivity() {
             .setNegativeButton(R.string.close, null)
             .show()
     }
+
+    /** A trace and, if it has one, its picture. */
+    private fun shareTrace(trace: File, picture: File) =
+        shareFiles(listOfNotNull(trace, picture.takeIf { it.isFile }), trace.name)
 
     private fun deleteAll(files: List<File>, title: Int, done: () -> Unit) {
         if (files.isEmpty()) {
@@ -2114,8 +2154,34 @@ open class LauncherActivity : AppCompatActivity() {
 
     // --- Settings --------------------------------------------------------------
 
-    private val aspectNames = mapOf("fit" to R.string.aspect_fit_short, "fill" to R.string.aspect_fill_short,
-        "stretch" to R.string.aspect_stretch_short)
+    /**
+     * This screen's width / height (landscape). Wider than the game's 16:9
+     * (most phones): Fit fills the height (bars on the sides) and Fill the
+     * width (crops the top and bottom); narrower (tablets): the other way.
+     */
+    private fun screenRatio(): Float {
+        // maximumWindowMetrics is Android 11+ (minSdk 29: Android 10 throws).
+        val (sw, sh) = if (Build.VERSION.SDK_INT >= 30) {
+            windowManager.maximumWindowMetrics.bounds.let { it.width() to it.height() }
+        } else {
+            val m = android.util.DisplayMetrics()
+            @Suppress("DEPRECATION")
+            windowManager.defaultDisplay.getRealMetrics(m)
+            m.widthPixels to m.heightPixels
+        }
+        return maxOf(sw, sh).toFloat() / maxOf(1, minOf(sw, sh))
+    }
+
+    private fun screenIsWide() = screenRatio() >= 16f / 9f
+
+    private fun aspectName(key: String): Int {
+        val wide = screenIsWide()
+        return when (key) {
+            "fill" -> if (wide) R.string.aspect_fit_width else R.string.aspect_fit_height
+            "stretch" -> R.string.aspect_stretch_short
+            else -> if (wide) R.string.aspect_fit_height else R.string.aspect_fit_width
+        }
+    }
 
     private fun languageName() = config.int("language", 1).let { id ->
         languages.firstOrNull { it.first == id }?.second?.first ?: "English"
@@ -2299,20 +2365,20 @@ open class LauncherActivity : AppCompatActivity() {
                 }
             }
         }
-        // This screen's shape, for Wide screens.
-        // maximumWindowMetrics is Android 11+ (minSdk 29: Android 10 throws).
-        val (sw, sh) = if (Build.VERSION.SDK_INT >= 30) {
-            windowManager.maximumWindowMetrics.bounds.let { it.width() to it.height() }
-        } else {
-            val m = android.util.DisplayMetrics()
-            @Suppress("DEPRECATION")
-            windowManager.defaultDisplay.getRealMetrics(m)
-            m.widthPixels to m.heightPixels
-        }
-        val w = maxOf(sw, sh)
-        val h = minOf(sw, sh)
+        // This screen's shape, for Wide screens: the names and tooltips follow it.
+        val ratio = screenRatio()
         findViewById<TextView>(R.id.aspect_screen).text =
-            getString(R.string.aspect_screen, String.format(Locale.ROOT, "%.2f", w.toFloat() / h))
+            getString(R.string.aspect_screen, String.format(Locale.ROOT, "%.2f", ratio))
+        val wide = ratio >= 16f / 9f
+        findViewById<RadioButton>(R.id.aspect_fit).setText(aspectName("fit"))
+        findViewById<RadioButton>(R.id.aspect_fill).setText(aspectName("fill"))
+        for ((id, text) in listOf(R.id.aspect_fit_info to (if (wide) R.string.aspect_fit else R.string.aspect_fit_tall),
+                                  R.id.aspect_fill_info to (if (wide) R.string.aspect_fill else R.string.aspect_fill_tall))) {
+            findViewById<View>(id).apply {
+                contentDescription = getString(text)
+                TooltipCompat.setTooltipText(this, contentDescription)
+            }
+        }
     }
 
     // Switch -> launcher.cfg key, and the native launcher's default.

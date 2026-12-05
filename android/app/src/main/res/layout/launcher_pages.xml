@@ -804,7 +804,7 @@
                     android:gravity="center_vertical" android:orientation="horizontal">
                     <RadioButton android:id="@+id/aspect_fit" style="@style/Widget.Paper.Radio"
                         android:layout_width="0dp" android:layout_weight="1"
-                        android:text="@string/aspect_fit_short" />
+                        android:text="@string/aspect_fit_height" />
                     <ImageView android:id="@+id/aspect_fit_info"
                         android:layout_width="44dp" android:layout_height="44dp" android:padding="10dp"
                         android:src="@drawable/ic_info"
@@ -815,7 +815,7 @@
                     android:gravity="center_vertical" android:orientation="horizontal">
                     <RadioButton android:id="@+id/aspect_fill" style="@style/Widget.Paper.Radio"
                         android:layout_width="0dp" android:layout_weight="1"
-                        android:text="@string/aspect_fill_short" />
+                        android:text="@string/aspect_fit_width" />
                     <ImageView android:id="@+id/aspect_fill_info"
                         android:layout_width="44dp" android:layout_height="44dp" android:padding="10dp"
                         android:src="@drawable/ic_info"
@@ -1026,16 +1026,13 @@
         style="@style/Section">
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="vertical">
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:orientation="horizontal">
-                <Button android:id="@+id/backup_export" style="@style/Widget.Paper.Button"
-                    android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:layout_marginEnd="8dp"
-                    android:text="@string/backup_export" />
-                <Button android:id="@+id/backup_import" style="@style/Widget.Paper.Button"
-                    android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="@string/backup_import" />
-            </LinearLayout>
+            <!-- One above the other: side by side, longer labels (PT-BR) wrap. -->
+            <Button android:id="@+id/backup_export" style="@style/Widget.Paper.Button"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/backup_export" />
+            <Button android:id="@+id/backup_import" style="@style/Widget.Paper.Button"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/backup_import" />
             <TextView style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:text="@string/backup_hint" />

@@ -136,6 +136,8 @@
     <string name="log_files">Write log files</string>
     <string name="log_files_hint">Off: nothing is written to disk, so bug reports have no log. Applies from the next start.</string>
     <string name="log_share">Share</string>
+    <string name="log_part_end">The last %1$s of %2$s. Share sends the whole file.</string>
+    <string name="log_part_start">The first %1$s of %2$s. Share sends the whole file.</string>
 
     <!-- Controls -->
     <string name="pad_connected">Controller: %1$s</string>
@@ -175,11 +177,13 @@
     <string name="texture_resolution_hint">Lower loads the game\'s textures at a smaller size: blurrier, but each step uses a quarter of the memory, which helps phones that run out of it. Automatic starts at full and lowers it while the textures don\'t fit in memory. Takes effect the next time the game starts.</string>
     <string name="aspect">Wide screens</string>
     <string name="aspect_screen">This screen is %1$s:1; the game is 16:9 (1.78:1).</string>
-    <string name="aspect_fit">Fit: 16:9 with black bars</string>
-    <string name="aspect_fill">Fill: crop the top and bottom</string>
+    <string name="aspect_fit">Fit height: the whole picture, with black bars on the sides</string>
+    <string name="aspect_fill">Fit width: fills the screen, cropping the top and bottom</string>
+    <string name="aspect_fit_tall">Fit width: the whole picture, with black bars at the top and bottom</string>
+    <string name="aspect_fill_tall">Fit height: fills the screen, cropping the sides</string>
     <string name="aspect_stretch">Stretch: fill the screen, distorted</string>
-    <string name="aspect_fit_short">Fit</string>
-    <string name="aspect_fill_short">Fill</string>
+    <string name="aspect_fit_height">Fit height</string>
+    <string name="aspect_fit_width">Fit width</string>
     <string name="aspect_stretch_short">Stretch</string>
     <string name="aspect_hint">On screens that aren\'t 16:9, as most phones (19.5:9, 20:9), how the game\'s 16:9 picture fills the rest.</string>
     <string name="screen_padding">Screen padding</string>
@@ -479,7 +483,7 @@
     </string-array>
     <string name="page_report">Report an issue</string>
     <string name="section_report">Report</string>
-    <string name="report_hint">Puts what a bug report needs into one .zip to share: attach it to your report on the project\'s page, with what you did and what went wrong.</string>
+    <string name="report_hint">Puts what a bug report needs into one .zip to share.\n1. Picture looks wrong? Take a trace first: at that moment in game, Back › Trace (or tap Trace the next frame below, then resume).\n2. Choose what goes in below, then tap Make the report.\n3. Share the .zip and attach it to your report on the project\'s page, with what you did and what went wrong.</string>
     <string name="report_system">This device</string>
     <string name="report_system_hint">Version, system, graphics</string>
     <string name="report_settings">Settings</string>

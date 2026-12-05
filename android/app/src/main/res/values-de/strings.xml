@@ -115,6 +115,8 @@
     <string name="log_files">Log-Dateien schreiben</string>
     <string name="log_files_hint">Aus: Es wird nichts gespeichert, Fehlerberichte haben dann kein Log. Gilt ab dem nächsten Start.</string>
     <string name="log_share">Teilen</string>
+    <string name="log_part_end">Die letzten %1$s von %2$s. Teilen sendet die ganze Datei.</string>
+    <string name="log_part_start">Die ersten %1$s von %2$s. Teilen sendet die ganze Datei.</string>
     <string name="pad_connected">Controller: %1$s</string>
     <string name="pad_none">Kein Controller gefunden. Schließe einen an, um ihn hier zu testen.</string>
     <string name="pad_none_short">Kein Controller gefunden</string>
@@ -143,11 +145,13 @@
     <string name="texture_resolution_hint">Niedriger lädt die Texturen des Spiels in kleinerer Größe: unschärfer, aber jede Stufe braucht nur ein Viertel des Speichers, was Handys hilft, denen er ausgeht. Automatisch beginnt mit voller Größe und senkt sie, solange die Texturen nicht in den Speicher passen. Gilt ab dem nächsten Spielstart.</string>
     <string name="aspect">Breitbild</string>
     <string name="aspect_screen">Dieser Bildschirm ist %1$s:1; das Spiel ist 16:9 (1,78:1).</string>
-    <string name="aspect_fit">Anpassen: 16:9 mit schwarzen Balken</string>
-    <string name="aspect_fill">Füllen: oben und unten beschneiden</string>
+    <string name="aspect_fit">An Höhe anpassen: das ganze Bild, mit schwarzen Balken an den Seiten</string>
+    <string name="aspect_fill">An Breite anpassen: füllt den Bildschirm, oben und unten beschnitten</string>
+    <string name="aspect_fit_tall">An Breite anpassen: das ganze Bild, mit schwarzen Balken oben und unten</string>
+    <string name="aspect_fill_tall">An Höhe anpassen: füllt den Bildschirm, an den Seiten beschnitten</string>
     <string name="aspect_stretch">Strecken: ganzer Bildschirm, verzerrt</string>
-    <string name="aspect_fit_short">Anpassen</string>
-    <string name="aspect_fill_short">Füllen</string>
+    <string name="aspect_fit_height">An Höhe anpassen</string>
+    <string name="aspect_fit_width">An Breite anpassen</string>
     <string name="aspect_stretch_short">Strecken</string>
     <string name="aspect_hint">Auf Bildschirmen, die nicht 16:9 sind, wie die meisten Handys (19,5:9, 20:9): wie das 16:9-Bild des Spiels den Rest füllt.</string>
     <string name="screen_padding">Bildschirmrand</string>
@@ -436,7 +440,7 @@
     </string-array>
     <string name="page_report">Problem melden</string>
     <string name="section_report">Bericht</string>
-    <string name="report_hint">Packt alles, was ein Fehlerbericht braucht, in eine .zip zum Teilen: Hänge sie an deinen Bericht auf der Projektseite an, mit dem, was du getan hast und was schiefging.</string>
+    <string name="report_hint">Packt alles, was ein Fehlerbericht braucht, in eine .zip zum Teilen.\n1. Bild sieht falsch aus? Zuerst einen Trace machen: in diesem Moment im Spiel Zurück › Trace (oder unten Nächsten Frame tracen tippen und weiterspielen).\n2. Unten auswählen, was hinein soll, dann Bericht erstellen tippen.\n3. Die .zip teilen und an deinen Bericht auf der Projektseite anhängen, mit dem, was du getan hast und was schiefging.</string>
     <string name="report_system">Dieses Gerät</string>
     <string name="report_system_hint">Version, System, Grafik</string>
     <string name="report_settings">Einstellungen</string>

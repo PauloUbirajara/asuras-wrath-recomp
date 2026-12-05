@@ -115,6 +115,8 @@
     <string name="log_files">Guardar registros</string>
     <string name="log_files_hint">Desactivado: no se escribe nada en el almacenamiento, así que los informes de errores no tendrán registro. Se aplica en el próximo inicio.</string>
     <string name="log_share">Compartir</string>
+    <string name="log_part_end">Los últimos %1$s de %2$s. Compartir envía el archivo completo.</string>
+    <string name="log_part_start">Los primeros %1$s de %2$s. Compartir envía el archivo completo.</string>
     <string name="pad_connected">Mando: %1$s</string>
     <string name="pad_none">No se encontró ningún mando. Conecta uno para probarlo aquí.</string>
     <string name="pad_none_short">No se encontró ningún mando</string>
@@ -143,11 +145,13 @@
     <string name="texture_resolution_hint">Más bajo carga las texturas del juego a menor tamaño: más borrosas, pero cada paso usa una cuarta parte de la memoria, lo que ayuda a los móviles que se quedan sin ella. Automática empieza a tamaño completo y lo baja mientras las texturas no caben en memoria. Se aplica la próxima vez que se inicie el juego.</string>
     <string name="aspect">Pantallas anchas</string>
     <string name="aspect_screen">Esta pantalla es %1$s:1; el juego es 16:9 (1,78:1).</string>
-    <string name="aspect_fit">Ajustar: 16:9 con bandas negras</string>
-    <string name="aspect_fill">Rellenar: recortar arriba y abajo</string>
+    <string name="aspect_fit">Ajustar al alto: la imagen entera, con bandas negras a los lados</string>
+    <string name="aspect_fill">Ajustar al ancho: llena la pantalla, recortando arriba y abajo</string>
+    <string name="aspect_fit_tall">Ajustar al ancho: la imagen entera, con bandas negras arriba y abajo</string>
+    <string name="aspect_fill_tall">Ajustar al alto: llena la pantalla, recortando los lados</string>
     <string name="aspect_stretch">Estirar: toda la pantalla, deformado</string>
-    <string name="aspect_fit_short">Ajustar</string>
-    <string name="aspect_fill_short">Rellenar</string>
+    <string name="aspect_fit_height">Ajustar al alto</string>
+    <string name="aspect_fit_width">Ajustar al ancho</string>
     <string name="aspect_stretch_short">Estirar</string>
     <string name="aspect_hint">En pantallas que no son 16:9, como la mayoría de los teléfonos (19,5:9, 20:9), cómo llena el resto la imagen 16:9 del juego.</string>
     <string name="screen_padding">Margen de pantalla</string>
@@ -436,7 +440,7 @@
     </string-array>
     <string name="page_report">Informar de un problema</string>
     <string name="section_report">Informe</string>
-    <string name="report_hint">Reúne lo que necesita un informe de errores en un .zip para compartir: adjúntalo a tu informe en la página del proyecto, con lo que hiciste y lo que salió mal.</string>
+    <string name="report_hint">Reúne lo que necesita un informe de errores en un .zip para compartir.\n1. ¿La imagen se ve mal? Primero haz una traza: en ese momento del juego, Atrás › Trazar (o toca Trazar el siguiente fotograma abajo y vuelve al juego).\n2. Elige qué incluir abajo y toca Crear el informe.\n3. Comparte el .zip y adjúntalo a tu informe en la página del proyecto, con lo que hiciste y lo que salió mal.</string>
     <string name="report_system">Este dispositivo</string>
     <string name="report_system_hint">Versión, sistema, gráficos</string>
     <string name="report_settings">Ajustes</string>

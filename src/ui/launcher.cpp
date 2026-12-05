@@ -4697,9 +4697,34 @@ void LauncherDialog::DrawSettings(float scale) {
 
   label(T("Wide screens"));
   ImGui::SetNextItemWidth(360 * scale);
-  const std::string fill = std::string(T("Fill: crop the top and bottom")) + " *";
-  const char* aspect_labels[] = {T("Fit: 16:9 with black bars"), fill.c_str(),
-                                 T("Stretch: fill the screen, distorted")};
+  // Named by the game's screen shape (the monitor in borderless fullscreen,
+  // else the chosen resolution): wider than 16:9, Fit fills the height (bars
+  // on the sides) and Fill the width (crops the top and bottom); narrower
+  // (16:10, 4:3), the other way.
+  bool wide = true;
+  {
+    int w = settings_.window_width > 0 ? settings_.window_width : 1280;
+    int h = settings_.window_height > 0 ? settings_.window_height : 720;
+    if (settings_.fullscreen && !settings_.exclusive) {
+      int count = 0;
+      SDL_DisplayID* displays = SDL_GetDisplays(&count);
+      const SDL_DisplayID display = settings_.monitor > 0 && settings_.monitor <= count
+                                        ? displays[settings_.monitor - 1]
+                                        : SDL_GetPrimaryDisplay();
+      SDL_free(displays);
+      if (const SDL_DisplayMode* mode = SDL_GetDesktopDisplayMode(display)) {
+        w = mode->w;
+        h = mode->h;
+      }
+    }
+    wide = w * 9 >= h * 16;
+  }
+  const std::string fill =
+      std::string(wide ? T("Fit width: fills the screen, cropping the top and bottom")
+                       : T("Fit height: fills the screen, cropping the sides")) + " *";
+  const char* aspect_labels[] = {wide ? T("Fit height: the whole picture, with black bars on the sides")
+                                      : T("Fit width: the whole picture, with black bars at the top and bottom"),
+                                 fill.c_str(), T("Stretch: fill the screen, distorted")};
   int aspect = int(settings_.aspect);
   ImGui::BeginDisabled(SetElsewhere("present_letterbox"));
   if (ImGui::Combo("##aspect", &aspect, aspect_labels, IM_ARRAYSIZE(aspect_labels))) {

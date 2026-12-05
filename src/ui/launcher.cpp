@@ -36,6 +36,7 @@
 #include <rex/ui/window.h>
 
 #include <SDL3/SDL.h>
+#include <imgui_internal.h>
 
 #if defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
@@ -1774,7 +1775,10 @@ void LauncherDialog::FeedGamepadNav(ImGuiIO& io) {
   io.AddKeyEvent(ImGuiKey_GamepadDpadRight, down(SDL_GAMEPAD_BUTTON_DPAD_RIGHT));
   io.AddKeyEvent(ImGuiKey_GamepadFaceDown, down(SDL_GAMEPAD_BUTTON_SOUTH));
   io.AddKeyEvent(ImGuiKey_GamepadFaceRight, down(SDL_GAMEPAD_BUTTON_EAST));
-  io.AddKeyEvent(ImGuiKey_GamepadFaceLeft, down(SDL_GAMEPAD_BUTTON_WEST));
+  // X (Square) isn't given to ImGui: held, it opens ImGui's window switcher
+  // (ImGuiKey_NavGamepadMenu), and the launcher has no use for its menu layer.
+  io.AddKeyEvent(ImGuiKey_GamepadFaceLeft, false);
+  ImGui::GetCurrentContext()->ConfigNavWindowingWithGamepad = false;
   io.AddKeyEvent(ImGuiKey_GamepadFaceUp, down(SDL_GAMEPAD_BUTTON_NORTH));
   constexpr float kDead = 0.35f;
   auto stick = [&](float v) { return v > kDead ? (v - kDead) / (1 - kDead) : 0.0f; };
@@ -1785,13 +1789,15 @@ void LauncherDialog::FeedGamepadNav(ImGuiIO& io) {
   const uint32_t pressed = buttons & ~nav_held_;
   nav_held_ = buttons;
   if (pressed) last_input_ = std::chrono::steady_clock::now();
-  // A page just entered with LB / RB: its first or last tab.
+  // A page just entered with LT / RT: its first tab.
   if (enter_tab_edge_ && page_tabs_of_ == page_) {
-    if (!page_tabs_.empty()) NavTab(enter_tab_edge_ > 0 ? page_tabs_.front() : page_tabs_.back());
+    if (!page_tabs_.empty()) NavTab(page_tabs_.front());
     enter_tab_edge_ = 0;
   }
-  // LB / RB: the previous / next tab, then page (as the sidebar lists them);
-  // LT / RT: the previous / next page.
+  // LB / RB: the previous / next tab of this page, stopping at its first and
+  // last; LT / RT: the previous / next page (as the sidebar lists them),
+  // stopping at the first and last too. Either puts the cursor on the new
+  // tab's or page's first item (focus_panel_).
   constexpr Page kPages[] = {Page::kSaves, Page::kControls, Page::kAchievements,
                              Page::kSettings, Page::kReport, Page::kAbout};
   const int pages = int(std::size(kPages));
@@ -1799,18 +1805,26 @@ void LauncherDialog::FeedGamepadNav(ImGuiIO& io) {
                        ((pressed >> SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) & 1);
   const int page_step = ((pressed >> kNavRightTrigger) & 1) - ((pressed >> kNavLeftTrigger) & 1);
   if ((tab_step || page_step) && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId)) {
-    const auto shown = std::find(page_tabs_.begin(), page_tabs_.end(), page_tab_shown_);
-    const int at_tab = shown == page_tabs_.end() ? -1 : int(shown - page_tabs_.begin());
-    const int next_tab = at_tab + tab_step;
-    if (tab_step && page_tabs_of_ == page_ && at_tab >= 0 && next_tab >= 0 &&
-        next_tab < int(page_tabs_.size())) {
-      NavTab(page_tabs_[next_tab]);
-    } else {
-      const int step = tab_step ? tab_step : page_step;
+    if (tab_step && page_tabs_of_ == page_) {
+      const auto shown = std::find(page_tabs_.begin(), page_tabs_.end(), page_tab_shown_);
+      if (shown != page_tabs_.end()) {
+        const int at_tab = int(shown - page_tabs_.begin());
+        const int next_tab = std::clamp(at_tab + tab_step, 0, int(page_tabs_.size()) - 1);
+        if (next_tab != at_tab) {
+          NavTab(page_tabs_[next_tab]);
+          focus_panel_ = true;
+        }
+      }
+    }
+    if (page_step) {
       int at = 0;
       while (at < pages && kPages[at] != page_) ++at;
-      SelectPage(kPages[(at + step + pages) % pages]);
-      enter_tab_edge_ = tab_step ? tab_step : 1;
+      const int next = std::clamp(at + page_step, 0, pages - 1);
+      if (next != at) {
+        SelectPage(kPages[next]);
+        enter_tab_edge_ = 1;
+        focus_panel_ = true;
+      }
     }
   }
   // B (or Start) with nothing for ImGui to close: the launcher's Back (in
@@ -1828,6 +1842,21 @@ void LauncherDialog::NavTab(int id) {
     case Page::kControls: controls_tab_request_ = id; break;
     default: break;
   }
+}
+
+// With focus_panel_ set: the cursor goes to the first item drawn after this
+// (SetKeyboardFocusHere without activating it: a text field isn't opened for
+// typing, and the cursor shows).
+void LauncherDialog::FocusPanelHere() {
+  if (!focus_panel_) return;
+  focus_panel_ = false;
+  ImGui::SetNavWindow(ImGui::GetCurrentContext()->CurrentWindow);
+  ImGui::NavMoveRequestSubmit(ImGuiDir_None, ImGuiDir_Down,
+                              ImGuiNavMoveFlags_IsTabbing | ImGuiNavMoveFlags_FocusApi,
+                              ImGuiScrollFlags_KeepVisibleEdgeX | ImGuiScrollFlags_KeepVisibleEdgeY);
+  ImGuiContext& g = *ImGui::GetCurrentContext();
+  g.NavTabbingDir = 1;
+  g.NavTabbingCounter = 1;
 }
 
 void LauncherDialog::Back() {
@@ -2286,7 +2315,11 @@ void LauncherDialog::DrawSidebar(const ImVec2& pos, const ImVec2& size, float sc
     ImGui::PushID(item.label);
     const bool clicked = SidebarButton(T(item.label), page_ == item.page, size.x, button_h);
     ImGui::PopID();
-    if (clicked) SelectPage(item.page);
+    if (clicked) {
+      SelectPage(item.page);
+      // Chosen with the controller or keyboard: the cursor goes into the page.
+      if (ImGui::GetCurrentContext()->NavCursorVisible) focus_panel_ = true;
+    }
     y += button_h + gap;
   }
   ImGui::PopStyleColor();
@@ -2641,6 +2674,10 @@ float LauncherDialog::DrawPanel(const ImVec2& pos, const ImVec2& size, float sca
     page_tabs_.clear();
     page_tab_shown_ = -1;
     page_tabs_of_ = page_;
+    // Pages without tabs take the cursor at once; the others in their tab.
+    if (page_ != Page::kControls && page_ != Page::kSaves && page_ != Page::kSettings) {
+      FocusPanelHere();
+    }
     switch (page_) {
       case Page::kControls: DrawControls(scale); break;
       case Page::kAchievements: DrawAchievements(scale); break;
@@ -2876,6 +2913,7 @@ void LauncherDialog::DrawControls(float scale) {
       if (controls_tab_ == 2) capture_flag_.clear();
       if (controls_tab_ != tab) pad_capture_ = -1;
       controls_tab_ = tab;
+      if (controls_tab_request_ < 0 || controls_tab_request_ == tab) FocusPanelHere();
       ImGui::Spacing();
       // The contents scroll under the tab bar, which stays put.
       if (ImGui::BeginChild("##tab_body", ImVec2(0, 0), ImGuiChildFlags_NavFlattened)) DrawController(scale, /*test=*/tab == 0);
@@ -2887,6 +2925,7 @@ void LauncherDialog::DrawControls(float scale) {
                             controls_tab_request_ == 2 ? ImGuiTabItemFlags_SetSelected : 0)) {
       if (controls_tab_ != 2) pad_capture_ = -1;
       controls_tab_ = 2;
+      if (controls_tab_request_ < 0 || controls_tab_request_ == 2) FocusPanelHere();
       ImGui::Spacing();
       if (ImGui::BeginChild("##tab_body", ImVec2(0, 0), ImGuiChildFlags_NavFlattened)) DrawKeyboard(scale);
       ImGui::EndChild();
@@ -4473,6 +4512,7 @@ void LauncherDialog::DrawSettings(float scale) {
     page_tabs_.push_back(index);
     if (!ImGui::BeginTabItem(name, nullptr, flags)) return false;
     page_tab_shown_ = index;
+    if (settings_tab_request_ < 0 || settings_tab_request_ == index) FocusPanelHere();
     if (settings_tab_request_ == index) settings_tab_request_ = -1;
     ImGui::Spacing();
     // The contents scroll under the tab bar, which stays put.
@@ -6129,6 +6169,7 @@ void LauncherDialog::DrawSaves(float scale) {
     page_tabs_.push_back(index);
     if (!ImGui::BeginTabItem(name, nullptr, flags)) return false;
     page_tab_shown_ = index;
+    if (saves_tab_request_ < 0 || saves_tab_request_ == index) FocusPanelHere();
     if (saves_tab_request_ == index) saves_tab_request_ = -1;
     saves_tab_shown_ = index;
     ImGui::Spacing();

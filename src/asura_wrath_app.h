@@ -310,8 +310,12 @@ class AsuraWrathApp : public rex::ReXApp {
     UseUnpackedPackages();  // first: the replacements below win over these
     asura::game::ApplyTranslation(runtime(), launcher_settings_.language);
     if (launcher_settings_.skip_intro) asura::game::SkipIntroMovies(runtime());
-    asura::game::ApplyGraphicsEffects(runtime(), launcher_settings_.graphics,
-                                      launcher_settings_.language);
+    // The game's own stick dead zones (0.3 / 0.2) become the launcher's, so
+    // a small push moves Asura and the camera (graphics_effects.h).
+    asura::game::GraphicsOptions game_options = launcher_settings_.graphics;
+    game_options.stick_deadzone[0] = float(std::clamp(launcher_settings_.deadzone_left, 0.0, 0.9));
+    game_options.stick_deadzone[1] = float(std::clamp(launcher_settings_.deadzone_right, 0.0, 0.9));
+    asura::game::ApplyGraphicsEffects(runtime(), game_options, launcher_settings_.language);
     asura::game::ApplyButtonPrompts(runtime(), launcher_settings_.button_prompts);
     asura::game::FixGameToc(runtime());  // after all the replacements
     UseProfileAchievements();

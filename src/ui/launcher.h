@@ -572,7 +572,9 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   std::vector<int> page_tabs_;
   int page_tab_shown_ = -1;
   Page page_tabs_of_ = Page::kSaves;
-  int enter_tab_edge_ = 0;  // +1: open the page's first tab, -1: its last
+  int enter_tab_edge_ = 0;  // a page entered with LT / RT: open its first tab
+  bool focus_panel_ = false;  // the cursor goes to the shown page's (tab's) first item
+  void FocusPanelHere();
   void NavTab(int id);      // asks the current page's tab bar for tab `id`
   // Controls > Test / Setup read every button: B held this long leaves them.
   std::chrono::steady_clock::time_point nav_back_since_{};

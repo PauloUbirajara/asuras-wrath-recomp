@@ -369,7 +369,6 @@
     <string name="touch_off">Desligados</string>
     <string name="touch_status_pad">Um controle está conectado.</string>
     <string name="touch_status_none">Nenhum controle conectado.</string>
-    <string name="touch_size">Tamanho</string>
     <string name="touch_opacity">Opacidade</string>
     <string name="touch_hide_with_pad">Escondê-los enquanto um controle estiver conectado</string>
     <string name="section_setup">Configuração do controle</string>
@@ -400,7 +399,7 @@
     <string name="remap_reset">Restaurar o remapeamento</string>
     <string name="remap_listening">%1$s: pressione o botão do controle a usar (%2$d s)</string>
     <string name="section_touch_layout">Layout de toque</string>
-    <string name="touch_layout_text">Onde fica cada controle de toque e qual o tamanho dele: mova-os com o dedo em uma tela cheia como a do jogo e redimensione o que escolher.</string>
+    <string name="touch_layout_text">Onde fica cada controle de toque, o tamanho e a opacidade dele: mova-os com o dedo em uma tela cheia como a do jogo e ajuste o tamanho e a opacidade do que escolher.</string>
     <string name="touch_layout_edit">Editar layout</string>
     <string name="touch_layout_reset">Restaurar</string>
     <string name="touch_layout_done">Pronto</string>

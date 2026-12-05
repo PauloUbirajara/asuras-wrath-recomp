@@ -338,7 +338,6 @@
     <string name="touch_off">Выкл.</string>
     <string name="touch_status_pad">Контроллер подключён.</string>
     <string name="touch_status_none">Контроллер не подключён.</string>
-    <string name="touch_size">Размер</string>
     <string name="touch_opacity">Непрозрачность</string>
     <string name="touch_hide_with_pad">Скрывать, пока подключён контроллер</string>
     <string name="section_setup">Настройка контроллера</string>
@@ -370,7 +369,7 @@
     <string name="remap_reset">Сбросить переназначение</string>
     <string name="remap_listening">%1$s: нажмите нужную кнопку контроллера (%2$d с)</string>
     <string name="section_touch_layout">Раскладка сенсорного управления</string>
-    <string name="touch_layout_text">Где находится каждый сенсорный элемент и какого он размера: перемещайте их пальцем на полноэкранной картинке, как в игре, и меняйте размер выбранного.</string>
+    <string name="touch_layout_text">Где находится каждый сенсорный элемент, какого он размера и насколько прозрачен: перемещайте их пальцем на полноэкранной картинке, как в игре, и настраивайте размер и непрозрачность выбранного.</string>
     <string name="touch_layout_edit">Изменить раскладку</string>
     <string name="touch_layout_reset">Сбросить</string>
     <string name="touch_layout_done">Готово</string>

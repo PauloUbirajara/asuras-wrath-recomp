@@ -332,7 +332,6 @@
     <string name="touch_off">Aus</string>
     <string name="touch_status_pad">Ein Controller ist verbunden.</string>
     <string name="touch_status_none">Kein Controller verbunden.</string>
-    <string name="touch_size">Größe</string>
     <string name="touch_opacity">Deckkraft</string>
     <string name="touch_hide_with_pad">Ausblenden, solange ein Controller verbunden ist</string>
     <string name="section_setup">Controller einrichten</string>
@@ -362,7 +361,7 @@
     <string name="remap_reset">Belegung zurücksetzen</string>
     <string name="remap_listening">%1$s: Drücke die Controllertaste dafür (%2$d s)</string>
     <string name="section_touch_layout">Touch-Anordnung</string>
-    <string name="touch_layout_text">Wo jede Touch-Steuerung sitzt und wie groß sie ist: Verschiebe sie mit dem Finger auf einem Vollbild wie im Spiel und ändere die Größe der gewählten.</string>
+    <string name="touch_layout_text">Wo jede Touch-Steuerung sitzt, wie groß und wie deckend sie ist: Verschiebe sie mit dem Finger auf einem Vollbild wie im Spiel und stelle Größe und Deckkraft der gewählten ein.</string>
     <string name="touch_layout_edit">Anordnung bearbeiten</string>
     <string name="touch_layout_reset">Zurücksetzen</string>
     <string name="touch_layout_done">Fertig</string>

@@ -332,7 +332,6 @@
     <string name="touch_off">Disattivati</string>
     <string name="touch_status_pad">Un controller è collegato.</string>
     <string name="touch_status_none">Nessun controller collegato.</string>
-    <string name="touch_size">Dimensione</string>
     <string name="touch_opacity">Opacità</string>
     <string name="touch_hide_with_pad">Nascondili quando è collegato un controller</string>
     <string name="section_setup">Configura il controller</string>
@@ -362,7 +361,7 @@
     <string name="remap_reset">Ripristina i tasti</string>
     <string name="remap_listening">%1$s: premi il tasto del controller da usare (%2$d s)</string>
     <string name="section_touch_layout">Disposizione touch</string>
-    <string name="touch_layout_text">Dove si trova ogni comando touch e quanto è grande: spostali col dito su uno schermo intero come quello del gioco e ridimensiona quello scelto.</string>
+    <string name="touch_layout_text">Dove si trova ogni comando touch, quanto è grande e la sua opacità: spostali col dito su uno schermo intero come quello del gioco e regola dimensione e opacità di quello scelto.</string>
     <string name="touch_layout_edit">Modifica disposizione</string>
     <string name="touch_layout_reset">Ripristina</string>
     <string name="touch_layout_done">Fatto</string>

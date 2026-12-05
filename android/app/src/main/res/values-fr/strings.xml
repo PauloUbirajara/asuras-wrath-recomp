@@ -332,7 +332,6 @@
     <string name="touch_off">Désactivées</string>
     <string name="touch_status_pad">Une manette est connectée.</string>
     <string name="touch_status_none">Aucune manette connectée.</string>
-    <string name="touch_size">Taille</string>
     <string name="touch_opacity">Opacité</string>
     <string name="touch_hide_with_pad">Les masquer quand une manette est connectée</string>
     <string name="section_setup">Configurer la manette</string>
@@ -362,7 +361,7 @@
     <string name="remap_reset">Rétablir les boutons</string>
     <string name="remap_listening">%1$s : appuyez sur le bouton de la manette à utiliser (%2$d s)</string>
     <string name="section_touch_layout">Disposition tactile</string>
-    <string name="touch_layout_text">La place et la taille de chaque commande tactile : déplacez-les du doigt sur un plein écran comme celui du jeu, et redimensionnez celle choisie.</string>
+    <string name="touch_layout_text">La place, la taille et l\'opacité de chaque commande tactile : déplacez-les du doigt sur un plein écran comme celui du jeu et réglez la taille et l\'opacité de celle choisie.</string>
     <string name="touch_layout_edit">Modifier la disposition</string>
     <string name="touch_layout_reset">Rétablir</string>
     <string name="touch_layout_done">Terminé</string>

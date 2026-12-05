@@ -114,7 +114,6 @@ open class LauncherActivity : AppCompatActivity() {
         CONTROLLER(R.id.section_controller, R.string.section_controller),
         TOUCH(R.id.section_touch, R.string.section_touch),
         SETUP(R.id.section_setup, R.string.section_setup),
-        TOUCH_LAYOUT(R.id.section_touch_layout, R.string.section_touch_layout),
         SYSTEM(R.id.section_system, R.string.section_system),
         DISPLAY(R.id.section_display, R.string.section_display),
         GRAPHICS(R.id.section_graphics, R.string.section_graphics),
@@ -127,7 +126,7 @@ open class LauncherActivity : AppCompatActivity() {
     private enum class Page(val menu: Int, val title: Int, val sections: List<Section>, val view: Int = 0) {
         GAME(R.id.menu_game, R.string.page_game,
             listOf(Section.FOLDERS, Section.DLC, Section.SHADERS, Section.SAVES, Section.PROGRESS)),
-        CONTROLS(R.id.menu_controls, R.string.page_controls, listOf(Section.TEST, Section.CONTROLLER, Section.SETUP, Section.TOUCH, Section.TOUCH_LAYOUT)),
+        CONTROLS(R.id.menu_controls, R.string.page_controls, listOf(Section.TEST, Section.CONTROLLER, Section.SETUP, Section.TOUCH)),
         ACHIEVEMENTS(R.id.menu_achievements, R.string.page_achievements, emptyList(), R.id.page_achievements),
         SETTINGS(R.id.menu_settings, R.string.page_settings, listOf(Section.SYSTEM, Section.DISPLAY, Section.GRAPHICS, Section.ENHANCEMENTS, Section.GPU, Section.BACKUP, Section.ADVANCED)),
         REPORT(R.id.menu_report, R.string.page_report, listOf(Section.REPORT, Section.LOGS, Section.TRACES)),
@@ -517,7 +516,6 @@ open class LauncherActivity : AppCompatActivity() {
             ?: getString(R.string.pad_none_short)
         Section.CONTROLLER -> if (ButtonNames.playStation(config)) "PlayStation 3" else "Xbox 360"
         Section.TOUCH -> touchSummary()
-        Section.TOUCH_LAYOUT -> touchLayoutSummary()
         Section.SETUP -> setups.count().let {
             if (it == 0) getString(R.string.setup_none) else resources.getQuantityString(R.plurals.setup_some, it, it)
         }
@@ -1948,12 +1946,12 @@ open class LauncherActivity : AppCompatActivity() {
             config["menu_back"] = if (R.id.back_twice in ids) "twice" else "once"
             save()
         }
-        // Controls › Touch layout.
+        // Controls › Touch controls › Layout (positions, sizes, opacity).
         findViewById<Button>(R.id.touch_layout_edit).setOnClickListener {
             startActivity(Intent(this, TouchLayoutActivity::class.java))
         }
         findViewById<Button>(R.id.touch_layout_default).setOnClickListener {
-            config.remove("touch_layout")
+            for (key in TouchControlsView.LAYOUT_KEYS) config.remove(key)
             save()
         }
         findViewById<PadTestView>(R.id.pad_test).state = pad
@@ -2148,7 +2146,7 @@ open class LauncherActivity : AppCompatActivity() {
 
     /** The sections L1 / R1 step through: not those that take the controller or the screen. */
     private fun padSections(p: Page) = p.sections.filter {
-        it != Section.TEST && it != Section.SETUP && it != Section.TOUCH_LAYOUT &&
+        it != Section.TEST && it != Section.SETUP &&
             (it != Section.GPU || GpuDrivers.supported) && it.enabled
     }
 
@@ -2251,21 +2249,6 @@ open class LauncherActivity : AppCompatActivity() {
             showFpsCap(cap)
             if (fromUser && !binding) {
                 config["fps_cap"] = cap.toString()
-                save()
-            }
-        }
-        // Controls › Touch controls (TouchControlsView).
-        findViewById<Slider>(R.id.touch_size).addOnChangeListener { _, value, fromUser ->
-            findViewById<TextView>(R.id.touch_size_value).text = getString(R.string.percent_value, value.toInt())
-            if (fromUser && !binding) {
-                config["touch_size"] = value.toInt().toString()
-                save()
-            }
-        }
-        findViewById<Slider>(R.id.touch_opacity).addOnChangeListener { _, value, fromUser ->
-            findViewById<TextView>(R.id.touch_opacity_value).text = getString(R.string.percent_value, value.toInt())
-            if (fromUser && !binding) {
-                config["touch_opacity"] = value.toInt().toString()
                 save()
             }
         }
@@ -2621,7 +2604,8 @@ open class LauncherActivity : AppCompatActivity() {
             }
             findViewById<View>(R.id.fps_corner).isVisible = config.bool("show_fps", false)
             findViewById<TextView>(R.id.touch_layout_state).text = touchLayoutSummary()
-            findViewById<View>(R.id.touch_layout_default).isEnabled = !config["touch_layout"].isNullOrEmpty()
+            findViewById<View>(R.id.touch_layout_default).isEnabled =
+                TouchControlsView.LAYOUT_KEYS.any { !config[it].isNullOrEmpty() }
             remap.show()
             val touchShown = config.bool("touch_show", true)
             findViewById<View>(R.id.touch_hide_with_pad).isEnabled = touchShown
@@ -2630,12 +2614,6 @@ open class LauncherActivity : AppCompatActivity() {
                 getString(R.string.touch_status_pad) + " (" + it.name + ")"
             } ?: getString(R.string.touch_status_none)
             findViewById<View>(R.id.touch_options).alpha = if (touchShown) 1f else 0.5f
-            val touchSize = config.int("touch_size", 100).coerceIn(50, 200) / 10 * 10
-            findViewById<Slider>(R.id.touch_size).value = touchSize.toFloat()
-            findViewById<TextView>(R.id.touch_size_value).text = getString(R.string.percent_value, touchSize)
-            val touchOpacity = config.int("touch_opacity", 50).coerceIn(10, 100) / 5 * 5
-            findViewById<Slider>(R.id.touch_opacity).value = touchOpacity.toFloat()
-            findViewById<TextView>(R.id.touch_opacity_value).text = getString(R.string.percent_value, touchOpacity)
             val padding = config.int("screen_padding", 0).coerceIn(0, 64) / 4 * 4
             // As launcher.cpp: toast_position, or the older toast_corner; 140% on phones.
             val toastPosition = config.int("toast_position", -1).takeIf { it in 0..7 }

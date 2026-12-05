@@ -465,15 +465,16 @@
             <TextView style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_marginTop="8dp" android:text="@string/pad_hold_back" />
+            <!-- Start / Forget one above the other (long labels wrap side by side). -->
+            <Button android:id="@+id/setup_start" style="@style/Widget.Paper.Button"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="@string/setup_start" />
+            <Button android:id="@+id/setup_forget" style="@style/Widget.Paper.Toggle"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/setup_forget" />
             <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:orientation="horizontal" android:layout_marginTop="8dp">
-                <Button android:id="@+id/setup_start" style="@style/Widget.Paper.Button"
-                    android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="@string/setup_start" />
-                <Button android:id="@+id/setup_forget" style="@style/Widget.Paper.Toggle"
-                    android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
-                    android:text="@string/setup_forget" />
+                android:orientation="horizontal">
                 <Button android:id="@+id/setup_skip" style="@style/Widget.Paper.Button"
                     android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:text="@string/setup_skip" />
@@ -493,34 +494,8 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Controls › Touch layout: where each touch control sits and its size
-         (TouchLayoutActivity, launcher.cfg touch_layout). -->
-    <LinearLayout
-        android:id="@+id/section_touch_layout"
-        style="@style/Section">
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:orientation="vertical">
-            <TextView style="@style/Text.Paper.Body"
-                android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:text="@string/touch_layout_text" />
-            <TextView android:id="@+id/touch_layout_state" style="@style/Text.Paper.Hint"
-                android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:layout_marginTop="8dp" />
-            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:orientation="horizontal" android:layout_marginTop="8dp">
-                <Button android:id="@+id/touch_layout_edit" style="@style/Widget.Paper.Button"
-                    android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="@string/touch_layout_edit" />
-                <Button android:id="@+id/touch_layout_default" style="@style/Widget.Paper.Toggle"
-                    android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
-                    android:text="@string/touch_layout_reset" />
-            </LinearLayout>
-        </LinearLayout>
-    </LinearLayout>
-
     <!-- Controls › Touch controls (Android): the on-screen pad over the game
-         (TouchControlsView.kt). -->
+         (TouchControlsView.kt) and its layout. -->
     <LinearLayout
         android:id="@+id/section_touch"
         style="@style/Section">
@@ -536,26 +511,24 @@
         <LinearLayout android:id="@+id/touch_options"
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="vertical">
+            <!-- The layout (TouchLayoutActivity, launcher.cfg touch_layout): where each
+                 control sits, its size, and the opacity. -->
             <TextView style="@style/Text.Paper.Heading"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="@string/touch_size" />
-            <TextView android:id="@+id/touch_size_value" style="@style/Text.Paper.Hint"
-                android:layout_width="wrap_content" android:layout_height="wrap_content" />
-            <com.google.android.material.slider.Slider
-                android:id="@+id/touch_size"
+                android:text="@string/section_touch_layout" />
+            <TextView style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:valueFrom="50" android:valueTo="200" android:stepSize="10"
-                app:labelBehavior="gone" app:tickVisible="false" />
-            <TextView style="@style/Text.Paper.Heading"
+                android:text="@string/touch_layout_text" />
+            <TextView android:id="@+id/touch_layout_state" style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="4dp" />
+            <Button android:id="@+id/touch_layout_edit" style="@style/Widget.Paper.Button"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="@string/touch_opacity" />
-            <TextView android:id="@+id/touch_opacity_value" style="@style/Text.Paper.Hint"
-                android:layout_width="wrap_content" android:layout_height="wrap_content" />
-            <com.google.android.material.slider.Slider
-                android:id="@+id/touch_opacity"
-                android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:valueFrom="10" android:valueTo="100" android:stepSize="5"
-                app:labelBehavior="gone" app:tickVisible="false" />
+                android:layout_marginTop="4dp"
+                android:text="@string/touch_layout_edit" />
+            <Button android:id="@+id/touch_layout_default" style="@style/Widget.Paper.Toggle"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/touch_layout_reset" />
             <TextView style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:text="@string/touch_hint" />
@@ -1003,16 +976,13 @@
             android:orientation="vertical">
             <TextView android:id="@+id/gpu_driver_value" style="@style/Text.Paper.Heading"
                 android:layout_width="wrap_content" android:layout_height="wrap_content" />
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:layout_marginTop="4dp" android:orientation="horizontal">
-                <Button android:id="@+id/gpu_driver_choose" style="@style/Widget.Paper.Button"
-                    android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:layout_marginEnd="8dp"
-                    android:text="@string/gpu_driver_choose" />
-                <Button android:id="@+id/gpu_driver_install" style="@style/Widget.Paper.Button"
-                    android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="@string/gpu_driver_install" />
-            </LinearLayout>
+            <Button android:id="@+id/gpu_driver_choose" style="@style/Widget.Paper.Button"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="@string/gpu_driver_choose" />
+            <Button android:id="@+id/gpu_driver_install" style="@style/Widget.Paper.Button"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/gpu_driver_install" />
             <TextView style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:text="@string/gpu_driver_hint" />

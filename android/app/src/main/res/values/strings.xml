@@ -375,7 +375,6 @@
     <string name="touch_off">Off</string>
     <string name="touch_status_pad">A controller is connected.</string>
     <string name="touch_status_none">No controller connected.</string>
-    <string name="touch_size">Size</string>
     <string name="touch_opacity">Opacity</string>
     <string name="touch_hide_with_pad">Hide them while a controller is connected</string>
     <string name="section_setup">Controller setup</string>
@@ -405,7 +404,7 @@
     <string name="remap_reset">Reset the remap</string>
     <string name="remap_listening">%1$s: press the controller button to use (%2$d s)</string>
     <string name="section_touch_layout">Touch layout</string>
-    <string name="touch_layout_text">Where each touch control sits and how big it is: move them with your finger on a full screen like the game\'s, and resize the one you pick.</string>
+    <string name="touch_layout_text">Where each touch control sits, how big and how see-through it is: move them with your finger on a full screen like the game\'s, and set the size and opacity of the one you pick.</string>
     <string name="touch_layout_edit">Edit layout</string>
     <string name="touch_layout_reset">Reset</string>
     <string name="touch_layout_done">Done</string>

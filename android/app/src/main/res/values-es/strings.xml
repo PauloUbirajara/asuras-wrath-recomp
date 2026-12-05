@@ -332,7 +332,6 @@
     <string name="touch_off">Desactivados</string>
     <string name="touch_status_pad">Hay un mando conectado.</string>
     <string name="touch_status_none">No hay ningún mando conectado.</string>
-    <string name="touch_size">Tamaño</string>
     <string name="touch_opacity">Opacidad</string>
     <string name="touch_hide_with_pad">Ocultarlos si hay un mando conectado</string>
     <string name="section_setup">Configurar el mando</string>
@@ -362,7 +361,7 @@
     <string name="remap_reset">Restablecer botones</string>
     <string name="remap_listening">%1$s: pulsa el botón del mando que usarás (%2$d s)</string>
     <string name="section_touch_layout">Diseño táctil</string>
-    <string name="touch_layout_text">Dónde va cada control táctil y su tamaño: muévelos con el dedo en una pantalla completa como la del juego y cambia el tamaño del que elijas.</string>
+    <string name="touch_layout_text">Dónde va cada control táctil, su tamaño y su opacidad: muévelos con el dedo en una pantalla completa como la del juego y ajusta el tamaño y la opacidad del que elijas.</string>
     <string name="touch_layout_edit">Editar diseño</string>
     <string name="touch_layout_reset">Restablecer</string>
     <string name="touch_layout_done">Listo</string>

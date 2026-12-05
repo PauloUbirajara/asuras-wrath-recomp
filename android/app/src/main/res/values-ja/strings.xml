@@ -329,7 +329,6 @@
     <string name="touch_off">オフ</string>
     <string name="touch_status_pad">コントローラーが接続されています。</string>
     <string name="touch_status_none">コントローラーは接続されていません。</string>
-    <string name="touch_size">大きさ</string>
     <string name="touch_opacity">不透明度</string>
     <string name="touch_hide_with_pad">コントローラー接続中は隠す</string>
     <string name="section_setup">コントローラー設定</string>
@@ -359,7 +358,7 @@
     <string name="remap_reset">割り当てを元に戻す</string>
     <string name="remap_listening">%1$s: 使うコントローラーのボタンを押してください(%2$d 秒)</string>
     <string name="section_touch_layout">タッチ操作の配置</string>
-    <string name="touch_layout_text">各タッチ操作の位置と大きさ: ゲームと同じ全画面で指で動かし、選んだものの大きさを変えられます。</string>
+    <string name="touch_layout_text">各タッチ操作の位置・大きさ・不透明度: ゲームと同じ全画面で指で動かし、選んだものの大きさと不透明度を変えられます。</string>
     <string name="touch_layout_edit">配置を編集</string>
     <string name="touch_layout_reset">元に戻す</string>
     <string name="touch_layout_done">完了</string>

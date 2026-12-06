@@ -39,6 +39,7 @@
 
 #include "../game/graphics_effects.h"
 #include "../platform/platform.h"
+#include "backup.h"
 #include "controller_setup.h"
 #include "dlc.h"
 #include "save_data.h"
@@ -85,6 +86,7 @@ struct LauncherSettings {
   int vibration = 100;                       // controller vibration strength, percent
   uint32_t button_prompts = 0;               // game/button_prompts.h: 0 Xbox 360, 1 PlayStation 3
   uint16_t menu_button = 0;                  // controller buttons for the in-game menu (input::SetMenuButtons)
+  uint16_t trace_button = 0;                 // controller buttons that trace the next frame (input::SetTraceButtons)
   bool menu_back_twice = false;              // Android: Back opens the in-game menu on a second press (GameActivity)
   bool show_fps = false;                     // frame rate counter on screen
   int fps_corner = 0;                        // 0 top left, 1 top right, 2 bottom left, 3 bottom right
@@ -121,6 +123,8 @@ struct LauncherSettings {
   bool trace_picture = true;                 // save the traced frame as <trace>.png
   bool trace_notice = true;                  // "Frame N traced" over the game
   int trace_notice_position = 1;             // 0..2 top left/centre/right, 3..5 bottom
+  // The launcher's own size, % of what fits the window (the − / + under the logo).
+  int ui_zoom = 100;                         // 50..200, steps of 10
 
   static std::filesystem::path PathIn(const std::filesystem::path& user_data_root);
   // Where launcher.cfg lives: next to the launcher (platform::LauncherDir())
@@ -323,7 +327,8 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
     std::thread worker;
     std::mutex mutex;
     std::string error;  // under mutex
-    void Start(std::filesystem::path game, uint32_t language, bool fonts, bool achievements);
+    void Start(std::filesystem::path game, uint32_t language, bool fonts, bool achievements,
+               bool chapters);
     void Join();
   };
 
@@ -366,6 +371,11 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   void DrawStory(const SaveSummary& progress, float label_w, float scale);
   void DrawSettings(float scale);
   void LoadAchievements();
+  // The unlock files the Achievements page shows: the chosen save's.
+  std::vector<std::filesystem::path> ShownAchievementFiles();
+  // Reset achievements: its confirmation; true once confirmed.
+  bool DrawResetAchievementsConfirm(float scale);
+  bool reset_achievements_request_ = false;  // its button was clicked: open it
   // Settings' "Show an example": the first achievement (its cached icon), or a placeholder.
   rex::system::AchievementEvent ToastSample();
   void UseDroppedPath(const std::filesystem::path& path);
@@ -376,6 +386,11 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   // In game: the confirmation before Restart.
   bool DrawRestartConfirm(float scale);
   void DrawSidebar(const ImVec2& pos, const ImVec2& size, float scale);
+  // The launcher's zoom (settings_.ui_zoom), kept and saved; not something
+  // Cancel undoes.
+  void SetZoom(int percent);
+  // − 100% + under the logo; returns its height.
+  void DrawZoom(const ImVec2& at, float width, float height, float scale);
   // title_inset: room kept at the band's left (the compact layout's menu
   // button). Returns the top band's height.
   float DrawPanel(const ImVec2& pos, const ImVec2& size, float scale, float title_inset = 0.0f);
@@ -470,7 +485,7 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   // pick is applied on the next frame.
   enum class PickFor {
     kGame, kDiscImage, kFiles, kExtractTo, kShaderCache, kDlcPackage, kDlcFolder,
-    kSettingsExport, kSettingsImport, kSaveImport
+    kSettingsExport, kSettingsImport, kSaveImport, kBackupExport
   };
   void Pick(PickFor what);
   void ApplyPicked();
@@ -523,6 +538,13 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   std::vector<ProfileInfo> profiles_;
   bool saves_scanned_ = false;
   std::vector<EpisodeInfo> episodes_;  // from the game files, in settings_.language
+  // Game data > Progress: each episode's chapter-select picture
+  // (ChapterArtDir), by stage id; loaded once the asset job has them.
+  struct ChapterArt {
+    Image picture;
+  };
+  std::map<int, ChapterArt> chapter_art_;
+  bool chapter_art_loaded_ = false;
   uint32_t episodes_language_ = 0;
   std::string confirm_;       // the delete button waiting for a second click
   std::string save_message_;  // result of the last save action
@@ -583,7 +605,8 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   std::unique_ptr<ControllerSetup> setup_;  // while Controls > Setup is shown
   enum { kSettingsSystem, kSettingsDisplay, kSettingsGraphics, kSettingsEnhancements, kSettingsBackup,
          kSettingsAdvanced };
-  // Settings > Backup: launcher.cfg to and from another file (this device's
+  // Settings > Backup: launcher.cfg, saves, cache, game and add-ons to and
+  // from a .zip (backup.h); a lone launcher.cfg as before (this device's
   // folders, GPU and window stay as they are on import).
   void DrawBackup(float scale);
   // Settings > Advanced: environment variables, as rows and as text.
@@ -599,6 +622,42 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   void ExportSettings(std::filesystem::path path);
   void ImportSettings(const std::filesystem::path& path);
   std::string backup_message_;
+  // What goes in a backup (all by default), and how large each part is now
+  // (measured in the background: the game folder takes a moment).
+  BackupParts backup_parts_;
+  struct BackupMeasure {
+    std::atomic<bool> running{false}, ready{false};
+    std::thread worker;
+    std::mutex mutex;
+    BackupSizes sizes;  // under mutex
+    void Join();
+  };
+  BackupMeasure backup_measure_;
+  bool backup_measured_ = false;  // started for the sizes shown
+  void MeasureBackupParts();
+  // A backup zip picked to import: what it has, and what to restore of it.
+  std::filesystem::path backup_import_zip_;
+  BackupParts backup_import_present_, backup_import_parts_;
+  BackupSizes backup_import_sizes_;
+  // Writing or restoring a backup in the background.
+  struct BackupJob {
+    enum State { kIdle, kRunning, kDone, kFailed };
+    std::atomic<int> state{kIdle};
+    std::thread worker;
+    BackupProgress progress;
+    std::mutex mutex;
+    std::string message;  // under mutex: the error
+    bool restoring = false;
+    bool handled = false;  // a restore's follow-up (settings, game folder) done
+    BackupParts parts;
+    std::filesystem::path zip, settings_file, game_dir;
+    void Join();
+  };
+  BackupJob backup_job_;
+  void StartBackupExport(std::filesystem::path path);
+  void StartBackupRestore();
+  void FinishBackupRestore();
+  std::filesystem::path BackupGameDir() const;
   enum { kSavesInfo, kSavesProgress, kSavesFolders, kSavesShaders, kSavesDlc };
   int settings_tab_request_ = -1;   // Settings tab to open on the next frame
   int saves_tab_request_ = -1;      // Saves tab to open on the next frame
@@ -611,6 +670,8 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   int pad_capture_ = -1;            // controller button being rebound
   uint32_t pad_capture_held_ = 0;   // controls already down when it started
   uint16_t menu_capture_ = 0;       // Menu row: the buttons pressed so far (set when all are up)
+  // pad_capture_ for the Menu and Trace rows (past the controls).
+  static constexpr int kCaptureMenu = 100, kCaptureTrace = 101;
   ShaderBuild& shader_build_ = SharedShaderBuild();
   size_t shaders_not_in_cache_ = 0;
   bool dlc_shaders_missing_ = false;  // DLC added after the cache was built

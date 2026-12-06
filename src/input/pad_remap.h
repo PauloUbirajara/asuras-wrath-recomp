@@ -61,6 +61,10 @@ constexpr uint16_t kMenuPresets[] = {0, 0x0400 /* guide */, 0x0020 | 0x0010 /* b
 // The XInput button bit of a pad control (0 for the triggers).
 uint16_t PadControlBit(int control);
 void SetMenuButtonHandler(std::function<void()> handler);
+// Trace button: the same for "trace the next frame" (launcher.cfg
+// trace_button=; none by default).
+void SetTraceButtons(uint16_t buttons);
+void SetTraceButtonHandler(std::function<void()> handler);
 
 // Whether `control` is down on `pad` (triggers past the XInput threshold).
 bool PadDown(const rex::input::X_INPUT_GAMEPAD& pad, int control);

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A dropdown made in code (LauncherActivity.newDropdown): save chooser and the like. -->
+<com.google.android.material.textfield.TextInputLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    app:boxStrokeColor="@color/panel_text"
+    app:boxCornerRadiusTopStart="0dp" app:boxCornerRadiusTopEnd="0dp"
+    app:boxCornerRadiusBottomStart="0dp" app:boxCornerRadiusBottomEnd="0dp">
+    <com.google.android.material.textfield.MaterialAutoCompleteTextView
+        android:id="@+id/dropdown_text"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:inputType="none" android:textColor="@color/panel_text" />
+</com.google.android.material.textfield.TextInputLayout>

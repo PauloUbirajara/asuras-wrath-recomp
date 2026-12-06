@@ -71,7 +71,21 @@
     <string name="iso_failed">A extração falhou: %1$s</string>
     <string name="game_needed">Escolha a pasta do jogo primeiro.</string>
     <string name="section_files">Pasta de arquivos</string>
-    <string name="files_hint">Tudo o que o jogo cria: saves, o cache de shaders, logs. Mudá-la não move o que já está na pasta antiga.</string>
+    <string name="files_hint">Tudo o que o jogo cria: saves, o cache de shaders, logs, DLCs e o jogo extraído de uma imagem de disco. Escolha uma pasta sua, por exemplo Games/Asura.</string>
+    <string name="files_required">Obrigatório: escolha uma pasta sua. A pasta do app (Android/data) é apagada junto com o app, saves incluídos.</string>
+    <string name="files_not_chosen_short">Escolha uma pasta de arquivos</string>
+    <string name="notice_files">Escolha uma pasta de arquivos: Dados do jogo › Pastas</string>
+    <string name="files_choose_title">Escolha uma pasta de arquivos</string>
+    <string name="files_choose_text">Saves, conquistas, o cache de shaders, DLCs e o jogo extraído ficam aqui. Escolha uma pasta no armazenamento, por exemplo Games/Asura.</string>
+    <string name="files_in_app_folder">Escolha uma pasta fora da pasta do app (Android/data): o Android a apaga junto com o app.</string>
+    <string name="files_move_later">Pasta alterada. Espere a tarefa em andamento terminar antes de mover os arquivos antigos.</string>
+    <string name="files_move_title">Mover os arquivos?</string>
+    <string name="files_move_text">A pasta de arquivos antiga ainda tem saves, cache ou outros arquivos:\n%1$s\n\nMovê-los para a nova pasta?</string>
+    <string name="files_move">Mover</string>
+    <string name="files_move_leave">Deixar lá</string>
+    <string name="files_moving">Movendo os arquivos…</string>
+    <string name="files_moved">Arquivos movidos.</string>
+    <string name="files_move_failed">Não foi possível mover tudo: %1$s</string>
 
     <!-- Game data › Shader cache -->
     <string name="shaders_ready">Pronto (%1$s)</string>
@@ -240,12 +254,25 @@
     <string name="access_text">O jogo lê os arquivos direto da pasta que você escolher. Para isso, o Android pede que você permita \"Acesso a todos os arquivos\".</string>
     <string name="folder_unsupported">Este local não pode ser usado. Escolha uma pasta no armazenamento interno ou em um cartão SD.</string>
     <string name="files_not_writable">O jogo não consegue gravar nesta pasta.</string>
+    <string name="files_found_game">Pasta do jogo encontrada: %1$s</string>
+    <string name="files_scan_nothing">Nenhum jogo, save ou DLC encontrado nesta pasta nem ao lado dela (%1$s).</string>
+    <string name="files_scanning">Procurando o jogo, saves e DLCs…</string>
 
     <!-- Achievements; Game data › Info and › Progress -->
     <string name="page_achievements">Conquistas</string>
     <string name="filter_all">Todas</string>
     <string name="filter_unlocked">Desbloqueadas</string>
     <string name="filter_locked">Bloqueadas</string>
+    <string name="view_list">Lista</string>
+    <string name="view_grid">Grade</string>
+    <string name="reset">Redefinir</string>
+    <string name="achievements_reset">Redefinir conquistas…</string>
+    <string name="achievements_reset_title">Redefinir as conquistas?</string>
+    <string name="achievements_reset_text">Aqui todas voltam a ficar bloqueadas, para serem conquistadas de novo no jogo. As conquistas do próprio jogo, o save e o progresso continuam como estão.</string>
+    <string name="achievements_reset_hint">Bloqueia todas de novo aqui, para serem conquistadas de novo no jogo; as conquistas do próprio jogo, o save e o progresso continuam como estão.</string>
+    <string name="achievements_reset_in_game">Feche o jogo antes de redefinir as conquistas.</string>
+    <string name="achievements_reset_done">As conquistas foram redefinidas.</string>
+    <string name="achievements_reset_failed">Não foi possível redefinir as conquistas: %1$s</string>
     <string name="achievements_no_game">Escolha a pasta do jogo (Dados do jogo › Pastas) para ver as conquistas.</string>
     <string name="achievements_missing">Inicie o jogo uma vez: ele lê a lista de conquistas dos arquivos do jogo.</string>
     <string name="achievements_language">Em outro idioma: o jogo atualiza a lista no próximo início.</string>
@@ -307,6 +334,10 @@
     <string name="quality_medium">Média</string>
     <string name="quality_high">Alta</string>
     <string name="quality_ultra">Ultra</string>
+    <string name="graphics_preset">Predefinição gráfica</string>
+    <string name="quality_very_low">Muito baixa</string>
+    <string name="quality_custom">Personalizado</string>
+    <string name="graphics_preset_hint">Ajusta de uma vez os níveis e efeitos abaixo; mudar qualquer um deixa como Personalizado.</string>
     <string name="quality_textures">Detalhe das texturas</string>
     <string name="quality_textures_hint">Mais baixo usa menos memória de vídeo (bom para celulares): as texturas carregam com metade ou um quarto do tamanho. Alta é a do jogo.</string>
     <string name="quality_filtering">Filtragem de texturas</string>
@@ -540,12 +571,36 @@
         <item quantity="other">%d adicionados.</item>
     </plurals>
     <string name="section_backup">Backup</string>
-    <string name="summary_backup">Exportar ou importar as configurações</string>
-    <string name="backup_export">Exportar configurações</string>
-    <string name="backup_import">Importar configurações</string>
-    <string name="backup_hint">Salva as configurações do launcher (gráficos, controles, idioma e o resto) em um arquivo, para restaurá-las depois ou copiá-las para outro celular ou computador. Importar mantém as pastas e o driver de GPU deste aparelho.</string>
+    <string name="summary_backup">Configurações, saves, cache, jogo e conteúdos adicionais</string>
+    <string name="backup_export">Exportar backup</string>
+    <string name="backup_import">Importar backup</string>
+    <string name="backup_hint">Copia as configurações do launcher, os saves, o cache, os arquivos do jogo e os conteúdos adicionais para um .zip, para restaurá-los depois ou levá-los para outro celular ou computador. As configurações importadas mantêm as pastas e o driver de GPU deste aparelho.</string>
     <string name="backup_exported">Configurações exportadas</string>
     <string name="backup_imported">Configurações importadas</string>
+    <string name="backup_part_settings">Configurações do launcher</string>
+    <string name="backup_part_saves">Saves</string>
+    <string name="backup_part_cache">Cache</string>
+    <string name="backup_part_game">Jogo</string>
+    <string name="backup_part_dlc">DLC</string>
+    <string name="backup_empty">vazio</string>
+    <string name="backup_not_in_backup">não está neste backup</string>
+    <string name="backup_measuring">calculando…</string>
+    <string name="backup_size">Tamanho do backup: %s</string>
+    <string name="backup_to_restore">A restaurar: %s</string>
+    <string name="backup_restore_from">Restaurar de %s</string>
+    <string name="backup_game_to">Os arquivos do jogo vão para %s</string>
+    <string name="backup_replaces">Arquivos que já existem são substituídos.</string>
+    <string name="backup_restore">Restaurar</string>
+    <string name="backup_not_backup">Não é um backup</string>
+    <string name="backup_progress">%1$d%% · %2$s</string>
+    <string name="backup_written">Backup salvo</string>
+    <string name="backup_restored">Backup restaurado</string>
+    <string name="backup_stopped">Parado</string>
+    <string name="backup_failed_because">Falha no backup: %s</string>
+    <plurals name="backup_files">
+        <item quantity="one">%1$s, %2$d arquivo</item>
+        <item quantity="other">%1$s, %2$d arquivos</item>
+    </plurals>
     <string name="section_advanced">Avançado</string>
     <string name="summary_advanced_none">Nenhuma variável de ambiente</string>
     <string name="env_title">Variáveis de ambiente</string>
@@ -576,6 +631,8 @@
     <string name="backup_failed">Não foi possível gravar o arquivo</string>
     <string name="menu_button">Botão do menu</string>
     <string name="menu_button_hint">Abre o menu no jogo. Outros botões: a linha Menu em Remapear botões. Apertados juntos, os botões não chegam ao jogo.</string>
+    <string name="trace_button">Botão de trace</string>
+    <string name="trace_button_hint">Faz o trace do próximo quadro no jogo, para relatar problemas na imagem (Relatar um problema › Registros). Não os botões do botão do menu.</string>
     <string name="menu_row">Menu (no jogo)</string>
     <string name="menu_off">Desligado</string>
     <string name="menu_guide">Guia</string>

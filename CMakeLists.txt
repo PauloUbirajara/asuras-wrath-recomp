@@ -84,6 +84,7 @@ set(ASURAWRATH_SOURCES
     src/ui/game_toast.cpp
     src/ui/controller_setup.cpp
     src/ui/dlc.cpp
+    src/ui/backup.cpp
     src/ui/beside_launcher.cpp
     src/ui/zip_reader.cpp
     src/ui/launcher.cpp

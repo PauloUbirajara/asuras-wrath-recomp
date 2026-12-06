@@ -11,6 +11,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 
 namespace rex {
 class Runtime;
@@ -74,6 +75,31 @@ inline constexpr size_t kGraphicsQualityCount =
 inline constexpr size_t kShadowQuality = 4;  // kGraphicsQualities["shadows"]
 static_assert(kGraphicsQualities[kShadowQuality].min_level == kQualityOff);
 
+// Graphics presets (launcher): every quality level at once, each kept in its
+// setting's range (Very low is Off shadows, Low textures; Ultra High textures),
+// and the effects it turns off (bit n = kGraphicsEffects[n]). The settings
+// match one, or they are "custom"; nothing else is stored.
+struct GraphicsPresetInfo {
+  const char* label;  // launcher text (translated in launcher_text.cpp)
+  uint8_t level;
+  uint32_t effects_off;
+};
+inline constexpr GraphicsPresetInfo kGraphicsPresets[] = {
+    {"Ultra", kQualityUltra, 0},
+    {"High (the game's)", kQualityHigh, 0},
+    // Motion blur, ambient occlusion.
+    {"Medium", kQualityMedium, 0x14},
+    // Also depth of field, light shafts, lens flares: bloom, radial blur and
+    // heat haze stay.
+    {"Low", kQualityLow, 0x76},
+    {"Very low", kQualityOff, 0xFF},
+};
+inline uint8_t PresetLevel(const GraphicsQuality& quality, uint8_t preset) {
+  return preset < quality.min_level ? quality.min_level
+         : preset > quality.max_level ? quality.max_level
+                                      : preset;
+}
+
 struct GraphicsOptions {
   uint32_t effects_off = 0;  // bit n = kGraphicsEffects[n] turned off
   uint8_t quality[kGraphicsQualityCount] = {kQualityHigh, kQualityHigh, kQualityHigh, kQualityHigh,
@@ -89,6 +115,22 @@ struct GraphicsOptions {
   // All as the game has them: nothing to patch.
   bool IsDefault() const { return *this == GraphicsOptions{}; }
 };
+
+// The preset (kGraphicsPresets' index) the settings match, or -1.
+inline int MatchingGraphicsPreset(const GraphicsOptions& graphics) {
+  for (size_t p = 0; p < std::size(kGraphicsPresets); ++p) {
+    bool all = graphics.effects_off == kGraphicsPresets[p].effects_off;
+    for (size_t q = 0; q < kGraphicsQualityCount; ++q)
+      all = all && graphics.quality[q] == PresetLevel(kGraphicsQualities[q], kGraphicsPresets[p].level);
+    if (all) return int(p);
+  }
+  return -1;
+}
+inline void SetGraphicsPreset(GraphicsOptions& graphics, size_t preset) {
+  for (size_t q = 0; q < kGraphicsQualityCount; ++q)
+    graphics.quality[q] = PresetLevel(kGraphicsQualities[q], kGraphicsPresets[preset].level);
+  graphics.effects_off = kGraphicsPresets[preset].effects_off;
+}
 
 // Call before the game reads its config (OnPreLaunchModule), after
 // ApplyTranslation. Nothing to do when `options` are the game's. `language`:

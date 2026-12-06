@@ -72,7 +72,21 @@
     <string name="iso_failed">Extraction failed: %1$s</string>
     <string name="game_needed">Choose the game folder first.</string>
     <string name="section_files">Files folder</string>
-    <string name="files_hint">Everything the game makes: saves, the shader cache, logs. Changing it doesn\'t move what is already in the old folder.</string>
+    <string name="files_hint">Everything the game makes: saves, the shader cache, logs, add-ons, and the game when extracted from a disc image. Pick a folder of your own, for example Games/Asura.</string>
+    <string name="files_required">Required: choose a folder of your own. The app\'s folder (Android/data) is deleted with the app, saves included.</string>
+    <string name="files_not_chosen_short">Choose a Files folder</string>
+    <string name="notice_files">Choose a Files folder: Game data › Folders</string>
+    <string name="files_choose_title">Choose a Files folder</string>
+    <string name="files_choose_text">Saves, achievements, the shader cache, add-ons and the extracted game go here. Choose a folder in your storage, for example Games/Asura.</string>
+    <string name="files_in_app_folder">Choose a folder outside the app\'s own (Android/data): Android deletes it with the app.</string>
+    <string name="files_move_later">Folder changed. Wait for the running task to finish before moving the old files.</string>
+    <string name="files_move_title">Move the files?</string>
+    <string name="files_move_text">The old Files folder still has saves, cache or other files:\n%1$s\n\nMove them to the new folder?</string>
+    <string name="files_move">Move</string>
+    <string name="files_move_leave">Leave them</string>
+    <string name="files_moving">Moving the files…</string>
+    <string name="files_moved">Files moved.</string>
+    <string name="files_move_failed">Could not move everything: %1$s</string>
 
     <!-- Game data › Shader cache -->
     <string name="shaders_ready">Ready (%1$s)</string>
@@ -247,6 +261,9 @@
     <string name="access_text">The game reads its files straight from the folder you pick. Android asks you to allow \"All files access\" for that.</string>
     <string name="folder_unsupported">This location can\'t be used. Choose a folder on the internal storage or an SD card.</string>
     <string name="files_not_writable">The game can\'t write to this folder.</string>
+    <string name="files_found_game">Game folder found: %1$s</string>
+    <string name="files_scan_nothing">No game, save or add-ons found in this folder or beside it (%1$s).</string>
+    <string name="files_scanning">Looking for the game, saves and add-ons…</string>
 
     <!-- Achievements; Game data › Info and › Progress -->
     <string name="achievements_summary" translatable="false">%1$d / %2$d</string>
@@ -254,6 +271,16 @@
     <string name="filter_all">All</string>
     <string name="filter_unlocked">Unlocked</string>
     <string name="filter_locked">Locked</string>
+    <string name="view_list">List</string>
+    <string name="view_grid">Grid</string>
+    <string name="reset">Reset</string>
+    <string name="achievements_reset">Reset achievements…</string>
+    <string name="achievements_reset_title">Reset the achievements?</string>
+    <string name="achievements_reset_text">They all lock again here, to be earned again in game. The game\'s own achievements, the save and its progress stay as they are.</string>
+    <string name="achievements_reset_hint">Locks them all again here, to be earned again in game; the game\'s own achievements, the save and its progress stay as they are.</string>
+    <string name="achievements_reset_in_game">Quit the game first to reset the achievements.</string>
+    <string name="achievements_reset_done">The achievements were reset.</string>
+    <string name="achievements_reset_failed">Could not reset the achievements: %1$s</string>
     <string name="achievements_no_game">Choose the game folder (Game data › Folders) to see the achievements.</string>
     <string name="achievements_missing">Start the game once: it reads the achievement list from the game files.</string>
     <string name="achievements_language">In another language: the game updates the list the next time it starts.</string>
@@ -313,6 +340,10 @@
     <string name="quality_medium">Medium</string>
     <string name="quality_high">High</string>
     <string name="quality_ultra">Ultra</string>
+    <string name="graphics_preset">Graphics preset</string>
+    <string name="quality_very_low">Very low</string>
+    <string name="quality_custom">Custom</string>
+    <string name="graphics_preset_hint">Sets the levels and effects below at once; changing any of them makes it Custom.</string>
     <string name="quality_textures">Texture detail</string>
     <string name="quality_textures_hint">Lower uses less graphics memory (good for phones): textures load at half or a quarter of their size. High is the game\'s.</string>
     <string name="quality_filtering">Texture filtering</string>
@@ -543,12 +574,36 @@
         <item quantity="other">Added %d.</item>
     </plurals>
     <string name="section_backup">Backup</string>
-    <string name="summary_backup">Export or import the settings</string>
-    <string name="backup_export">Export settings</string>
-    <string name="backup_import">Import settings</string>
-    <string name="backup_hint">Saves the launcher\'s settings (graphics, controls, language and the rest) to a file, to restore them later or copy them to another phone or computer. Importing keeps this device\'s folders and GPU driver.</string>
+    <string name="summary_backup">Settings, saves, cache, game and add-ons</string>
+    <string name="backup_export">Export backup</string>
+    <string name="backup_import">Import backup</string>
+    <string name="backup_hint">Copies the launcher\'s settings, saves, cache, game files and add-ons to a .zip, to restore them later or move them to another phone or computer. Imported settings keep this device\'s folders and GPU driver.</string>
     <string name="backup_exported">Settings exported</string>
     <string name="backup_imported">Settings imported</string>
+    <string name="backup_part_settings">Launcher settings</string>
+    <string name="backup_part_saves">Saves</string>
+    <string name="backup_part_cache">Cache</string>
+    <string name="backup_part_game">Game</string>
+    <string name="backup_part_dlc">DLC</string>
+    <string name="backup_empty">empty</string>
+    <string name="backup_not_in_backup">not in this backup</string>
+    <string name="backup_measuring">measuring…</string>
+    <string name="backup_size">Backup size: %s</string>
+    <string name="backup_to_restore">To restore: %s</string>
+    <string name="backup_restore_from">Restore from %s</string>
+    <string name="backup_game_to">The game files go to %s</string>
+    <string name="backup_replaces">Files already there are replaced.</string>
+    <string name="backup_restore">Restore</string>
+    <string name="backup_not_backup">Not a backup</string>
+    <string name="backup_progress">%1$d%% · %2$s</string>
+    <string name="backup_written">Backup written</string>
+    <string name="backup_restored">Backup restored</string>
+    <string name="backup_stopped">Stopped</string>
+    <string name="backup_failed_because">Backup failed: %s</string>
+    <plurals name="backup_files">
+        <item quantity="one">%1$s, %2$d file</item>
+        <item quantity="other">%1$s, %2$d files</item>
+    </plurals>
     <string name="section_advanced">Advanced</string>
     <string name="summary_advanced_none">No environment variables</string>
     <string name="env_title">Environment variables</string>
@@ -579,6 +634,8 @@
     <string name="backup_failed">Could not write the file</string>
     <string name="menu_button">Menu button</string>
     <string name="menu_button_hint">Opens the menu in game. Other buttons: the Menu row in Button remap. Held together, the buttons don\'t reach the game.</string>
+    <string name="trace_button">Trace button</string>
+    <string name="trace_button_hint">Traces the next frame in game, for bug reports with the picture (Report an issue › Traces). Not the menu button\'s buttons.</string>
     <string name="menu_row">Menu (in game)</string>
     <string name="menu_off">Off</string>
     <string name="menu_guide">Guide</string>

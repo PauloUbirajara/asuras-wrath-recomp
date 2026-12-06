@@ -233,6 +233,79 @@ object GameProgress {
         }.sortedBy { it.id }
     }
 
+    // --- Round pictures ----------------------------------------------------------
+
+    /**
+     * Where extractPictures puts them: the app's own cache (only a
+     * convenience for Progress; Android may clear it, and they come back).
+     */
+    fun picturesDir(context: android.content.Context) = File(context.cacheDir, "chapters")
+
+    /**
+     * The episode's round chapter-select picture (base game and DLC), as
+     * extractPictures writes it (game_assets.h ExtractChapterArt):
+     * <dir>/picture_S<id>.rgba, "RGBA", u32 width, u32 height
+     * (little-endian), then straight-alpha pixels. Null until extracted.
+     */
+    fun picture(dir: File, id: Int): android.graphics.Bitmap? {
+        val file = File(dir, String.format(java.util.Locale.ROOT, "picture_S%03d.rgba", id))
+        if (!file.isFile) return null
+        val key = "${file.path}:${file.lastModified()}"
+        synchronized(pictures) { if (pictures.containsKey(key)) return pictures[key] }
+        val bitmap = try {
+            val d = file.readBytes()
+            fun u32(at: Int) = (d[at].toInt() and 0xFF) or (d[at + 1].toInt() and 0xFF shl 8) or
+                (d[at + 2].toInt() and 0xFF shl 16) or (d[at + 3].toInt() and 0xFF shl 24)
+            if (d.size < 12 || String(d, 0, 4, Charsets.ISO_8859_1) != "RGBA") null else {
+                val w = u32(4)
+                val h = u32(8)
+                if (w <= 0 || h <= 0 || w > 4096 || h > 4096 || d.size < 12 + w * h * 4) null else {
+                    val pixels = IntArray(w * h) { i ->
+                        val o = 12 + i * 4
+                        // Color ints are straight alpha (createBitmap premultiplies).
+                        ((d[o + 3].toInt() and 0xFF) shl 24) or ((d[o].toInt() and 0xFF) shl 16) or
+                            ((d[o + 1].toInt() and 0xFF) shl 8) or (d[o + 2].toInt() and 0xFF)
+                    }
+                    android.graphics.Bitmap.createBitmap(pixels, w, h, android.graphics.Bitmap.Config.ARGB_8888)
+                }
+            }
+        } catch (e: Exception) { null }
+        synchronized(pictures) { pictures[key] = bitmap }
+        return bitmap
+    }
+
+    private val pictures = HashMap<String, android.graphics.Bitmap?>()
+
+    /**
+     * The pictures for picture(), read from the game's packages (and the
+     * add-ons') by the game's own library, here in the launcher: with the
+     * game folder known, Progress has them before the game ever starts.
+     * Null: up to date; "": written; else why none could be. Blocking (a
+     * worker thread); the library is loaded the first time.
+     */
+    @Synchronized
+    fun extractPictures(game: File, files: File, out: File): String? {
+        if (libraryError == null && !libraryLoaded) {
+            try {
+                for (name in listOf("c++_shared", "rexruntime", "asura_wrath")) System.loadLibrary(name)
+                libraryLoaded = true
+            } catch (e: Throwable) {
+                libraryError = e.toString()
+            }
+        }
+        libraryError?.let { return it }
+        return try {
+            nativeExtractPictures(game.absolutePath, files.absolutePath, out.absolutePath)
+        } catch (e: Throwable) {
+            e.toString()
+        }
+    }
+
+    private var libraryLoaded = false
+    private var libraryError: String? = null
+
+    @JvmStatic private external fun nativeExtractPictures(game: String, files: String, out: String): String?
+
     /** Any stage's title ("S<id>" in [Title]), e.g. DLC episodes; empty if none. */
     fun title(game: File, language: Int, id: Int): String =
         coalesced(game, language)?.titles?.get(String.format(java.util.Locale.ROOT, "S%03d", id)) ?: ""

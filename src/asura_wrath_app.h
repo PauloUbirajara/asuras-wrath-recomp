@@ -6,6 +6,8 @@
 
 #include <algorithm>
 #include <chrono>
+#include <map>
+#include <mutex>
 #include <cstdio>
 #include <thread>
 #include <cstdlib>
@@ -383,7 +385,55 @@ class AsuraWrathApp : public rex::ReXApp {
     }
     kernel->achievements().SetUnlockSavePath(file);
     kernel->achievements().LoadUnlockState();
+    UseLauncherAchievements(kernel, file);
   }
+  // The launcher's own record of the unlocks (game_assets.h
+  // LauncherAchievementFile): a copy of the SDK's the first time, then every
+  // unlock the game asks for, one the SDK already has too (after Reset
+  // achievements, the game earns them again here, pop-up included).
+  void UseLauncherAchievements(rex::system::KernelState* kernel, const std::filesystem::path& sdk_file) {
+    const auto own = asura::ui::LauncherAchievementFile(sdk_file);
+    std::error_code ec;
+    {
+      std::lock_guard<std::mutex> lock(launcher_unlocks_mutex_);
+      if (!std::filesystem::is_regular_file(own, ec)) {
+        launcher_unlocks_ = asura::ui::ReadUnlocks(sdk_file);
+        if (!asura::ui::WriteUnlocks(own, launcher_unlocks_)) {
+          REXLOG_WARN("Achievements: can't write {}", own.string());
+        }
+      } else {
+        launcher_unlocks_ = asura::ui::ReadUnlocks(own);
+      }
+      launcher_unlocks_path_ = own;
+    }
+    if (launcher_unlocks_handle_) return;
+    auto* achievements = &kernel->achievements();
+    launcher_unlocks_handle_ = achievements->RegisterRequestCallback(
+        [this, achievements](const rex::system::AchievementEvent& event, bool newly_unlocked) {
+          const uint32_t id = event.achievement.id;
+          {
+            std::lock_guard<std::mutex> lock(launcher_unlocks_mutex_);
+            if (launcher_unlocks_path_.empty() || launcher_unlocks_.count(id)) return;
+            // FILETIME: 100 ns ticks since 1601.
+            const auto now = std::chrono::duration_cast<std::chrono::seconds>(
+                                 std::chrono::system_clock::now().time_since_epoch())
+                                 .count();
+            launcher_unlocks_[id] = newly_unlocked && event.unlocked_at_filetime
+                                        ? event.unlocked_at_filetime
+                                        : (uint64_t(now) + 11644473600ull) * 10000000ull;
+            if (!asura::ui::WriteUnlocks(launcher_unlocks_path_, launcher_unlocks_)) {
+              REXLOG_WARN("Achievements: can't write {}", launcher_unlocks_path_.string());
+            }
+          }
+          REXLOG_INFO("Achievement earned again (launcher record): {:08X}", id);
+          // The SDK shows the pop-up for its own new unlocks only.
+          if (!newly_unlocked) achievements->ShowAchievementNotification(id);
+        });
+  }
+  std::mutex launcher_unlocks_mutex_;
+  std::map<uint32_t, uint64_t> launcher_unlocks_;
+  std::filesystem::path launcher_unlocks_path_;
+  rex::system::AchievementListenerHandle launcher_unlocks_handle_ = 0;
   // Debug: ASURA_TEST_TOAST=N shows the game's first N achievements as toasts
   // (4.5 s each) once the title is running.
   void OnPostLaunchModule(rex::system::XThread* thread) override {
@@ -587,6 +637,15 @@ class AsuraWrathApp : public rex::ReXApp {
       if ((game_running_ && !launcher_) || (launcher_ && launcher_->PlayRunning())) {
         asura::ui::RequestTrace();
       }
+    });
+    // The controller's trace button (Controls > Controller), the same way.
+    asura::input::SetTraceButtonHandler([this] {
+      app_context().CallInUIThreadDeferred([this] {
+        if (launcher_ && launcher_->CapturingPad()) return;
+        if ((game_running_ && !launcher_) || (launcher_ && launcher_->PlayRunning())) {
+          asura::ui::RequestTrace();
+        }
+      });
     });
     // Again now that the overlays registered their bind_* keys.
     asura::ui::ApplyLauncherDefaults(launcher_settings_);
@@ -988,5 +1047,36 @@ class AsuraWrathApp : public rex::ReXApp {
 extern "C" JNIEXPORT void JNICALL
 Java_org_asurawrath_recompiled_GameActivity_nativeMenuClosed(JNIEnv*, jclass) {
   AsuraWrathApp::NotifyMenuClosed();
+}
+
+// The launcher's process (GameProgress.extractPictures): the episodes'
+// round pictures (and the add-ons' in <files>), into the app's own cache
+// (`out_dir`), so Progress has them before the game ever starts. Null: up
+// to date; "": written; else why none could be.
+extern "C" JNIEXPORT jstring JNICALL
+Java_org_asurawrath_recompiled_GameProgress_nativeExtractPictures(JNIEnv* env, jclass,
+                                                                    jstring game_dir,
+                                                                    jstring files_dir,
+                                                                    jstring out_dir) {
+  auto text = [env](jstring s) {
+    const char* chars = env->GetStringUTFChars(s, nullptr);
+    std::string out = chars ? chars : "";
+    if (chars) env->ReleaseStringUTFChars(s, chars);
+    return out;
+  };
+  const std::filesystem::path game = text(game_dir);
+  const std::filesystem::path files = text(files_dir);
+  const std::filesystem::path out = text(out_dir);
+  const std::filesystem::path dlc = asura::ui::DlcFolder(files);
+  std::error_code ec;
+  if (!std::filesystem::is_regular_file(game / "default.xex", ec)) {
+    return env->NewStringUTF("no default.xex in the game folder");
+  }
+  if (asura::ui::ChapterArtWanted(game, dlc, out).empty()) return nullptr;
+  std::string error;
+  if (!asura::ui::ExtractChapterArt(game, dlc, out, &error)) {
+    return env->NewStringUTF(error.empty() ? "no pictures found" : error.c_str());
+  }
+  return env->NewStringUTF("");
 }
 #endif

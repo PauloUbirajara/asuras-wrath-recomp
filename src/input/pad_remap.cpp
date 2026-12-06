@@ -112,15 +112,17 @@ void HideFromGame(X_INPUT_GAMEPAD& pad) {
 }
 std::mutex g_menu_mutex;
 std::function<void()> g_menu_handler;
+std::atomic<uint16_t> g_trace_buttons{0};
+std::function<void()> g_trace_handler;  // under g_menu_mutex
 
-// Per pad: the menu button opens the menu when its last button goes down;
-// from then until they're all up, its buttons are hidden from the game (so
-// Back + Start doesn't also pause the game; the button pressed first does
-// reach the game for the frames before the second).
-class MenuButtonWatch {
+// Per pad, for one combination (the menu button, the trace button): it acts
+// when its last button goes down; from then until they're all up, its
+// buttons are hidden from the game (so Back + Start doesn't also pause the
+// game; the button pressed first does reach the game for the frames before
+// the second).
+class ComboWatch {
  public:
-  void Filter(X_INPUT_GAMEPAD& pad) {
-    const uint16_t mask = g_menu_buttons.load(std::memory_order_relaxed);
+  void Filter(X_INPUT_GAMEPAD& pad, uint16_t mask, const std::function<void()>& stored) {
     const uint16_t buttons = uint16_t(pad.buttons);
     if (mask && (buttons & mask) == mask) {
       if (!held_) {
@@ -128,7 +130,7 @@ class MenuButtonWatch {
         std::function<void()> handler;
         {
           std::lock_guard lock(g_menu_mutex);
-          handler = g_menu_handler;
+          handler = stored;
         }
         if (handler) handler();
       }
@@ -136,12 +138,23 @@ class MenuButtonWatch {
       held_ = false;
     }
     if (held_) pad.buttons = buttons & ~mask;
+  }
+
+ private:
+  bool held_ = false;
+};
+
+class MenuButtonWatch {
+ public:
+  void Filter(X_INPUT_GAMEPAD& pad) {
+    trace_.Filter(pad, g_trace_buttons.load(std::memory_order_relaxed), g_trace_handler);
+    menu_.Filter(pad, g_menu_buttons.load(std::memory_order_relaxed), g_menu_handler);
     // The game has no use for Guide (an Xbox 360 game never sees it).
     pad.buttons = uint16_t(pad.buttons) & ~X_INPUT_GAMEPAD_GUIDE;
   }
 
  private:
-  bool held_ = false;
+  ComboWatch trace_, menu_;
 };
 
 uint8_t Value(const X_INPUT_GAMEPAD& pad, int control) {
@@ -355,6 +368,14 @@ void SetMenuButtons(uint16_t buttons) {
 void SetMenuButtonHandler(std::function<void()> handler) {
   std::lock_guard lock(g_menu_mutex);
   g_menu_handler = std::move(handler);
+}
+void SetTraceButtons(uint16_t buttons) {
+  g_trace_buttons = buttons;
+  if (buttons & X_INPUT_GAMEPAD_GUIDE) REXCVAR_SET(guide_button, true);
+}
+void SetTraceButtonHandler(std::function<void()> handler) {
+  std::lock_guard lock(g_menu_mutex);
+  g_trace_handler = std::move(handler);
 }
 
 bool PadDown(const X_INPUT_GAMEPAD& pad, int control) {

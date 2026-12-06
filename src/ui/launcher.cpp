@@ -1,6 +1,7 @@
 #include "launcher.h"
 #include "beside_launcher.h"
 #include "report_bundle.h"
+#include "zip_reader.h"
 #include "save_slots.h"
 
 #include <cctype>
@@ -390,6 +391,7 @@ bool LauncherSettings::Load(const std::filesystem::path& path) {
     else if (key == "vibration") vibration = std::clamp(std::atoi(value.c_str()), 0, 200);
     else if (key == "button_prompts") button_prompts = value == "ps3" ? 1u : 0u;
     else if (key == "menu_button") menu_button = input::MenuButtonsFromName(value);
+    else if (key == "trace_button") trace_button = input::MenuButtonsFromName(value);
     else if (key == "menu_back") menu_back_twice = value == "twice";
     else if (key == "show_fps") show_fps = on;
     else if (key == "fps_corner") fps_corner = std::clamp(std::atoi(value.c_str()), 0, 3);
@@ -433,12 +435,14 @@ bool LauncherSettings::Load(const std::filesystem::path& path) {
       }
     }
     else if (key == "native_render") native_render = on;
-    else if (key == "fps_cap") fps_cap = std::clamp(std::atoi(value.c_str()), 0, 240);
+    else if (key == "fps_cap") fps_cap = std::clamp(std::atoi(value.c_str()), 0, 999);
     else if (key == "render_height") render_height = std::clamp(std::atoi(value.c_str()), 360, 2880);
     else if (key == "render_scale") {
       render_scale = std::clamp((std::atoi(value.c_str()) + 2) / 5 * 5, 5, 400);
       have_scale = true;
     }
+    else if (key == "ui_zoom")
+      ui_zoom = std::clamp((std::atoi(value.c_str()) + 5) / 10 * 10, 50, 200);
     else if (key == "texture_resolution")
       texture_resolution = value == "full" ? 1 : value == "half" ? 2 : value == "quarter" ? 3
                            : value == "eighth" ? 4 : 0;
@@ -495,11 +499,13 @@ std::string LauncherSettings::Serialize() const {
       << "\ndeadzone_right=" << deadzone_right << "\nvibration=" << vibration
       << "\nbutton_prompts=" << (button_prompts == 1 ? "ps3" : "xbox360")
       << "\nmenu_button=" << input::MenuButtonsName(menu_button)
+      << "\ntrace_button=" << input::MenuButtonsName(trace_button)
       << "\nmenu_back=" << (menu_back_twice ? "twice" : "once")
       << "\nshow_fps=" << show_fps << "\nfps_corner=" << fps_corner << "\nfps_cap=" << fps_cap << "\nrender_scale=" << render_scale
       << "\ntexture_resolution=" << TextureResolutionName(texture_resolution) << "\ntoasts=" << toasts << "\ntoast_position=" << toast_position << "\ntoast_size=" << toast_size
       << "\ntoast_seconds=" << toast_seconds << "\ntrace_picture=" << trace_picture
       << "\ntrace_notice=" << trace_notice << "\ntrace_notice_position=" << trace_notice_position
+      << "\nui_zoom=" << ui_zoom
       << "\nhide_cursor=" << hide_cursor
       << "\nmute_background=" << mute_background << "\nskip_intro=" << skip_intro
       << "\nno_letterbox=" << no_letterbox << "\nnative_video=" << native_video
@@ -629,6 +635,7 @@ void ApplyLauncherDefaults(const LauncherSettings& s) {
   input::SetVibrationStrength(s.vibration);
   input::SetTurboControls(s.turbo);
   input::SetMenuButtons(s.menu_button);
+  input::SetTraceButtons(s.trace_button);
   game::SetFrameRateCap(s.fps_cap);
   game::SetCutsceneBarsRemoved(s.no_letterbox);
   game::SetNativeBink(s.native_video);
@@ -789,6 +796,7 @@ void ApplyLiveSettings(const LauncherSettings& s) {
   input::SetVibrationStrength(s.vibration);
   input::SetTurboControls(s.turbo);
   input::SetMenuButtons(s.menu_button);
+  input::SetTraceButtons(s.trace_button);
   game::SetFrameRateCap(s.fps_cap);
   // no_letterbox and native_video apply at start only (ApplyStartup): NeedsRestart.
   if (!RenderScaleFromEnvironment()) RequestRenderScale(RenderScale(s));
@@ -1405,6 +1413,9 @@ LauncherDialog::~LauncherDialog() {
   iso_extract_.Stop();
   move_files_.Join();
   report_job_.Join();
+  backup_job_.progress.cancel = true;
+  backup_job_.Join();
+  backup_measure_.Join();
   dlc_job_.progress.cancel = true;
   dlc_job_.Join();
   asset_job_.Join();
@@ -1420,7 +1431,22 @@ LauncherDialog::Image LauncherDialog::LoadImage(const std::filesystem::path& pat
   if (!file || !immediate_drawer_) return image;
   const std::vector<unsigned char> bytes((std::istreambuf_iterator<char>(file)), {});
   int w = 0, h = 0, channels = 0;
-  unsigned char* rgba = stbi_load_from_memory(bytes.data(), int(bytes.size()), &w, &h, &channels, 4);
+  unsigned char* rgba = nullptr;
+  // Raw pixels from game_assets ("RGBA", u32 width, u32 height), else an image file.
+  const bool raw = bytes.size() >= 12 && std::memcmp(bytes.data(), "RGBA", 4) == 0;
+  if (raw) {
+    uint32_t rw = 0, rh = 0;
+    std::memcpy(&rw, bytes.data() + 4, 4);
+    std::memcpy(&rh, bytes.data() + 8, 4);
+    if (rw == 0 || rh == 0 || rw > 8192 || rh > 8192 || bytes.size() < 12 + size_t(rw) * rh * 4) {
+      return image;
+    }
+    w = int(rw);
+    h = int(rh);
+    rgba = const_cast<unsigned char*>(bytes.data() + 12);
+  } else {
+    rgba = stbi_load_from_memory(bytes.data(), int(bytes.size()), &w, &h, &channels, 4);
+  }
   if (!rgba) return image;
   image.texture = immediate_drawer_->CreateTexture(
       uint32_t(w), uint32_t(h), rex::ui::ImmediateTextureFilter::kLinear, repeat, rgba);
@@ -1436,7 +1462,7 @@ LauncherDialog::Image LauncherDialog::LoadImage(const std::filesystem::path& pat
       y1 = std::max(y1, y);
     }
   }
-  stbi_image_free(rgba);
+  if (!raw) stbi_image_free(rgba);
   image.width = float(w);
   image.height = float(h);
   if (x1 >= x0 && y1 >= y0) {
@@ -1462,6 +1488,63 @@ rex::system::AchievementEvent LauncherDialog::ToastSample() {
     event.achievement.gamerscore = 20;
   }
   return event;
+}
+
+// A slot not in use (Achievements' save chooser): its own file; else the
+// profiles' files in the Files folder.
+std::vector<std::filesystem::path> LauncherDialog::ShownAchievementFiles() {
+  std::vector<std::filesystem::path> files;
+  for (const SlotView& view : slots_) {
+    if (!achievements_slot_.empty() && view.slot.id == achievements_slot_ && !view.slot.active) {
+      files.push_back(view.slot.achievements);
+    }
+  }
+  if (files.empty()) {
+    achievements_slot_.clear();
+    files = AchievementUnlockFiles(platform::FilesDir(), kTitleId);
+  }
+  return files;
+}
+
+bool LauncherDialog::DrawResetAchievementsConfirm(float scale) {
+  bool confirmed = false;
+  const ImGuiViewport* viewport = ImGui::GetMainViewport();
+  ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+  ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0), ImVec2(viewport->Size.x * 0.9f, FLT_MAX));
+  ImGui::PushFont(font_, 22.0f * scale);
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(28 * scale, 22 * scale));
+  ImGui::PushStyleColor(ImGuiCol_PopupBg, ImVec4(0.11f, 0.10f, 0.10f, 0.98f));
+  ImGui::PushStyleColor(ImGuiCol_ModalWindowDimBg, ImVec4(0, 0, 0, 0.55f));
+  if (ImGui::BeginPopupModal("##reset_achievements", nullptr,
+                             ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove |
+                                 ImGuiWindowFlags_NoScrollbar |
+                                 ImGuiWindowFlags_AlwaysAutoResize)) {
+    ImGui::TextUnformatted(T("Reset the achievements?"));
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() +
+                           std::min(460 * scale, viewport->Size.x * 0.8f));
+    HintText("%s", T("They all lock again here, to be earned again in game. The game's own "
+                     "achievements, the save and its progress stay as they are."));
+    ImGui::PopTextWrapPos();
+    ImGui::Spacing();
+    ImGui::Spacing();
+    const float w = 180 * scale;
+    if (ImGui::Button((std::string(T("Reset")) + "##reset_yes").c_str(), ImVec2(w, 0))) {
+      ImGui::CloseCurrentPopup();
+      confirmed = true;
+    }
+    ImGui::SameLine();
+    if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();  // Enter = Cancel
+    const bool back = ImGui::IsKeyPressed(ImGuiKey_Escape) ||
+                      ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight);
+    if (ImGui::Button((std::string(T("Cancel")) + "##reset_no").c_str(), ImVec2(w, 0)) || back) {
+      ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndPopup();
+  }
+  ImGui::PopStyleColor(2);
+  ImGui::PopStyleVar();
+  ImGui::PopFont();
+  return confirmed;
 }
 
 void LauncherDialog::LoadAchievements() {
@@ -1505,19 +1588,9 @@ void LauncherDialog::LoadAchievements() {
   }
   // [unlocked.<id>] / filetime = <FILETIME>, in the profiles' files (one in
   // practice; with several, an achievement any of them unlocked, earliest).
-  // A slot not in use (Achievements' save chooser): its own file.
-  std::vector<std::filesystem::path> unlock_files;
-  for (const SlotView& view : slots_) {
-    if (!achievements_slot_.empty() && view.slot.id == achievements_slot_ && !view.slot.active) {
-      unlock_files.push_back(view.slot.achievements);
-    }
-  }
-  if (unlock_files.empty()) {
-    achievements_slot_.clear();
-    unlock_files = AchievementUnlockFiles(platform::FilesDir(), kTitleId);
-  }
-  for (const auto& path : unlock_files) {
-    std::ifstream unlocks(path);
+  // The launcher's record when there is one (game_assets.h).
+  for (const auto& path : ShownAchievementFiles()) {
+    std::ifstream unlocks(ShownAchievementFile(path));
     Achievement* current = nullptr;
     while (unlocks && std::getline(unlocks, line)) {
       uint32_t id = 0;
@@ -1959,6 +2032,13 @@ void LauncherDialog::LimitFrameRate(ImGuiIO& io) {
 
 void LauncherDialog::OnDraw(ImGuiIO& io) {
   if (playing_) return;
+  {  // A stuck launcher shows in the log (what it was doing comes before).
+    static auto prev = std::chrono::steady_clock::now();
+    const auto t = std::chrono::steady_clock::now();
+    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(t - prev).count();
+    if (ms > 1000) REXLOG_WARN("launcher: no frame for {} ms", ms);
+    prev = t;
+  }
   LimitFrameRate(io);
   FeedGamepadNav(io);
   ApplyPicked();
@@ -1982,6 +2062,12 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
     if (failed) message_ = T("The game closed with an error (see the log).");
   }
   shader_build_.Tick();
+  // A restore's follow-up (settings, game folder) whatever page is shown: it
+  // may end with Settings > Backup closed.
+  if (backup_job_.restoring && !backup_job_.handled &&
+      (backup_job_.state == BackupJob::kDone || backup_job_.state == BackupJob::kFailed)) {
+    FinishBackupRestore();
+  }
   if (iso_extract_.state == IsoExtract::kDone) {
     if (iso_extract_.worker.joinable()) iso_extract_.worker.join();
     iso_extract_.state = IsoExtract::kIdle;
@@ -1991,6 +2077,7 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
   if (asset_job_.finished) {
     asset_job_.Join();
     achievements_loaded_ = false;
+    chapter_art_loaded_ = false;
     bool failed;
     {
       std::lock_guard<std::mutex> lock(asset_job_.mutex);
@@ -2011,7 +2098,9 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
   const float fit =
       compact ? std::min(display.x / 720.0f, display.y / 1280.0f)
               : std::min(display.y / 720.0f, display.x / 1280.0f);
-  const float scale = std::clamp(std::max(fit, 0.85f * density), 0.6f, 4.0f);
+  // Then the launcher's zoom (the − / + under the logo).
+  const float scale = std::clamp(std::max(fit, 0.85f * density), 0.6f, 4.0f) *
+                      float(settings_.ui_zoom) / 100.0f;
   UsePalette(OverGame());
 
   ImGui::SetNextWindowPos(ImVec2(0, 0), ImGuiCond_Always);
@@ -2038,6 +2127,20 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
       const float sidebar_w = std::floor(std::max(display.x * 0.21f, 200.0f * scale));
       DrawSidebar(ImVec2(0, 0), ImVec2(sidebar_w, display.y), scale);
       DrawPanel(ImVec2(sidebar_w, 0), ImVec2(display.x - sidebar_w, display.y), scale);
+    }
+    // Achievements > Reset achievements...: its confirmation.
+    if (std::exchange(reset_achievements_request_, false)) ImGui::OpenPopup("##reset_achievements");
+    if (DrawResetAchievementsConfirm(scale)) {
+      std::string failed;
+      // The launcher's record, emptied (not removed: it would start over
+      // from the game's own, which stay).
+      for (const auto& path : ShownAchievementFiles()) {
+        const auto own = LauncherAchievementFile(path);
+        if (!WriteUnlocks(own, {})) failed = own.string();
+      }
+      message_ = failed.empty() ? T("The achievements were reset.")
+                                : T("Could not reset the achievements: ") + failed;
+      achievements_loaded_ = false;
     }
   }
   ImGui::End();
@@ -2246,6 +2349,54 @@ bool LauncherDialog::DrawRestartConfirm(float scale) {
   return confirmed;
 }
 
+void LauncherDialog::SetZoom(int percent) {
+  percent = std::clamp(percent, 50, 200);
+  if (percent == settings_.ui_zoom) return;
+  settings_.ui_zoom = percent;
+  // Not a change of the game's settings: Cancel (over the game) leaves it.
+  opened_settings_.ui_zoom = percent;
+  opened_serialized_ = opened_settings_.Serialize();
+  SaveSettings();
+}
+
+void LauncherDialog::DrawZoom(const ImVec2& at, float width, float height, float scale) {
+  ImGui::PushID("##zoom");
+  ImGui::PushFont(font_, 18.0f * scale);
+  ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 0.0f);
+  ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, 0));
+  ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
+  ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.32f, 0.32f, 0.34f, 1.0f));
+  ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(1, 1, 1, 0.03f));
+  ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(1, 1, 1, 0.10f));
+  ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(1, 1, 1, 0.16f));
+  ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.96f, 0.95f, 0.92f, 1.0f));
+  const float button = height, label_w = 76 * scale;
+  const float x = at.x + std::floor((width - (button * 2 + label_w)) * 0.5f);
+  const int zoom = settings_.ui_zoom;
+  ImGui::SetCursorScreenPos(ImVec2(x, at.y));
+  ImGui::BeginDisabled(zoom <= 50);
+  if (ImGui::Button("-##smaller", ImVec2(button, button))) SetZoom(zoom - 10);
+  ImGui::EndDisabled();
+  // The size, as a button that goes back to 100%.
+  ImGui::SetCursorScreenPos(ImVec2(x + button, at.y));
+  ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
+  ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0, 0, 0, 0));
+  if (zoom != 100) ImGui::PushStyleColor(ImGuiCol_Text, kAccent);
+  const std::string label = std::to_string(zoom) + "%##reset";
+  if (ImGui::Button(label.c_str(), ImVec2(label_w, button))) SetZoom(100);
+  if (zoom != 100) ImGui::PopStyleColor();
+  ImGui::PopStyleColor(2);
+  ImGui::SetItemTooltip("%s", T("Launcher size: click for 100%"));
+  ImGui::SetCursorScreenPos(ImVec2(x + button + label_w, at.y));
+  ImGui::BeginDisabled(zoom >= 200);
+  if (ImGui::Button("+##larger", ImVec2(button, button))) SetZoom(zoom + 10);
+  ImGui::EndDisabled();
+  ImGui::PopStyleColor(5);
+  ImGui::PopStyleVar(3);
+  ImGui::PopFont();
+  ImGui::PopID();
+}
+
 void LauncherDialog::DrawSidebar(const ImVec2& pos, const ImVec2& size, float scale) {
   ImDrawList* draw = ImGui::GetWindowDrawList();
   draw->AddRectFilled(pos, ImVec2(pos.x + size.x, pos.y + size.y), U32(kSidebar));
@@ -2255,6 +2406,53 @@ void LauncherDialog::DrawSidebar(const ImVec2& pos, const ImVec2& size, float sc
                                 IM_COL32(0, 0, 0, 90), IM_COL32(0, 0, 0, 90), IM_COL32(0, 0, 0, 0));
 
   const float title_size = 30.0f * scale, button_size = 20.0f * scale;
+
+  // Play, at the bottom. In game, after a change: Cancel under it, back to
+  // the settings the launcher opened with.
+  const bool can_cancel = OverGame() && settings_.Serialize() != opened_serialized_;
+  // A change that needs the shaders rebuilt (gone again if it's undone),
+  // unless a message or the build itself is already showing.
+  std::string notice = message_;
+  if (notice.empty() && shader_build_.state != ShaderBuild::kRunning) {
+    switch (ShaderCacheFitFor(settings_)) {
+      case ShaderCacheFit::kMissing: notice = T("The shaders aren't built yet."); break;
+      case ShaderCacheFit::kOutdated:
+        notice = T("The new render resolution needs the shaders rebuilt.");
+        break;
+      case ShaderCacheFit::kReady: break;
+    }
+    if (!notice.empty()) notice += std::string(" ") + T("Game data > Shaders");
+  }
+  const float notice_wrap = size.x - 20 * scale;
+  ImVec2 notice_size(0, 0);
+  if (!notice.empty()) {
+    ImGui::PushFont(font_, 20.0f * scale);
+    notice_size = ImGui::CalcTextSize(notice.c_str(), nullptr, false, notice_wrap);
+    ImGui::PopFont();
+  }
+  const float play_above = (can_cancel ? 160 : 100) * scale;
+  // The menu ends above the notice (or Play). A short window: the gaps
+  // shrink first, then the logo, so nothing overlaps.
+  const float menu_bottom = pos.y + size.y - play_above - notice_size.y - 10 * scale;
+  const float button_h = 34 * scale;
+  float gap = 16 * scale, sub_gap = 36 * scale, logo_max = 130 * scale;
+  // The zoom row, between the subtitle and the menu.
+  const float zoom_h = 26 * scale, zoom_gap = 12 * scale;
+  {
+    const float menu_h = 6 * button_h + 5 * gap + zoom_gap + zoom_h;
+    // Where the logo starts (lower over the title art), its gap and the subtitle.
+    const float top = title_.texture ? std::floor(size.x * 0.72f) * 0.62f : 28 * scale;
+    const float head = top + 4 * scale + 16 * scale;
+    float spare = menu_bottom - pos.y - head - sub_gap - menu_h - logo_max;
+    if (spare < 0) {
+      const float take = std::min(-spare, (16 * scale - 6 * scale) * 5 + (36 * scale - 14 * scale));
+      const float gaps_share = take * (50.0f / 72.0f);
+      gap -= gaps_share / 5;
+      sub_gap -= take - gaps_share;
+      spare += take;
+    }
+    if (spare < 0) logo_max = std::max(40 * scale, logo_max + spare);
+  }
   // Logo (art if present, else the title in the game's font), over the title
   // art when there is some.
   float y = pos.y + 28 * scale;
@@ -2280,7 +2478,7 @@ void LauncherDialog::DrawSidebar(const ImVec2& pos, const ImVec2& size, float sc
     const float vis_w = (logo_.uv1.x - logo_.uv0.x) * logo_.width;
     const float vis_h = (logo_.uv1.y - logo_.uv0.y) * logo_.height;
     const float w = size.x - 28 * scale;
-    const float h = std::min(w * vis_h / std::max(vis_w, 1.0f), 130 * scale);
+    const float h = std::min(w * vis_h / std::max(vis_w, 1.0f), logo_max);
     const float draw_w = h * vis_w / std::max(vis_h, 1.0f);
     const float x = pos.x + (size.x - draw_w) * 0.5f;
     draw->AddImage(reinterpret_cast<ImTextureID>(logo_.texture.get()), ImVec2(x, y),
@@ -2289,7 +2487,7 @@ void LauncherDialog::DrawSidebar(const ImVec2& pos, const ImVec2& size, float sc
     const ImVec2 ts = sub_font->CalcTextSizeA(sub_size, FLT_MAX, 0, sub);
     draw->AddText(sub_font, sub_size, ImVec2(pos.x + (size.x - ts.x) * 0.5f, y), U32(kAccent),
                   sub);
-    y += ts.y + 36 * scale;
+    y += ts.y + zoom_gap;
   } else {
     ImFont* font = title_font_ ? title_font_ : ImGui::GetFont();
     for (const char* text : {"ASURA'S", "WRATH"}) {
@@ -2303,66 +2501,70 @@ void LauncherDialog::DrawSidebar(const ImVec2& pos, const ImVec2& size, float sc
     const ImVec2 ts = sub_font->CalcTextSizeA(sub_size, FLT_MAX, 0, sub);
     draw->AddText(sub_font, sub_size, ImVec2(pos.x + (size.x - ts.x) * 0.5f, y + 2 * scale),
                   U32(kAccent), sub);
-    y += ts.y + 36 * scale;
+    y += ts.y + zoom_gap;
   }
+  DrawZoom(ImVec2(pos.x, y), size.x, zoom_h, scale);
+  y += zoom_h + sub_gap;
 
   ImGui::PushFont(font_, button_size);
   ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 0.0f);
   ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
   ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.32f, 0.32f, 0.34f, 1.0f));
-  const float button_h = 34 * scale, gap = 16 * scale;
   struct Item {
     const char* label;
     Page page;
   };
-  for (const Item& item : {Item{"Game data", Page::kSaves},
-                           Item{"Controls", Page::kControls},
-                           Item{"Achievements", Page::kAchievements},
-                           Item{"Settings", Page::kSettings},
-                           Item{"Report an issue", Page::kReport},
-                           Item{"About", Page::kAbout}}) {
-    ImGui::SetCursorScreenPos(ImVec2(pos.x, y));
-    ImGui::PushID(item.label);
-    const bool clicked = SidebarButton(T(item.label), page_ == item.page, size.x, button_h);
-    ImGui::PopID();
-    if (clicked) {
-      SelectPage(item.page);
-      // Chosen with the controller or keyboard: the cursor goes into the page.
-      if (ImGui::GetCurrentContext()->NavCursorVisible) focus_panel_ = true;
+  // The menu, between the logo and the notice/Play: it scrolls when the
+  // window is too short for it (Play stays at the bottom).
+  ImGui::SetCursorScreenPos(ImVec2(pos.x, y));
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+  ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 6 * scale);
+  ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
+  // In the launcher's orange (the SDK's style has a redder one).
+  ImGui::PushStyleColor(ImGuiCol_ScrollbarBg, ImVec4(0, 0, 0, 0));
+  ImGui::PushStyleColor(ImGuiCol_ScrollbarGrab, ImVec4(kAccent.x, kAccent.y, kAccent.z, 0.75f));
+  ImGui::PushStyleColor(ImGuiCol_ScrollbarGrabHovered, kAccent);
+  ImGui::PushStyleColor(ImGuiCol_ScrollbarGrabActive, kAccent);
+  const bool menu_open = ImGui::BeginChild("##sidebar_menu", ImVec2(size.x, std::max(menu_bottom - y, button_h)),
+                                           ImGuiChildFlags_NavFlattened);
+  ImGui::PopStyleColor(5);
+  ImGui::PopStyleVar(2);
+  if (menu_open) {
+    const float menu_w = ImGui::GetContentRegionAvail().x;
+    bool first_item = true;
+    for (const Item& item : {Item{"Game data", Page::kSaves},
+                             Item{"Controls", Page::kControls},
+                             Item{"Achievements", Page::kAchievements},
+                             Item{"Settings", Page::kSettings},
+                             Item{"Report an issue", Page::kReport},
+                             Item{"About", Page::kAbout}}) {
+      if (!first_item) ImGui::SetCursorPosY(ImGui::GetCursorPosY() + gap - ImGui::GetStyle().ItemSpacing.y);
+      first_item = false;
+      ImGui::PushID(item.label);
+      const bool clicked = SidebarButton(T(item.label), page_ == item.page, menu_w, button_h);
+      ImGui::PopID();
+      if (clicked) {
+        SelectPage(item.page);
+        // Chosen with the controller or keyboard: the cursor goes into the page.
+        if (ImGui::GetCurrentContext()->NavCursorVisible) focus_panel_ = true;
+      }
     }
-    y += button_h + gap;
   }
+  ImGui::EndChild();
   ImGui::PopStyleColor();
   ImGui::PopStyleVar(2);
   ImGui::PopFont();
 
-  // Play, at the bottom. In game, after a change: Cancel under it, back to
-  // the settings the launcher opened with.
-  const bool can_cancel = OverGame() && settings_.Serialize() != opened_serialized_;
   bool busy = shader_build_.state == ShaderBuild::kRunning ||
               iso_extract_.state == IsoExtract::kRunning;
-  // A change that needs the shaders rebuilt (gone again if it's undone),
-  // unless a message or the build itself is already showing.
-  std::string notice = message_;
-  if (notice.empty() && shader_build_.state != ShaderBuild::kRunning) {
-    switch (ShaderCacheFitFor(settings_)) {
-      case ShaderCacheFit::kMissing: notice = T("The shaders aren't built yet."); break;
-      case ShaderCacheFit::kOutdated:
-        notice = T("The new render resolution needs the shaders rebuilt.");
-        break;
-      case ShaderCacheFit::kReady: break;
-    }
-    if (!notice.empty()) notice += std::string(" ") + T("Game data > Shaders");
-  }
   sidebar_notice_ = !notice.empty();
   if (!notice.empty()) {
     // In the launcher's font (ImGui's own has no Japanese).
     ImGui::PushFont(font_, 20.0f * scale);
-    const float wrap = size.x - 20 * scale;
-    const ImVec2 text_size = ImGui::CalcTextSize(notice.c_str(), nullptr, false, wrap);
+    const float wrap = notice_wrap;
+    const ImVec2 text_size = notice_size;
     // Above Play (and Cancel under it).
-    const float above = (can_cancel ? 160 : 100) * scale;
-    const ImVec2 at(pos.x + 10 * scale, pos.y + size.y - above - text_size.y);
+    const ImVec2 at(pos.x + 10 * scale, pos.y + size.y - play_above - text_size.y);
     ImGui::SetCursorScreenPos(at);
     ImGui::PushTextWrapPos(pos.x + size.x - 10 * scale);
     ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.95f, 0.55f, 0.40f, 1.0f));
@@ -2660,6 +2862,8 @@ float LauncherDialog::DrawPanel(const ImVec2& pos, const ImVec2& size, float sca
   ImGui::PushStyleColor(ImGuiCol_PlotHistogram, kAccent);
   ImGui::PushStyleColor(ImGuiCol_ScrollbarBg, ImVec4(0, 0, 0, 0.05f));
   ImGui::PushStyleColor(ImGuiCol_ScrollbarGrab, kPanelBand);
+  ImGui::PushStyleColor(ImGuiCol_ScrollbarGrabHovered, kAccent);
+  ImGui::PushStyleColor(ImGuiCol_ScrollbarGrabActive, kAccent);
   ImGui::PushStyleColor(ImGuiCol_TableHeaderBg, ImVec4(0.30f, 0.26f, 0.22f, 1.0f));
   ImGui::PushStyleColor(ImGuiCol_Tab, kPanelBand);
   ImGui::PushStyleColor(ImGuiCol_TabHovered, kFieldHover);
@@ -2700,7 +2904,7 @@ float LauncherDialog::DrawPanel(const ImVec2& pos, const ImVec2& size, float sca
   ImGui::EndChild();
   ImGui::PopFont();
   ImGui::PopStyleVar(3);
-  ImGui::PopStyleColor(26);
+  ImGui::PopStyleColor(28);
   return band;
 }
 
@@ -2801,6 +3005,40 @@ std::string MenuLabel(uint16_t buttons) {
 // The width of a button with this text.
 float ButtonWidth(const char* text) {
   return ImGui::CalcTextSize(text).x + 2 * ImGui::GetStyle().FramePadding.x;
+}
+
+// Labelled rows: label_w > 0 puts the field beside its label (and its hints
+// under the field); 0 stacks them, each below its label. The pages stack
+// always (StackedColumn), so the layout is the same at any window size or
+// zoom.
+void LabelGap(float label_w) {
+  if (label_w > 0) ImGui::SameLine(label_w);
+}
+void ColumnX(float label_w) {
+  if (label_w > 0) ImGui::SetCursorPosX(label_w);
+}
+float StackedColumn(float /*label_w*/, float /*field_w*/) { return 0.0f; }
+// A hint after the item on this line, wrapped; on the next line (at
+// next_line_x when > 0) when too little of the line is left.
+void HintBeside(const char* text, float next_line_x, float min_w) {
+  ImGui::SameLine();
+  if (ImGui::GetContentRegionAvail().x < std::min(ImGui::CalcTextSize(text).x, min_w)) {
+    ImGui::NewLine();
+    ColumnX(next_line_x);
+  }
+  ImGui::PushTextWrapPos(0);
+  HintText("%s", text);
+  ImGui::PopTextWrapPos();
+}
+// A scrolling table's height when the page has too little room left for it:
+// most of the page's visible height (the page scrolls to show it all), at
+// least a few rows.
+float PadTableHeight(float scale) {
+  return std::max(ImGui::GetWindowHeight() * 0.8f, 160 * scale);
+}
+// A field's width: as given, or the whole line when that's narrower.
+float FieldWidth(float /*label_w*/, float width) {
+  return ImGui::GetContentRegionAvail().x < width ? -FLT_MIN : width;
 }
 
 // Opens `folder` in the file manager.
@@ -2991,17 +3229,23 @@ void LauncherDialog::DrawController(float scale, bool test) {
 
   // Rebinding: the first control pressed after the click.
   // The Menu row: the buttons pressed together, set once they're all up.
-  if (pad_capture_ == input::kPadControlCount && connected) {
+  // The Trace row the same way.
+  if ((pad_capture_ == kCaptureMenu || pad_capture_ == kCaptureTrace) && connected) {
     const uint16_t down = uint16_t(raw.buttons);
     pad_capture_held_ &= down;
     menu_capture_ |= down & ~uint16_t(pad_capture_held_);
     if (menu_capture_ && !(down & menu_capture_)) {
-      settings_.menu_button = menu_capture_;
-      input::SetMenuButtons(menu_capture_);
+      if (pad_capture_ == kCaptureMenu) {
+        settings_.menu_button = menu_capture_;
+        input::SetMenuButtons(menu_capture_);
+      } else {
+        settings_.trace_button = menu_capture_;
+        input::SetTraceButtons(menu_capture_);
+      }
       SaveSettings();
       pad_capture_ = -1;
     }
-  } else if (pad_capture_ >= 0 && connected) {
+  } else if (pad_capture_ >= 0 && pad_capture_ < input::kPadControlCount && connected) {
     uint32_t down = 0;
     for (int c = 0; c < input::kPadControlCount; ++c) {
       if (input::PadDown(raw, c)) down |= 1u << c;
@@ -3019,10 +3263,22 @@ void LauncherDialog::DrawController(float scale, bool test) {
   const ImU32 dim = IM_COL32(0, 0, 0, 40);
   if (test) {
   // Live view: triggers, sticks (deadzone shaded) and what the game sees.
+  // Drawn at `vs`: the page's scale, smaller when the view is wider than the
+  // page (a narrow window or a large zoom), text included.
+  float vs = scale;
+  {
+    const float radius = 46, bar_w = 16, gap = 24, chip_w = 58, chip_gap = 6;
+    const float cell = (radius * 2 - 2 * chip_gap) / 3, step = cell + chip_gap;
+    const float grid_w = 2 * cell + 4 * step + 1.5f * gap + 3 * chip_w + 2 * chip_gap;
+    const float sticks_w = 2 * std::max(bar_w, chip_w) + 4 * radius + 3 * gap;
+    const float avail = ImGui::GetContentRegionAvail().x;
+    vs = std::min(scale, avail / std::max(grid_w, sticks_w));
+  }
+  ImGui::PushFont(nullptr, ImGui::GetFontSize() * vs / scale);
   ImGui::Spacing();
   const ImVec2 origin = ImGui::GetCursorScreenPos();
-  const float radius = 46 * scale, bar_w = 16 * scale, gap = 24 * scale;
-  const float chip_w = 58 * scale, chip_h = 26 * scale, chip_gap = 6 * scale;
+  const float radius = 46 * vs, bar_w = 16 * vs, gap = 24 * vs;
+  const float chip_w = 58 * vs, chip_h = 26 * vs, chip_gap = 6 * vs;
   // Top to bottom: the buttons laid out as on a controller (a 3-row grid),
   // the shoulder and stick buttons, then their triggers and sticks. The
   // grid and the sticks are centred on each other.
@@ -3033,15 +3289,15 @@ void LauncherDialog::DrawController(float scale, bool test) {
   const float sticks_w = 2 * std::max(bar_w, chip_w) + 4 * radius + 3 * gap;
   const float view_w = std::max(grid_w, sticks_w);
   const float grid_x = origin.x + (view_w - grid_w) * 0.5f;
-  const float shoulder_y = origin.y + grid_h + 12 * scale;
-  const float top = shoulder_y + chip_h + 8 * scale;
-  const float view_h = grid_h + 12 * scale + chip_h + 8 * scale + radius * 2 +
-                       ImGui::GetTextLineHeight() + 6 * scale;
+  const float shoulder_y = origin.y + grid_h + 12 * vs;
+  const float top = shoulder_y + chip_h + 8 * vs;
+  const float view_h = grid_h + 12 * vs + chip_h + 8 * vs + radius * 2 +
+                       ImGui::GetTextLineHeight() + 6 * vs;
   ImGui::Dummy(ImVec2(0, view_h));
   auto chip = [&](float cx, float y, const char* label, bool down) {
     const ImVec2 a(cx - chip_w * 0.5f, y), b(cx + chip_w * 0.5f, y + chip_h);
-    draw->AddRectFilled(a, b, down ? accent : field, 4 * scale);
-    draw->AddRect(a, b, line, 4 * scale);
+    draw->AddRectFilled(a, b, down ? accent : field, 4 * vs);
+    draw->AddRect(a, b, line, 4 * vs);
     const ImVec2 ts = ImGui::CalcTextSize(label);
     draw->AddText(ImVec2(cx - ts.x * 0.5f, y + (chip_h - ts.y) * 0.5f),
                   down ? IM_COL32(250, 246, 238, 255) : line, label);
@@ -3060,7 +3316,7 @@ void LauncherDialog::DrawController(float scale, bool test) {
                         value > rex::input::X_INPUT_GAMEPAD_TRIGGER_THRESHOLD ? accent : dim);
     draw->AddRect(a, b, line);
     const ImVec2 ts = ImGui::CalcTextSize(label);
-    draw->AddText(ImVec2(bx + (bar_w - ts.x) * 0.5f, b.y + 4 * scale), line, label);
+    draw->AddText(ImVec2(bx + (bar_w - ts.x) * 0.5f, b.y + 4 * vs), line, label);
     x += col_w + gap;
   };
   auto stick = [&](int16_t sx, int16_t sy, double deadzone, const char* label, int press) {
@@ -3071,11 +3327,11 @@ void LauncherDialog::DrawController(float scale, bool test) {
     draw->AddCircle(c, radius, line, 48);
     const float fx = sx / 32767.0f, fy = -sy / 32767.0f;
     const bool moving = std::sqrt(fx * fx + fy * fy) > deadzone;
-    draw->AddCircleFilled(ImVec2(c.x + fx * radius, c.y + fy * radius), 6 * scale,
+    draw->AddCircleFilled(ImVec2(c.x + fx * radius, c.y + fy * radius), 6 * vs,
                           moving ? accent : line, 16);
     char text[48];
     std::snprintf(text, sizeof(text), "%s  %+.2f %+.2f", label, fx, -fy);
-    draw->AddText(ImVec2(x, top + radius * 2 + 4 * scale), line, text);
+    draw->AddText(ImVec2(x, top + radius * 2 + 4 * vs), line, text);
     x += radius * 2 + gap;
   };
   trigger(mapped.left_trigger, g_ps_names ? "L2" : "LT", input::kPadLB);
@@ -3089,8 +3345,8 @@ void LauncherDialog::DrawController(float scale, bool test) {
     const ImU32 lit = IM_COL32(250, 246, 238, 255);
     auto key = [&](float cx, float cy, bool down) {
       const ImVec2 a(cx - cell * 0.5f, cy - cell * 0.5f), b(cx + cell * 0.5f, cy + cell * 0.5f);
-      draw->AddRectFilled(a, b, down ? accent : field, 4 * scale);
-      draw->AddRect(a, b, line, 4 * scale);
+      draw->AddRectFilled(a, b, down ? accent : field, 4 * vs);
+      draw->AddRect(a, b, line, 4 * vs);
       return down ? lit : line;
     };
     auto label_key = [&](float cx, float cy, int c, const char* label) {
@@ -3136,7 +3392,7 @@ void LauncherDialog::DrawController(float scale, bool test) {
         continue;
       }
       const ImU32 col = key(f.x, f.y, input::PadDown(mapped, f.control));
-      const float g = glyph * 1.1f, w = 2 * scale;
+      const float g = glyph * 1.1f, w = 2 * vs;
       switch (f.control) {
         case input::kPadA:  // cross
           draw->AddLine(ImVec2(f.x - g, f.y - g), ImVec2(f.x + g, f.y + g), col, w);
@@ -3156,6 +3412,7 @@ void LauncherDialog::DrawController(float scale, bool test) {
       }
     }
   }
+  ImGui::PopFont();
   ImGui::Spacing();
   ImGui::PushTextWrapPos(0);
   HintText("%s", T("The buttons light up as the game sees them, after the changes in "
@@ -3163,12 +3420,12 @@ void LauncherDialog::DrawController(float scale, bool test) {
   ImGui::PopTextWrapPos();
   // Deadzones and vibration, next to the live view.
   ImGui::Spacing();
-  const float label_w = 220 * scale;
+  const float label_w = StackedColumn(220 * scale, 400 * scale);
   auto deadzone = [&](const char* label, const char* flag, double* value) {
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted(label);
-    ImGui::SameLine(label_w);
-    ImGui::SetNextItemWidth(260 * scale);
+    LabelGap(label_w);
+    ImGui::SetNextItemWidth(FieldWidth(label_w, 260 * scale));
     float percent = float(*value * 100.0);
     ImGui::BeginDisabled(SetElsewhere(flag));
     ImGui::PushID(flag);
@@ -3185,8 +3442,11 @@ void LauncherDialog::DrawController(float scale, bool test) {
   deadzone(T("Right stick deadzone"), "right_stick_deadzone_percentage", &settings_.deadzone_right);
   ImGui::AlignTextToFramePadding();
   ImGui::TextUnformatted(T("Vibration"));
-  ImGui::SameLine(label_w);
-  ImGui::SetNextItemWidth(260 * scale);
+  LabelGap(label_w);
+  // Room for Test beside it.
+  ImGui::SetNextItemWidth(std::min(260 * scale, ImGui::GetContentRegionAvail().x -
+                                                    ButtonWidth(T("Test")) -
+                                                    ImGui::GetStyle().ItemSpacing.x));
   if (ImGui::SliderInt("##vibration", &settings_.vibration, 0, 200,
                        settings_.vibration ? "%d%%" : T("Off"))) {
     input::SetVibrationStrength(settings_.vibration);
@@ -3207,14 +3467,14 @@ void LauncherDialog::DrawController(float scale, bool test) {
   return;
   }
 
-  const float label_w = 220 * scale;
+  const float label_w = StackedColumn(220 * scale, 400 * scale);
 
   // The game's button glyphs: Xbox 360 or PlayStation 3 (game/button_prompts.h).
   // Read at the next game start.
   ImGui::AlignTextToFramePadding();
   ImGui::TextUnformatted(T("Button prompts"));
-  ImGui::SameLine(label_w);
-  ImGui::SetNextItemWidth(260 * scale);
+  LabelGap(label_w);
+  ImGui::SetNextItemWidth(FieldWidth(label_w, 260 * scale));
   {
     const char* kPrompts[] = {"Xbox 360", "PlayStation 3"};
     const uint32_t current = std::min<uint32_t>(settings_.button_prompts, 1);
@@ -3233,31 +3493,66 @@ void LauncherDialog::DrawController(float scale, bool test) {
   // keyboard's key is Keyboard > Launcher (in game).
   ImGui::AlignTextToFramePadding();
   ImGui::TextUnformatted(T("Menu button"));
-  ImGui::SameLine(label_w);
-  ImGui::SetNextItemWidth(260 * scale);
+  LabelGap(label_w);
+  ImGui::SetNextItemWidth(FieldWidth(label_w, 260 * scale));
   {
     if (ImGui::BeginCombo("##menu_button", MenuLabel(settings_.menu_button).c_str())) {
       for (const uint16_t preset : input::kMenuPresets) {
         const std::string label = MenuLabel(preset);
+        // The trace button's buttons can't open the menu too.
+        ImGui::BeginDisabled(preset && preset == settings_.trace_button);
         if (ImGui::Selectable(label.c_str(), settings_.menu_button == preset) &&
             settings_.menu_button != preset) {
           settings_.menu_button = preset;
           input::SetMenuButtons(preset);
           SaveSettings();
         }
+        ImGui::EndDisabled();
       }
       ImGui::EndCombo();
     }
   }
-  ImGui::SetCursorPosX(label_w);
+  ColumnX(label_w);
   ImGui::PushTextWrapPos(0);
   HintText("%s", T("Opens the menu in game; other buttons: the Menu row below. Held together, the buttons don't reach the game."));
+  ImGui::PopTextWrapPos();
+
+  // Trace the next frame from the controller (Report an issue > Traces):
+  // none by default; other buttons: the Trace row below.
+  ImGui::AlignTextToFramePadding();
+  ImGui::TextUnformatted(T("Trace button"));
+  LabelGap(label_w);
+  ImGui::SetNextItemWidth(FieldWidth(label_w, 260 * scale));
+  {
+    if (ImGui::BeginCombo("##trace_button", MenuLabel(settings_.trace_button).c_str())) {
+      // The menu button's choices; the one the menu uses is greyed out.
+      for (const uint16_t preset : input::kMenuPresets) {
+        const std::string label = MenuLabel(preset);
+        ImGui::BeginDisabled(preset && preset == settings_.menu_button);
+        if (ImGui::Selectable(label.c_str(), settings_.trace_button == preset) &&
+            settings_.trace_button != preset) {
+          settings_.trace_button = preset;
+          input::SetTraceButtons(preset);
+          SaveSettings();
+        }
+        ImGui::EndDisabled();
+      }
+      ImGui::EndCombo();
+    }
+  }
+  ColumnX(label_w);
+  ImGui::PushTextWrapPos(0);
+  HintText("%s", T("Traces the next frame in game, for bug reports with the picture (Report an issue > Traces); other buttons: the Trace row below."));
+  if (settings_.trace_button && settings_.trace_button == settings_.menu_button) {
+    ColumnX(label_w);
+    ImGui::TextColored(kRestartMark, "%s", T("The same buttons as the menu button: both happen."));
+  }
   ImGui::PopTextWrapPos();
 
   // Held buttons repeat (controller, after the remap).
   ImGui::AlignTextToFramePadding();
   ImGui::TextUnformatted(T("Turbo"));
-  ImGui::SameLine(label_w);
+  LabelGap(label_w);
   {
     struct TurboButton {
       const char* name;
@@ -3268,7 +3563,16 @@ void LauncherDialog::DrawController(float scale, bool test) {
                                          {"LB", input::kPadLB}, {"RB", input::kPadRB}};
     bool first = true;
     for (const auto& b : kTurbo) {
-      if (!first) ImGui::SameLine(0, 18 * scale);
+      if (!first) {
+        // A narrow window: the rest on the next line.
+        const float w = ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x +
+                        ImGui::CalcTextSize(PadShort(b.control)).x;
+        ImGui::SameLine(0, 18 * scale);
+        if (ImGui::GetContentRegionAvail().x < w) {
+          ImGui::NewLine();
+          ColumnX(label_w);
+        }
+      }
       first = false;
       bool on = settings_.turbo & (1u << b.control);
       if (ImGui::Checkbox(PadShort(b.control), &on)) {
@@ -3278,7 +3582,7 @@ void LauncherDialog::DrawController(float scale, bool test) {
       }
     }
   }
-  ImGui::SetCursorPosX(label_w);
+  ColumnX(label_w);
   ImGui::PushTextWrapPos(0);
   HintText("%s", T("Hold a ticked button instead of mashing it (controller only)."));
   ImGui::PopTextWrapPos();
@@ -3290,7 +3594,7 @@ void LauncherDialog::DrawController(float scale, bool test) {
   const float table_h = ImGui::GetContentRegionAvail().y - ImGui::GetFrameHeightWithSpacing() * 1.6f;
   const ImGuiTableFlags table_flags =
       ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_ScrollY;
-  if (ImGui::BeginTable("##pad", 3, table_flags, ImVec2(0, std::max(table_h, 120 * scale)))) {
+  if (ImGui::BeginTable("##pad", 3, table_flags, ImVec2(0, std::max(table_h, PadTableHeight(scale))))) {
     ImGui::TableSetupScrollFreeze(0, 1);
     ImGui::TableSetupColumn(T("Button"), ImGuiTableColumnFlags_WidthFixed, 200 * scale);
     ImGui::TableSetupColumn(T("Controller button"));
@@ -3329,41 +3633,46 @@ void LauncherDialog::DrawController(float scale, bool test) {
       ImGui::Dummy(ImVec2(20 * scale, h));
       ImGui::PopID();
     }
-    // Menu: the in-game menu's buttons (Menu button above), pressed together.
-    {
-      ImGui::PushID("menu");
+    // Menu: the in-game menu's buttons (Menu button above), pressed
+    // together; Trace: the buttons that trace the next frame (Report an
+    // issue > Traces), none by default.
+    auto combo_row = [&](const char* id, const char* name, int capture, uint16_t* buttons,
+                         void (*apply)(uint16_t)) {
+      ImGui::PushID(id);
       ImGui::TableNextRow();
       ImGui::TableNextColumn();
       ImGui::AlignTextToFramePadding();
-      ImGui::TextUnformatted(T("Menu (in game)"));
+      ImGui::TextUnformatted(name);
       ImGui::TableNextColumn();
-      const bool capturing = pad_capture_ == input::kPadControlCount;
+      const bool capturing = pad_capture_ == capture;
       const std::string text = capturing ? (menu_capture_ ? MenuLabel(menu_capture_) + "..."
                                                           : std::string(T("Press a button...")))
-                                         : MenuLabel(settings_.menu_button);
+                                         : MenuLabel(*buttons);
       if (capturing) ImGui::PushStyleColor(ImGuiCol_Button, kAccent);
       if (ImGui::Button(text.c_str(), ImVec2(-1, 0))) {
-        pad_capture_ = input::kPadControlCount;
+        pad_capture_ = capture;
         menu_capture_ = 0;
         pad_capture_held_ = uint16_t(raw.buttons);  // ignore what is already held
       }
       if (capturing) ImGui::PopStyleColor();
       if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
-        settings_.menu_button = 0;
-        input::SetMenuButtons(0);
+        *buttons = 0;
+        apply(0);
         SaveSettings();
         pad_capture_ = -1;
       }
       ImGui::TableNextColumn();
       const ImVec2 p = ImGui::GetCursorScreenPos();
       const float h = ImGui::GetFrameHeight();
-      const bool down = settings_.menu_button &&
-                        (uint16_t(raw.buttons) & settings_.menu_button) == settings_.menu_button;
+      const bool down = *buttons && (uint16_t(raw.buttons) & *buttons) == *buttons;
       ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(p.x + 10 * scale, p.y + h * 0.5f),
                                                   6 * scale, down ? accent : dim, 16);
       ImGui::Dummy(ImVec2(20 * scale, h));
       ImGui::PopID();
-    }
+    };
+    combo_row("menu", T("Menu (in game)"), kCaptureMenu, &settings_.menu_button, input::SetMenuButtons);
+    combo_row("trace", T("Trace (in game)"), kCaptureTrace, &settings_.trace_button,
+              input::SetTraceButtons);
     ImGui::EndTable();
   }
   if (ResetButton("pad")) {
@@ -3377,6 +3686,8 @@ void LauncherDialog::DrawController(float scale, bool test) {
     input::SetTurboControls(0);
     settings_.menu_button = 0;
     input::SetMenuButtons(0);
+    settings_.trace_button = 0;
+    input::SetTraceButtons(0);
     SetIfUnset("left_stick_deadzone_percentage", "0");
     SetIfUnset("right_stick_deadzone_percentage", "0");
     SaveSettings();
@@ -3412,7 +3723,7 @@ void LauncherDialog::DrawKeyboard(float scale) {
         ImGui::GetContentRegionAvail().y - ImGui::GetFrameHeightWithSpacing() * 1.6f;
     const ImGuiTableFlags table_flags =
         ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_ScrollY;
-    if (ImGui::BeginTable("##binds", 3, table_flags, ImVec2(0, std::max(table_h, 120 * scale)))) {
+    if (ImGui::BeginTable("##binds", 3, table_flags, ImVec2(0, std::max(table_h, PadTableHeight(scale))))) {
       ImGui::TableSetupScrollFreeze(0, 1);
       ImGui::TableSetupColumn(T("Button"), ImGuiTableColumnFlags_WidthFixed, 220 * scale);
       ImGui::TableSetupColumn(T("Key"));
@@ -3721,6 +4032,22 @@ void LauncherDialog::DrawAchievements(float scale) {
         ImGui::Dummy(ImVec2(0, gap - style.ItemSpacing.y));
       }
     }
+    // Under the list: lock them all again (the save's progress stays). Not
+    // while the game runs: it keeps its unlocks and would write them back.
+    if (unlocked) {
+      ImGui::Spacing();
+      ImGui::BeginDisabled(game_.Running() || OverGame());
+      // The confirmation opens over the whole launcher (Draw), out of the
+      // panel's colors.
+      if (ImGui::Button(T("Reset achievements..."))) reset_achievements_request_ = true;
+      ImGui::EndDisabled();
+      ImGui::PushTextWrapPos(0);
+      HintText("%s", game_.Running() || OverGame()
+                         ? T("Quit the game first to reset the achievements.")
+                         : T("Locks them all again here, to be earned again in game; the game's "
+                             "own achievements, the save and its progress stay as they are."));
+      ImGui::PopTextWrapPos();
+    }
   }
   ImGui::EndChild();
 }
@@ -3729,18 +4056,17 @@ void LauncherDialog::DrawGameFolder(float label_w, float scale) {
   auto label = [&](const char* text) {
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted(text);
-    ImGui::SameLine(label_w);
+    LabelGap(label_w);
   };
   const bool extracting = iso_extract_.state == IsoExtract::kRunning;
   label(T("Game folder"));
   const char* browse = T("Browse...");
   const char* disc = T("Disc image...");
-  ImGui::SetNextItemWidth(-(ButtonWidth(browse) + ButtonWidth(disc) +
-                            2 * ImGui::GetStyle().ItemSpacing.x));
+  // The path has the line; its buttons go under it.
+  ImGui::SetNextItemWidth(-FLT_MIN);
   ImGui::BeginDisabled(extracting || SetElsewhere("game_data_root"));
   const bool typed_game = ImGui::InputTextWithHint("##game", T("extracted game folder, or an .iso"),
                                                    game_data_buffer_, sizeof(game_data_buffer_));
-  ImGui::SameLine();
   if (ImGui::Button(browse)) Pick(PickFor::kGame);
   ImGui::SameLine();
   if (ImGui::Button(disc)) Pick(PickFor::kDiscImage);
@@ -3755,12 +4081,14 @@ void LauncherDialog::DrawGameFolder(float label_w, float scale) {
     }
   }
   ImGui::EndDisabled();
-  LockedNote("game_data_root", label_w);
-  ImGui::SetCursorPosX(label_w);
+  LockedNote("game_data_root", label_w > 0 ? label_w : -1);
+  ColumnX(label_w);
   if (GameDataValid()) {
     HintText("%s", T("default.xex found"));
   } else if (iso_path_.empty()) {
+    ImGui::PushTextWrapPos(0);
     HintText("%s", T("Drop the extracted game folder or the disc .iso on this window."));
+    ImGui::PopTextWrapPos();
   }
 
   if (iso_path_.empty()) return;
@@ -3775,15 +4103,14 @@ void LauncherDialog::DrawGameFolder(float label_w, float scale) {
   ImGui::BeginDisabled(extracting);
   {
     const char* browse_to = T("Browse...");
-    ImGui::SetNextItemWidth(-(ButtonWidth(browse_to) + ImGui::GetStyle().ItemSpacing.x));
+    ImGui::SetNextItemWidth(-FLT_MIN);
     ImGui::InputText("##iso_target", iso_target_buffer_, sizeof(iso_target_buffer_));
-    ImGui::SameLine();
     ImGui::PushID("extract_to");
     if (ImGui::Button(browse_to)) Pick(PickFor::kExtractTo);
     ImGui::PopID();
   }
   ImGui::EndDisabled();
-  ImGui::SetCursorPosX(label_w);
+  ColumnX(label_w);
   const int state = iso_extract_.state;
   if (state == IsoExtract::kRunning) {
     const uint64_t total = iso_extract_.total_bytes, done = iso_extract_.done_bytes;
@@ -3792,7 +4119,7 @@ void LauncherDialog::DrawGameFolder(float label_w, float scale) {
                        ImVec2(-90 * scale, 0), overlay.c_str());
     ImGui::SameLine();
     if (ImGui::Button(T("Cancel"), ImVec2(-1, 0))) iso_extract_.cancel = true;
-    ImGui::SetCursorPosX(label_w);
+    ColumnX(label_w);
     HintText("%s", iso_extract_.Message().c_str());
   } else {
     ImGui::BeginDisabled(game_.Running());
@@ -3805,7 +4132,7 @@ void LauncherDialog::DrawGameFolder(float label_w, float scale) {
     ImGui::SameLine();
     if (ImGui::Button(T("Dismiss"))) iso_path_.clear();
     if (state == IsoExtract::kFailed) {
-      ImGui::SetCursorPosX(label_w);
+      ColumnX(label_w);
       HintText("%s%s", T("Failed: "), iso_extract_.Message().c_str());
     }
   }
@@ -3837,9 +4164,14 @@ void LauncherDialog::Pick(PickFor what) {
         request->start = (std::filesystem::path(docs) / "asura_wrath_settings.cfg").string();
       }
       break;
+    case PickFor::kBackupExport:
+      if (const char* docs = SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS)) {
+        request->start = (std::filesystem::path(docs) / "asura_wrath_backup.zip").string();
+      }
+      break;
   }
   std::error_code ec;
-  if (what != PickFor::kSettingsExport && !request->start.empty() &&
+  if (what != PickFor::kSettingsExport && what != PickFor::kBackupExport && !request->start.empty() &&
       !std::filesystem::is_directory(request->start, ec)) {
     request->start = std::filesystem::path(request->start).parent_path().string();
   }
@@ -3858,13 +4190,15 @@ void LauncherDialog::Pick(PickFor what) {
     SDL_ShowOpenFileDialog(done, request, nullptr, kFilters, 1, start, false);
   } else if (what == PickFor::kDlcPackage) {
     SDL_ShowOpenFileDialog(done, request, nullptr, nullptr, 0, start, false);
-  } else if (what == PickFor::kSettingsExport || what == PickFor::kSettingsImport) {
+  } else if (what == PickFor::kSettingsExport) {
     static const SDL_DialogFileFilter kFilters[] = {{"Launcher settings (.cfg)", "cfg"}};
-    if (what == PickFor::kSettingsExport) {
-      SDL_ShowSaveFileDialog(done, request, nullptr, kFilters, 1, start);
-    } else {
-      SDL_ShowOpenFileDialog(done, request, nullptr, kFilters, 1, start, false);
-    }
+    SDL_ShowSaveFileDialog(done, request, nullptr, kFilters, 1, start);
+  } else if (what == PickFor::kBackupExport) {
+    static const SDL_DialogFileFilter kFilters[] = {{"Backup (.zip)", "zip"}};
+    SDL_ShowSaveFileDialog(done, request, nullptr, kFilters, 1, start);
+  } else if (what == PickFor::kSettingsImport) {
+    static const SDL_DialogFileFilter kFilters[] = {{"Backup or launcher settings (.zip, .cfg)", "zip;cfg"}};
+    SDL_ShowOpenFileDialog(done, request, nullptr, kFilters, 1, start, false);
   } else if (what == PickFor::kShaderCache) {
     static const SDL_DialogFileFilter kFilters[] = {{"Shader cache (.mshc)", "mshc"}};
     SDL_ShowOpenFileDialog(done, request, nullptr, kFilters, 1, start, false);
@@ -3906,7 +4240,23 @@ void LauncherDialog::ApplyPicked() {
       break;
     case PickFor::kShaderCache: ImportShaderCache(path); break;
     case PickFor::kSettingsExport: ExportSettings(path); break;
-    case PickFor::kSettingsImport: ImportSettings(path); break;
+    case PickFor::kBackupExport: StartBackupExport(path); break;
+    case PickFor::kSettingsImport:
+      if (IsZipFile(path)) {
+        std::string why;
+        if (ReadBackupParts(path, &backup_import_present_, &backup_import_sizes_, &why)) {
+          backup_import_zip_ = path;
+          backup_import_parts_ = backup_import_present_;
+          backup_message_.clear();
+        } else {
+          backup_import_zip_.clear();
+          backup_message_ = T("Not a backup: ") + path.filename().string();
+        }
+      } else {
+        backup_import_zip_.clear();
+        ImportSettings(path);
+      }
+      break;
     case PickFor::kSaveImport: ImportSaveFrom(path); break;
     case PickFor::kDlcPackage:
     case PickFor::kDlcFolder:
@@ -4037,18 +4387,16 @@ void LauncherDialog::DrawFilesFolder(float label_w, float scale) {
   const bool busy = moving || game_.Running() || OverGame() ||
                     shader_build_.state == ShaderBuild::kRunning ||
                     iso_extract_.state == IsoExtract::kRunning;
-  ImGui::Spacing();
   ImGui::AlignTextToFramePadding();
   ImGui::TextUnformatted(T("Files folder"));
-  ImGui::SameLine(label_w);
+  LabelGap(label_w);
   ImGui::BeginDisabled(busy);
   const char* browse = T("Browse...");
   const char* reset = T("Default");
-  const float spacing = ImGui::GetStyle().ItemSpacing.x;
-  ImGui::SetNextItemWidth(-(ButtonWidth(browse) + ButtonWidth(reset) + 2 * spacing));
+  // The path has the line; its buttons go under it.
+  ImGui::SetNextItemWidth(-FLT_MIN);
   ImGui::InputText("##files", files_folder_buffer_, sizeof(files_folder_buffer_));
   if (ImGui::IsItemDeactivatedAfterEdit()) SetFilesFolder(fs::path(files_folder_buffer_));
-  ImGui::SameLine();
   ImGui::PushID("files");  // the game folder has a Browse... button too
   if (ImGui::Button(browse)) Pick(PickFor::kFiles);
   ImGui::SameLine();
@@ -4057,7 +4405,7 @@ void LauncherDialog::DrawFilesFolder(float label_w, float scale) {
   ImGui::EndDisabled();
   ImGui::PopID();
   ImGui::EndDisabled();
-  ImGui::SetCursorPosX(label_w);
+  ColumnX(label_w);
   ImGui::PushTextWrapPos(0);
   HintText("%s", T("Everything the game makes: saves, the shader cache, logs and "
                               "traces. Drop a folder on this window to use it."));
@@ -4078,7 +4426,7 @@ void LauncherDialog::DrawFilesFolder(float label_w, float scale) {
   if (now == files_at_start_ || MovableFiles(files_at_start_).empty()) {
     return;
   }
-  ImGui::SetCursorPosX(label_w);
+  ColumnX(label_w);
   if (moving) {
     HintText(T("Moving %s..."), move_files_.Message().c_str());
     return;
@@ -4092,7 +4440,7 @@ void LauncherDialog::DrawFilesFolder(float label_w, float scale) {
   ImGui::PushTextWrapPos(0);
   HintText(T("The previous folder still has files: %s"), files_at_start_.string().c_str());
   ImGui::PopTextWrapPos();
-  ImGui::SetCursorPosX(label_w);
+  ColumnX(label_w);
   if (inside(files_at_start_, now) || inside(now, files_at_start_)) {
     HintText("%s", T("One folder is inside the other; move the files yourself."));
     return;
@@ -4101,7 +4449,7 @@ void LauncherDialog::DrawFilesFolder(float label_w, float scale) {
   if (ImGui::Button(T("Move them to the new folder"))) move_files_.Start(files_at_start_, now);
   ImGui::EndDisabled();
   if (move_files_.state == MoveFiles::kFailed) {
-    ImGui::SetCursorPosX(label_w);
+    ColumnX(label_w);
     HintText("%s%s", T("Failed: "), move_files_.Message().c_str());
   }
 }
@@ -4219,19 +4567,300 @@ bool LauncherDialog::DrawAdvanced(float scale) {
   return changed;
 }
 
+namespace {
+
+const char* BackupPartName(int part) {
+  switch (part) {
+    case kBackupSettings: return T("Launcher settings");
+    case kBackupSaves: return T("Saves");
+    case kBackupCache: return T("Cache");
+    case kBackupGame: return T("Game");
+    default: return T("DLC");
+  }
+}
+
+const char* BackupPartAbout(int part) {
+  switch (part) {
+    case kBackupSettings: return T("graphics, controls, language and the rest");
+    case kBackupSaves: return T("the save in use and the other save slots");
+    case kBackupCache: return T("shader cache, pipelines, UI art");
+    case kBackupGame: return T("the game folder");
+    default: return T("the installed add-ons");
+  }
+}
+
+std::string BackupSizeText(const BackupSizes& sizes, int part) {
+  if (sizes.files[part] == 0) return T("empty");
+  if (part == kBackupSettings) return FormatBytes(sizes.bytes[part]);
+  return FormatBytes(sizes.bytes[part]) + ", " + std::to_string(sizes.files[part]) + " " +
+         T("files");
+}
+
+uint64_t BackupTotal(const BackupSizes& sizes, const BackupParts& parts) {
+  uint64_t total = 0;
+  for (int part = 0; part < kBackupParts; ++part) {
+    if (parts.on[part]) total += sizes.bytes[part];
+  }
+  return total;
+}
+
+}  // namespace
+
+void LauncherDialog::BackupMeasure::Join() {
+  if (worker.joinable()) worker.join();
+}
+
+void LauncherDialog::BackupJob::Join() {
+  if (worker.joinable()) worker.join();
+}
+
+std::filesystem::path LauncherDialog::BackupGameDir() const {
+  std::error_code ec;
+  if (!settings_.game_data.empty() && std::filesystem::is_directory(settings_.game_data, ec)) {
+    return settings_.game_data;
+  }
+  return platform::FilesDir() / "game";
+}
+
+void LauncherDialog::MeasureBackupParts() {
+  if (backup_measure_.running) return;
+  backup_measure_.Join();
+  backup_measured_ = true;
+  backup_measure_.running = true;
+  std::error_code ec;
+  const std::filesystem::path game =
+      std::filesystem::is_directory(settings_.game_data, ec) ? std::filesystem::path(settings_.game_data)
+                                                              : std::filesystem::path();
+  const size_t settings_size = settings_.Serialize().size();
+  backup_measure_.worker = std::thread([this, game, settings_size] {
+    const BackupSizes sizes = MeasureBackup(platform::FilesDir(), game, settings_size);
+    std::lock_guard<std::mutex> lock(backup_measure_.mutex);
+    backup_measure_.sizes = sizes;
+    backup_measure_.ready = true;
+    backup_measure_.running = false;
+  });
+}
+
+void LauncherDialog::StartBackupExport(std::filesystem::path path) {
+  if (backup_job_.state == BackupJob::kRunning) return;
+  if (!path.has_extension()) path += ".zip";
+  backup_job_.Join();
+  backup_job_.restoring = false;
+  backup_job_.parts = backup_parts_;
+  backup_job_.zip = path;
+  backup_job_.progress.cancel = false;
+  backup_job_.progress.done_bytes = 0;
+  backup_job_.progress.total_bytes = 0;
+  backup_message_.clear();
+  std::error_code ec;
+  const std::filesystem::path game =
+      std::filesystem::is_directory(settings_.game_data, ec) ? std::filesystem::path(settings_.game_data)
+                                                              : std::filesystem::path();
+  const std::string settings_text = settings_.Serialize();
+  backup_job_.state = BackupJob::kRunning;
+  backup_job_.worker = std::thread([this, path, game, settings_text] {
+    std::string error;
+    const bool ok = WriteBackup(path, backup_job_.parts, settings_text, platform::FilesDir(), game,
+                                &backup_job_.progress, &error);
+    REXLOG_INFO("Backup {}: {}", path.string(), ok ? "written" : error);
+    std::lock_guard<std::mutex> lock(backup_job_.mutex);
+    backup_job_.message = error;
+    backup_job_.state = ok ? BackupJob::kDone : BackupJob::kFailed;
+  });
+}
+
+void LauncherDialog::StartBackupRestore() {
+  if (backup_job_.state == BackupJob::kRunning || backup_import_zip_.empty()) return;
+  if (game_.Running() || OverGame()) {
+    backup_message_ = T("Close the game before importing settings.");
+    return;
+  }
+  backup_job_.Join();
+  backup_job_.restoring = true;
+  backup_job_.handled = false;
+  backup_job_.parts = backup_import_parts_;
+  for (int part = 0; part < kBackupParts; ++part) {
+    backup_job_.parts.on[part] = backup_job_.parts.on[part] && backup_import_present_.on[part];
+  }
+  backup_job_.zip = backup_import_zip_;
+  backup_job_.game_dir = BackupGameDir();
+  backup_job_.settings_file = platform::FilesDir() / "launcher.cfg.restored";
+  backup_job_.progress.cancel = false;
+  backup_job_.progress.done_bytes = 0;
+  backup_job_.progress.total_bytes = 0;
+  backup_message_.clear();
+  backup_job_.state = BackupJob::kRunning;
+  backup_job_.worker = std::thread([this] {
+    std::string error;
+    const bool ok = RestoreBackup(backup_job_.zip, backup_job_.parts, platform::FilesDir(),
+                                  backup_job_.game_dir, backup_job_.settings_file,
+                                  &backup_job_.progress, &error);
+    REXLOG_INFO("Backup restore from {}: {}", backup_job_.zip.string(), ok ? "done" : error);
+    std::lock_guard<std::mutex> lock(backup_job_.mutex);
+    backup_job_.message = error;
+    backup_job_.state = ok ? BackupJob::kDone : BackupJob::kFailed;
+  });
+}
+
+// On the UI thread once a restore ends: the settings merged like an import,
+// the game folder pointed at the restored game, the pages read again.
+void LauncherDialog::FinishBackupRestore() {
+  backup_job_.handled = true;
+  std::error_code ec;
+  const bool ok = backup_job_.state == BackupJob::kDone;
+  if (backup_job_.parts.on[kBackupSettings] &&
+      std::filesystem::is_regular_file(backup_job_.settings_file, ec)) {
+    if (ok) ImportSettings(backup_job_.settings_file);
+    std::filesystem::remove(backup_job_.settings_file, ec);
+  }
+  if (ok && backup_job_.parts.on[kBackupGame] &&
+      std::filesystem::is_regular_file(backup_job_.game_dir / "default.xex", ec) &&
+      backup_job_.game_dir != std::filesystem::path(settings_.game_data)) {
+    SetGameData(backup_job_.game_dir.string());
+  }
+  saves_scanned_ = false;
+  dlcs_checked_at_ = -10.0;
+  backup_measured_ = false;
+  if (ok) {
+    backup_message_ = T("Backup restored from ") + backup_job_.zip.filename().string();
+    backup_import_zip_.clear();
+  }
+}
+
 void LauncherDialog::DrawBackup(float scale) {
   SubHeading(HeadingFont(), T("Backup"), scale);
   ImGui::PushTextWrapPos(0);
-  HintText("%s", T("Save the launcher's settings (graphics, controls, language and the rest) to "
-                   "a file, to restore them later or copy them to another computer or phone. "
-                   "Importing keeps this device's folders, graphics card and window."));
+  HintText("%s", T("Copy the launcher's settings, saves, cache, game files and add-ons to a .zip, "
+                   "to restore them later or move them to another computer. Imported settings "
+                   "keep this device's folders, graphics card and window."));
   ImGui::PopTextWrapPos();
   ImGui::Spacing();
-  if (ImGui::Button(T("Export settings..."))) Pick(PickFor::kSettingsExport);
-  ImGui::SameLine();
-  ImGui::BeginDisabled(game_.Running() || OverGame());
-  if (ImGui::Button(T("Import settings..."))) Pick(PickFor::kSettingsImport);
+
+  const bool running = backup_job_.state == BackupJob::kRunning;
+  if (!running && !backup_measured_) MeasureBackupParts();
+  BackupSizes sizes;
+  const bool measured = backup_measure_.ready;
+  if (measured) {
+    std::lock_guard<std::mutex> lock(backup_measure_.mutex);
+    sizes = backup_measure_.sizes;
+  }
+  // Beside the checkmarks, or under them in a narrow window.
+  const float size_x = 220 * scale;
+  const bool stacked = ImGui::GetContentRegionAvail().x < size_x + 300 * scale;
+  const float under_x = ImGui::GetCursorPosX() + ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x;
+
+  // Each part with what it holds now; the total follows the checkmarks.
+  auto part_rows = [&](BackupParts* parts, const BackupSizes& shown, const BackupParts* present,
+                       bool known, const char* id) {
+    for (int part = 0; part < kBackupParts; ++part) {
+      const bool there = !present || present->on[part];
+      ImGui::BeginDisabled(running || !there);
+      bool on = parts->on[part] && there;
+      if (ImGui::Checkbox((std::string(BackupPartName(part)) + "##" + id + std::to_string(part)).c_str(),
+                          &on)) {
+        parts->on[part] = on;
+      }
+      ImGui::EndDisabled();
+      if (stacked) {
+        ImGui::SetCursorPosX(under_x);
+      } else {
+        ImGui::SameLine(size_x);
+      }
+      ImGui::PushTextWrapPos(0);
+      if (!there) {
+        HintText("%s", T("not in this backup"));
+      } else if (!known) {
+        HintText("%s", T("measuring..."));
+      } else {
+        HintText("%s  (%s)", BackupSizeText(shown, part).c_str(), BackupPartAbout(part));
+      }
+      ImGui::PopTextWrapPos();
+    }
+  };
+
+  part_rows(&backup_parts_, sizes, nullptr, measured, "export");
+  bool any_export = false;
+  for (int part = 0; part < kBackupParts; ++part) any_export |= backup_parts_.on[part];
+  ImGui::AlignTextToFramePadding();
+  if (measured) {
+    ImGui::Text("%s %s", T("Backup size:"), FormatBytes(BackupTotal(sizes, backup_parts_)).c_str());
+  } else {
+    ImGui::Text("%s %s", T("Backup size:"), T("measuring..."));
+  }
+  ImGui::Spacing();
+  ImGui::BeginDisabled(running || !any_export);
+  if (ImGui::Button(T("Export backup..."))) {
+    bool settings_only = backup_parts_.on[kBackupSettings];
+    for (int part = kBackupSettings + 1; part < kBackupParts; ++part) {
+      settings_only &= !backup_parts_.on[part];
+    }
+    // Only the settings: the .cfg file as before (Android reads it too).
+    Pick(settings_only ? PickFor::kSettingsExport : PickFor::kBackupExport);
+  }
   ImGui::EndDisabled();
+  ImGui::SameLine();
+  ImGui::BeginDisabled(running || game_.Running() || OverGame());
+  if (ImGui::Button(T("Import backup..."))) Pick(PickFor::kSettingsImport);
+  ImGui::EndDisabled();
+
+  if (!backup_import_zip_.empty() && !(running && backup_job_.restoring)) {
+    ImGui::Spacing();
+    ImGui::Separator();
+    ImGui::Spacing();
+    ImGui::TextUnformatted((T("Restore from ") + backup_import_zip_.filename().string()).c_str());
+    part_rows(&backup_import_parts_, backup_import_sizes_, &backup_import_present_, true, "import");
+    BackupParts chosen = backup_import_parts_;
+    bool any_import = false;
+    for (int part = 0; part < kBackupParts; ++part) {
+      chosen.on[part] = chosen.on[part] && backup_import_present_.on[part];
+      any_import |= chosen.on[part];
+    }
+    ImGui::AlignTextToFramePadding();
+    ImGui::Text("%s %s", T("To restore:"), FormatBytes(BackupTotal(backup_import_sizes_, chosen)).c_str());
+    ImGui::PushTextWrapPos(0);
+    if (chosen.on[kBackupGame]) {
+      HintText("%s %s", T("The game files go to"), BackupGameDir().string().c_str());
+    }
+    HintText("%s", T("Files already there are replaced."));
+    ImGui::PopTextWrapPos();
+    ImGui::BeginDisabled(running || !any_import || game_.Running() || OverGame());
+    if (ImGui::Button(T("Restore"))) StartBackupRestore();
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (ImGui::Button((std::string(T("Cancel")) + "##backup_import").c_str())) backup_import_zip_.clear();
+  }
+
+  if (running) {
+    ImGui::Spacing();
+    const uint64_t done = backup_job_.progress.done_bytes, total = backup_job_.progress.total_bytes;
+    const std::string label = FormatBytes(done) + " / " + FormatBytes(total);
+    ImGui::ProgressBar(total ? float(double(done) / double(total)) : 0.0f, ImVec2(-1, 0), label.c_str());
+    std::string current;
+    {
+      std::lock_guard<std::mutex> lock(backup_job_.progress.mutex);
+      current = backup_job_.progress.current;
+    }
+    HintText("%s %s", backup_job_.restoring ? T("Restoring") : T("Writing"), current.c_str());
+    if (ImGui::Button((std::string(T("Cancel")) + "##backup_job").c_str())) backup_job_.progress.cancel = true;
+  } else if (backup_job_.state != BackupJob::kIdle) {
+    if (backup_job_.restoring && !backup_job_.handled) FinishBackupRestore();
+    if (!backup_job_.restoring && backup_message_.empty()) {
+      std::lock_guard<std::mutex> lock(backup_job_.mutex);
+      if (backup_job_.state == BackupJob::kDone) {
+        std::error_code ec;
+        backup_message_ = T("Backup written to ") + backup_job_.zip.string() + " (" +
+                          FormatBytes(std::filesystem::file_size(backup_job_.zip, ec)) + ")";
+      } else {
+        backup_message_ = T("Could not write the backup: ") + backup_job_.message;
+      }
+    } else if (backup_job_.restoring && backup_job_.state == BackupJob::kFailed &&
+               backup_message_.empty()) {
+      std::lock_guard<std::mutex> lock(backup_job_.mutex);
+      backup_message_ = T("Could not restore the backup: ") + backup_job_.message;
+    }
+    backup_job_.Join();
+    backup_job_.state = BackupJob::kIdle;
+  }
   if (!backup_message_.empty()) {
     ImGui::PushTextWrapPos(0);
     HintText("%s", backup_message_.c_str());
@@ -4241,11 +4870,11 @@ void LauncherDialog::DrawBackup(float scale) {
 
 void LauncherDialog::DrawSystem(float scale) {
   bool changed = false;
-  const float label_w = 200 * scale;
+  const float label_w = StackedColumn(200 * scale, 400 * scale);
   auto label = [&](const char* text) {
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted(text);
-    ImGui::SameLine(label_w);
+    LabelGap(label_w);
   };
 
   SubHeading(HeadingFont(), T("Game"), scale);
@@ -4255,8 +4884,8 @@ void LauncherDialog::DrawSystem(float scale) {
   ImGui::TextUnformatted(T("Language"));
   ImGui::SameLine(0, 3 * scale);
   ImGui::TextColored(kRestartMark, "*");
-  ImGui::SameLine(label_w);
-  ImGui::SetNextItemWidth(240 * scale);
+  LabelGap(label_w);
+  ImGui::SetNextItemWidth(FieldWidth(label_w, 240 * scale));
   struct Language {
     uint32_t id;
     const char* name;  // in that language
@@ -4289,21 +4918,21 @@ void LauncherDialog::DrawSystem(float scale) {
   }
   ImGui::EndDisabled();
   LockedNote("user_language");
-  ImGui::SetCursorPosX(label_w);
+  ColumnX(label_w);
   HintText("%s", T("The game's menus and subtitles, the achievements and this launcher."));
   if (IsTranslation(settings_.language)) {
     // Credit where the translation comes from (assets/translations/<tag>/CREDITS.txt).
-    ImGui::SetCursorPosX(label_w);
+    ColumnX(label_w);
     ImGui::PushTextWrapPos(0);
     HintText("%s", T(TranslationCredit(settings_.language)));
     ImGui::PopTextWrapPos();
     if (TranslationDir(settings_.language).empty()) {
-      ImGui::SetCursorPosX(label_w);
+      ColumnX(label_w);
       ImGui::TextColored(kRestartMark, "%s",
                          T("Not installed: assets/translations is missing next to the launcher."));
     }
   }
-  ImGui::SetCursorPosX(label_w);
+  ColumnX(label_w);
   ImGui::TextColored(kRestartMark, "*");
   ImGui::SameLine(0, 6 * scale);
   HintText("%s", T("Takes effect the next time the game starts."));
@@ -4317,13 +4946,13 @@ void LauncherDialog::DrawSystem(float scale) {
     const char* positions[] = {T("Top left"), T("Top"),         T("Top right"),
                                T("Left"),     T("Right"),       T("Bottom left"),
                                T("Bottom"),   T("Bottom right")};
-    ImGui::SetNextItemWidth(260 * scale);
+    ImGui::SetNextItemWidth(FieldWidth(label_w, 260 * scale));
     changed |= ImGui::Combo("##toast_position", &settings_.toast_position, positions, 8);
   }
   label(T("Size"));
   {
     int size = settings_.toast_size;
-    ImGui::SetNextItemWidth(260 * scale);
+    ImGui::SetNextItemWidth(FieldWidth(label_w, 260 * scale));
     if (ImGui::SliderInt("##toast_size", &size, 50, 250, "%d%%", ImGuiSliderFlags_AlwaysClamp)) {
       settings_.toast_size = (size + 5) / 10 * 10;
       changed = true;
@@ -4332,14 +4961,14 @@ void LauncherDialog::DrawSystem(float scale) {
   label(T("Duration"));
   {
     float seconds = float(settings_.toast_seconds);
-    ImGui::SetNextItemWidth(260 * scale);
+    ImGui::SetNextItemWidth(FieldWidth(label_w, 260 * scale));
     if (ImGui::SliderFloat("##seconds", &seconds, 1.0f, 15.0f, T("%.1f s"))) {
       settings_.toast_seconds = std::round(seconds * 2.0f) / 2.0f;
       changed = true;
     }
   }
   ImGui::EndDisabled();
-  ImGui::SetCursorPosX(label_w);
+  ColumnX(label_w);
   if (ImGui::Button(T("Show an example"))) {
     SetToastOptions(ToastOptionsFrom(settings_));
     PreviewToast(ToastSample());
@@ -4407,10 +5036,10 @@ std::string LauncherDialog::SystemReportText() const {
 
 void LauncherDialog::DrawAbout(float scale) {
   const BuildInfo& build = GetBuildInfo();
-  const float label_w = 200 * scale;
+  const float label_w = StackedColumn(200 * scale, 400 * scale);
   auto row = [&](const char* label, const std::string& value) {
     ImGui::TextUnformatted(label);
-    ImGui::SameLine(label_w);
+    LabelGap(label_w);
     ImGui::PushTextWrapPos(0);
     ImGui::TextUnformatted(value.c_str());
     ImGui::PopTextWrapPos();
@@ -4426,7 +5055,7 @@ void LauncherDialog::DrawAbout(float scale) {
   ImGui::Spacing();
 
   ImGui::TextUnformatted(T("Repository"));
-  ImGui::SameLine(label_w);
+  LabelGap(label_w);
   // Dark red on the parchment, brighter while hovered.
   ImGui::PushStyleColor(ImGuiCol_TextLink, link_hovered_ ? kAccent : kLink);
   if (ImGui::TextLink(kRepositoryUrl)) OpenFolder(kRepositoryUrl);
@@ -4445,7 +5074,7 @@ void LauncherDialog::DrawAbout(float scale) {
     row(T("Graphics card"), text);
     if (!gpu.missing.empty()) {
       ImGui::Dummy(ImVec2(0, 0));
-      ImGui::SameLine(label_w);
+      LabelGap(label_w);
       HintText("%s %s", T("Experimental support: no"), gpu.missing.c_str());
     }
   }
@@ -4485,15 +5114,15 @@ void LauncherDialog::DrawAbout(float scale) {
 
 void LauncherDialog::DrawSettings(float scale) {
   bool changed = false;
-  const float label_w = 200 * scale;
+  const float label_w = StackedColumn(200 * scale, 400 * scale);
   auto label = [&](const char* text) {
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted(text);
-    ImGui::SameLine(label_w);
+    LabelGap(label_w);
   };
 
   auto hint = [&](const char* text) {
-    ImGui::SetCursorPosX(label_w);
+    ColumnX(label_w);
     ImGui::PushTextWrapPos(0);
     HintText("%s", text);
     ImGui::PopTextWrapPos();
@@ -4505,7 +5134,7 @@ void LauncherDialog::DrawSettings(float scale) {
     ImGui::TextUnformatted(text);
     ImGui::SameLine(0, 3 * scale);
     ImGui::TextColored(kRestartMark, "*");
-    ImGui::SameLine(label_w);
+    LabelGap(label_w);
   };
   auto restart_legend = [&] {
     ImGui::Spacing();
@@ -4538,7 +5167,7 @@ void LauncherDialog::DrawSettings(float scale) {
 
   if (tab(T("Display"), kSettingsDisplay)) {
   restart_label(T("Graphics card"));
-  ImGui::SetNextItemWidth(360 * scale);
+  ImGui::SetNextItemWidth(FieldWidth(label_w, 360 * scale));
   const std::string automatic =
       automatic_gpu_ >= 0 ? std::string(T("Automatic")) + " (" + gpus_[automatic_gpu_].name + ")"
                           : std::string(T("Automatic"));
@@ -4582,7 +5211,7 @@ void LauncherDialog::DrawSettings(float scale) {
     const std::string exclusive = std::string(T("Fullscreen (exclusive)")) + " *";
     const char* modes[] = {T("Windowed"), T("Borderless fullscreen"), exclusive.c_str()};
     int mode = !settings_.fullscreen ? 0 : settings_.exclusive ? 2 : 1;
-    ImGui::SetNextItemWidth(360 * scale);
+    ImGui::SetNextItemWidth(FieldWidth(label_w, 360 * scale));
     ImGui::BeginDisabled(SetElsewhere("fullscreen"));
     if (ImGui::Combo("##display_mode", &mode, modes, 3)) {
       settings_.fullscreen = mode != 0;
@@ -4601,7 +5230,7 @@ void LauncherDialog::DrawSettings(float scale) {
     if (settings_.monitor > 0 && settings_.monitor <= count) {
       if (const char* name = SDL_GetDisplayName(displays[settings_.monitor - 1])) current = name;
     }
-    ImGui::SetNextItemWidth(360 * scale);
+    ImGui::SetNextItemWidth(FieldWidth(label_w, 360 * scale));
     ImGui::BeginDisabled(SetElsewhere("monitor"));
     if (ImGui::BeginCombo("##monitor", current.c_str())) {
       if (ImGui::Selectable(T("Default"), settings_.monitor == 0)) {
@@ -4629,7 +5258,7 @@ void LauncherDialog::DrawSettings(float scale) {
     const int w = settings_.window_width > 0 ? settings_.window_width : 1280;
     const int h = settings_.window_height > 0 ? settings_.window_height : 720;
     const bool borderless = settings_.fullscreen && !settings_.exclusive;
-    ImGui::SetNextItemWidth(260 * scale);
+    ImGui::SetNextItemWidth(FieldWidth(label_w, 260 * scale));
     ImGui::BeginDisabled(borderless || SetElsewhere("window_width"));
     if (ImGui::BeginCombo("##window", SizeLabel(w, h).c_str())) {
       for (const auto& size : sizes) {
@@ -4662,7 +5291,7 @@ void LauncherDialog::DrawSettings(float scale) {
         "%d%%  (" + std::to_string(width) + " x " + std::to_string(height);
     if (value == 100) format += std::string(", ") + T("the game's");
     format += ")";
-    ImGui::SetNextItemWidth(360 * scale);
+    ImGui::SetNextItemWidth(FieldWidth(label_w, 360 * scale));
     ImGui::BeginDisabled(RenderScaleFromEnvironment());
     if (ImGui::SliderInt("##render_scale", &value, kMin, kMax, format.c_str(),
                          ImGuiSliderFlags_AlwaysClamp)) {
@@ -4673,7 +5302,7 @@ void LauncherDialog::DrawSettings(float scale) {
     bool first = true;
     for (int pct : {50, 75, 100, 150, 200}) {
       if (first) {
-        ImGui::SetCursorPosX(label_w);
+        ColumnX(label_w);
         first = false;
       } else {
         ImGui::SameLine();
@@ -4690,7 +5319,7 @@ void LauncherDialog::DrawSettings(float scale) {
 
   restart_label(T("Texture resolution"));
   {
-    ImGui::SetNextItemWidth(360 * scale);
+    ImGui::SetNextItemWidth(FieldWidth(label_w, 360 * scale));
     const char* labels[] = {T("Automatic"), T("Full"), "1/2", "1/4", "1/8"};
     int value = std::clamp(settings_.texture_resolution, 0, 4);
     ImGui::BeginDisabled(TextureResolutionFromEnvironment() && settings_.texture_resolution == 0);
@@ -4706,7 +5335,7 @@ void LauncherDialog::DrawSettings(float scale) {
   }
 
   label(T("Wide screens"));
-  ImGui::SetNextItemWidth(360 * scale);
+  ImGui::SetNextItemWidth(FieldWidth(label_w, 360 * scale));
   // Named by the game's screen shape (the monitor in borderless fullscreen,
   // else the chosen resolution): wider than 16:9, Fit fills the height (bars
   // on the sides) and Fill the width (crops the top and bottom); narrower
@@ -4768,6 +5397,25 @@ void LauncherDialog::DrawSettings(float scale) {
   // The game's own settings (game/graphics_effects.h), read at start.
   if (tab(T("Graphics"), kSettingsGraphics)) {
   game::GraphicsOptions& graphics = settings_.graphics;
+  // A preset sets the levels and effects below; changing one of them makes it Custom.
+  {
+    restart_label(T("Graphics preset"));
+    const int current = game::MatchingGraphicsPreset(graphics);
+    const char* name =
+        current < 0 ? T("Custom (set below)") : T(game::kGraphicsPresets[current].label);
+    ImGui::SetNextItemWidth(FieldWidth(label_w, 260 * scale));
+    if (ImGui::BeginCombo("##graphics_preset", name)) {
+      for (size_t p = 0; p < std::size(game::kGraphicsPresets); ++p) {
+        if (ImGui::Selectable(T(game::kGraphicsPresets[p].label), int(p) == current)) {
+          game::SetGraphicsPreset(graphics, p);
+          changed = true;
+        }
+      }
+      if (current < 0) ImGui::Selectable(T("Custom (set below)"), true);
+      ImGui::EndCombo();
+    }
+    hint(T("Sets the levels and effects below at once; changing any of them makes it Custom."));
+  }
   for (size_t q = 0; q < game::kGraphicsQualityCount; ++q) {
     const game::GraphicsQuality& quality = game::kGraphicsQualities[q];
     restart_label(T(quality.label));
@@ -4775,7 +5423,7 @@ void LauncherDialog::DrawSettings(float scale) {
     const int count = quality.max_level - quality.min_level + 1;
     for (int l = 0; l < count; ++l) levels[l] = T(game::kQualityLabels[quality.min_level + l]);
     int level = graphics.quality[q] - quality.min_level;
-    ImGui::SetNextItemWidth(260 * scale);
+    ImGui::SetNextItemWidth(FieldWidth(label_w, 260 * scale));
     ImGui::PushID(int(q));
     if (ImGui::Combo("##quality", &level, levels, count)) {
       graphics.quality[q] = uint8_t(quality.min_level + level);
@@ -4789,7 +5437,7 @@ void LauncherDialog::DrawSettings(float scale) {
   {
     bool first = true;
     for (size_t e = 0; e < game::kGraphicsEffectCount; ++e) {
-      if (!first) ImGui::SetCursorPosX(label_w);
+      if (!first) ColumnX(label_w);
       first = false;
       bool on = !(graphics.effects_off & (1u << e));
       if (ImGui::Checkbox(T(game::kGraphicsEffects[e].label), &on)) {
@@ -4819,15 +5467,15 @@ void LauncherDialog::DrawSettings(float scale) {
   label(T("Corner"));
   {
     const char* corners[] = {T("Top left"), T("Top right"), T("Bottom left"), T("Bottom right")};
-    ImGui::SetNextItemWidth(260 * scale);
+    ImGui::SetNextItemWidth(FieldWidth(label_w, 260 * scale));
     changed |= ImGui::Combo("##fps_corner", &settings_.fps_corner, corners, 4);
   }
   ImGui::EndDisabled();
 
   label(T("Frame rate limit"));
   {
-    // 30 to 240 in steps of 5; the far right is Unlimited (0).
-    constexpr int kMin = 30, kMax = 240, kUnlimited = kMax + 5;
+    // 30 to 999; the far right is Unlimited (0).
+    constexpr int kMin = 30, kMax = 999, kUnlimited = kMax + 1;
     int value = settings_.fps_cap <= 0 ? kUnlimited : std::clamp(settings_.fps_cap, kMin, kMax);
     std::string format;
     if (value == kUnlimited) {
@@ -4836,23 +5484,29 @@ void LauncherDialog::DrawSettings(float scale) {
       format = "%d fps";
       if (value == 30) format += std::string(" (") + T("the game's") + ")";
     }
-    ImGui::SetNextItemWidth(360 * scale);
+    ImGui::SetNextItemWidth(FieldWidth(label_w, 360 * scale));
     if (ImGui::SliderInt("##fps_cap", &value, kMin, kUnlimited, format.c_str(),
                          ImGuiSliderFlags_AlwaysClamp)) {
-      value = (value + 2) / 5 * 5;
       settings_.fps_cap = value >= kUnlimited ? 0 : value;
       changed = true;
     }
     // Common rates one click away, on a line of their own under the slider.
-    bool first = true;
+    bool first = true, first_button = true;
     for (int cap : {30, 60, 120, 144, 0}) {
       if (first) {
-        ImGui::SetCursorPosX(label_w);
+        ColumnX(label_w);
         first = false;
-      } else {
-        ImGui::SameLine();
       }
       const std::string text = cap ? std::to_string(cap) : std::string(T("Unlimited"));
+      if (!first_button) {
+        // On the next line when the window is too narrow for it.
+        ImGui::SameLine();
+        if (ImGui::GetContentRegionAvail().x < ButtonWidth(text.c_str())) {
+          ImGui::NewLine();
+          ColumnX(label_w);
+        }
+      }
+      first_button = false;
       if (ImGui::SmallButton((text + "##fps" + std::to_string(cap)).c_str())) {
         settings_.fps_cap = cap;
         changed = true;
@@ -4934,20 +5588,25 @@ void LauncherDialog::DrawSettings(float scale) {
 // --- Game files ---------------------------------------------------------------------
 
 void LauncherDialog::AssetJob::Start(std::filesystem::path game, uint32_t language, bool fonts,
-                                     bool achievements) {
+                                     bool achievements, bool chapters) {
   Join();
   {
     std::lock_guard<std::mutex> lock(mutex);
     error.clear();
   }
   running = true;
-  worker = std::thread([this, game = std::move(game), language, fonts, achievements] {
+  worker = std::thread([this, game = std::move(game), language, fonts, achievements, chapters] {
     std::string fail;
     if (fonts && !ExtractUiFonts(game, UiCacheDir(), &fail)) {
       REXLOG_WARN("launcher: game fonts: {}", fail);
     }
     if (achievements && !ExtractAchievementList(game, AchievementCacheDir(), language, &fail)) {
       REXLOG_WARN("launcher: achievement list: {}", fail);
+    }
+    // Optional art: a failure here doesn't stop the rest.
+    std::string art_error;
+    if (chapters && !ExtractChapterArt(game, DlcFolder(platform::FilesDir()), ChapterArtDir(), &art_error)) {
+      REXLOG_WARN("launcher: chapter art: {}", art_error);
     }
     {
       std::lock_guard<std::mutex> lock(mutex);
@@ -4967,8 +5626,14 @@ void LauncherDialog::StartAssetJob() {
   if (!GameDataValid() || asset_job_.running) return;
   const bool fonts = !HaveGameFonts();
   const bool achievements = CachedAchievementLanguage() != settings_.language;
-  if (fonts || achievements) {
-    asset_job_.Start(settings_.game_data, settings_.language, fonts, achievements);
+  // Again when the game or its add-ons change; each change tried once (a
+  // copy without the art stays without it).
+  static std::string chapters_tried;
+  const std::string chapters_wanted = ChapterArtWanted(settings_.game_data, DlcFolder(platform::FilesDir()));
+  const bool chapters = !chapters_wanted.empty() && chapters_wanted != chapters_tried;
+  if (fonts || achievements || chapters) {
+    if (chapters) chapters_tried = chapters_wanted;
+    asset_job_.Start(settings_.game_data, settings_.language, fonts, achievements, chapters);
   }
 }
 
@@ -5083,7 +5748,7 @@ void LauncherDialog::ScanSaves() {
       view.bytes = std::filesystem::file_size(view.slot.save, ec);
       view.has_progress = ReadSaveSummary(view.slot.save, &view.progress);
     }
-    view.unlocked = CountUnlocked(view.slot.achievements);
+    view.unlocked = CountUnlocked(ShownAchievementFile(view.slot.achievements));
     slots_.push_back(std::move(view));
   }
   // Saves elsewhere, not in the list yet: the default Files folder (after
@@ -5162,14 +5827,14 @@ void LauncherDialog::ImportSaveFrom(const std::filesystem::path& where) {
 
 // Game data > Shaders: the shader cache (build, update, where it is).
 void LauncherDialog::DrawShaders(float scale) {
-  const float label_w = 200 * scale;
+  const float label_w = StackedColumn(200 * scale, 400 * scale);
   auto label = [&](const char* text) {
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted(text);
-    ImGui::SameLine(label_w);
+    LabelGap(label_w);
   };
   auto hint = [&](const char* text) {
-    ImGui::SetCursorPosX(label_w);
+    ColumnX(label_w);
     ImGui::PushTextWrapPos(0);
     HintText("%s", text);
     ImGui::PopTextWrapPos();
@@ -5192,7 +5857,7 @@ void LauncherDialog::DrawShaders(float scale) {
     const float fraction = total ? float(done) / float(total)
                            : packages ? float(shader_build_.read) / float(packages) : 0.0f;
     ProgressBarText(fraction, ImGui::GetFrameHeight(), text);
-    ImGui::SetCursorPosX(label_w);
+    ColumnX(label_w);
     ImGui::BeginDisabled(shader_build_.stopping);
     if (ImGui::Button(shader_build_.stopping ? T("Stopping...") : T("Stop the build"))) {
       shader_build_.RequestStop();
@@ -5208,7 +5873,7 @@ void LauncherDialog::DrawShaders(float scale) {
       dlc_shaders_missing_ = DlcShadersMissing();
     }
     if (dlc_shaders_missing_) {
-      ImGui::SetCursorPosX(label_w);
+      ColumnX(label_w);
       ImGui::PushTextWrapPos(0);
       ImGui::TextColored(kRestartMark, "%s",
                          T("Downloadable content was added after the cache was built: add its "
@@ -5216,14 +5881,14 @@ void LauncherDialog::DrawShaders(float scale) {
       ImGui::PopTextWrapPos();
     }
     if (shaders_not_in_cache_) {
-      ImGui::SetCursorPosX(label_w);
+      ColumnX(label_w);
       HintText(T("%d shaders seen while playing are missing from the cache."),
                           int(shaders_not_in_cache_));
     }
   } else {
     ImGui::TextUnformatted(T("Missing: the game will stutter heavily without it"));
   }
-  ImGui::SetCursorPosX(label_w);
+  ColumnX(label_w);
   const std::filesystem::path tool = ShadergenPath();
   const bool have_tool = std::filesystem::is_regular_file(tool, ec);
   // Not while the game runs: it reads the cache at start and adds to it.
@@ -5270,16 +5935,16 @@ void LauncherDialog::DrawShaders(float scale) {
   }
   ImGui::EndDisabled();
   if (state == ShaderBuild::kStopped && stopped_at) {
-    ImGui::SetCursorPosX(label_w);
+    ColumnX(label_w);
     HintText("%s", T("Stopped: the next build continues from there."));
   }
   if (state == ShaderBuild::kFailed) {
-    ImGui::SetCursorPosX(label_w);
+    ColumnX(label_w);
     const std::string line = shader_build_.Line();
     HintText("%s%s", T("Failed: "), line.c_str());
   }
   // A cache someone shared: the same file for every player of this version.
-  ImGui::SetCursorPosX(label_w);
+  ColumnX(label_w);
   ImGui::BeginDisabled(state == ShaderBuild::kRunning || game_.Running() || OverGame());
   if (ImGui::Button(T("Import a cache..."))) Pick(PickFor::kShaderCache);
   ImGui::EndDisabled();
@@ -5289,27 +5954,27 @@ void LauncherDialog::DrawShaders(float scale) {
   ImGui::PushTextWrapPos(0);
   ImGui::TextUnformatted(cache.parent_path().string().c_str());
   ImGui::PopTextWrapPos();
-  ImGui::SetCursorPosX(label_w);
+  ColumnX(label_w);
   if (ImGui::Button(T("Open the folder"))) {
     std::filesystem::create_directories(cache.parent_path(), ec);
     OpenFolder(cache.parent_path());
   }
   if (!have_tool) {
-    ImGui::SetCursorPosX(label_w);
+    ColumnX(label_w);
     HintText("%s", T("mantra_shadergen not found next to the game"));
   }
 }
 
 // Report an issue > Logs: this run's and earlier runs' logs.
 void LauncherDialog::DrawLogs(float scale) {
-  const float label_w = 200 * scale;
+  const float label_w = StackedColumn(200 * scale, 400 * scale);
   auto label = [&](const char* text) {
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted(text);
-    ImGui::SameLine(label_w);
+    LabelGap(label_w);
   };
   auto hint = [&](const char* text) {
-    ImGui::SetCursorPosX(label_w);
+    ColumnX(label_w);
     ImGui::PushTextWrapPos(0);
     HintText("%s", text);
     ImGui::PopTextWrapPos();
@@ -5336,7 +6001,7 @@ void LauncherDialog::DrawLogs(float scale) {
   ImGui::PushTextWrapPos(0);
   ImGui::TextUnformatted(dir.empty() ? "?" : dir.string().c_str());
   ImGui::PopTextWrapPos();
-  ImGui::SetCursorPosX(label_w);
+  ColumnX(label_w);
   ImGui::BeginDisabled(dir.empty());
   ImGui::PushID("logs");
   if (ImGui::Button(T("Open the folder"))) {
@@ -5366,12 +6031,19 @@ void LauncherDialog::DrawLogs(float scale) {
   hint(T("Off: nothing is written to disk; messages only stay in memory (the in-game console) and "
          "go to the terminal. Applies from the next start."));
   ImGui::Spacing();
-  const ImGuiTableFlags flags =
+  // A narrow window: the columns keep their widths and the table scrolls sideways.
+  const bool narrow = ImGui::GetContentRegionAvail().x < 700 * scale;
+  ImGuiTableFlags flags =
       ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_ScrollY;
+  if (narrow) flags |= ImGuiTableFlags_ScrollX;
   const float table_h = std::max(ImGui::GetContentRegionAvail().y - 8 * scale, 120 * scale);
   if (ImGui::BeginTable("##logs", 5, flags, ImVec2(0, table_h))) {
     ImGui::TableSetupScrollFreeze(0, 1);
-    ImGui::TableSetupColumn(T("File"));
+    if (narrow) {
+      ImGui::TableSetupColumn(T("File"), ImGuiTableColumnFlags_WidthFixed, 260 * scale);
+    } else {
+      ImGui::TableSetupColumn(T("File"));
+    }
     ImGui::TableSetupColumn(T("Process"), ImGuiTableColumnFlags_WidthFixed, 110 * scale);
     ImGui::TableSetupColumn(T("Size"), ImGuiTableColumnFlags_WidthFixed, 90 * scale);
     ImGui::TableSetupColumn(T("Modified"), ImGuiTableColumnFlags_WidthFixed, 170 * scale);
@@ -5560,14 +6232,14 @@ void LauncherDialog::DrawTraces(float scale) {
               [](const TraceEntry& a, const TraceEntry& b) { return a.when > b.when; });
   }
   ImGui::Spacing();
-  const float label_w = 200 * scale;
+  const float label_w = StackedColumn(200 * scale, 400 * scale);
   ImGui::AlignTextToFramePadding();
   ImGui::TextUnformatted(T("Location"));
-  ImGui::SameLine(label_w);
+  LabelGap(label_w);
   ImGui::PushTextWrapPos(0);
   ImGui::TextUnformatted(dir.empty() ? "?" : dir.string().c_str());
   ImGui::PopTextWrapPos();
-  ImGui::SetCursorPosX(label_w);
+  ColumnX(label_w);
   ImGui::BeginDisabled(dir.empty());
   if (ImGui::Button(T("Open the folder"))) {
     std::filesystem::create_directories(dir, ec);
@@ -5578,7 +6250,7 @@ void LauncherDialog::DrawTraces(float scale) {
   auto label = [&](const char* text) {
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted(text);
-    ImGui::SameLine(label_w);
+    LabelGap(label_w);
   };
   bool changed = false;
   label(T("Save the picture"));
@@ -5592,7 +6264,7 @@ void LauncherDialog::DrawTraces(float scale) {
   {
     const char* positions[] = {T("Top left"),    T("Top"),    T("Top right"),
                                T("Bottom left"), T("Bottom"), T("Bottom right")};
-    ImGui::SetNextItemWidth(220 * scale);
+    ImGui::SetNextItemWidth(FieldWidth(label_w, 220 * scale));
     changed |= ImGui::Combo("##trace_position", &settings_.trace_notice_position, positions, 6);
   }
   ImGui::EndDisabled();
@@ -5602,12 +6274,23 @@ void LauncherDialog::DrawTraces(float scale) {
     SaveSettings();
   }
   ImGui::Spacing();
-  const ImGuiTableFlags flags =
+  if (traces_.empty()) {
+    HintText("%s", T("No traces yet."));
+    return;
+  }
+  // A narrow window: the columns keep their widths and the table scrolls sideways.
+  const bool narrow = ImGui::GetContentRegionAvail().x < 820 * scale;
+  ImGuiTableFlags flags =
       ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_ScrollY;
+  if (narrow) flags |= ImGuiTableFlags_ScrollX;
   const float table_h = std::max(ImGui::GetContentRegionAvail().y - 8 * scale, 160 * scale);
   if (ImGui::BeginTable("##traces", 5, flags, ImVec2(0, table_h))) {
     ImGui::TableSetupScrollFreeze(0, 1);
-    ImGui::TableSetupColumn(T("File"));
+    if (narrow) {
+      ImGui::TableSetupColumn(T("File"), ImGuiTableColumnFlags_WidthFixed, 260 * scale);
+    } else {
+      ImGui::TableSetupColumn(T("File"));
+    }
     ImGui::TableSetupColumn(T("Frame"), ImGuiTableColumnFlags_WidthFixed, 100 * scale);
     ImGui::TableSetupColumn(T("Size"), ImGuiTableColumnFlags_WidthFixed, 90 * scale);
     ImGui::TableSetupColumn(T("When"), ImGuiTableColumnFlags_WidthFixed, 190 * scale);
@@ -5637,11 +6320,6 @@ void LauncherDialog::DrawTraces(float scale) {
         if (ImGui::SmallButton(T("Picture"))) OpenFolder(trace.picture);
       }
       ImGui::PopID();
-    }
-    if (traces_.empty()) {
-      ImGui::TableNextRow();
-      ImGui::TableNextColumn();
-      HintText("%s", T("No traces yet."));
     }
     ImGui::EndTable();
   }
@@ -5790,18 +6468,16 @@ void LauncherDialog::AddDlcBesideLauncher() {
 
 // Game data > DLC: the add-ons, whether each is there, and adding them.
 void LauncherDialog::DrawDlc(float scale) {
-  const float label_w = 200 * scale;
   const int state = dlc_job_.state;
   const double now = ImGui::GetTime();
   if (state != DlcJob::kRunning && now - dlcs_checked_at_ > 2.0) {
     dlcs_ = ScanDlcs(platform::FilesDir());
     dlcs_checked_at_ = now;
   }
+  // Where they go, first; the long explanation is at the bottom.
+  ImGui::TextUnformatted(T("Folder"));
   ImGui::PushTextWrapPos(0);
-  HintText("%s", T("The add-on episodes from the Xbox 360 (Xbox LIVE Marketplace). Add their .zip "
-                   "files as they are, the package files (the 42-character names) or a folder "
-                   "holding them: drop them on this window, or use the buttons. Each is extracted once; "
-                   "the game loads them when it starts."));
+  HintText("%s", DlcFolder(platform::FilesDir()).string().c_str());
   ImGui::PopTextWrapPos();
 
   int installed = 0;
@@ -5809,19 +6485,30 @@ void LauncherDialog::DrawDlc(float scale) {
   SubHeading(HeadingFont(), T("Downloadable content"), scale);
   HintText(T("%d of %d added"), installed, int(dlcs_.size()));
   ImGui::Spacing();
-  const ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH |
-                                ImGuiTableFlags_SizingStretchProp;
-  if (ImGui::BeginTable("##dlcs", 3, flags)) {
-    ImGui::TableSetupColumn("name", ImGuiTableColumnFlags_WidthStretch, 3.0f);
-    ImGui::TableSetupColumn("state", ImGuiTableColumnFlags_WidthStretch, 1.6f);
-    ImGui::TableSetupColumn("actions", ImGuiTableColumnFlags_WidthFixed, 150 * scale);
+  // Two columns: what it is and whether it's there (taking the width), then
+  // its size and buttons.
+  const float pad = 2 * ImGui::GetStyle().FramePadding.x;
+  const float side_w = std::max({ImGui::CalcTextSize(T("Remove")).x + pad,
+                                 ImGui::CalcTextSize(T("Extract")).x + pad,
+                                 ImGui::CalcTextSize("999.9 GB").x});
+  const ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH;
+  if (ImGui::BeginTable("##dlcs", 2, flags)) {
+    ImGui::TableSetupColumn("about", ImGuiTableColumnFlags_WidthStretch);
+    ImGui::TableSetupColumn("actions", ImGuiTableColumnFlags_WidthFixed, side_w);
+    // Right-aligned in the second column.
+    auto right = [&](float w) {
+      const float x = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - w;
+      if (x > ImGui::GetCursorPosX()) ImGui::SetCursorPosX(x);
+    };
     for (const auto& d : dlcs_) {
       ImGui::PushID(d.package.c_str());
+      const std::string key = "dlc:" + d.package;
+      const bool armed = confirm_ == key;
       ImGui::TableNextRow();
       ImGui::TableNextColumn();
+      ImGui::PushTextWrapPos(0);
       ImGui::TextUnformatted(d.name.c_str());
       if (!d.about.empty()) HintText("%s", T(d.about.c_str()));
-      ImGui::TableNextColumn();
       switch (d.state) {
         case DlcState::kMissing: HintText("%s", T("Not added")); break;
         case DlcState::kPackage:
@@ -5829,25 +6516,26 @@ void LauncherDialog::DrawDlc(float scale) {
           break;
         case DlcState::kEmpty: ImGui::TextColored(kRestartMark, "%s", T("Empty folder")); break;
         case DlcState::kInstalled:
-          ImGui::PushTextWrapPos(0);
           ImGui::TextUnformatted(T("Added: loads with the game"));
-          ImGui::PopTextWrapPos();
-          HintText("%s", FormatBytes(d.bytes).c_str());
           break;
       }
+      if (armed) ImGui::TextColored(kAccent, "%s", T("Click again to remove it"));
+      ImGui::PopTextWrapPos();
       ImGui::TableNextColumn();
+      if (d.state == DlcState::kInstalled) {
+        const std::string size = FormatBytes(d.bytes);
+        right(ImGui::CalcTextSize(size.c_str()).x);
+        HintText("%s", size.c_str());
+      }
       ImGui::BeginDisabled(state == DlcJob::kRunning || game_.Running() || OverGame());
       if (d.state == DlcState::kPackage) {
+        right(ImGui::CalcTextSize(T("Extract")).x + pad);
         if (ImGui::SmallButton(T("Extract"))) InstallDlc(d.path);
       }
       if (d.state != DlcState::kMissing) {
-        if (d.state == DlcState::kPackage) ImGui::SameLine();
-        const std::string key = "dlc:" + d.package;
-        const bool armed = confirm_ == key;
+        right(ImGui::CalcTextSize(T("Remove")).x + pad);
         if (armed) ImGui::PushStyleColor(ImGuiCol_Button, kAccent);
-        const bool clicked =
-            ImGui::SmallButton((std::string(armed ? T("Click again to remove it") : T("Remove")) +
-                                "##remove").c_str());
+        const bool clicked = ImGui::SmallButton((std::string(T("Remove")) + "##remove").c_str());
         if (armed) ImGui::PopStyleColor();
         if (clicked && !armed) {
           confirm_ = key;
@@ -5886,6 +6574,7 @@ void LauncherDialog::DrawDlc(float scale) {
       const bool added = state == DlcJob::kDone;
       dlc_job_.state = DlcJob::kIdle;
       dlcs_checked_at_ = -10.0;
+      if (added) StartAssetJob();  // the add-on's chapter picture (Progress)
       // The add-ons bring shaders of their own: add them to the cache now
       // (only the new ones are translated).
       if (added && settings_.dlc_shaders && StartDlcShaderUpdate()) {
@@ -5920,13 +6609,16 @@ void LauncherDialog::DrawDlc(float scale) {
                      "on Game data > Shaders; until then, its scenes can draw black."));
     ImGui::PopTextWrapPos();
     ImGui::Spacing();
+    // One above the other, as wide as the widest (the whole line at most).
+    const float buttons_w =
+        std::min(ImGui::GetContentRegionAvail().x,
+                 std::max({ButtonWidth(T("Add a package...")), ButtonWidth(T("Add a folder...")),
+                           ButtonWidth(T("Open the folder"))}));
     ImGui::BeginDisabled(game_.Running() || OverGame());
-    if (ImGui::Button(T("Add a package..."))) Pick(PickFor::kDlcPackage);
-    ImGui::SameLine();
-    if (ImGui::Button(T("Add a folder..."))) Pick(PickFor::kDlcFolder);
+    if (ImGui::Button(T("Add a package..."), ImVec2(buttons_w, 0))) Pick(PickFor::kDlcPackage);
+    if (ImGui::Button(T("Add a folder..."), ImVec2(buttons_w, 0))) Pick(PickFor::kDlcFolder);
     ImGui::EndDisabled();
-    ImGui::SameLine();
-    if (ImGui::Button(T("Open the folder"))) {
+    if (ImGui::Button(T("Open the folder"), ImVec2(buttons_w, 0))) {
       std::error_code ec;
       std::filesystem::create_directories(DlcFolder(platform::FilesDir()), ec);
       if (!OpenFolder(DlcFolder(platform::FilesDir()))) dlc_message_ = T("Could not run xdg-open.");
@@ -5938,11 +6630,12 @@ void LauncherDialog::DrawDlc(float scale) {
     ImGui::PopTextWrapPos();
   }
   ImGui::Spacing();
-  ImGui::AlignTextToFramePadding();
-  ImGui::TextUnformatted(T("Folder"));
-  ImGui::SameLine(label_w);
+  ImGui::Spacing();
   ImGui::PushTextWrapPos(0);
-  HintText("%s", DlcFolder(platform::FilesDir()).string().c_str());
+  HintText("%s", T("The add-on episodes from the Xbox 360 (Xbox LIVE Marketplace). Add their .zip "
+                   "files as they are, the package files (the 42-character names) or a folder "
+                   "holding them: drop them on this window, or use the buttons. Each is extracted once; "
+                   "the game loads them when it starts."));
   ImGui::PopTextWrapPos();
 }
 
@@ -5996,7 +6689,7 @@ void LauncherDialog::DrawReport(float scale) {
 }
 
 void LauncherDialog::DrawReportBundle(float scale) {
-  const float label_w = 200 * scale;
+  const float label_w = StackedColumn(200 * scale, 400 * scale);
   ImGui::PushTextWrapPos(0);
   HintText("%s", T("Puts what a bug report needs into one .zip: attach it to your report on "
                    "the project's page, with what you did and what went wrong."));
@@ -6012,10 +6705,7 @@ void LauncherDialog::DrawReportBundle(float scale) {
     ImGui::Checkbox(id, on);
     ImGui::SameLine();
     ImGui::TextUnformatted(text);
-    if (hint) {
-      ImGui::SameLine();
-      HintText("%s", hint);
-    }
+    if (hint) HintBeside(hint, ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.x, 200 * scale);
   };
   part("##r_system", T("This computer"), &parts.system, T("Version, system, graphics card"));
   part("##r_settings", T("Settings"), &parts.settings, nullptr);
@@ -6027,23 +6717,23 @@ void LauncherDialog::DrawReportBundle(float scale) {
                     const char* hint) {
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted(text);
-    ImGui::SameLine(label_w);
+    LabelGap(label_w);
     const char* modes[] = {T("Last"), T("All"), T("None"), T("Custom")};
     ImGui::SetNextItemWidth(160 * scale);
     ImGui::Combo(id, mode, modes, 4);
-    ImGui::SameLine();
-    HintText("%s", *mode == ReportParts::kLast ? last_hint : hint ? hint : "");
+    const char* shown = *mode == ReportParts::kLast ? last_hint : hint ? hint : "";
+    if (*shown) HintBeside(shown, label_w, 200 * scale);
     if (*mode != ReportParts::kCustom) return;
     ImGui::PushID(id);
     if (files.empty()) {
-      ImGui::SetCursorPosX(label_w);
+      ColumnX(label_w);
       HintText("%s", T("None yet."));
     }
     std::error_code ec;
     for (const auto& file : files) {
       const std::string name = file.filename().string();
       bool on = picked->count(name) != 0;
-      ImGui::SetCursorPosX(label_w);
+      ColumnX(label_w);
       if (ImGui::Checkbox(name.c_str(), &on)) {
         if (on) picked->insert(name); else picked->erase(name);
       }
@@ -6060,18 +6750,16 @@ void LauncherDialog::DrawReportBundle(float scale) {
   ImGui::Spacing();
   ImGui::AlignTextToFramePadding();
   ImGui::TextUnformatted(T("Detailed logs"));
-  ImGui::SameLine(label_w);
+  LabelGap(label_w);
   ImGui::BeginDisabled(SetElsewhere("log_level"));
   if (ImGui::Checkbox("##r_detailed_logs", &settings_.detailed_logs)) {
     ApplyDetailedLogs(settings_.detailed_logs);
     SaveSettings();
   }
   ImGui::EndDisabled();
-  ImGui::SameLine();
-  ImGui::PushTextWrapPos(0);
-  HintText("%s", T("Turn on, make the problem happen again, then make the report. Turn it off "
-                   "afterwards: the logs get much larger."));
-  ImGui::PopTextWrapPos();
+  HintBeside(T("Turn on, make the problem happen again, then make the report. Turn it off "
+               "afterwards: the logs get much larger."),
+             label_w, 200 * scale);
 
   ImGui::Spacing();
   const bool running = report_job_.state == ReportJob::kRunning;
@@ -6187,11 +6875,11 @@ void LauncherDialog::DrawReportBundle(float scale) {
 void LauncherDialog::DrawSaves(float scale) {
   if (!saves_scanned_) ScanSaves();
   if (!achievements_loaded_) LoadAchievements();
-  const float label_w = 200 * scale;
+  const float label_w = StackedColumn(200 * scale, 400 * scale);
   auto label = [&](const char* text) {
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted(text);
-    ImGui::SameLine(label_w);
+    LabelGap(label_w);
   };
   auto open_folder = [&](const std::filesystem::path& folder) {
     if (!OpenFolder(folder)) save_message_ = T("Could not run xdg-open.");
@@ -6233,7 +6921,7 @@ void LauncherDialog::DrawSaves(float scale) {
       ImGui::TextUnformatted(
           (file.string() + "  (" + FormatTime(std::filesystem::last_write_time(file, ec)) + ")").c_str());
       ImGui::PopTextWrapPos();
-      ImGui::SetCursorPosX(label_w);
+      ColumnX(label_w);
       if (ImGui::Button(T("Add to the list"))) ImportSaveFrom(file);
       ImGui::PopID();
     }
@@ -6252,7 +6940,7 @@ void LauncherDialog::DrawSaves(float scale) {
     ImGui::TextWrapped("%s", T("No saves yet. The game makes one when you start a new game."));
     label(T("Folder"));
     ImGui::TextUnformatted(platform::FilesDir().string().c_str());
-    ImGui::SetCursorPosX(label_w);
+    ColumnX(label_w);
     if (ImGui::Button(T("Open the folder"))) open_folder(platform::FilesDir());
     import_section();
     return;
@@ -6289,7 +6977,7 @@ void LauncherDialog::DrawSaves(float scale) {
       ImGui::Text("%d / %d", view.unlocked, int(achievements_.size()));
     }
     ImGui::Spacing();
-    ImGui::SetCursorPosX(label_w);
+    ColumnX(label_w);
     if (!slot.active) {
       ImGui::BeginDisabled(!can_switch);
       if (ImGui::Button(T("Use this save"))) {
@@ -6350,8 +7038,13 @@ void LauncherDialog::DrawSaves(float scale) {
   // Where the game is and where its files go.
   if (tab(T("Folders"), kSavesFolders)) {
     if (ImGui::BeginChild("##tab_body", ImVec2(0, 0), ImGuiChildFlags_NavFlattened)) {
-      DrawGameFolder(label_w, scale);
-      DrawFilesFolder(label_w, scale);
+      // The Files folder first: the disc image is extracted into it. In a
+      // narrow window the fields go under their labels, at full width.
+      const float column = StackedColumn(label_w, 460 * scale);
+      DrawFilesFolder(column, scale);
+      ImGui::Spacing();
+      ImGui::Spacing();
+      DrawGameFolder(column, scale);
     }
     ImGui::EndChild();
     ImGui::EndTabItem();
@@ -6449,7 +7142,7 @@ void LauncherDialog::DrawStory(const SaveSummary& progress, float label_w, float
   auto label = [&](const char* text) {
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted(text);
-    ImGui::SameLine(label_w);
+    LabelGap(label_w);
   };
   static const char* const kDifficulty[kDifficultyCount] = {"Easy", "Normal", "Hard"};
 
@@ -6482,35 +7175,113 @@ void LauncherDialog::DrawStory(const SaveSummary& progress, float label_w, float
   }
 
   ImGui::Spacing();
-  const ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH;
-  if (!ImGui::BeginTable("##story", 2 + kDifficultyCount, flags)) return;
-  ImGui::TableSetupColumn(T("Episode"), ImGuiTableColumnFlags_WidthFixed, 110 * scale);
-  ImGui::TableSetupColumn(T("Title"));
-  for (const char* d : kDifficulty) {
-    ImGui::TableSetupColumn(T(d), ImGuiTableColumnFlags_WidthFixed, 90 * scale);
+  // The chapter-select art, once the asset job has extracted it.
+  if (!chapter_art_loaded_ && !asset_job_.running) {
+    chapter_art_.clear();
+    std::vector<int> ids;
+    for (const auto& e : episodes_) ids.push_back(e.id);
+    for (const auto& r : progress.stories) ids.push_back(r.id);
+    const auto dir = ChapterArtDir();
+    for (int id : ids) {
+      if (chapter_art_.count(id)) continue;
+      ChapterArt art;
+      art.picture = LoadImage(dir / ChapterArtName("picture", id));
+      if (art.picture.texture) chapter_art_[id] = std::move(art);
+    }
+    chapter_art_loaded_ = true;
   }
-  HeadersRow();
-  int part = 0;
-  auto row = [&](const char* number, const std::string& title, const StoryRecord* r) {
-    ImGui::TableNextRow();
-    if (r && r->Cleared()) ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg1, ImGui::GetColorU32(kUnlockedRow));
-    ImGui::TableNextColumn();
-    ImGui::AlignTextToFramePadding();
-    ImGui::TextUnformatted(number);
-    ImGui::TableNextColumn();
-    ImGui::TextUnformatted(title.c_str());
+  // As the achievements list: a card per episode, its round picture on the
+  // left; the number and title, then the rank on each difficulty.
+  const float avail = ImGui::GetContentRegionAvail().x - 6 * scale;
+  const bool narrow = avail < 560 * scale;
+  const float box = (narrow ? 60 : 76) * scale, pad = (narrow ? 8 : 10) * scale;
+  const float gap = (narrow ? 10 : 14) * scale;
+  const float name_size = 20.0f * scale, body_size = ImGui::GetFontSize();
+  const float line = ImGui::GetTextLineHeight();
+  const ImVec4 locked_card(1.0f, 0.97f, 0.88f, 0.08f);
+  const ImVec4 hint_color = ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled);
+  ImDrawList* draw = ImGui::GetWindowDrawList();
+  auto heading = [&](const std::string& text) {
+    ImGui::Spacing();
+    HintText("%s", text.c_str());
+  };
+  auto card = [&](int id, const std::string& number, const std::string& title, const StoryRecord* r) {
+    const bool cleared = r && r->Cleared();
+    const auto art_it = chapter_art_.find(id);
+    const ChapterArt* art = art_it == chapter_art_.end() ? nullptr : &art_it->second;
+    const bool picture = art && art->picture.texture;
+    const float text_x = picture ? pad + box + gap : pad + 4 * scale;
+    const float text_w = std::max(avail - text_x - pad, 40 * scale);
+    const std::string heading_text = number.empty() ? title : number + "   " + title;
+    // "Easy A   Normal S   Hard -": each on its own line when they don't fit.
+    std::vector<std::string> ranks;
     for (int d = 0; d < kDifficultyCount; ++d) {
-      ImGui::TableNextColumn();
-      const std::string rank = r ? r->rank[d] : std::string();
-      if (rank.empty()) {
-        HintText("-");
-      } else {
-        ImGui::PushFont(HeadingFont());
-        ImGui::TextUnformatted(rank.c_str());
-        ImGui::PopFont();
+      std::string rank = r ? r->rank[d] : std::string();
+      for (char& c : rank) c = char(std::toupper(static_cast<unsigned char>(c)));
+      ranks.push_back(std::string(T(kDifficulty[d])) + " " + (rank.empty() ? "-" : rank));
+    }
+    std::string ranks_line;
+    for (const auto& r_text : ranks) ranks_line += (ranks_line.empty() ? "" : "     ") + r_text;
+    const bool one_line = ImGui::CalcTextSize(ranks_line.c_str()).x <= text_w;
+    // The title's lines, split here and drawn one by one, so its height and
+    // its drawing can't disagree on where it wraps.
+    std::vector<std::string> title_lines;
+    ImGui::PushFont(font_, name_size);
+    const float title_line_h = ImGui::GetTextLineHeight();
+    {
+      const char* p = heading_text.c_str();
+      const char* end = p + heading_text.size();
+      while (p < end) {
+        const char* cut = ImGui::GetFont()->CalcWordWrapPosition(name_size, p, end, text_w);
+        if (cut <= p) cut = p + 1;
+        std::string piece(p, cut);
+        while (!piece.empty() && piece.back() == ' ') piece.pop_back();
+        title_lines.push_back(piece);
+        p = cut;
+        while (p < end && *p == ' ') ++p;
       }
     }
+    ImGui::PopFont();
+    const float title_h = title_line_h * float(std::max<size_t>(title_lines.size(), 1));
+    const float ranks_h = one_line ? line : line * kDifficultyCount;
+    const float row_h =
+        std::max(picture ? box : 0.0f, 2 * scale + title_h + 4 * scale + ranks_h) + 2 * pad;
+    const ImVec2 row = ImGui::GetCursorScreenPos();
+    const ImVec2 row_end(row.x + avail, row.y + row_h);
+    ImGui::Dummy(ImVec2(avail, row_h));
+    if (ImGui::IsItemVisible()) {
+      draw->AddRectFilled(row, row_end, U32(cleared ? kUnlockedRow : locked_card), 4 * scale);
+      if (picture) {
+        const ImVec2 b(row.x + pad, row.y + (row_h - box) * 0.5f);
+        draw->AddImage(reinterpret_cast<ImTextureID>(art->picture.texture.get()), b,
+                       ImVec2(b.x + box, b.y + box), ImVec2(0, 0), ImVec2(1, 1),
+                       U32(ImVec4(1, 1, 1, cleared ? 1.0f : 0.6f)));
+      }
+      const float x = row.x + text_x;
+      float y = row.y + pad + 2 * scale;
+      ImGui::PushFont(font_, name_size);
+      for (size_t i = 0; i < title_lines.size(); ++i) {
+        draw->AddText(ImGui::GetFont(), name_size, ImVec2(x, y + title_line_h * float(i)),
+                      U32(cleared ? kPanelText : kPanelTextDim), title_lines[i].c_str());
+      }
+      ImGui::PopFont();
+      y += title_h + 4 * scale;
+      // A difficulty with a rank in the text's color, the others dimmed.
+      float rx = x;
+      for (int d = 0; d < kDifficultyCount; ++d) {
+        const bool done = r && !r->rank[d].empty();
+        draw->AddText(ImGui::GetFont(), body_size, ImVec2(rx, y), U32(done ? kPanelText : hint_color),
+                      ranks[d].c_str());
+        if (one_line) {
+          rx += ImGui::CalcTextSize((ranks[d] + "     ").c_str()).x;
+        } else {
+          y += line;
+        }
+      }
+    }
+    ImGui::Dummy(ImVec2(0, 8 * scale - ImGui::GetStyle().ItemSpacing.y));
   };
+  int part = 0;
   // Only the episodes the player has reached: the titles of later ones are
   // spoilers.
   for (const auto& e : episodes_) {
@@ -6520,13 +7291,12 @@ void LauncherDialog::DrawStory(const SaveSummary& progress, float label_w, float
     if (e.part != part) {
       part = e.part;
       static const char* const kRoman[] = {"", "I", "II", "III", "IV"};
-      ImGui::TableNextRow();
-      ImGui::TableNextColumn();
-      HintText("%s %s", T("Part"), part >= 0 && part < 5 ? kRoman[part] : "");
+      heading(std::string(T("Part")) + " " + (part >= 0 && part < 5 ? kRoman[part] : ""));
     }
     std::string number = e.number.substr(0, e.number.find('_'));
-    if (hidden) number += std::string(" (") + T("True") + ")";
-    row(number.c_str(), e.title, r);
+    std::string title = e.title;
+    if (hidden) title += std::string(" (") + T("True") + ")";
+    card(e.id, number, title, r);
   }
   // Episodes that aren't in the main list (downloadable ones), once reached.
   bool extras = false;
@@ -6537,13 +7307,10 @@ void LauncherDialog::DrawStory(const SaveSummary& progress, float label_w, float
     }
     if (!extras) {
       extras = true;
-      ImGui::TableNextRow();
-      ImGui::TableNextColumn();
-      HintText("%s", T("Extra"));
+      heading(T("Extra"));
     }
-    row("+", EpisodeTitle(settings_.game_data, settings_.language, r.id), &r);
+    card(r.id, "", EpisodeTitle(settings_.game_data, settings_.language, r.id), &r);
   }
-  ImGui::EndTable();
 }
 
 }  // namespace asura::ui

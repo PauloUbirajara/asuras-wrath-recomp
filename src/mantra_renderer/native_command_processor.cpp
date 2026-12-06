@@ -2744,6 +2744,7 @@ void NativeCommandProcessor::EndFrameTiming() {
     t.draw_ms += ms(t.draw_ns);
     t.copy_ms += ms(t.copy_ns);
     t.swap_ms += ms(t.swap_ns);
+    for (int p = 0; p < 7; ++p) t.phase_ms[p] += ms(t.phase_ns[p]);
     // A hitch: log what this frame did (traced/captured frames are slow anyway).
     // "other": time outside draws/resolves/swap; "gpu thread busy" is the GPU
     // thread's CPU time over the whole frame, so other minus the busy part not
@@ -2819,6 +2820,16 @@ void NativeCommandProcessor::ReportSwapStats() {
                 t.total_ms / n, t.max_ms, t.over_50, t.over_100, t.fence_ms / n, t.draw_ms / n,
                 t.copy_ms / n, t.swap_ms / n,
                 (t.total_ms - t.draw_ms - t.copy_ms - t.swap_ms) / n);
+    // Draw time by phase (as in the hitch lines); "rest" is recording and the
+    // copy draws of resolves, outside these phases.
+    double phases = 0;
+    for (double p : t.phase_ms) phases += p;
+    MANTRA_DEBUG("draw phases per frame: textures {:.2f}, geometry {:.2f}, constants {:.2f}, "
+                "targets {:.2f}, pipelines {:.2f}, memexport {:.2f}, fills {:.2f}, rest {:.2f} ms",
+                t.phase_ms[0] / n, t.phase_ms[1] / n, t.phase_ms[2] / n, t.phase_ms[3] / n,
+                t.phase_ms[4] / n, t.phase_ms[5] / n, t.phase_ms[6] / n,
+                (t.draw_ms - t.copy_ms - phases) / n);
+    std::fill(std::begin(t.phase_ms), std::end(t.phase_ms), 0.0);
     // Where the CPU went: the GPU thread's share, then the busiest threads.
     const ThreadTimes threads = ThreadTimes::Sample();
     if (g_window_threads_time.time_since_epoch().count()) {

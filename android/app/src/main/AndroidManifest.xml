@@ -109,6 +109,12 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <!-- Settings › Backup (BackupService). -->
+        <service
+            android:name=".BackupService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
         <!-- Game data › Logs › Share. -->
         <provider
             android:name="androidx.core.content.FileProvider"

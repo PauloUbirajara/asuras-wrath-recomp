@@ -19,6 +19,9 @@
 #include "translation.h"
 #include "xxx_package.h"  // tools/mantra_shadergen: .xxx (UE3 + LZX) decompression
 #include "../platform/platform.h"
+#ifdef __ANDROID__
+#include <SDL3/SDL_system.h>
+#endif
 
 // AES-128-CBC with a zero IV, from the SDK's XEX loader (librexruntime).
 void aes_decrypt_buffer(const uint8_t* session_key, const uint8_t* input_buffer,
@@ -619,6 +622,14 @@ fs::path UiCacheDir() {
 }
 
 fs::path AchievementCacheDir() {
+#ifdef __ANDROID__
+  // The app's own cache (Context.getCacheDir, Achievements.listDir): only
+  // the launcher's list and icons, made again when missing; the Files
+  // folder keeps what the player would keep.
+  if (const char* app = SDL_GetAndroidCachePath(); app && *app) {
+    return fs::path(app) / "achievements";
+  }
+#endif
   const auto root = GameCacheRoot();
   return root.empty() ? root : root / "achievements";
 }
@@ -823,8 +834,13 @@ bool ExtractChapterArt(const fs::path& game_dir, const fs::path& dlc_dir, const 
 }
 
 std::string ChapterArtWanted(const fs::path& game_dir, const fs::path& dlc_dir) {
+  return ChapterArtWanted(game_dir, dlc_dir, ChapterArtDir());
+}
+
+std::string ChapterArtWanted(const fs::path& game_dir, const fs::path& dlc_dir,
+                             const fs::path& out_dir) {
   const std::string stamp = ChapterArtStamp(ChapterPackages(game_dir, dlc_dir));
-  std::ifstream in(ChapterArtDir() / "chapters.version", std::ios::binary);
+  std::ifstream in(out_dir / "chapters.version", std::ios::binary);
   const std::string have((std::istreambuf_iterator<char>(in)), {});
   return have == stamp ? std::string() : stamp;
 }

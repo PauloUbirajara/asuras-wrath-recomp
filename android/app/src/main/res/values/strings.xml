@@ -77,7 +77,7 @@
     <string name="files_not_chosen_short">Choose a Files folder</string>
     <string name="notice_files">Choose a Files folder: Game data › Folders</string>
     <string name="files_choose_title">Choose a Files folder</string>
-    <string name="files_choose_text">Saves, achievements, the shader cache, add-ons and the extracted game go to this folder. Choose one in your storage (for example Games/Asura): the app\'s own folder is deleted when the app is uninstalled.</string>
+    <string name="files_choose_text">Saves, achievements, the shader cache, add-ons and the extracted game go here. Choose a folder in your storage, for example Games/Asura.</string>
     <string name="files_in_app_folder">Choose a folder outside the app\'s own (Android/data): Android deletes it with the app.</string>
     <string name="files_move_later">Folder changed. Wait for the running task to finish before moving the old files.</string>
     <string name="files_move_title">Move the files?</string>
@@ -261,6 +261,9 @@
     <string name="access_text">The game reads its files straight from the folder you pick. Android asks you to allow \"All files access\" for that.</string>
     <string name="folder_unsupported">This location can\'t be used. Choose a folder on the internal storage or an SD card.</string>
     <string name="files_not_writable">The game can\'t write to this folder.</string>
+    <string name="files_found_game">Game folder found: %1$s</string>
+    <string name="files_scan_nothing">No game, save or add-ons found in this folder or beside it (%1$s).</string>
+    <string name="files_scanning">Looking for the game, saves and add-ons…</string>
 
     <!-- Achievements; Game data › Info and › Progress -->
     <string name="achievements_summary" translatable="false">%1$d / %2$d</string>
@@ -268,6 +271,16 @@
     <string name="filter_all">All</string>
     <string name="filter_unlocked">Unlocked</string>
     <string name="filter_locked">Locked</string>
+    <string name="view_list">List</string>
+    <string name="view_grid">Grid</string>
+    <string name="reset">Reset</string>
+    <string name="achievements_reset">Reset achievements…</string>
+    <string name="achievements_reset_title">Reset the achievements?</string>
+    <string name="achievements_reset_text">They all lock again here, to be earned again in game. The game\'s own achievements, the save and its progress stay as they are.</string>
+    <string name="achievements_reset_hint">Locks them all again here, to be earned again in game; the game\'s own achievements, the save and its progress stay as they are.</string>
+    <string name="achievements_reset_in_game">Quit the game first to reset the achievements.</string>
+    <string name="achievements_reset_done">The achievements were reset.</string>
+    <string name="achievements_reset_failed">Could not reset the achievements: %1$s</string>
     <string name="achievements_no_game">Choose the game folder (Game data › Folders) to see the achievements.</string>
     <string name="achievements_missing">Start the game once: it reads the achievement list from the game files.</string>
     <string name="achievements_language">In another language: the game updates the list the next time it starts.</string>
@@ -327,6 +340,10 @@
     <string name="quality_medium">Medium</string>
     <string name="quality_high">High</string>
     <string name="quality_ultra">Ultra</string>
+    <string name="graphics_preset">Graphics preset</string>
+    <string name="quality_very_low">Very low</string>
+    <string name="quality_custom">Custom</string>
+    <string name="graphics_preset_hint">Sets the levels and effects below at once; changing any of them makes it Custom.</string>
     <string name="quality_textures">Texture detail</string>
     <string name="quality_textures_hint">Lower uses less graphics memory (good for phones): textures load at half or a quarter of their size. High is the game\'s.</string>
     <string name="quality_filtering">Texture filtering</string>
@@ -617,6 +634,8 @@
     <string name="backup_failed">Could not write the file</string>
     <string name="menu_button">Menu button</string>
     <string name="menu_button_hint">Opens the menu in game. Other buttons: the Menu row in Button remap. Held together, the buttons don\'t reach the game.</string>
+    <string name="trace_button">Trace button</string>
+    <string name="trace_button_hint">Traces the next frame in game, for bug reports with the picture (Report an issue › Traces). Not the menu button\'s buttons.</string>
     <string name="menu_row">Menu (in game)</string>
     <string name="menu_off">Off</string>
     <string name="menu_guide">Guide</string>

@@ -1048,4 +1048,35 @@ extern "C" JNIEXPORT void JNICALL
 Java_org_asurawrath_recompiled_GameActivity_nativeMenuClosed(JNIEnv*, jclass) {
   AsuraWrathApp::NotifyMenuClosed();
 }
+
+// The launcher's process (GameProgress.extractPictures): the episodes'
+// round pictures (and the add-ons' in <files>), into the app's own cache
+// (`out_dir`), so Progress has them before the game ever starts. Null: up
+// to date; "": written; else why none could be.
+extern "C" JNIEXPORT jstring JNICALL
+Java_org_asurawrath_recompiled_GameProgress_nativeExtractPictures(JNIEnv* env, jclass,
+                                                                    jstring game_dir,
+                                                                    jstring files_dir,
+                                                                    jstring out_dir) {
+  auto text = [env](jstring s) {
+    const char* chars = env->GetStringUTFChars(s, nullptr);
+    std::string out = chars ? chars : "";
+    if (chars) env->ReleaseStringUTFChars(s, chars);
+    return out;
+  };
+  const std::filesystem::path game = text(game_dir);
+  const std::filesystem::path files = text(files_dir);
+  const std::filesystem::path out = text(out_dir);
+  const std::filesystem::path dlc = asura::ui::DlcFolder(files);
+  std::error_code ec;
+  if (!std::filesystem::is_regular_file(game / "default.xex", ec)) {
+    return env->NewStringUTF("no default.xex in the game folder");
+  }
+  if (asura::ui::ChapterArtWanted(game, dlc, out).empty()) return nullptr;
+  std::string error;
+  if (!asura::ui::ExtractChapterArt(game, dlc, out, &error)) {
+    return env->NewStringUTF(error.empty() ? "no pictures found" : error.c_str());
+  }
+  return env->NewStringUTF("");
+}
 #endif

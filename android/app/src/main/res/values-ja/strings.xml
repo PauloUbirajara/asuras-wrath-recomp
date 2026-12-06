@@ -62,7 +62,7 @@
     <string name="files_not_chosen_short">ファイルフォルダを選んでください</string>
     <string name="notice_files">ファイルフォルダを選んでください: ゲームデータ › フォルダ</string>
     <string name="files_choose_title">ファイルフォルダを選択</string>
-    <string name="files_choose_text">セーブデータ、実績、シェーダーキャッシュ、追加コンテンツ、展開したゲームはこのフォルダに入ります。ストレージ内のフォルダ (例: Games/Asura) を選んでください。アプリ自身のフォルダはアンインストール時に削除されます。</string>
+    <string name="files_choose_text">セーブデータ、実績、シェーダーキャッシュ、追加コンテンツ、展開したゲームはここに入ります。ストレージ内のフォルダ (例: Games/Asura) を選んでください。</string>
     <string name="files_in_app_folder">アプリのフォルダ (Android/data) の外を選んでください。Android はアプリと一緒に削除します。</string>
     <string name="files_move_later">フォルダを変更しました。古いファイルを移動する前に、実行中の作業が終わるのを待ってください。</string>
     <string name="files_move_title">ファイルを移動しますか?</string>
@@ -219,6 +219,9 @@
     <string name="access_text">ゲームは選んだフォルダから直接ファイルを読み込みます。そのため Android で「すべてのファイルへのアクセス」の許可が必要です。</string>
     <string name="folder_unsupported">この場所は使えません。内部ストレージか SD カードのフォルダを選んでください。</string>
     <string name="files_not_writable">ゲームはこのフォルダに書き込めません。</string>
+    <string name="files_found_game">ゲームフォルダーが見つかりました: %1$s</string>
+    <string name="files_scan_nothing">このフォルダとその周り (%1$s) にゲーム、セーブ、追加コンテンツは見つかりませんでした。</string>
+    <string name="files_scanning">ゲーム、セーブ、追加コンテンツを探しています…</string>
     <plurals name="summary_logs">
         <item quantity="other">ログ %1$d 件</item>
     </plurals>
@@ -226,6 +229,16 @@
     <string name="filter_all">すべて</string>
     <string name="filter_unlocked">解除済み</string>
     <string name="filter_locked">未解除</string>
+    <string name="view_list">リスト</string>
+    <string name="view_grid">グリッド</string>
+    <string name="reset">リセット</string>
+    <string name="achievements_reset">実績をリセット…</string>
+    <string name="achievements_reset_title">実績をリセットしますか？</string>
+    <string name="achievements_reset_text">ここではすべての実績が再びロックされ、ゲーム中にもう一度獲得できます。ゲーム本体の実績、セーブデータ、進行状況はそのままです。</string>
+    <string name="achievements_reset_hint">ここですべての実績を再びロックし、ゲーム中にもう一度獲得できるようにします。ゲーム本体の実績、セーブデータ、進行状況はそのままです。</string>
+    <string name="achievements_reset_in_game">実績をリセットするには、先にゲームを終了してください。</string>
+    <string name="achievements_reset_done">実績をリセットしました。</string>
+    <string name="achievements_reset_failed">実績をリセットできませんでした: %1$s</string>
     <string name="achievements_no_game">実績を表示するには、ゲームフォルダを選んでください（ゲームデータ › フォルダ）。</string>
     <string name="achievements_missing">一度ゲームを起動してください。ゲームファイルから実績の一覧を読み込みます。</string>
     <string name="achievements_language">別の言語のままです。次にゲームを起動したときに一覧が更新されます。</string>
@@ -281,6 +294,10 @@
     <string name="quality_medium">中</string>
     <string name="quality_high">高</string>
     <string name="quality_ultra">最高</string>
+    <string name="graphics_preset">グラフィックプリセット</string>
+    <string name="quality_very_low">最低</string>
+    <string name="quality_custom">カスタム</string>
+    <string name="graphics_preset_hint">下の品質と効果をまとめて設定します。どれかを変えるとカスタムになります。</string>
     <string name="quality_textures">テクスチャの精細さ</string>
     <string name="quality_textures_hint">低くするとグラフィックメモリの使用量が減ります（スマホ向け）。テクスチャは半分または4分の1のサイズで読み込まれます。高がゲーム標準です。</string>
     <string name="quality_filtering">テクスチャフィルタリング</string>
@@ -567,6 +584,8 @@
     <string name="backup_failed">ファイルを書き込めませんでした</string>
     <string name="menu_button">メニューボタン</string>
     <string name="menu_button_hint">ゲーム中にメニューを開きます。他のボタンはボタンの割り当ての「メニュー」行で設定できます。同時に押したボタンはゲームに送られません。</string>
+    <string name="trace_button">トレースボタン</string>
+    <string name="trace_button_hint">ゲーム中に次のフレームをトレースします。画面の不具合報告用です（問題を報告 › トレース）。メニューボタンと同じボタンは選べません。</string>
     <string name="menu_row">メニュー（ゲーム中）</string>
     <string name="menu_off">オフ</string>
     <string name="menu_guide">ガイド</string>

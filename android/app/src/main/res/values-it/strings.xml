@@ -62,7 +62,7 @@
     <string name="files_not_chosen_short">Scegli una cartella dei file</string>
     <string name="notice_files">Scegli una cartella dei file: Dati di gioco › Cartelle</string>
     <string name="files_choose_title">Scegli una cartella dei file</string>
-    <string name="files_choose_text">Salvataggi, obiettivi, cache degli shader, contenuti aggiuntivi e il gioco estratto vanno in questa cartella. Scegline una nella memoria (ad esempio Games/Asura): la cartella dell\'app viene eliminata quando la disinstalli.</string>
+    <string name="files_choose_text">Salvataggi, obiettivi, cache degli shader, contenuti aggiuntivi e il gioco estratto vanno qui. Scegli una cartella nella memoria, ad esempio Games/Asura.</string>
     <string name="files_in_app_folder">Scegli una cartella fuori da quella dell\'app (Android/data): Android la elimina con l\'app.</string>
     <string name="files_move_later">Cartella cambiata. Attendi la fine dell\'operazione in corso prima di spostare i vecchi file.</string>
     <string name="files_move_title">Spostare i file?</string>
@@ -219,6 +219,9 @@
     <string name="access_text">Il gioco legge i file direttamente dalla cartella scelta. Android chiede di consentire «Accesso a tutti i file» per questo.</string>
     <string name="folder_unsupported">Questa posizione non si può usare. Scegli una cartella nella memoria interna o su una scheda SD.</string>
     <string name="files_not_writable">Il gioco non può scrivere in questa cartella.</string>
+    <string name="files_found_game">Cartella del gioco trovata: %1$s</string>
+    <string name="files_scan_nothing">Nessun gioco, salvataggio o contenuto aggiuntivo trovato in questa cartella o accanto (%1$s).</string>
+    <string name="files_scanning">Ricerca di gioco, salvataggi e contenuti aggiuntivi…</string>
     <plurals name="summary_logs">
         <item quantity="one">%1$d log</item>
         <item quantity="other">%1$d log</item>
@@ -227,6 +230,16 @@
     <string name="filter_all">Tutti</string>
     <string name="filter_unlocked">Sbloccati</string>
     <string name="filter_locked">Bloccati</string>
+    <string name="view_list">Elenco</string>
+    <string name="view_grid">Griglia</string>
+    <string name="reset">Azzera</string>
+    <string name="achievements_reset">Azzera obiettivi…</string>
+    <string name="achievements_reset_title">Azzerare gli obiettivi?</string>
+    <string name="achievements_reset_text">Qui tornano tutti bloccati, da ottenere di nuovo in gioco. Gli obiettivi del gioco stesso, il salvataggio e i suoi progressi restano come sono.</string>
+    <string name="achievements_reset_hint">Li blocca tutti di nuovo qui, da ottenere di nuovo in gioco; gli obiettivi del gioco stesso, il salvataggio e i suoi progressi restano come sono.</string>
+    <string name="achievements_reset_in_game">Esci prima dal gioco per azzerare gli obiettivi.</string>
+    <string name="achievements_reset_done">Gli obiettivi sono stati azzerati.</string>
+    <string name="achievements_reset_failed">Impossibile azzerare gli obiettivi: %1$s</string>
     <string name="achievements_no_game">Scegli la cartella del gioco (Dati di gioco › Cartelle) per vedere gli obiettivi.</string>
     <string name="achievements_missing">Avvia il gioco una volta: legge l\'elenco degli obiettivi dai file del gioco.</string>
     <string name="achievements_language">In un\'altra lingua: il gioco aggiornerà l\'elenco al prossimo avvio.</string>
@@ -284,6 +297,10 @@
     <string name="quality_medium">Media</string>
     <string name="quality_high">Alta</string>
     <string name="quality_ultra">Ultra</string>
+    <string name="graphics_preset">Preimpostazione grafica</string>
+    <string name="quality_very_low">Molto bassa</string>
+    <string name="quality_custom">Personalizzato</string>
+    <string name="graphics_preset_hint">Imposta insieme livelli ed effetti qui sotto; cambiarne uno lo rende Personalizzato.</string>
     <string name="quality_textures">Dettaglio delle texture</string>
     <string name="quality_textures_hint">Più bassa usa meno memoria grafica (utile sui telefoni): le texture vengono caricate a metà o a un quarto della dimensione. Alta è quella del gioco.</string>
     <string name="quality_filtering">Filtro delle texture</string>
@@ -575,6 +592,8 @@
     <string name="backup_failed">Impossibile scrivere il file</string>
     <string name="menu_button">Tasto menu</string>
     <string name="menu_button_hint">Apre il menu in gioco. Altri tasti: la riga Menu in Rimappatura dei tasti. Premuti insieme, i tasti non arrivano al gioco.</string>
+    <string name="trace_button">Tasto traccia</string>
+    <string name="trace_button_hint">Traccia il fotogramma successivo in gioco, per segnalazioni sull\'immagine (Segnala un problema › Tracce). Non i tasti del tasto menu.</string>
     <string name="menu_row">Menu (in gioco)</string>
     <string name="menu_off">Disattivato</string>
     <string name="menu_guide">Guida</string>

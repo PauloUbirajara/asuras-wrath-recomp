@@ -62,7 +62,7 @@
     <string name="files_not_chosen_short">Dateiordner wählen</string>
     <string name="notice_files">Wähle einen Dateiordner: Spieldaten › Ordner</string>
     <string name="files_choose_title">Dateiordner wählen</string>
-    <string name="files_choose_text">Spielstände, Erfolge, Shader-Cache, Add-ons und das entpackte Spiel landen in diesem Ordner. Wähle einen im Speicher (z. B. Games/Asura): Der eigene Ordner der App wird beim Deinstallieren gelöscht.</string>
+    <string name="files_choose_text">Spielstände, Erfolge, Shader-Cache, Add-ons und das entpackte Spiel landen hier. Wähle einen Ordner im Speicher, z. B. Games/Asura.</string>
     <string name="files_in_app_folder">Wähle einen Ordner außerhalb des App-Ordners (Android/data): Android löscht ihn mit der App.</string>
     <string name="files_move_later">Ordner geändert. Warte, bis die laufende Aufgabe fertig ist, bevor du die alten Dateien verschiebst.</string>
     <string name="files_move_title">Dateien verschieben?</string>
@@ -219,6 +219,9 @@
     <string name="access_text">Das Spiel liest seine Dateien direkt aus dem gewählten Ordner. Android verlangt dafür „Zugriff auf alle Dateien“.</string>
     <string name="folder_unsupported">Dieser Ort ist nicht nutzbar. Wähle einen Ordner im internen Speicher oder auf einer SD-Karte.</string>
     <string name="files_not_writable">Das Spiel kann nicht in diesen Ordner schreiben.</string>
+    <string name="files_found_game">Spielordner gefunden: %1$s</string>
+    <string name="files_scan_nothing">Weder Spiel noch Spielstand oder Add-ons in diesem Ordner oder daneben gefunden (%1$s).</string>
+    <string name="files_scanning">Suche nach Spiel, Spielständen und Add-ons…</string>
     <plurals name="summary_logs">
         <item quantity="one">%1$d Protokoll</item>
         <item quantity="other">%1$d Protokolle</item>
@@ -227,6 +230,16 @@
     <string name="filter_all">Alle</string>
     <string name="filter_unlocked">Freigeschaltet</string>
     <string name="filter_locked">Gesperrt</string>
+    <string name="view_list">Liste</string>
+    <string name="view_grid">Raster</string>
+    <string name="reset">Zurücksetzen</string>
+    <string name="achievements_reset">Erfolge zurücksetzen…</string>
+    <string name="achievements_reset_title">Erfolge zurücksetzen?</string>
+    <string name="achievements_reset_text">Hier werden alle wieder gesperrt und können im Spiel erneut verdient werden. Die Erfolge des Spiels selbst, der Spielstand und sein Fortschritt bleiben unverändert.</string>
+    <string name="achievements_reset_hint">Sperrt hier alle wieder, um sie im Spiel erneut zu verdienen; die Erfolge des Spiels selbst, der Spielstand und sein Fortschritt bleiben unverändert.</string>
+    <string name="achievements_reset_in_game">Beende zuerst das Spiel, um die Erfolge zurückzusetzen.</string>
+    <string name="achievements_reset_done">Die Erfolge wurden zurückgesetzt.</string>
+    <string name="achievements_reset_failed">Die Erfolge konnten nicht zurückgesetzt werden: %1$s</string>
     <string name="achievements_no_game">Wähle den Spielordner (Spieldaten › Ordner), um die Erfolge zu sehen.</string>
     <string name="achievements_missing">Starte das Spiel einmal: Es liest die Erfolgsliste aus den Spieldateien.</string>
     <string name="achievements_language">In einer anderen Sprache: Das Spiel aktualisiert die Liste beim nächsten Start.</string>
@@ -284,6 +297,10 @@
     <string name="quality_medium">Mittel</string>
     <string name="quality_high">Hoch</string>
     <string name="quality_ultra">Ultra</string>
+    <string name="graphics_preset">Grafikvoreinstellung</string>
+    <string name="quality_very_low">Sehr niedrig</string>
+    <string name="quality_custom">Eigene</string>
+    <string name="graphics_preset_hint">Stellt die Stufen und Effekte unten auf einmal ein; ändert man etwas, wird es „Eigene“.</string>
     <string name="quality_textures">Texturdetails</string>
     <string name="quality_textures_hint">Niedriger braucht weniger Grafikspeicher (gut für Handys): Texturen laden in halber oder viertel Größe. Hoch ist wie im Spiel.</string>
     <string name="quality_filtering">Texturfilterung</string>
@@ -574,6 +591,8 @@
     <string name="backup_failed">Die Datei konnte nicht geschrieben werden</string>
     <string name="menu_button">Menütaste</string>
     <string name="menu_button_hint">Öffnet im Spiel das Menü. Andere Tasten: die Zeile Menü unter Tastenbelegung. Zusammen gedrückt erreichen die Tasten das Spiel nicht.</string>
+    <string name="trace_button">Trace-Taste</string>
+    <string name="trace_button_hint">Zeichnet im Spiel das nächste Bild auf, für Fehlerberichte zum Bild (Problem melden › Traces). Nicht die Tasten der Menütaste.</string>
     <string name="menu_row">Menü (im Spiel)</string>
     <string name="menu_off">Aus</string>
     <string name="menu_guide">Guide</string>

@@ -5397,6 +5397,25 @@ void LauncherDialog::DrawSettings(float scale) {
   // The game's own settings (game/graphics_effects.h), read at start.
   if (tab(T("Graphics"), kSettingsGraphics)) {
   game::GraphicsOptions& graphics = settings_.graphics;
+  // A preset sets the levels and effects below; changing one of them makes it Custom.
+  {
+    restart_label(T("Graphics preset"));
+    const int current = game::MatchingGraphicsPreset(graphics);
+    const char* name =
+        current < 0 ? T("Custom (set below)") : T(game::kGraphicsPresets[current].label);
+    ImGui::SetNextItemWidth(FieldWidth(label_w, 260 * scale));
+    if (ImGui::BeginCombo("##graphics_preset", name)) {
+      for (size_t p = 0; p < std::size(game::kGraphicsPresets); ++p) {
+        if (ImGui::Selectable(T(game::kGraphicsPresets[p].label), int(p) == current)) {
+          game::SetGraphicsPreset(graphics, p);
+          changed = true;
+        }
+      }
+      if (current < 0) ImGui::Selectable(T("Custom (set below)"), true);
+      ImGui::EndCombo();
+    }
+    hint(T("Sets the levels and effects below at once; changing any of them makes it Custom."));
+  }
   for (size_t q = 0; q < game::kGraphicsQualityCount; ++q) {
     const game::GraphicsQuality& quality = game::kGraphicsQualities[q];
     restart_label(T(quality.label));

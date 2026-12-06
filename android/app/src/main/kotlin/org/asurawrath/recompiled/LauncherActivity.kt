@@ -27,6 +27,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import android.widget.Button
+import android.widget.CompoundButton
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -191,6 +192,7 @@ open class LauncherActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Achievements.listDir = File(cacheDir, "achievements")  // the game writes it there (its AchievementCacheDir)
         folders = AppFolders(this)
         GameProgress.translations = folders::translation
         folders.prepare()
@@ -209,7 +211,22 @@ open class LauncherActivity : AppCompatActivity() {
         setUpSettings()
         setUpAbout()
         setUpFiles()
-        findViewById<ChipGroup>(R.id.achievements_filter).setOnCheckedStateChangeListener { _, _ -> refreshAchievements() }
+        // List or grid, shared with the desktop launcher (achievements_view).
+        findViewById<ChipGroup>(R.id.achievements_view).apply {
+            // Icons only; the name on a long press (tooltip).
+            for (id in listOf(R.id.achievements_view_list, R.id.achievements_view_grid)) {
+                findViewById<Chip>(id).apply { TooltipCompat.setTooltipText(this, contentDescription) }
+            }
+            check(if (config["achievements_view"] == "grid") R.id.achievements_view_grid else R.id.achievements_view_list)
+            setOnCheckedStateChangeListener { _, ids ->
+                val grid = ids.firstOrNull() == R.id.achievements_view_grid
+                if ((config["achievements_view"] == "grid") != grid) {
+                    config["achievements_view"] = if (grid) "grid" else "list"
+                    config.save()
+                }
+                refreshAchievements()
+            }
+        }
         findViewById<Button>(R.id.game_choose).setOnClickListener { choose(pickGame) }
         findViewById<Button>(R.id.game_extract_iso).setOnClickListener {
             if (IsoExtractService.status.state == IsoExtractService.State.RUNNING) {
@@ -300,11 +317,13 @@ open class LauncherActivity : AppCompatActivity() {
         (getSystemService(Context.INPUT_SERVICE) as InputManager).registerInputDeviceListener(inputListener, null)
         // The game may have changed the settings (its in-game menu).
         config = LauncherConfig.load(folders.config)
-        applyLanguage()
+        val recreating = applyLanguage()
         refresh()
         // The build may have ended while the launcher was in the background.
         playIfBuilt(ShaderBuildService.status)
-        if (!inGame && !askedForFiles && !filesChosen()) askForFiles()
+        // Not while the language change is about to recreate the launcher:
+        // the new one asks, once it is up.
+        if (!inGame && !recreating) afterAccess()
         val restart = folders.restartRequest
         if (!inGame && restart.isFile) {
             val what = restart.readText().trim()
@@ -342,12 +361,15 @@ open class LauncherActivity : AppCompatActivity() {
     )
 
     /** Sets the app's language to launcher.cfg's (AppCompat recreates the activity when it changes). */
-    private fun applyLanguage() {
+    /** True when it changed the language: the launcher is recreated. */
+    private fun applyLanguage(): Boolean {
         val id = config.int("language", 1)
         val tag = languages.firstOrNull { it.first == id }?.second?.second ?: "en"
         if (AppCompatDelegate.getApplicationLocales().toLanguageTags() != tag) {
             AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(tag))
+            return true
         }
+        return false
     }
 
     // --- Pages, sections, breadcrumb ------------------------------------------
@@ -412,6 +434,7 @@ open class LauncherActivity : AppCompatActivity() {
             isVisible = section != null
             section?.let { setText(it.title) }
         }
+        findViewById<View>(R.id.crumb_scroll).scrollTo(0, 0)
         findViewById<NestedScrollView>(R.id.panel_scroll).scrollTo(0, 0)
         drawer?.closeDrawer(GravityCompat.START)
         when (section) {
@@ -688,14 +711,62 @@ open class LauncherActivity : AppCompatActivity() {
         return false
     }
 
+    private var filesDialog: androidx.appcompat.app.AlertDialog? = null
+
+    /**
+     * Back from the system's "All files access" page (or at start): what
+     * waited for it goes on (the Files folder's question, a folder picker);
+     * else, with no Files folder yet, the start asks for one.
+     */
+    private fun afterAccess() {
+        val pending = pendingPick
+        if (pending != null) {
+            pendingPick = null
+            if (pending == PICK_ASK_FILES) {
+                if (!filesChosen()) askForFiles()  // asks for the access again when still missing
+            } else if (StorageAccess.granted(this)) {
+                pickers().getOrNull(pending)?.launch(null)
+            }
+            return
+        }
+        if (!askedForFiles && !filesChosen()) askForFiles()
+    }
+
+    private fun pickers() = listOf(pickFiles, pickGame)
+
+    // Access first (the folder can't be used without it), then the Files
+    // folder's question. Counts as asked only once answered: applying the
+    // language at start recreates the activity, which closes a dialog shown
+    // before that.
     private fun askForFiles() {
-        askedForFiles = true
-        dialog()
+        if (filesDialog?.isShowing == true) return
+        if (!StorageAccess.granted(this)) {
+            filesDialog = dialog()
+                .setTitle(R.string.access_title)
+                .setMessage(R.string.access_text)
+                .setPositiveButton(R.string.open_settings) { _, _ ->
+                    pendingPick = PICK_ASK_FILES
+                    StorageAccess.request(this)
+                }
+                .setNegativeButton(R.string.cancel) { _, _ -> askedForFiles = true }
+                .setOnCancelListener { askedForFiles = true }
+                .show()
+            return
+        }
+        filesDialog = dialog()
             .setTitle(R.string.files_choose_title)
             .setMessage(R.string.files_choose_text)
-            .setPositiveButton(R.string.choose_folder) { _, _ -> choose(pickFiles) }
-            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.choose_folder) { _, _ -> askedForFiles = true; choose(pickFiles) }
+            .setNegativeButton(R.string.cancel) { _, _ -> askedForFiles = true }
+            .setOnCancelListener { askedForFiles = true }
             .show()
+    }
+
+    override fun onDestroy() {
+        // Closed with the activity (not answered): asked again by the next one.
+        filesDialog?.dismiss()
+        filesDialog = null
+        super.onDestroy()
     }
 
     private fun choose(picker: androidx.activity.result.ActivityResultLauncher<Uri?>) {
@@ -703,7 +774,11 @@ open class LauncherActivity : AppCompatActivity() {
             dialog()
                 .setTitle(R.string.access_title)
                 .setMessage(R.string.access_text)
-                .setPositiveButton(R.string.open_settings) { _, _ -> StorageAccess.request(this) }
+                .setPositiveButton(R.string.open_settings) { _, _ ->
+                    // Picked once access is given (afterAccess).
+                    pendingPick = pickers().indexOf(picker).takeIf { it >= 0 }
+                    StorageAccess.request(this)
+                }
                 .setNegativeButton(R.string.cancel, null)
                 .show()
             return
@@ -727,10 +802,14 @@ open class LauncherActivity : AppCompatActivity() {
                 return
             }
             val old = folders.files(config)
-            if (old.absoluteFile == path.absoluteFile) return
+            if (old.absoluteFile == path.absoluteFile) {
+                scanFiles(path)
+                return
+            }
             config["data_folder"] = path.absolutePath
             save()
-            offerMove(old, path)
+            // Then what it holds (once the old folder's things are in).
+            offerMove(old, path) { scanFiles(path) }
             return
         } else {
             config["game_data"] = path.absolutePath
@@ -741,19 +820,80 @@ open class LauncherActivity : AppCompatActivity() {
     // --- Moving the Files folder ------------------------------------------------
 
     /** After choosing another Files folder: what the old one holds can come along. */
-    private fun offerMove(old: File, new: File) {
+    private fun offerMove(old: File, new: File, then: () -> Unit) {
         val entries = old.listFiles()?.filter { it.name != ".nomedia" }.orEmpty()
-        if (entries.isEmpty()) return
+        if (entries.isEmpty()) return then()
         if (busyWithFiles()) {
             toast(getString(R.string.files_move_later))
-            return
+            return then()
         }
+        var answered = false
         dialog()
             .setTitle(R.string.files_move_title)
             .setMessage(getString(R.string.files_move_text, old.absolutePath))
-            .setPositiveButton(R.string.files_move) { _, _ -> moveFiles(old, new) }
-            .setNegativeButton(R.string.files_move_leave, null)
+            .setPositiveButton(R.string.files_move) { _, _ -> answered = true; moveFiles(old, new, then) }
+            .setNegativeButton(R.string.files_move_leave) { _, _ -> answered = true; then() }
+            .setOnDismissListener { if (!answered) then() }
             .show()
+    }
+
+    /**
+     * The Files folder just picked: what the player keeps in it or below
+     * (FilesScan, as the desktop's first start beside the launcher). The
+     * game folder when none is set, a save when the folder has none of its
+     * own (added as a slot, in use), add-ons not added yet.
+     */
+    private fun scanFiles(dir: File) {
+        if (inGame) return
+        // While it looks: a dialog (no cancelling), the folder buttons off.
+        val folderButtons = listOf(R.id.files_choose, R.id.game_choose).map { findViewById<Button>(it) }
+        folderButtons.forEach { it.isEnabled = false }
+        val builder = dialog()
+        val shown = builder
+            .setTitle(R.string.files_scanning)
+            .setView(LinearLayout(builder.context).apply {
+                orientation = LinearLayout.VERTICAL
+                val pad = (24 * resources.displayMetrics.density).toInt()
+                setPadding(pad, pad / 2, pad, 0)
+                addView(com.google.android.material.progressindicator.LinearProgressIndicator(context).apply {
+                    isIndeterminate = true
+                })
+                // In the dialog's colours (hint() is for the paper pages).
+                addView(hint(dir.absoluteFile.parent ?: dir.absolutePath).apply {
+                    setTextColor(com.google.android.material.color.MaterialColors.getColor(
+                        builder.context, com.google.android.material.R.attr.colorOnSurfaceVariant, currentTextColor))
+                })
+            })
+            .setCancelable(false)
+            .show()
+        Thread {
+            val found = FilesScan.scan(dir)
+            val dlc = found.dlc.map { Uri.fromFile(it) }.filter {
+                Dlc.alreadyAdded(dir, dlcCandidates(it)).isEmpty()
+            }
+            val save = found.save?.let { runCatching { it.readBytes() }.getOrNull() }
+            val achievements = found.saveAchievements?.let { runCatching { it.readBytes() }.getOrNull() }
+            runOnUiThread {
+                shown.dismiss()
+                folderButtons.forEach { it.isEnabled = true }
+                if (isFinishing || isDestroyed || folders.files(config).absoluteFile != dir.absoluteFile) return@runOnUiThread
+                found.game?.let { game ->
+                    if (!gameFound()) {
+                        config["game_data"] = game.absolutePath
+                        save()
+                        toast(getString(R.string.files_found_game, game.absolutePath))
+                    }
+                }
+                if (save != null) {
+                    val from = found.save.parentFile!!.parentFile!!.parentFile!!.parentFile!!.absolutePath
+                    Thread { addSave(save, achievements, from) }.start()
+                }
+                if (dlc.isNotEmpty()) addDlc(dlc)
+                if (found.game == null && save == null && dlc.isEmpty()) {
+                    toast(getString(R.string.files_scan_nothing, dir.absoluteFile.parent ?: dir.absolutePath))
+                }
+            }
+        }.start()
     }
 
     private fun busyWithFiles() = inGame ||
@@ -762,7 +902,7 @@ open class LauncherActivity : AppCompatActivity() {
         DlcInstallService.status.state == DlcInstallService.State.RUNNING ||
         BackupService.status.state == BackupService.State.RUNNING
 
-    private fun moveFiles(old: File, new: File) {
+    private fun moveFiles(old: File, new: File, then: () -> Unit) {
         val bar = com.google.android.material.progressindicator.LinearProgressIndicator(this).apply {
             max = 1000
             val pad = (24 * resources.displayMetrics.density).toInt()
@@ -824,6 +964,7 @@ open class LauncherActivity : AppCompatActivity() {
                 }
                 save()
                 toast(failed?.let { getString(R.string.files_move_failed, it) } ?: getString(R.string.files_moved))
+                then()
             }
         }.start()
     }
@@ -1223,6 +1364,9 @@ open class LauncherActivity : AppCompatActivity() {
     /** Game data › Progress shows this slot's story (id); empty: the one in use. */
     private var progressSlot = ""
 
+    /** Achievements' filter: 0 all, 1 unlocked, 2 locked. */
+    private var achievementsFilter = 0
+
     /** Achievements shows this slot's unlocks (id); empty: the one in use. */
     private var achievementsSlot = ""
 
@@ -1234,18 +1378,13 @@ open class LauncherActivity : AppCompatActivity() {
         return "${slot.number}. " + getString(if (slot.active) R.string.save_in_use else R.string.save_waiting) + " ($saved)"
     }
 
-    /** A chip per slot in `group`; `chosen` is the slot's id, empty for the one in use. */
-    private fun slotChips(group: ChipGroup, slots: List<SaveSlots.Slot>, chosen: String, pick: (String) -> Unit) {
-        group.removeAllViews()
-        for (slot in slots) {
-            group.addView(Chip(this).apply {
-                text = slotName(slot)
-                isCheckable = true
-                isChecked = if (chosen.isEmpty()) slot.active else slot.id == chosen
-                setOnClickListener { pick(if (slot.active) "" else slot.id) }
-            })
-        }
-        LauncherArt.applyFonts(group)
+    /** A dropdown of the slots in `box`; `chosen` is the slot's id, empty for the one in use. */
+    private fun slotChooser(box: ViewGroup, slots: List<SaveSlots.Slot>, chosen: String, pick: (String) -> Unit) {
+        val field = box.getChildAt(0) ?: newDropdown(box).also { box.addView(it) }
+        val current = slots.firstOrNull { if (chosen.isEmpty()) it.active else it.id == chosen }
+        showDropdown(field.findViewById(R.id.dropdown_text),
+            slots.map { slot -> slotName(slot) to { pick(if (slot.active) "" else slot.id) } },
+            current?.let(::slotName) ?: "")
     }
 
     private fun useSlot(slot: SaveSlots.Slot) {
@@ -1442,16 +1581,15 @@ open class LauncherActivity : AppCompatActivity() {
     // As LauncherDialog::DrawStory: the totals, then the episodes reached so
     // far (later titles are spoilers) with their best rank per difficulty.
     private fun refreshProgress() {
+        extractPictures()
         val list = findViewById<LinearLayout>(R.id.progress_list)
         list.removeAllViews()
         // Several saves with a story: which one (the one in use, or one waiting in the list).
         val withStory = SaveSlots.list(folders.files(config)).filter { it.save.isFile && GameProgress.readSave(it.save) != null }
         val progress = shownProgress()
         if (withStory.size > 1) {
-            list.addView(ChipGroup(this).apply {
-                isSingleSelection = true
-                isSelectionRequired = true
-                slotChips(this, withStory, progressSlot) { progressSlot = it; refreshProgress() }
+            list.addView(android.widget.FrameLayout(this).apply {
+                slotChooser(this, withStory, progressSlot) { progressSlot = it; refreshProgress() }
             })
         }
         if (progress == null) {
@@ -1487,18 +1625,42 @@ open class LauncherActivity : AppCompatActivity() {
         fun ranks(r: GameProgress.StoryRecord) = (0 until GameProgress.DIFFICULTIES).joinToString("   ") { d ->
             getString(difficulties[d]) + " " + r.rank[d].ifEmpty { "–" }
         }
-        fun episodeRow(number: String, title: String, r: GameProgress.StoryRecord) =
+        // As the desktop's cards: the episode's round picture on the left
+        // (extracted by the game at start; none until then), larger on a wide
+        // screen; the number and title, then the rank on each difficulty.
+        val files = folders.files(config)
+        val wide = resources.configuration.screenWidthDp >= 600
+        val pictureSize = ((if (wide) 76 else 60) * dp).toInt()
+        val pictures = GameProgress.picturesDir(this)
+        fun episodeRow(id: Int, number: String, title: String, r: GameProgress.StoryRecord) =
             LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
                 background = ContextCompat.getDrawable(context, R.drawable.row_background)
-                setPadding((14 * dp).toInt(), (8 * dp).toInt(), (14 * dp).toInt(), (8 * dp).toInt())
+                val pad = ((if (wide) 10 else 8) * dp).toInt()
+                setPadding(pad, pad, (14 * dp).toInt(), pad)
                 layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = (8 * dp).toInt() }
                 alpha = if (r.cleared) 1f else 0.75f
-                addView(TextView(context).apply {
-                    setTextAppearance(R.style.Text_Paper_RowTitle)
-                    text = if (title.isEmpty()) number else "$number · $title"
+                GameProgress.picture(pictures, id)?.let { picture ->
+                    addView(ImageView(context).apply {
+                        layoutParams = LinearLayout.LayoutParams(pictureSize, pictureSize).apply {
+                            marginEnd = ((if (wide) 14 else 10) * dp).toInt()
+                        }
+                        scaleType = ImageView.ScaleType.FIT_CENTER
+                        setImageBitmap(picture)
+                        if (!r.cleared) imageAlpha = 153
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    })
+                }
+                addView(LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                    addView(TextView(context).apply {
+                        setTextAppearance(R.style.Text_Paper_RowTitle)
+                        text = if (title.isEmpty()) number else "$number · $title"
+                    })
+                    addView(TextView(context).apply { setTextAppearance(R.style.Text_Paper_Hint); text = ranks(r) })
                 })
-                addView(TextView(context).apply { setTextAppearance(R.style.Text_Paper_Hint); text = ranks(r) })
             }
         val roman = arrayOf("", "I", "II", "III", "IV")
         var part = 0
@@ -1515,7 +1677,7 @@ open class LauncherActivity : AppCompatActivity() {
             }
             var number = getString(R.string.episode, e.number.substringBefore('_'))
             if (e.number.endsWith("_B")) number += " (" + getString(R.string.true_episode) + ")"
-            list.addView(episodeRow(number, e.title, r))
+            list.addView(episodeRow(e.id, number, e.title, r))
         }
         // Episodes that aren't in the main list (downloadable ones), once reached.
         val game = gameFolder()
@@ -1526,9 +1688,31 @@ open class LauncherActivity : AppCompatActivity() {
                 setText(R.string.extra)
                 setPadding(0, (14 * dp).toInt(), 0, 0)
             })
-            for (r in extras) list.addView(episodeRow(getString(R.string.extra), GameProgress.title(game, language(), r.id), r))
+            for (r in extras) list.addView(episodeRow(r.id, getString(R.string.extra), GameProgress.title(game, language(), r.id), r))
         }
         LauncherArt.applyFonts(list)
+    }
+
+    /**
+     * Progress's round pictures, with the game folder (and the add-ons)
+     * known: read off the UI thread, then Progress again. Once per game,
+     * Files folder and add-ons in a run (GameProgress.extractPictures says
+     * when nothing changed).
+     */
+    private fun extractPictures() {
+        val game = gameFolder()?.takeIf { gameFound() } ?: return
+        val files = folders.files(config)
+        val key = "${game.absolutePath}|${files.absolutePath}|${Dlc.latestInstall(files)}"
+        if (key == picturesTried) return
+        picturesTried = key
+        Thread {
+            val result = GameProgress.extractPictures(game, files, GameProgress.picturesDir(this))
+            if (result == null) return@Thread
+            if (result.isNotEmpty()) Log.w("AsuraLauncher", "Chapter pictures: $result")
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed && section == Section.PROGRESS) refreshProgress()
+            }
+        }.start()
     }
 
     // --- Achievements -------------------------------------------------------------
@@ -1543,16 +1727,16 @@ open class LauncherActivity : AppCompatActivity() {
         val slots = SaveSlots.list(files)
         val chosen = slots.firstOrNull { !it.active && it.id == achievementsSlot }
         if (chosen == null) achievementsSlot = ""
-        findViewById<ChipGroup>(R.id.achievements_slots).apply {
+        findViewById<ViewGroup>(R.id.achievements_slots).apply {
             isVisible = slots.size > 1
-            if (slots.size > 1) slotChips(this, slots, achievementsSlot) { achievementsSlot = it; refreshAchievements() }
+            if (slots.size > 1) slotChooser(this, slots, achievementsSlot) { achievementsSlot = it; refreshAchievements() }
         }
         val all = Achievements.load(files, chosen?.achievements)
         val list = findViewById<LinearLayout>(R.id.achievements_list)
         list.removeAllViews()
         val summary = findViewById<TextView>(R.id.achievements_summary)
         val bar = findViewById<LinearProgressIndicator>(R.id.achievements_bar)
-        val filter = findViewById<View>(R.id.achievements_filter)
+        val filter = findViewById<View>(R.id.achievements_controls)
         if (all.isEmpty()) {
             summary.text = getString(if (!gameFound()) R.string.achievements_no_game else R.string.achievements_missing)
             bar.isVisible = false
@@ -1568,29 +1752,92 @@ open class LauncherActivity : AppCompatActivity() {
         if (Achievements.cachedLanguage(files) != language()) {
             list.addView(hint(getString(R.string.achievements_language)))
         }
-        val shown = when (findViewById<ChipGroup>(R.id.achievements_filter).checkedChipId) {
-            R.id.achievements_unlocked -> unlocked
-            R.id.achievements_locked -> all.filter { !it.unlocked }
+        // All, Unlocked, Locked: a dropdown.
+        val filters = listOf(R.string.filter_all, R.string.filter_unlocked, R.string.filter_locked).map(::getString)
+        showDropdown(R.id.achievements_filter_select,
+            filters.mapIndexed { i, name -> name to { achievementsFilter = i; refreshAchievements() } },
+            filters[achievementsFilter])
+        val shown = when (achievementsFilter) {
+            1 -> unlocked
+            2 -> all.filter { !it.unlocked }
             else -> all
         }
         val dp = resources.displayMetrics.density
         val grey = android.graphics.ColorMatrixColorFilter(android.graphics.ColorMatrix().apply { setSaturation(0f) })
+        fun icon(a: Achievements.Achievement, size: Int) = ImageView(this).apply {
+            setImageBitmap(iconCache.getOrPut(a.icon.path) { android.graphics.BitmapFactory.decodeFile(a.icon.path) })
+            if (!a.unlocked) {
+                colorFilter = grey
+                imageAlpha = 140
+            }
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            layoutParams = LinearLayout.LayoutParams(size, size)
+        }
+        if (config["achievements_view"] == "grid") {
+            // As the desktop's grid: icon on top, then name, description,
+            // date; as many ~160dp columns as fit, each row as tall as its
+            // tallest card.
+            val gap = (10 * dp).toInt()
+            val widthDp = resources.configuration.screenWidthDp - 32  // the page's margins
+            val columns = maxOf(2, (widthDp + 10) / (160 + 10))
+            for (first in shown.indices step columns) {
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    isBaselineAligned = false
+                }
+                for (i in first until first + columns) {
+                    val a = shown.getOrNull(i)
+                    val lp = LinearLayout.LayoutParams(0, -1, 1f).apply { if (i > first) marginStart = gap }
+                    if (a == null) {
+                        row.addView(android.widget.Space(this), lp)
+                        continue
+                    }
+                    val card = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        gravity = android.view.Gravity.CENTER_HORIZONTAL
+                        background = ContextCompat.getDrawable(context, R.drawable.row_background)
+                        setPadding((10 * dp).toInt(), (12 * dp).toInt(), (10 * dp).toInt(), (12 * dp).toInt())
+                        if (!a.unlocked) alpha = 0.8f
+                    }
+                    card.addView(icon(a, (72 * dp).toInt()).apply {
+                        (layoutParams as LinearLayout.LayoutParams).bottomMargin = (8 * dp).toInt()
+                    })
+                    card.addView(TextView(this).apply {
+                        setTextAppearance(R.style.Text_Paper_RowTitle)
+                        gravity = android.view.Gravity.CENTER_HORIZONTAL
+                        text = a.name
+                        if (!a.unlocked) setTextColor(ContextCompat.getColor(context, R.color.panel_text_dim))
+                    })
+                    card.addView(TextView(this).apply {
+                        setTextAppearance(R.style.Text_Paper_Body)
+                        gravity = android.view.Gravity.CENTER_HORIZONTAL
+                        text = if (a.unlocked) a.description else a.lockedDescription
+                        if (!a.unlocked) setTextColor(ContextCompat.getColor(context, R.color.panel_text_dim))
+                    })
+                    a.unlockedMillis?.let { ms ->
+                        card.addView(TextView(this).apply {
+                            setTextAppearance(R.style.Text_Paper_Hint)
+                            gravity = android.view.Gravity.CENTER_HORIZONTAL
+                            setPadding(0, (6 * dp).toInt(), 0, 0)
+                            text = DateFormat.getDateFormat(context).format(ms)
+                        })
+                    }
+                    row.addView(card, lp)
+                }
+                list.addView(row)
+            }
+            addResetAchievements(list, unlocked.isNotEmpty(), chosen?.achievements)
+            LauncherArt.applyFonts(list)
+            return
+        }
         for (a in shown) {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 background = ContextCompat.getDrawable(context, R.drawable.row_background)
                 setPadding((10 * dp).toInt(), (10 * dp).toInt(), (12 * dp).toInt(), (10 * dp).toInt())
             }
-            row.addView(ImageView(this).apply {
-                layoutParams = LinearLayout.LayoutParams((56 * dp).toInt(), (56 * dp).toInt()).apply {
-                    marginEnd = (12 * dp).toInt()
-                }
-                setImageBitmap(iconCache.getOrPut(a.icon.path) { android.graphics.BitmapFactory.decodeFile(a.icon.path) })
-                if (!a.unlocked) {
-                    colorFilter = grey
-                    imageAlpha = 140
-                }
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            row.addView(icon(a, (56 * dp).toInt()).apply {
+                (layoutParams as LinearLayout.LayoutParams).marginEnd = (12 * dp).toInt()
             })
             val text = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -1616,7 +1863,40 @@ open class LauncherActivity : AppCompatActivity() {
             if (!a.unlocked) row.alpha = 0.8f
             list.addView(row)
         }
+        addResetAchievements(list, unlocked.isNotEmpty(), chosen?.achievements)
         LauncherArt.applyFonts(list)
+    }
+
+    /**
+     * Under the list, as the desktop's: Reset achievements... locks them all
+     * again in the launcher's record (the save's progress stays). Not over
+     * the running game: it keeps its unlocks and would write them back.
+     */
+    private fun addResetAchievements(list: LinearLayout, anyUnlocked: Boolean, slotFile: File?) {
+        if (!anyUnlocked) return
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, (8 * resources.displayMetrics.density).toInt(), 0, 0)
+        }
+        box.addView(Button(this, null, 0, R.style.Widget_Paper_Button).apply {
+            setText(R.string.achievements_reset)
+            isEnabled = !inGame
+            setOnClickListener {
+                dialog()
+                    .setTitle(R.string.achievements_reset_title)
+                    .setMessage(R.string.achievements_reset_text)
+                    .setPositiveButton(R.string.reset) { _, _ ->
+                        val failed = Achievements.reset(folders.files(config), slotFile)
+                        toast(if (failed == null) getString(R.string.achievements_reset_done)
+                              else getString(R.string.achievements_reset_failed, failed))
+                        refreshAchievements()
+                    }
+                    .setNegativeButton(R.string.cancel, null)
+                    .show()
+            }
+        }, LinearLayout.LayoutParams(-2, -2))
+        box.addView(hint(getString(if (inGame) R.string.achievements_reset_in_game else R.string.achievements_reset_hint)))
+        list.addView(box)
     }
 
     // --- Logs ------------------------------------------------------------------
@@ -2037,18 +2317,87 @@ open class LauncherActivity : AppCompatActivity() {
     private lateinit var setups: SdlPad.Setups
     private lateinit var setup: ControllerSetup
     private lateinit var remap: ButtonRemap
-    private val menuChips = intArrayOf(R.id.menu_off, R.id.menu_guide, R.id.menu_back_start, R.id.menu_sticks)
 
-    /** Menu button: the preset chips' names, the current one checked (none for one set in the remap). */
-    private fun showMenuButton() {
-        if (!::remap.isInitialized) return
-        val current = PadState.menuButtons(config)
-        menuChips.forEachIndexed { i, id ->
-            findViewById<Chip>(id).apply {
-                text = remap.menuLabel(PadState.MENU_PRESETS[i])
-                isChecked = PadState.MENU_PRESETS[i] == current
+    /** A list that never filters: AutoCompleteTextView filters by the text it shows. */
+    private fun choiceAdapter(names: List<String>) = object : ArrayAdapter<String>(this, R.layout.dropdown_item, names) {
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
+            super.getView(position, convertView, parent).also {
+                (it as TextView).typeface = LauncherArt.regularFont(context)
+            }
+        override fun getFilter() = object : android.widget.Filter() {
+            override fun performFiltering(constraint: CharSequence?) =
+                FilterResults().apply { values = names; count = names.size }
+            override fun publishResults(constraint: CharSequence?, results: FilterResults?) = notifyDataSetChanged()
+        }
+    }
+
+    /** A dropdown: `choices` (name, what picking it does), `current` shown. */
+    private fun showDropdown(id: Int, choices: List<Pair<String, () -> Unit>>, current: String) =
+        showDropdown(findViewById<MaterialAutoCompleteTextView>(id), choices, current)
+
+    @Suppress("UNCHECKED_CAST")
+    private fun showDropdown(view: MaterialAutoCompleteTextView, choices: List<Pair<String, () -> Unit>>, current: String) {
+        // The choices now in its tag (the list is filled again when the names change).
+        val before = view.tag as? List<Pair<String, () -> Unit>>
+        if (before?.map { it.first } != choices.map { it.first }) {
+            view.setDropDownBackgroundDrawable(
+                android.graphics.drawable.ColorDrawable(ContextCompat.getColor(this, R.color.field)),
+            )
+            view.setAdapter(choiceAdapter(choices.map { it.first }))
+            view.setOnItemClickListener { _, _, position, _ ->
+                // Not kept focused: a focused field scrolls back into view when
+                // its text is set again (any later refresh).
+                view.clearFocus()
+                if (!binding) (view.tag as? List<Pair<String, () -> Unit>>)?.getOrNull(position)?.second?.invoke()
             }
         }
+        view.tag = choices
+        if (view.text.toString() != current) view.setText(current, false)
+        view.typeface = LauncherArt.regularFont(this)
+    }
+
+    /** A dropdown made here (layout/dropdown_field.xml); its text view is R.id.dropdown_text. */
+    private fun newDropdown(parent: ViewGroup): View =
+        layoutInflater.inflate(R.layout.dropdown_field, parent, false)
+
+    /**
+     * Menu button and Trace button (as the desktop's): the presets, less the
+     * other one's (they'd both happen); one set in the remap shown by name.
+     */
+    private fun showMenuButton() {
+        if (!::remap.isInitialized) return
+        val menu = PadState.menuButtons(config)
+        val trace = PadState.traceButtons(config)
+        fun picked(key: String, mask: Int) {
+            if (key == "menu") PadState.setMenuButtons(config, mask) else PadState.setTraceButtons(config, mask)
+            config.save()
+            remap.show()
+            showMenuButton()
+        }
+        showDropdown(R.id.menu_select,
+            PadState.MENU_PRESETS.filter { it == 0 || it != trace }.map { m -> remap.menuLabel(m) to { picked("menu", m) } },
+            remap.menuLabel(menu))
+        showDropdown(R.id.trace_select,
+            PadState.MENU_PRESETS.filter { it == 0 || it != menu }.map { m -> remap.menuLabel(m) to { picked("trace", m) } },
+            remap.menuLabel(trace))
+    }
+
+    private fun showBackAndPrompts() {
+        val once = getString(R.string.menu_back_once)
+        val twice = getString(R.string.menu_back_twice)
+        showDropdown(R.id.back_select, listOf(
+            once to { config["menu_back"] = "once"; save() },
+            twice to { config["menu_back"] = "twice"; save() },
+        ), if (config["menu_back"] == "twice") twice else once)
+        fun prompts(value: String) {
+            config["button_prompts"] = value
+            save()
+            showButtonNames()
+        }
+        showDropdown(R.id.prompts_select, listOf(
+            "Xbox 360" to { prompts("xbox360") },
+            "PlayStation 3" to { prompts("ps3") },
+        ), if (config["button_prompts"] == "ps3") "PlayStation 3" else "Xbox 360")
     }
 
     private fun setUpControls() {
@@ -2066,21 +2415,9 @@ open class LauncherActivity : AppCompatActivity() {
             showMenuButton()
         }
         findViewById<Button>(R.id.remap_reset).setOnClickListener { remap.resetAll() }
-        // Menu button presets (PadState.MENU_PRESETS; others from the remap's Menu row).
-        menuChips.forEachIndexed { i, id ->
-            findViewById<Chip>(id).setOnClickListener {
-                if (binding) return@setOnClickListener
-                PadState.setMenuButtons(config, PadState.MENU_PRESETS[i])
-                config.save()
-                remap.show()
-                showMenuButton()
-            }
-        }
-        findViewById<ChipGroup>(R.id.back_chips).setOnCheckedStateChangeListener { _, ids ->
-            if (binding) return@setOnCheckedStateChangeListener
-            config["menu_back"] = if (R.id.back_twice in ids) "twice" else "once"
-            save()
-        }
+        // Menu / Trace button presets (PadState.MENU_PRESETS; others from the
+        // remap's Menu row), Back, Button prompts: dropdowns (showMenuButton,
+        // showBackAndPrompts).
         // Controls › Touch controls › Layout (positions, sizes, opacity).
         findViewById<Button>(R.id.touch_layout_edit).setOnClickListener {
             startActivity(Intent(this, TouchLayoutActivity::class.java))
@@ -2097,12 +2434,6 @@ open class LauncherActivity : AppCompatActivity() {
                 config["vibration"] = value.toInt().toString()
                 save()
             }
-        }
-        findViewById<ChipGroup>(R.id.prompts_chips).setOnCheckedStateChangeListener { _, ids ->
-            if (binding) return@setOnCheckedStateChangeListener
-            config["button_prompts"] = if (R.id.prompts_ps3 in ids) "ps3" else "xbox360"
-            save()
-            showButtonNames()
         }
         findViewById<Button>(R.id.vibration_test).setOnClickListener {
             if (!pad.vibrate(config.int("vibration", 100))) toast(getString(R.string.vibration_none))
@@ -2127,8 +2458,8 @@ open class LauncherActivity : AppCompatActivity() {
             playStation = ps
             invalidate()
         }
-        // Turbo chips: A B X Y LB RB, PadState's first six.
-        turboChips.forEachIndexed { i, (id, _) -> findViewById<Chip>(id).text = short[i] }
+        // Turbo ticks: A B X Y LB RB, PadState's first six.
+        turboChips.forEachIndexed { i, (id, _) -> findViewById<CompoundButton>(id).text = short[i] }
         if (::remap.isInitialized) remap.setPlayStation(ps)
         showMenuButton()
         if (::setup.isInitialized) setup.setPlayStation(ps)
@@ -2341,17 +2672,7 @@ open class LauncherActivity : AppCompatActivity() {
         language.setDropDownBackgroundDrawable(
             android.graphics.drawable.ColorDrawable(ContextCompat.getColor(this, R.color.field)),
         )
-        language.setAdapter(object : ArrayAdapter<String>(this, R.layout.dropdown_item, names) {
-            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
-                super.getView(position, convertView, parent).also {
-                    (it as TextView).typeface = LauncherArt.regularFont(context)
-                }
-            override fun getFilter() = object : android.widget.Filter() {
-                override fun performFiltering(constraint: CharSequence?) =
-                    FilterResults().apply { values = names; count = names.size }
-                override fun publishResults(constraint: CharSequence?, results: FilterResults?) = notifyDataSetChanged()
-            }
-        })
+        language.setAdapter(choiceAdapter(names))
         language.setOnItemClickListener { _, _, position, _ ->
             config["language"] = languages[position].first.toString()
             config.save()
@@ -2387,45 +2708,14 @@ open class LauncherActivity : AppCompatActivity() {
         findViewById<Slider>(R.id.fps_cap).addOnChangeListener { _, value, fromUser ->
             val cap = if (value.toInt() >= FPS_UNLIMITED_SLOT) 0 else value.toInt()
             showFpsCap(cap)
+            for ((id, v) in fpsChips) findViewById<Chip>(id).isChecked = v == cap
             if (fromUser && !binding) {
                 config["fps_cap"] = cap.toString()
                 save()
             }
         }
-        for ((id, cap) in fpsChips) {
-            findViewById<Chip>(id).setOnClickListener {
-                config["fps_cap"] = cap.toString()
-                save()
-            }
-        }
-        for ((key, levels) in qualities) {
-            for (level in levels) {
-                findViewById<Chip>(qualityChip(key, level)).setOnClickListener {
-                    if (!binding) {
-                        config["quality_$key"] = level
-                        if (key == "shadows") config.remove("fx_shadows")
-                        save()
-                    }
-                }
-            }
-        }
-        for ((i, id) in fpsCornerChips.withIndex()) {
-            findViewById<Chip>(id).setOnClickListener {
-                if (!binding) {
-                    config["fps_corner"] = i.toString()
-                    save()
-                }
-            }
-        }
-        // Achievement pop-ups (game_toast.h ToastOptions).
-        for (i in 0 until 8) {
-            findViewById<Chip>(toastPositionChip(i)).setOnClickListener {
-                if (!binding) {
-                    config["toast_position"] = i.toString()
-                    save()
-                }
-            }
-        }
+        // FPS corner, graphics quality, pop-up position, texture
+        // resolution: dropdowns (showSettingDropdowns).
         findViewById<Slider>(R.id.toast_size).addOnChangeListener { _, value, fromUser ->
             showToastSize(value.toInt())
             if (fromUser && !binding) {
@@ -2452,13 +2742,6 @@ open class LauncherActivity : AppCompatActivity() {
                 save()
             }
         }
-        // Texture resolution (read when the game starts): auto, full or half.
-        for ((key, id) in textureResolutionRows) {
-            findViewById<Chip>(id).setOnClickListener {
-                config["texture_resolution"] = key
-                save()
-            }
-        }
         // Wide screens: a radio list, each option with its ⓘ (tap: the tooltip).
         for ((key, ids) in aspectRows) {
             findViewById<RadioButton>(ids.first).setOnClickListener {
@@ -2471,7 +2754,7 @@ open class LauncherActivity : AppCompatActivity() {
             }
         }
         for ((id, name) in turboChips) {
-            findViewById<Chip>(id).setOnCheckedChangeListener { _, checked ->
+            findViewById<CompoundButton>(id).setOnCheckedChangeListener { _, checked ->
                 if (binding) return@setOnCheckedChangeListener
                 val set = turboSet().toMutableSet()
                 if (checked) set.add(name) else set.remove(name)
@@ -2548,16 +2831,22 @@ open class LauncherActivity : AppCompatActivity() {
 
     // Settings › Graphics quality levels (src/game/graphics_effects.h
     // kGraphicsQualities: the same keys and levels; "high" is the game's).
-    private val qualityChips = mapOf(
-        "textures" to listOf("low" to R.id.quality_textures_low, "medium" to R.id.quality_textures_medium, "high" to R.id.quality_textures_high),
-        "filtering" to listOf("low" to R.id.quality_filtering_low, "medium" to R.id.quality_filtering_medium, "high" to R.id.quality_filtering_high, "ultra" to R.id.quality_filtering_ultra),
-        "models" to listOf("low" to R.id.quality_models_low, "medium" to R.id.quality_models_medium, "high" to R.id.quality_models_high),
-        "draw_distance" to listOf("low" to R.id.quality_draw_distance_low, "medium" to R.id.quality_draw_distance_medium, "high" to R.id.quality_draw_distance_high, "ultra" to R.id.quality_draw_distance_ultra),
-        "shadows" to listOf("off" to R.id.quality_shadows_off, "low" to R.id.quality_shadows_low, "medium" to R.id.quality_shadows_medium, "high" to R.id.quality_shadows_high, "ultra" to R.id.quality_shadows_ultra),
+    private val qualities = listOf(
+        "textures" to listOf("low", "medium", "high"),
+        "filtering" to listOf("low", "medium", "high", "ultra"),
+        "models" to listOf("low", "medium", "high"),
+        "draw_distance" to listOf("low", "medium", "high", "ultra"),
+        "shadows" to listOf("off", "low", "medium", "high", "ultra"),
     )
-    private val qualities = qualityChips.mapValues { chips -> chips.value.map { it.first } }.toList()
-    private fun qualityChip(key: String, level: String) =
-        qualityChips.getValue(key).first { it.first == level }.second
+    private val qualitySelects = mapOf(
+        "textures" to R.id.quality_textures_select, "filtering" to R.id.quality_filtering_select,
+        "models" to R.id.quality_models_select, "draw_distance" to R.id.quality_draw_distance_select,
+        "shadows" to R.id.quality_shadows_select,
+    )
+    private fun qualityName(level: String) = getString(when (level) {
+        "off" -> R.string.quality_off; "low" -> R.string.quality_low; "medium" -> R.string.quality_medium
+        "ultra" -> R.string.quality_ultra; else -> R.string.quality_high
+    })
     private fun quality(c: LauncherConfig, key: String) =
         c["quality_$key"]?.takeIf { it in QUALITY_LEVELS }
             // Dynamic shadows was an effect before Shadow quality had Off.
@@ -2570,24 +2859,95 @@ open class LauncherActivity : AppCompatActivity() {
         return if (changed == 0) getString(R.string.graphics_default)
         else resources.getQuantityString(R.plurals.graphics_changed, changed, changed)
     }
-    private val fpsCornerChips = listOf(R.id.fps_corner_0, R.id.fps_corner_1, R.id.fps_corner_2, R.id.fps_corner_3)
+    private val textureResolutions = listOf("auto", "full", "half", "quarter", "eighth")
+    private fun textureResolutionName(key: String) = when (key) {
+        "auto" -> getString(R.string.texture_resolution_auto)
+        "full" -> getString(R.string.texture_resolution_full)
+        "half" -> "1/2"; "quarter" -> "1/4"; else -> "1/8"
+    }
+
     private val fpsChips = listOf(R.id.fps_30 to 30, R.id.fps_60 to 60, R.id.fps_120 to 120, R.id.fps_unlimited to 0)
-    private val textureResolutionRows = mapOf(
-        "auto" to R.id.texture_resolution_auto,
-        "full" to R.id.texture_resolution_full,
-        "half" to R.id.texture_resolution_half,
-        "quarter" to R.id.texture_resolution_quarter,
-        "eighth" to R.id.texture_resolution_eighth,
-    )
+
+    /** Settings' dropdowns, from launcher.cfg (refresh). */
+    private fun showSettingDropdowns() {
+        fun set(key: String, value: String) {
+            config[key] = value
+            save()
+        }
+        // FPS: the slider's suggestions (none checked when the cap is none of them).
+        val cap = config.int("fps_cap", 30).coerceIn(0, 999)
+        for ((id, value) in fpsChips) findViewById<Chip>(id).apply {
+            isChecked = value == cap
+            setOnClickListener { set("fps_cap", value.toString()); refresh() }
+        }
+        // Its corner: top left, top right, bottom left, bottom right (the pop-ups' names).
+        val corners = listOf(R.string.toast_pos_0, R.string.toast_pos_2, R.string.toast_pos_5, R.string.toast_pos_7).map(::getString)
+        showDropdown(R.id.fps_corner_select,
+            corners.mapIndexed { i, name -> name to { set("fps_corner", i.toString()) } },
+            corners[config.int("fps_corner", 0).coerceIn(0, 3)])
+        // The preset: every level at once, each kept in its setting's range, and
+        // the effects it turns off (as graphics_effects.h kGraphicsPresets);
+        // Custom when the settings match none. Very low: the lowest levels.
+        fun presetLevel(levels: List<String>, preset: String) = when {
+            preset in levels -> preset
+            QUALITY_LEVELS.indexOf(preset) > QUALITY_LEVELS.indexOf(levels.last()) -> levels.last()
+            else -> levels.first()
+        }
+        val presets = listOf("ultra", "high", "medium", "low", "off")
+        val effectsOff = mapOf(
+            "medium" to setOf("fx_motion_blur", "fx_ambient_occlusion"),
+            "low" to setOf("fx_motion_blur", "fx_ambient_occlusion", "fx_depth_of_field",
+                "fx_light_shafts", "fx_lens_flares"),
+        )
+        val effects = switches.map { it.second }.filter { it.startsWith("fx_") }
+        fun effectOn(preset: String, key: String) =
+            preset != "off" && key !in effectsOff[preset].orEmpty()
+        fun presetName(p: String) = if (p == "off") getString(R.string.quality_very_low) else qualityName(p)
+        val preset = presets.firstOrNull { p ->
+            qualities.all { (key, levels) -> quality(config, key) == presetLevel(levels, p) } &&
+                effects.all { config.bool(it, true) == effectOn(p, it) }
+        }
+        showDropdown(R.id.graphics_preset_select, presets.map { p ->
+            presetName(p) to {
+                for ((key, levels) in qualities) config["quality_$key"] = presetLevel(levels, p)
+                for (key in effects) config.setBool(key, effectOn(p, key))
+                config.remove("fx_shadows")
+                save()
+            }
+        } + listOfNotNull((getString(R.string.quality_custom) to {}).takeIf { preset == null }),
+            preset?.let(::presetName) ?: getString(R.string.quality_custom))
+        for ((key, levels) in qualities) {
+            val current = quality(config, key).takeIf { it in levels } ?: "high"
+            showDropdown(qualitySelects.getValue(key), levels.map { level ->
+                qualityName(level) to {
+                    config["quality_$key"] = level
+                    if (key == "shadows") config.remove("fx_shadows")
+                    save()
+                }
+            }, qualityName(current))
+        }
+        // Achievement pop-ups (game_toast.h ToastOptions); as launcher.cpp:
+        // toast_position, or the older toast_corner.
+        val positions = (0 until 8).map { getString(toastPositionName(it)) }
+        val toastPosition = config.int("toast_position", -1).takeIf { it in 0..7 }
+            ?: intArrayOf(0, 2, 5, 7)[config.int("toast_corner", 3).coerceIn(0, 3)]
+        showDropdown(R.id.toast_position_select,
+            positions.mapIndexed { i, name -> name to { set("toast_position", i.toString()) } }, positions[toastPosition])
+        // Texture resolution (read when the game starts).
+        val texture = config["texture_resolution"]?.takeIf { it in textureResolutions } ?: "auto"
+        showDropdown(R.id.texture_resolution_select,
+            textureResolutions.map { k -> textureResolutionName(k) to { set("texture_resolution", k) } },
+            textureResolutionName(texture))
+    }
     private val aspectRows = mapOf(
         "fit" to (R.id.aspect_fit to R.id.aspect_fit_info),
         "fill" to (R.id.aspect_fill to R.id.aspect_fill_info),
         "stretch" to (R.id.aspect_stretch to R.id.aspect_stretch_info),
     )
 
-    private fun toastPositionChip(i: Int) = when (i) {
-        0 -> R.id.toast_pos_0; 1 -> R.id.toast_pos_1; 2 -> R.id.toast_pos_2; 3 -> R.id.toast_pos_3
-        4 -> R.id.toast_pos_4; 5 -> R.id.toast_pos_5; 6 -> R.id.toast_pos_6; else -> R.id.toast_pos_7
+    private fun toastPositionName(i: Int) = when (i) {
+        0 -> R.string.toast_pos_0; 1 -> R.string.toast_pos_1; 2 -> R.string.toast_pos_2; 3 -> R.string.toast_pos_3
+        4 -> R.string.toast_pos_4; 5 -> R.string.toast_pos_5; 6 -> R.string.toast_pos_6; else -> R.string.toast_pos_7
     }
 
     private fun showToastSize(percent: Int) {
@@ -2719,11 +3079,7 @@ open class LauncherActivity : AppCompatActivity() {
             findViewById<Slider>(R.id.render_scale).value = renderScale.toFloat()
             showRenderScale(config.int("render_scale", 100))
             findViewById<TextView>(R.id.gpu_driver_value).text = currentDriverLabel()
-            findViewById<ChipGroup>(R.id.back_chips).check(
-                if (config["menu_back"] == "twice") R.id.back_twice else R.id.back_once)
-            showMenuButton()
-            findViewById<ChipGroup>(R.id.prompts_chips).check(
-                if (config["button_prompts"] == "ps3") R.id.prompts_ps3 else R.id.prompts_xbox)
+            showBackAndPrompts()
             showButtonNames()
             val vibration = config.int("vibration", 100).coerceIn(0, 200) / 10 * 10
             findViewById<Slider>(R.id.vibration).value = vibration.toFloat()
@@ -2735,13 +3091,7 @@ open class LauncherActivity : AppCompatActivity() {
             findViewById<Slider>(R.id.fps_cap).value =
                 if (cap == 0) FPS_UNLIMITED_SLOT.toFloat() else cap.coerceAtLeast(15).toFloat()
             showFpsCap(cap)
-            for ((id, value) in fpsChips) findViewById<Chip>(id).isChecked = value == cap
-            val fpsCorner = config.int("fps_corner", 0).coerceIn(0, 3)
-            for ((i, id) in fpsCornerChips.withIndex()) findViewById<Chip>(id).isChecked = i == fpsCorner
-            for ((key, levels) in qualities) {
-                val current = quality(config, key).takeIf { it in levels } ?: "high"
-                for (level in levels) findViewById<Chip>(qualityChip(key, level)).isChecked = level == current
-            }
+            showSettingDropdowns()
             findViewById<View>(R.id.fps_corner).isVisible = config.bool("show_fps", false)
             findViewById<TextView>(R.id.touch_layout_state).text = touchLayoutSummary()
             findViewById<View>(R.id.touch_layout_default).isEnabled =
@@ -2755,10 +3105,7 @@ open class LauncherActivity : AppCompatActivity() {
             } ?: getString(R.string.touch_status_none)
             findViewById<View>(R.id.touch_options).alpha = if (touchShown) 1f else 0.5f
             val padding = config.int("screen_padding", 0).coerceIn(0, 64) / 4 * 4
-            // As launcher.cpp: toast_position, or the older toast_corner; 140% on phones.
-            val toastPosition = config.int("toast_position", -1).takeIf { it in 0..7 }
-                ?: intArrayOf(0, 2, 5, 7)[config.int("toast_corner", 3).coerceIn(0, 3)]
-            for (i in 0 until 8) findViewById<Chip>(toastPositionChip(i)).isChecked = i == toastPosition
+            // 140% on phones.
             val toastSize = (config.int("toast_size", 140) + 5) / 10 * 10
             findViewById<Slider>(R.id.toast_size).value = toastSize.coerceIn(50, 250).toFloat()
             showToastSize(toastSize.coerceIn(50, 250))
@@ -2773,15 +3120,11 @@ open class LauncherActivity : AppCompatActivity() {
             showScreenPadding(padding)
             val aspect = config["aspect"]?.takeIf { it in aspectRows } ?: "fit"
             for ((key, ids) in aspectRows) findViewById<RadioButton>(ids.first).isChecked = key == aspect
-            val textureResolution = config["texture_resolution"]?.takeIf { it in textureResolutionRows } ?: "auto"
-            for ((key, id) in textureResolutionRows) {
-                findViewById<Chip>(id).isChecked = key == textureResolution
-            }
             for ((id, key) in switches) {
                 findViewById<MaterialSwitch>(id).isChecked = config.bool(key, switchDefaults.getValue(key))
             }
             val turbo = turboSet()
-            for ((id, name) in turboChips) findViewById<Chip>(id).isChecked = name in turbo
+            for ((id, name) in turboChips) findViewById<CompoundButton>(id).isChecked = name in turbo
             when (section) {
                 null -> if (page.sections.isNotEmpty()) showList()
                 Section.SAVES -> refreshSaves()
@@ -3331,9 +3674,17 @@ open class LauncherActivity : AppCompatActivity() {
     }
 
     companion object {
-        // The start's reminder to choose a Files folder: once per process (the
-        // activity can be created twice at start: language, rotation).
+        // The start's reminder to choose a Files folder: until answered, once
+        // per process (the activity can be created twice at start: language,
+        // rotation; askForFiles).
         private var askedForFiles = false
+
+        /** What extractPictures last ran for (game, Files folder, add-ons). */
+        private var picturesTried = ""
+
+        /** What waits for "All files access": a picker (its index in pickers()) or the Files question. */
+        private var pendingPick: Int? = null
+        private const val PICK_ASK_FILES = -1
 
         /** Keys that move or press with a controller (A arrives as itself, or as DPAD_CENTER). */
         private val SHOULDER_KEYS = setOf(

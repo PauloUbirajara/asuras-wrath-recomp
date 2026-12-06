@@ -62,7 +62,7 @@
     <string name="files_not_chosen_short">Choisissez un dossier de fichiers</string>
     <string name="notice_files">Choisissez un dossier de fichiers : Données du jeu › Dossiers</string>
     <string name="files_choose_title">Choisissez un dossier de fichiers</string>
-    <string name="files_choose_text">Les sauvegardes, les succès, le cache des shaders, les contenus additionnels et le jeu extrait vont dans ce dossier. Choisissez-en un dans votre stockage (par exemple Games/Asura) : le dossier propre de l\'app est supprimé à la désinstallation.</string>
+    <string name="files_choose_text">Les sauvegardes, les succès, le cache des shaders, les contenus additionnels et le jeu extrait vont ici. Choisissez un dossier dans votre stockage, par exemple Games/Asura.</string>
     <string name="files_in_app_folder">Choisissez un dossier hors de celui de l\'app (Android/data) : Android le supprime avec l\'app.</string>
     <string name="files_move_later">Dossier changé. Attendez la fin de la tâche en cours avant de déplacer les anciens fichiers.</string>
     <string name="files_move_title">Déplacer les fichiers ?</string>
@@ -219,6 +219,9 @@
     <string name="access_text">Le jeu lit ses fichiers directement dans le dossier choisi. Android demande pour cela d\'autoriser « Accès à tous les fichiers ».</string>
     <string name="folder_unsupported">Cet emplacement n\'est pas utilisable. Choisissez un dossier dans la mémoire interne ou sur une carte SD.</string>
     <string name="files_not_writable">Le jeu ne peut pas écrire dans ce dossier.</string>
+    <string name="files_found_game">Dossier du jeu trouvé : %1$s</string>
+    <string name="files_scan_nothing">Aucun jeu, sauvegarde ou contenu additionnel trouvé dans ce dossier ni à côté (%1$s).</string>
+    <string name="files_scanning">Recherche du jeu, des sauvegardes et des contenus additionnels…</string>
     <plurals name="summary_logs">
         <item quantity="one">%1$d journal</item>
         <item quantity="other">%1$d journaux</item>
@@ -227,6 +230,16 @@
     <string name="filter_all">Tous</string>
     <string name="filter_unlocked">Débloqués</string>
     <string name="filter_locked">Verrouillés</string>
+    <string name="view_list">Liste</string>
+    <string name="view_grid">Grille</string>
+    <string name="reset">Réinitialiser</string>
+    <string name="achievements_reset">Réinitialiser les succès…</string>
+    <string name="achievements_reset_title">Réinitialiser les succès ?</string>
+    <string name="achievements_reset_text">Ils sont tous verrouillés de nouveau ici, à obtenir de nouveau en jeu. Les succès du jeu lui-même, la sauvegarde et sa progression restent tels quels.</string>
+    <string name="achievements_reset_hint">Les verrouille tous de nouveau ici, à obtenir de nouveau en jeu ; les succès du jeu lui-même, la sauvegarde et sa progression restent tels quels.</string>
+    <string name="achievements_reset_in_game">Quittez d\'abord le jeu pour réinitialiser les succès.</string>
+    <string name="achievements_reset_done">Les succès ont été réinitialisés.</string>
+    <string name="achievements_reset_failed">Impossible de réinitialiser les succès : %1$s</string>
     <string name="achievements_no_game">Choisissez le dossier du jeu (Données du jeu › Dossiers) pour voir les succès.</string>
     <string name="achievements_missing">Lancez le jeu une fois : il lit la liste des succès dans les fichiers du jeu.</string>
     <string name="achievements_language">Dans une autre langue : le jeu mettra la liste à jour à son prochain lancement.</string>
@@ -284,6 +297,10 @@
     <string name="quality_medium">Moyenne</string>
     <string name="quality_high">Élevée</string>
     <string name="quality_ultra">Ultra</string>
+    <string name="graphics_preset">Préréglage graphique</string>
+    <string name="quality_very_low">Très faible</string>
+    <string name="quality_custom">Personnalisé</string>
+    <string name="graphics_preset_hint">Règle d\'un coup les niveaux et effets ci-dessous ; en changer un le passe en Personnalisé.</string>
     <string name="quality_textures">Détail des textures</string>
     <string name="quality_textures_hint">Plus bas utilise moins de mémoire graphique (utile sur téléphone) : les textures sont chargées à la moitié ou au quart de leur taille. Élevée est celle du jeu.</string>
     <string name="quality_filtering">Filtrage des textures</string>
@@ -575,6 +592,8 @@
     <string name="backup_failed">Impossible d\'écrire le fichier</string>
     <string name="menu_button">Bouton du menu</string>
     <string name="menu_button_hint">Ouvre le menu en jeu. Autres boutons : la ligne Menu dans Réaffectation des boutons. Pressés ensemble, les boutons n\'atteignent pas le jeu.</string>
+    <string name="trace_button">Bouton de trace</string>
+    <string name="trace_button_hint">Trace l\'image suivante en jeu, pour les rapports de bug sur l\'image (Signaler un problème › Traces). Pas les boutons du bouton du menu.</string>
     <string name="menu_row">Menu (en jeu)</string>
     <string name="menu_off">Désactivé</string>
     <string name="menu_guide">Guide</string>

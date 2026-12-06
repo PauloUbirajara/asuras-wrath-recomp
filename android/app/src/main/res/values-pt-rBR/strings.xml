@@ -76,7 +76,7 @@
     <string name="files_not_chosen_short">Escolha uma pasta de arquivos</string>
     <string name="notice_files">Escolha uma pasta de arquivos: Dados do jogo › Pastas</string>
     <string name="files_choose_title">Escolha uma pasta de arquivos</string>
-    <string name="files_choose_text">Saves, conquistas, o cache de shaders, DLCs e o jogo extraído ficam nesta pasta. Escolha uma no armazenamento (por exemplo Games/Asura): a pasta do próprio app é apagada quando ele é desinstalado.</string>
+    <string name="files_choose_text">Saves, conquistas, o cache de shaders, DLCs e o jogo extraído ficam aqui. Escolha uma pasta no armazenamento, por exemplo Games/Asura.</string>
     <string name="files_in_app_folder">Escolha uma pasta fora da pasta do app (Android/data): o Android a apaga junto com o app.</string>
     <string name="files_move_later">Pasta alterada. Espere a tarefa em andamento terminar antes de mover os arquivos antigos.</string>
     <string name="files_move_title">Mover os arquivos?</string>
@@ -254,12 +254,25 @@
     <string name="access_text">O jogo lê os arquivos direto da pasta que você escolher. Para isso, o Android pede que você permita \"Acesso a todos os arquivos\".</string>
     <string name="folder_unsupported">Este local não pode ser usado. Escolha uma pasta no armazenamento interno ou em um cartão SD.</string>
     <string name="files_not_writable">O jogo não consegue gravar nesta pasta.</string>
+    <string name="files_found_game">Pasta do jogo encontrada: %1$s</string>
+    <string name="files_scan_nothing">Nenhum jogo, save ou DLC encontrado nesta pasta nem ao lado dela (%1$s).</string>
+    <string name="files_scanning">Procurando o jogo, saves e DLCs…</string>
 
     <!-- Achievements; Game data › Info and › Progress -->
     <string name="page_achievements">Conquistas</string>
     <string name="filter_all">Todas</string>
     <string name="filter_unlocked">Desbloqueadas</string>
     <string name="filter_locked">Bloqueadas</string>
+    <string name="view_list">Lista</string>
+    <string name="view_grid">Grade</string>
+    <string name="reset">Redefinir</string>
+    <string name="achievements_reset">Redefinir conquistas…</string>
+    <string name="achievements_reset_title">Redefinir as conquistas?</string>
+    <string name="achievements_reset_text">Aqui todas voltam a ficar bloqueadas, para serem conquistadas de novo no jogo. As conquistas do próprio jogo, o save e o progresso continuam como estão.</string>
+    <string name="achievements_reset_hint">Bloqueia todas de novo aqui, para serem conquistadas de novo no jogo; as conquistas do próprio jogo, o save e o progresso continuam como estão.</string>
+    <string name="achievements_reset_in_game">Feche o jogo antes de redefinir as conquistas.</string>
+    <string name="achievements_reset_done">As conquistas foram redefinidas.</string>
+    <string name="achievements_reset_failed">Não foi possível redefinir as conquistas: %1$s</string>
     <string name="achievements_no_game">Escolha a pasta do jogo (Dados do jogo › Pastas) para ver as conquistas.</string>
     <string name="achievements_missing">Inicie o jogo uma vez: ele lê a lista de conquistas dos arquivos do jogo.</string>
     <string name="achievements_language">Em outro idioma: o jogo atualiza a lista no próximo início.</string>
@@ -321,6 +334,10 @@
     <string name="quality_medium">Média</string>
     <string name="quality_high">Alta</string>
     <string name="quality_ultra">Ultra</string>
+    <string name="graphics_preset">Predefinição gráfica</string>
+    <string name="quality_very_low">Muito baixa</string>
+    <string name="quality_custom">Personalizado</string>
+    <string name="graphics_preset_hint">Ajusta de uma vez os níveis e efeitos abaixo; mudar qualquer um deixa como Personalizado.</string>
     <string name="quality_textures">Detalhe das texturas</string>
     <string name="quality_textures_hint">Mais baixo usa menos memória de vídeo (bom para celulares): as texturas carregam com metade ou um quarto do tamanho. Alta é a do jogo.</string>
     <string name="quality_filtering">Filtragem de texturas</string>
@@ -614,6 +631,8 @@
     <string name="backup_failed">Não foi possível gravar o arquivo</string>
     <string name="menu_button">Botão do menu</string>
     <string name="menu_button_hint">Abre o menu no jogo. Outros botões: a linha Menu em Remapear botões. Apertados juntos, os botões não chegam ao jogo.</string>
+    <string name="trace_button">Botão de trace</string>
+    <string name="trace_button_hint">Faz o trace do próximo quadro no jogo, para relatar problemas na imagem (Relatar um problema › Registros). Não os botões do botão do menu.</string>
     <string name="menu_row">Menu (no jogo)</string>
     <string name="menu_off">Desligado</string>
     <string name="menu_guide">Guia</string>

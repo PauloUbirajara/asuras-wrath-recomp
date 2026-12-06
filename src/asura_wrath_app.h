@@ -588,6 +588,15 @@ class AsuraWrathApp : public rex::ReXApp {
         asura::ui::RequestTrace();
       }
     });
+    // The controller's trace button (Controls > Controller), the same way.
+    asura::input::SetTraceButtonHandler([this] {
+      app_context().CallInUIThreadDeferred([this] {
+        if (launcher_ && launcher_->CapturingPad()) return;
+        if ((game_running_ && !launcher_) || (launcher_ && launcher_->PlayRunning())) {
+          asura::ui::RequestTrace();
+        }
+      });
+    });
     // Again now that the overlays registered their bind_* keys.
     asura::ui::ApplyLauncherDefaults(launcher_settings_);
     if (!LauncherWanted() || !imgui_drawer()) {

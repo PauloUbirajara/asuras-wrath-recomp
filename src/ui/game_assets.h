@@ -31,6 +31,21 @@ bool ExtractUiFonts(const std::filesystem::path& game_dir, const std::filesystem
 inline constexpr const char* kUiFontsVersion = "2";
 bool HaveExtractedUiFonts();
 
+// The Progress page's art: each episode's round chapter-select picture
+// (ChapterMenu_C01..C03_SF.xxx, and any ChapterMenu*.xxx an add-on in
+// `dlc_dir` brings), as picture_S<id>.rgba ("RGBA", u32 width, u32 height,
+// pixels) in ChapterArtDir(), and chapters.version.
+std::filesystem::path ChapterArtDir();
+bool ExtractChapterArt(const std::filesystem::path& game_dir, const std::filesystem::path& dlc_dir,
+                       const std::filesystem::path& out_dir, std::string* error);
+inline constexpr const char* kChapterArtVersion = "2";
+// Empty when ChapterArtDir() is up to date with these packages; else what
+// chapters.version would say after extracting (to try each change once).
+std::string ChapterArtWanted(const std::filesystem::path& game_dir,
+                             const std::filesystem::path& dlc_dir);
+// "picture", and the episode's stage id (EpisodeInfo::id).
+std::string ChapterArtName(const char* kind, int id);
+
 // The achievement list in `language` (XLanguage; the game's default if it
 // lacks that one) into `out_dir`.
 bool ExtractAchievementList(const std::filesystem::path& game_dir,

@@ -347,9 +347,13 @@ uint32_t TiledOffset(uint32_t x, uint32_t y, uint32_t pitch, uint32_t log_bpb) {
          (((((y & 8) >> 2) + (x >> 3)) & 3) << 6) + (offset & 0x3F);
 }
 
-// A DXT5 Texture2D's alpha channel (mip 0), as width x height bytes.
-bool DecodeDxt5Alpha(const Package& pkg, const Export& e, uint16_t& width, uint16_t& height,
-                     Bytes& alpha) {
+// A DXT5 Texture2D's mip 0 (tiled blocks) and sizes.
+struct Dxt5Mip {
+  Bytes blocks;
+  uint32_t width = 0, height = 0;  // the texture's
+  uint32_t wb = 0, hb = 0, pitch = 0;  // blocks across, down; pitch in blocks
+};
+bool ReadDxt5Mip(const Package& pkg, const Export& e, Dxt5Mip& out) {
   const Bytes data = pkg.Blob(e);
   if (data.size() < 8) return false;
   size_t end = 0;
@@ -369,37 +373,102 @@ bool DecodeDxt5Alpha(const Package& pkg, const Export& e, uint16_t& width, uint1
   };
   read_bulk(nullptr);  // source art
   if (r.I32() < 1) return false;
-  Bytes mip;
-  if (!read_bulk(&mip)) return false;
+  if (!read_bulk(&out.blocks)) return false;
   const int32_t w = r.I32(), h = r.I32();
   if (!r.ok || w <= 0 || h <= 0) return false;
-  const uint32_t wb = (uint32_t(w) + 3) / 4, hb = (uint32_t(h) + 3) / 4;
-  const uint32_t pitch = (wb + 31) & ~31u, rows = (hb + 31) & ~31u;
-  if (mip.size() < size_t(pitch) * rows * 16) return false;
-  width = uint16_t(PropInt(props, "SizeX", w));
-  height = uint16_t(PropInt(props, "SizeY", h));
+  out.wb = (uint32_t(w) + 3) / 4;
+  out.hb = (uint32_t(h) + 3) / 4;
+  out.pitch = (out.wb + 31) & ~31u;
+  const uint32_t rows = (out.hb + 31) & ~31u;
+  if (out.blocks.size() < size_t(out.pitch) * rows * 16) return false;
+  out.width = uint32_t(PropInt(props, "SizeX", w));
+  out.height = uint32_t(PropInt(props, "SizeY", h));
+  return out.width > 0 && out.height > 0;
+}
+
+// A DXT5 block's 16 alpha values (bytes 0-7, already in little-endian order).
+void Dxt5BlockAlpha(const uint8_t* block, uint8_t alpha[16]) {
+  const uint32_t a0 = block[0], a1 = block[1];
+  uint8_t palette[8] = {uint8_t(a0), uint8_t(a1)};
+  for (int i = 2; i < 8; ++i) {
+    palette[i] = a0 > a1 ? uint8_t(((8 - i) * a0 + (i - 1) * a1) / 7)
+                 : i < 6 ? uint8_t(((6 - i) * a0 + (i - 1) * a1) / 5)
+                         : uint8_t(i == 6 ? 0 : 255);
+  }
+  uint64_t bits = 0;
+  for (int i = 0; i < 6; ++i) bits |= uint64_t(block[2 + i]) << (8 * i);
+  for (uint32_t i = 0; i < 16; ++i) alpha[i] = palette[(bits >> (3 * i)) & 7];
+}
+
+// A 16-byte block at (bx, by), its 16-bit words byte-swapped back.
+void Dxt5Block(const Dxt5Mip& mip, uint32_t bx, uint32_t by, uint8_t block[16]) {
+  const uint8_t* src = &mip.blocks[TiledOffset(bx, by, mip.pitch, 4)];
+  for (int i = 0; i < 16; i += 2) {
+    block[i] = src[i + 1];
+    block[i + 1] = src[i];
+  }
+}
+
+// A DXT5 Texture2D as width x height RGBA.
+bool DecodeDxt5Rgba(const Package& pkg, const Export& e, uint32_t& width, uint32_t& height,
+                    Bytes& rgba) {
+  Dxt5Mip mip;
+  if (!ReadDxt5Mip(pkg, e, mip)) return false;
+  width = mip.width;
+  height = mip.height;
+  rgba.assign(size_t(width) * height * 4, 0);
+  for (uint32_t by = 0; by < mip.hb; ++by) {
+    for (uint32_t bx = 0; bx < mip.wb; ++bx) {
+      uint8_t block[16], alpha[16];
+      Dxt5Block(mip, bx, by, block);
+      Dxt5BlockAlpha(block, alpha);
+      const uint32_t c0 = block[8] | block[9] << 8, c1 = block[10] | block[11] << 8;
+      uint8_t colors[4][3];
+      auto expand = [](uint32_t c, uint8_t out[3]) {
+        out[0] = uint8_t((c >> 11 & 31) * 255 / 31);
+        out[1] = uint8_t((c >> 5 & 63) * 255 / 63);
+        out[2] = uint8_t((c & 31) * 255 / 31);
+      };
+      expand(c0, colors[0]);
+      expand(c1, colors[1]);
+      for (int k = 0; k < 3; ++k) {
+        colors[2][k] = uint8_t((2 * colors[0][k] + colors[1][k]) / 3);
+        colors[3][k] = uint8_t((colors[0][k] + 2 * colors[1][k]) / 3);
+      }
+      const uint32_t indices = block[12] | block[13] << 8 | block[14] << 16 | uint32_t(block[15]) << 24;
+      for (uint32_t i = 0; i < 16; ++i) {
+        const uint32_t x = bx * 4 + (i & 3), y = by * 4 + (i >> 2);
+        if (x >= width || y >= height) continue;
+        uint8_t* px = &rgba[(size_t(y) * width + x) * 4];
+        const uint8_t* c = colors[(indices >> (2 * i)) & 3];
+        px[0] = c[0];
+        px[1] = c[1];
+        px[2] = c[2];
+        px[3] = alpha[i];
+      }
+    }
+  }
+  return true;
+}
+
+// A DXT5 Texture2D's alpha channel (mip 0), as width x height bytes.
+bool DecodeDxt5Alpha(const Package& pkg, const Export& e, uint16_t& width, uint16_t& height,
+                     Bytes& alpha) {
+  Dxt5Mip mip;
+  if (!ReadDxt5Mip(pkg, e, mip)) return false;
+  const uint32_t wb = mip.wb, hb = mip.hb;
+  width = uint16_t(mip.width);
+  height = uint16_t(mip.height);
   alpha.assign(size_t(width) * height, 0);
   for (uint32_t by = 0; by < hb; ++by) {
     for (uint32_t bx = 0; bx < wb; ++bx) {
       // Blocks are stored with 16-bit words byte-swapped.
-      uint8_t block[8];
-      const uint8_t* src = &mip[TiledOffset(bx, by, pitch, 4)];
-      for (int i = 0; i < 8; i += 2) {
-        block[i] = src[i + 1];
-        block[i + 1] = src[i];
-      }
-      const uint32_t a0 = block[0], a1 = block[1];
-      uint8_t palette[8] = {uint8_t(a0), uint8_t(a1)};
-      for (int i = 2; i < 8; ++i) {
-        palette[i] = a0 > a1 ? uint8_t(((8 - i) * a0 + (i - 1) * a1) / 7)
-                     : i < 6 ? uint8_t(((6 - i) * a0 + (i - 1) * a1) / 5)
-                             : uint8_t(i == 6 ? 0 : 255);
-      }
-      uint64_t bits = 0;
-      for (int i = 0; i < 6; ++i) bits |= uint64_t(block[2 + i]) << (8 * i);
+      uint8_t block[16], values[16];
+      Dxt5Block(mip, bx, by, block);
+      Dxt5BlockAlpha(block, values);
       for (uint32_t i = 0; i < 16; ++i) {
         const uint32_t x = bx * 4 + (i & 3), y = by * 4 + (i >> 2);
-        if (x < width && y < height) alpha[size_t(y) * width + x] = palette[(bits >> (3 * i)) & 7];
+        if (x < width && y < height) alpha[size_t(y) * width + x] = values[i];
       }
     }
   }
@@ -634,6 +703,99 @@ bool ExtractUiFonts(const fs::path& game_dir, const fs::path& out_dir, std::stri
   const std::string version = kUiFontsVersion;
   return WriteFile(out_dir / "fonts.version", reinterpret_cast<const uint8_t*>(version.data()),
                    version.size());
+}
+
+namespace {
+// The chapter-select packages: the game's three parts, then any an installed
+// add-on brings (its own ChapterMenu*.xxx).
+std::vector<fs::path> ChapterPackages(const fs::path& game_dir, const fs::path& dlc_dir) {
+  std::vector<fs::path> found;
+  for (const char* part : {"C01", "C02", "C03"}) {
+    found.push_back(game_dir / "BCGame" / "CookedXbox360" /
+                    (std::string("ChapterMenu_") + part + "_SF.xxx"));
+  }
+  std::vector<fs::path> dlc;
+  std::error_code ec;
+  if (!dlc_dir.empty() && fs::is_directory(dlc_dir, ec)) {
+    for (fs::recursive_directory_iterator it(dlc_dir, ec), end; !ec && it != end; it.increment(ec)) {
+      const std::string name = it->path().filename().string();
+      std::error_code file_ec;
+      if (name.starts_with("ChapterMenu") && name.ends_with(".xxx") && it->is_regular_file(file_ec)) {
+        dlc.push_back(it->path());
+      }
+    }
+  }
+  std::sort(dlc.begin(), dlc.end());
+  found.insert(found.end(), dlc.begin(), dlc.end());
+  return found;
+}
+
+// What chapters.version holds: the format, then the packages read.
+std::string ChapterArtStamp(const std::vector<fs::path>& packages) {
+  std::string stamp = kChapterArtVersion;
+  for (const auto& p : packages) stamp += "\n" + p.filename().string();
+  return stamp;
+}
+}  // namespace
+
+bool ExtractChapterArt(const fs::path& game_dir, const fs::path& dlc_dir, const fs::path& out_dir,
+                       std::string* error) {
+  std::error_code ec;
+  fs::create_directories(out_dir, ec);
+  const std::vector<fs::path> packages = ChapterPackages(game_dir, dlc_dir);
+  int written = 0;
+  for (const fs::path& source : packages) {
+    Package pkg;
+    if (!UnpackXxx(source, pkg.data) || !ParsePackage(pkg)) {
+      Fail(error, "cannot read " + source.string());
+      continue;
+    }
+    for (const auto& e : pkg.exports) {
+      // ChapterMenu_Ling_S010: the episode's round picture (the
+      // ChapterMenu_Bar_ banners aren't used).
+      if (pkg.ObjectName(e.class_index) != "Texture2D" || !e.name.starts_with("ChapterMenu_Ling_S")) {
+        continue;
+      }
+      const int id = std::atoi(e.name.c_str() + e.name.rfind('S') + 1);
+      uint32_t w = 0, h = 0;
+      Bytes rgba;
+      if (!DecodeDxt5Rgba(pkg, e, w, h, rgba)) continue;
+      // "RGBA", width, height (little-endian u32), then the pixels.
+      Bytes file(12);
+      std::memcpy(file.data(), "RGBA", 4);
+      std::memcpy(file.data() + 4, &w, 4);
+      std::memcpy(file.data() + 8, &h, 4);
+      file.insert(file.end(), rgba.begin(), rgba.end());
+      const fs::path target = out_dir / ChapterArtName("picture", id);
+      fs::path temporary = target;
+      temporary += ".tmp";
+      if (!WriteFile(temporary, file.data(), file.size())) continue;
+      fs::rename(temporary, target, ec);
+      ++written;
+    }
+  }
+  if (!written) return false;
+  const std::string stamp = ChapterArtStamp(packages);
+  return WriteFile(out_dir / "chapters.version", reinterpret_cast<const uint8_t*>(stamp.data()),
+                   stamp.size());
+}
+
+std::string ChapterArtWanted(const fs::path& game_dir, const fs::path& dlc_dir) {
+  const std::string stamp = ChapterArtStamp(ChapterPackages(game_dir, dlc_dir));
+  std::ifstream in(ChapterArtDir() / "chapters.version", std::ios::binary);
+  const std::string have((std::istreambuf_iterator<char>(in)), {});
+  return have == stamp ? std::string() : stamp;
+}
+
+std::string ChapterArtName(const char* kind, int id) {
+  char name[48];
+  std::snprintf(name, sizeof(name), "%s_S%03d.rgba", kind, id);
+  return name;
+}
+
+fs::path ChapterArtDir() {
+  const auto ui = UiCacheDir();
+  return ui.empty() ? ui : ui / "chapters";
 }
 
 bool HaveExtractedUiFonts() {

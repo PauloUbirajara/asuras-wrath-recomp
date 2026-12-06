@@ -86,6 +86,7 @@ struct LauncherSettings {
   int vibration = 100;                       // controller vibration strength, percent
   uint32_t button_prompts = 0;               // game/button_prompts.h: 0 Xbox 360, 1 PlayStation 3
   uint16_t menu_button = 0;                  // controller buttons for the in-game menu (input::SetMenuButtons)
+  uint16_t trace_button = 0;                 // controller buttons that trace the next frame (input::SetTraceButtons)
   bool menu_back_twice = false;              // Android: Back opens the in-game menu on a second press (GameActivity)
   bool show_fps = false;                     // frame rate counter on screen
   int fps_corner = 0;                        // 0 top left, 1 top right, 2 bottom left, 3 bottom right
@@ -324,7 +325,8 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
     std::thread worker;
     std::mutex mutex;
     std::string error;  // under mutex
-    void Start(std::filesystem::path game, uint32_t language, bool fonts, bool achievements);
+    void Start(std::filesystem::path game, uint32_t language, bool fonts, bool achievements,
+               bool chapters);
     void Join();
   };
 
@@ -524,6 +526,13 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   std::vector<ProfileInfo> profiles_;
   bool saves_scanned_ = false;
   std::vector<EpisodeInfo> episodes_;  // from the game files, in settings_.language
+  // Game data > Progress: each episode's chapter-select picture
+  // (ChapterArtDir), by stage id; loaded once the asset job has them.
+  struct ChapterArt {
+    Image picture;
+  };
+  std::map<int, ChapterArt> chapter_art_;
+  bool chapter_art_loaded_ = false;
   uint32_t episodes_language_ = 0;
   std::string confirm_;       // the delete button waiting for a second click
   std::string save_message_;  // result of the last save action
@@ -649,6 +658,8 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   int pad_capture_ = -1;            // controller button being rebound
   uint32_t pad_capture_held_ = 0;   // controls already down when it started
   uint16_t menu_capture_ = 0;       // Menu row: the buttons pressed so far (set when all are up)
+  // pad_capture_ for the Menu and Trace rows (past the controls).
+  static constexpr int kCaptureMenu = 100, kCaptureTrace = 101;
   ShaderBuild& shader_build_ = SharedShaderBuild();
   size_t shaders_not_in_cache_ = 0;
   bool dlc_shaders_missing_ = false;  // DLC added after the cache was built

@@ -454,6 +454,7 @@ class NativeCommandProcessor : public CommandProcessor, private mantra::TextureC
     uint64_t frames = 0, over_50 = 0, over_100 = 0;
     double max_ms = 0, total_ms = 0, fence_ms = 0, draw_ms = 0, copy_ms = 0, swap_ms = 0;
     double busy_ms = 0;  // GPU thread CPU time (the rest of "other" is waiting for the game)
+    double phase_ms[7] = {};  // phase_ns summed over the window
   };
   FrameTiming frame_timing_;
   void EndFrameTiming();

@@ -3499,12 +3499,15 @@ void LauncherDialog::DrawController(float scale, bool test) {
     if (ImGui::BeginCombo("##menu_button", MenuLabel(settings_.menu_button).c_str())) {
       for (const uint16_t preset : input::kMenuPresets) {
         const std::string label = MenuLabel(preset);
+        // The trace button's buttons can't open the menu too.
+        ImGui::BeginDisabled(preset && preset == settings_.trace_button);
         if (ImGui::Selectable(label.c_str(), settings_.menu_button == preset) &&
             settings_.menu_button != preset) {
           settings_.menu_button = preset;
           input::SetMenuButtons(preset);
           SaveSettings();
         }
+        ImGui::EndDisabled();
       }
       ImGui::EndCombo();
     }
@@ -3521,16 +3524,18 @@ void LauncherDialog::DrawController(float scale, bool test) {
   LabelGap(label_w);
   ImGui::SetNextItemWidth(FieldWidth(label_w, 260 * scale));
   {
-    constexpr uint16_t kTracePresets[] = {0, 0x0040 | 0x0080 /* ls+rs */, 0x0020 | 0x0010 /* back+start */};
     if (ImGui::BeginCombo("##trace_button", MenuLabel(settings_.trace_button).c_str())) {
-      for (const uint16_t preset : kTracePresets) {
+      // The menu button's choices; the one the menu uses is greyed out.
+      for (const uint16_t preset : input::kMenuPresets) {
         const std::string label = MenuLabel(preset);
+        ImGui::BeginDisabled(preset && preset == settings_.menu_button);
         if (ImGui::Selectable(label.c_str(), settings_.trace_button == preset) &&
             settings_.trace_button != preset) {
           settings_.trace_button = preset;
           input::SetTraceButtons(preset);
           SaveSettings();
         }
+        ImGui::EndDisabled();
       }
       ImGui::EndCombo();
     }

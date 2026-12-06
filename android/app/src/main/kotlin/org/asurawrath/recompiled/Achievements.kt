@@ -4,7 +4,7 @@ import java.io.File
 
 /**
  * The Achievements page's list, as the desktop's LoadAchievements: names
- * and icons from <Files>/cache/achievements (achievements.tsv, <id>.png,
+ * and icons from the app's cache, listDir (achievements.tsv, <id>.png,
  * written by the game at start from default.xex, in the game's language),
  * unlocks from the profile's <Files>/<xuid>/achievements/43430817.toml
  * (game_assets.h ProfileAchievementFile: deleting the profile resets them).
@@ -20,7 +20,25 @@ object Achievements {
         val unlockedMillis get() = if (unlockedFiletime > 1) unlockedFiletime / 10_000 - 11_644_473_600_000L else null
     }
 
-    fun cacheDir(files: File) = File(files, "cache/achievements")
+    /**
+     * Where the game writes the list and icons: the app's own cache
+     * (game_assets.cpp AchievementCacheDir, SDL_GetAndroidCachePath), not
+     * the Files folder. Set by the launcher at start.
+     */
+    lateinit var listDir: File
+
+    /** One from before (<Files>/cache/achievements): moved to listDir once. */
+    private fun adoptOld(files: File) {
+        if (File(listDir, "achievements.tsv").isFile) return
+        val old = File(files, "cache/achievements")
+        if (!File(old, "achievements.tsv").isFile) return
+        try {
+            listDir.mkdirs()
+            old.listFiles()?.forEach { it.copyTo(File(listDir, it.name), overwrite = true) }
+            old.deleteRecursively()
+        } catch (e: Exception) {
+        }
+    }
 
     /** Each profile's unlock file, else the SDK's shared one (a game not started since the move). */
     private fun unlockFiles(files: File): List<File> {
@@ -31,16 +49,48 @@ object Achievements {
         return listOf(File(files, "achievements/43430817.toml")).filter { it.isFile }
     }
 
+    /**
+     * The launcher's own record next to the SDK's file (game_assets.h
+     * LauncherAchievementFile, <title id>.launcher.toml): what the page
+     * shows when the game has written it, else the SDK's.
+     */
+    fun launcherFile(toml: File) = File(toml.parentFile, toml.nameWithoutExtension + ".launcher.toml")
+    fun shownFile(toml: File) = launcherFile(toml).takeIf { it.isFile } ?: toml
+
+    /**
+     * Reset achievements (as the desktop's): the launcher's record emptied,
+     * not removed (the game would copy the SDK's back). The game's own,
+     * the save and its progress stay. Null when done, else the file that failed.
+     */
+    fun reset(files: File, unlocks: File? = null): String? {
+        var failed: String? = null
+        for (toml in unlocks?.let { listOf(it) } ?: unlockFiles(files)) {
+            val own = launcherFile(toml)
+            try {
+                own.parentFile?.mkdirs()
+                val tmp = File(own.path + ".tmp")
+                tmp.writeText("# Achievement unlocks as the launcher shows them (Reset achievements\n" +
+                    "# clears this file; the game's own are in the .toml next to it)\n\n")
+                if (!tmp.renameTo(own)) throw java.io.IOException("rename")
+            } catch (e: Exception) {
+                failed = own.path
+            }
+        }
+        return failed
+    }
+
     /** The language the list is in (XLanguage), 0 if there is none yet. */
     fun cachedLanguage(files: File): Int {
-        val dir = cacheDir(files)
+        adoptOld(files)
+        val dir = listDir
         if (!File(dir, "achievements.tsv").isFile) return 0
         return try { File(dir, "language").readText().trim().toInt() } catch (e: Exception) { 0 }
     }
 
     /** The list, with the unlocks of `unlocks` (a save slot's file) or else the profile's. */
     fun load(files: File, unlocks: File? = null): List<Achievement> {
-        val dir = cacheDir(files)
+        adoptOld(files)
+        val dir = listDir
         val lines = try { File(dir, "achievements.tsv").readLines() } catch (e: Exception) { return emptyList() }
         if (lines.isEmpty()) return emptyList()
         val header = lines[0].split('\t')
@@ -59,7 +109,7 @@ object Achievements {
         }
         // [unlocked.<id>] / filetime = <FILETIME>, from each profile's file
         // (one in practice; with several, an achievement any unlocked, earliest).
-        for (file in unlocks?.let { listOf(it).filter(File::isFile) } ?: unlockFiles(files)) {
+        for (file in (unlocks?.let { listOf(it).filter(File::isFile) } ?: unlockFiles(files)).map(::shownFile)) {
             var current: Achievement? = null
             try {
                 file.forEachLine { raw ->

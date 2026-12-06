@@ -5,3 +5,8 @@ app/.cxx/
 local.properties
 *.iml
 .idea/
+# The release signing key (app/build.gradle.kts): never in git.
+signing/
+*.jks
+*.keystore
+keystore.properties

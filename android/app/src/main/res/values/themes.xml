@@ -156,4 +156,17 @@
         <item name="chipStrokeColor">@color/panel_text_dim</item>
         <item name="chipCornerRadius">16dp</item>
     </style>
+    <!-- A chip with only an icon (Achievements' list / grid). -->
+    <style name="Widget.Paper.IconChip" parent="Widget.Paper.Chip">
+        <item name="android:text">@null</item>
+        <item name="chipIconVisible">true</item>
+        <item name="chipIconSize">20dp</item>
+        <item name="checkedIconVisible">false</item>
+        <item name="chipStartPadding">10dp</item>
+        <item name="chipEndPadding">10dp</item>
+        <item name="iconStartPadding">0dp</item>
+        <item name="iconEndPadding">0dp</item>
+        <item name="textStartPadding">0dp</item>
+        <item name="textEndPadding">0dp</item>
+    </style>
 </resources>

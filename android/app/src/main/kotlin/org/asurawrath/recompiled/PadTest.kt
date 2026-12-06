@@ -236,9 +236,11 @@ class PadState {
         val MENU_PRESETS = intArrayOf(0, 1 shl GUIDE, (1 shl 8) or (1 shl 9), (1 shl 10) or (1 shl 11))
 
         /** launcher.cfg menu_button= ("back+start", "guide"): bit = control, GUIDE for Guide. */
-        fun menuButtons(config: LauncherConfig): Int {
+        fun menuButtons(config: LauncherConfig): Int = buttons(config["menu_button"])
+
+        private fun buttons(value: String?): Int {
             var mask = 0
-            for (part in (config["menu_button"] ?: "").split('+')) {
+            for (part in (value ?: "").split('+')) {
                 if (part == "guide") mask = mask or (1 shl GUIDE)
                 else NAMES.indexOf(part).takeIf { it >= 0 }?.let { mask = mask or (1 shl it) }
             }
@@ -246,10 +248,21 @@ class PadState {
         }
 
         fun setMenuButtons(config: LauncherConfig, mask: Int) {
+            config["menu_button"] = buttonsName(mask).ifEmpty { "off" }
+        }
+
+        private fun buttonsName(mask: Int): String {
             val parts = ArrayList<String>()
             if (mask and (1 shl GUIDE) != 0) parts += "guide"
             for (c in 0 until COUNT) if (mask and (1 shl c) != 0) parts += NAMES[c]
-            config["menu_button"] = parts.joinToString("+").ifEmpty { "off" }
+            return parts.joinToString("+")
+        }
+
+        /** launcher.cfg trace_button= (as menu_button=; empty: none): traces the next frame in game. */
+        fun traceButtons(config: LauncherConfig): Int = buttons(config["trace_button"])
+
+        fun setTraceButtons(config: LauncherConfig, mask: Int) {
+            config["trace_button"] = buttonsName(mask)
         }
 
         fun map(config: LauncherConfig): IntArray = IntArray(COUNT) { target ->

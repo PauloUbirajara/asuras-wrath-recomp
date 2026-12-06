@@ -136,6 +136,7 @@ object SaveSlots {
         id.isNotEmpty() && id != activeId(files) && File(files, "$SLOTS/$id").deleteRecursively()
 
     /** Unlocked achievements in a profile's .toml. */
-    fun countUnlocked(toml: File): Int =
-        if (toml.isFile) toml.readLines().count { it.startsWith("[unlocked.") } else 0
+    fun countUnlocked(toml: File): Int = Achievements.shownFile(toml).let { f ->
+        if (f.isFile) f.readLines().count { it.startsWith("[unlocked.") } else 0
+    }
 }

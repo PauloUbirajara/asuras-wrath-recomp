@@ -37,11 +37,19 @@
                 android:visibility="gone" />
         </FrameLayout>
         <!-- The title, a breadcrumb in a section: "Game data › Shader cache"
-             (the page's name then goes back to its list). -->
-        <LinearLayout
+             (the page's name then goes back to its list); too long for the
+             bar, it scrolls sideways. -->
+        <HorizontalScrollView
+            android:id="@+id/crumb_scroll"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:requiresFadingEdge="horizontal"
+            android:fadingEdgeLength="24dp"
+            android:scrollbars="none">
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
             android:gravity="center_vertical"
             android:orientation="horizontal">
             <TextView
@@ -66,16 +74,15 @@
                 android:visibility="gone" />
             <TextView
                 android:id="@+id/section_title"
-                android:layout_width="0dp"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:ellipsize="end"
                 android:maxLines="1"
                 android:textColor="@color/panel_text"
                 android:textSize="24sp"
                 android:textStyle="bold"
                 android:visibility="gone" />
         </LinearLayout>
+        </HorizontalScrollView>
         <!-- In game: quits it (after asking). -->
         <Button
             android:id="@+id/quit"

@@ -19,11 +19,33 @@
         android:showDividers="middle"
         android:divider="@drawable/menu_gap" />
 
-    <!-- Game data › Folders: the game, the Files folder under it. -->
+    <!-- Game data › Folders: the Files folder (required: the disc image is extracted into it), the game under it. -->
     <LinearLayout
         android:id="@+id/section_folders"
         style="@style/Section">
 
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <TextView style="@style/Text.Paper.Heading"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/section_files" />
+            <TextView android:id="@+id/files_path" style="@style/Text.Paper.Path"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="6dp" android:textIsSelectable="true" />
+            <!-- Red until a folder outside the app's own is chosen (Android deletes that one with the app). -->
+            <TextView android:id="@+id/files_status"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="4dp" android:textSize="15sp" />
+            <TextView style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="6dp" android:text="@string/files_hint" />
+            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="6dp" android:orientation="horizontal">
+                <Button android:id="@+id/files_choose" style="@style/Widget.Paper.Button"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="@string/choose_folder" />
+            </LinearLayout>
+        </LinearLayout>
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="vertical">
             <TextView style="@style/Text.Paper.Heading"
@@ -39,14 +61,14 @@
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_marginTop="6dp" android:text="@string/game_hint" />
             <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:orientation="horizontal">
+                android:orientation="vertical">
                 <Button android:id="@+id/game_choose" style="@style/Widget.Paper.Button"
-                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:layout_marginTop="6dp" android:text="@string/choose_folder" />
                 <!-- The disc image, extracted to the app's extracted/ (IsoExtractService). -->
                 <Button android:id="@+id/game_extract_iso" style="@style/Widget.Paper.Button"
-                    android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp" android:layout_marginStart="8dp"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
                     android:text="@string/iso_extract" />
             </LinearLayout>
             <TextView android:id="@+id/iso_status"
@@ -58,27 +80,6 @@
                 android:layout_marginTop="4dp" android:max="1000" android:visibility="gone" />
         </LinearLayout>
 
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:orientation="vertical">
-            <TextView style="@style/Text.Paper.Heading"
-                android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="@string/section_files" />
-            <TextView android:id="@+id/files_path" style="@style/Text.Paper.Path"
-                android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:layout_marginTop="6dp" android:textIsSelectable="true" />
-            <TextView style="@style/Text.Paper.Hint"
-                android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:layout_marginTop="6dp" android:text="@string/files_hint" />
-            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:layout_marginTop="6dp" android:orientation="horizontal">
-                <Button android:id="@+id/files_choose" style="@style/Widget.Paper.Button"
-                    android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="@string/choose_folder" />
-                <Button android:id="@+id/files_default" style="@style/Widget.Paper.Button"
-                    android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp" android:text="@string/use_default" />
-            </LinearLayout>
-        </LinearLayout>
     </LinearLayout>
 
     <!-- Game data › DLC: the add-ons, whether each is there, adding them (Dlc, DlcInstallService). -->
@@ -530,12 +531,17 @@
             <TextView style="@style/Text.Paper.Heading"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:text="@string/button_prompts" />
-            <com.google.android.material.chip.ChipGroup android:id="@+id/prompts_chips"
+            <com.google.android.material.textfield.TextInputLayout
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
-                app:singleSelection="true" app:selectionRequired="true">
-                <com.google.android.material.chip.Chip android:id="@+id/prompts_xbox" style="@style/Widget.Paper.Chip" android:text="Xbox 360" />
-                <com.google.android.material.chip.Chip android:id="@+id/prompts_ps3" style="@style/Widget.Paper.Chip" android:text="PlayStation 3" />
-            </com.google.android.material.chip.ChipGroup>
+                app:boxStrokeColor="@color/panel_text"
+                app:boxCornerRadiusTopStart="0dp" app:boxCornerRadiusTopEnd="0dp"
+                app:boxCornerRadiusBottomStart="0dp" app:boxCornerRadiusBottomEnd="0dp">
+                <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                    android:id="@+id/prompts_select"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:inputType="none" android:textColor="@color/panel_text" />
+            </com.google.android.material.textfield.TextInputLayout>
             <TextView style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:text="@string/button_prompts_hint" />
@@ -547,14 +553,17 @@
             <TextView style="@style/Text.Paper.Heading"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:text="@string/menu_button" />
-            <com.google.android.material.chip.ChipGroup android:id="@+id/menu_chips"
+            <com.google.android.material.textfield.TextInputLayout
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
-                app:singleSelection="true">
-                <com.google.android.material.chip.Chip android:id="@+id/menu_off" style="@style/Widget.Paper.Chip" />
-                <com.google.android.material.chip.Chip android:id="@+id/menu_guide" style="@style/Widget.Paper.Chip" />
-                <com.google.android.material.chip.Chip android:id="@+id/menu_back_start" style="@style/Widget.Paper.Chip" />
-                <com.google.android.material.chip.Chip android:id="@+id/menu_sticks" style="@style/Widget.Paper.Chip" />
-            </com.google.android.material.chip.ChipGroup>
+                app:boxStrokeColor="@color/panel_text"
+                app:boxCornerRadiusTopStart="0dp" app:boxCornerRadiusTopEnd="0dp"
+                app:boxCornerRadiusBottomStart="0dp" app:boxCornerRadiusBottomEnd="0dp">
+                <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                    android:id="@+id/menu_select"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:inputType="none" android:textColor="@color/panel_text" />
+            </com.google.android.material.textfield.TextInputLayout>
             <TextView style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:text="@string/menu_button_hint" />
@@ -566,31 +575,71 @@
             <TextView style="@style/Text.Paper.Heading"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:text="@string/menu_back" />
-            <com.google.android.material.chip.ChipGroup android:id="@+id/back_chips"
+            <com.google.android.material.textfield.TextInputLayout
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
-                app:singleSelection="true" app:selectionRequired="true">
-                <com.google.android.material.chip.Chip android:id="@+id/back_once" style="@style/Widget.Paper.Chip" android:text="@string/menu_back_once" />
-                <com.google.android.material.chip.Chip android:id="@+id/back_twice" style="@style/Widget.Paper.Chip" android:text="@string/menu_back_twice" />
-            </com.google.android.material.chip.ChipGroup>
+                app:boxStrokeColor="@color/panel_text"
+                app:boxCornerRadiusTopStart="0dp" app:boxCornerRadiusTopEnd="0dp"
+                app:boxCornerRadiusBottomStart="0dp" app:boxCornerRadiusBottomEnd="0dp">
+                <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                    android:id="@+id/back_select"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:inputType="none" android:textColor="@color/panel_text" />
+            </com.google.android.material.textfield.TextInputLayout>
             <TextView style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:text="@string/menu_back_hint" />
         </LinearLayout>
-        <!-- Turbo: held buttons repeat (turbo=a,b,... in launcher.cfg, pad_remap.cpp). -->
+        <!-- Trace button: controller buttons that trace the next frame in game
+             (trace_button= in launcher.cfg, pad_remap.h SetTraceButtons). -->
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <TextView style="@style/Text.Paper.Heading"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/trace_button" />
+            <com.google.android.material.textfield.TextInputLayout
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                app:boxStrokeColor="@color/panel_text"
+                app:boxCornerRadiusTopStart="0dp" app:boxCornerRadiusTopEnd="0dp"
+                app:boxCornerRadiusBottomStart="0dp" app:boxCornerRadiusBottomEnd="0dp">
+                <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                    android:id="@+id/trace_select"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:inputType="none" android:textColor="@color/panel_text" />
+            </com.google.android.material.textfield.TextInputLayout>
+            <TextView style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/trace_button_hint" />
+        </LinearLayout>
+        <!-- Turbo: held buttons repeat (turbo=a,b,... in launcher.cfg, pad_remap.cpp); a tick each. -->
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="vertical">
             <TextView style="@style/Text.Paper.Heading"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:text="@string/turbo" />
-            <com.google.android.material.chip.ChipGroup android:id="@+id/turbo_chips"
-                android:layout_width="match_parent" android:layout_height="wrap_content">
-                <com.google.android.material.chip.Chip android:id="@+id/turbo_a" style="@style/Widget.Paper.Chip" android:text="A" />
-                <com.google.android.material.chip.Chip android:id="@+id/turbo_b" style="@style/Widget.Paper.Chip" android:text="B" />
-                <com.google.android.material.chip.Chip android:id="@+id/turbo_x" style="@style/Widget.Paper.Chip" android:text="X" />
-                <com.google.android.material.chip.Chip android:id="@+id/turbo_y" style="@style/Widget.Paper.Chip" android:text="Y" />
-                <com.google.android.material.chip.Chip android:id="@+id/turbo_lb" style="@style/Widget.Paper.Chip" android:text="LB" />
-                <com.google.android.material.chip.Chip android:id="@+id/turbo_rb" style="@style/Widget.Paper.Chip" android:text="RB" />
-            </com.google.android.material.chip.ChipGroup>
+            <LinearLayout android:id="@+id/turbo_list"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical">
+                <com.google.android.material.checkbox.MaterialCheckBox android:id="@+id/turbo_a"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:textColor="@color/panel_text" android:text="A" />
+                <com.google.android.material.checkbox.MaterialCheckBox android:id="@+id/turbo_b"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:textColor="@color/panel_text" android:text="B" />
+                <com.google.android.material.checkbox.MaterialCheckBox android:id="@+id/turbo_x"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:textColor="@color/panel_text" android:text="X" />
+                <com.google.android.material.checkbox.MaterialCheckBox android:id="@+id/turbo_y"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:textColor="@color/panel_text" android:text="Y" />
+                <com.google.android.material.checkbox.MaterialCheckBox android:id="@+id/turbo_lb"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:textColor="@color/panel_text" android:text="LB" />
+                <com.google.android.material.checkbox.MaterialCheckBox android:id="@+id/turbo_rb"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:textColor="@color/panel_text" android:text="RB" />
+            </LinearLayout>
             <TextView style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:text="@string/turbo_hint" />
@@ -658,26 +707,17 @@
             <TextView style="@style/Text.Paper.Heading"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:text="@string/toast_position" />
-            <com.google.android.material.chip.ChipGroup android:id="@+id/toast_position"
+            <com.google.android.material.textfield.TextInputLayout
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
-                app:singleSelection="true" app:selectionRequired="true">
-                <com.google.android.material.chip.Chip android:id="@+id/toast_pos_0" style="@style/Widget.Paper.Chip"
-                    android:text="@string/toast_pos_0" />
-                <com.google.android.material.chip.Chip android:id="@+id/toast_pos_1" style="@style/Widget.Paper.Chip"
-                    android:text="@string/toast_pos_1" />
-                <com.google.android.material.chip.Chip android:id="@+id/toast_pos_2" style="@style/Widget.Paper.Chip"
-                    android:text="@string/toast_pos_2" />
-                <com.google.android.material.chip.Chip android:id="@+id/toast_pos_3" style="@style/Widget.Paper.Chip"
-                    android:text="@string/toast_pos_3" />
-                <com.google.android.material.chip.Chip android:id="@+id/toast_pos_4" style="@style/Widget.Paper.Chip"
-                    android:text="@string/toast_pos_4" />
-                <com.google.android.material.chip.Chip android:id="@+id/toast_pos_5" style="@style/Widget.Paper.Chip"
-                    android:text="@string/toast_pos_5" />
-                <com.google.android.material.chip.Chip android:id="@+id/toast_pos_6" style="@style/Widget.Paper.Chip"
-                    android:text="@string/toast_pos_6" />
-                <com.google.android.material.chip.Chip android:id="@+id/toast_pos_7" style="@style/Widget.Paper.Chip"
-                    android:text="@string/toast_pos_7" />
-            </com.google.android.material.chip.ChipGroup>
+                app:boxStrokeColor="@color/panel_text"
+                app:boxCornerRadiusTopStart="0dp" app:boxCornerRadiusTopEnd="0dp"
+                app:boxCornerRadiusBottomStart="0dp" app:boxCornerRadiusBottomEnd="0dp">
+                <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                    android:id="@+id/toast_position_select"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:inputType="none" android:textColor="@color/panel_text" />
+            </com.google.android.material.textfield.TextInputLayout>
             <TextView style="@style/Text.Paper.Heading"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_marginTop="8dp" android:text="@string/toast_size" />
@@ -732,15 +772,17 @@
             <TextView style="@style/Text.Paper.Heading"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:text="@string/texture_resolution" />
-            <com.google.android.material.chip.ChipGroup android:id="@+id/texture_resolution"
+            <com.google.android.material.textfield.TextInputLayout
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
-                app:singleSelection="true" app:selectionRequired="true">
-                <com.google.android.material.chip.Chip android:id="@+id/texture_resolution_auto" style="@style/Widget.Paper.Chip" android:text="@string/texture_resolution_auto" />
-                <com.google.android.material.chip.Chip android:id="@+id/texture_resolution_full" style="@style/Widget.Paper.Chip" android:text="@string/texture_resolution_full" />
-                <com.google.android.material.chip.Chip android:id="@+id/texture_resolution_half" style="@style/Widget.Paper.Chip" android:text="1/2" />
-                <com.google.android.material.chip.Chip android:id="@+id/texture_resolution_quarter" style="@style/Widget.Paper.Chip" android:text="1/4" />
-                <com.google.android.material.chip.Chip android:id="@+id/texture_resolution_eighth" style="@style/Widget.Paper.Chip" android:text="1/8" />
-            </com.google.android.material.chip.ChipGroup>
+                app:boxStrokeColor="@color/panel_text"
+                app:boxCornerRadiusTopStart="0dp" app:boxCornerRadiusTopEnd="0dp"
+                app:boxCornerRadiusBottomStart="0dp" app:boxCornerRadiusBottomEnd="0dp">
+                <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                    android:id="@+id/texture_resolution_select"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:inputType="none" android:textColor="@color/panel_text" />
+            </com.google.android.material.textfield.TextInputLayout>
             <TextView style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:text="@string/texture_resolution_hint" />
@@ -822,19 +864,39 @@
         style="@style/Section">
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="vertical">
+            <!-- The preset: the five levels below at once (or Custom, when they match none). -->
+            <TextView style="@style/Text.Paper.Heading"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/graphics_preset" />
+            <com.google.android.material.textfield.TextInputLayout
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                app:boxStrokeColor="@color/panel_text"
+                app:boxCornerRadiusTopStart="0dp" app:boxCornerRadiusTopEnd="0dp"
+                app:boxCornerRadiusBottomStart="0dp" app:boxCornerRadiusBottomEnd="0dp">
+                <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                    android:id="@+id/graphics_preset_select"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:inputType="none" android:textColor="@color/panel_text" />
+            </com.google.android.material.textfield.TextInputLayout>
+            <TextView style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="6dp" android:layout_marginBottom="12dp"
+                android:text="@string/graphics_preset_hint" />
             <TextView style="@style/Text.Paper.Heading"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:text="@string/quality_textures" />
-            <com.google.android.material.chip.ChipGroup
+            <com.google.android.material.textfield.TextInputLayout
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
-                app:singleSelection="true" app:selectionRequired="true">
-                <com.google.android.material.chip.Chip android:id="@+id/quality_textures_low" style="@style/Widget.Paper.Chip"
-                    android:text="@string/quality_low" />
-                <com.google.android.material.chip.Chip android:id="@+id/quality_textures_medium" style="@style/Widget.Paper.Chip"
-                    android:text="@string/quality_medium" />
-                <com.google.android.material.chip.Chip android:id="@+id/quality_textures_high" style="@style/Widget.Paper.Chip"
-                    android:text="@string/quality_high" />
-            </com.google.android.material.chip.ChipGroup>
+                app:boxStrokeColor="@color/panel_text"
+                app:boxCornerRadiusTopStart="0dp" app:boxCornerRadiusTopEnd="0dp"
+                app:boxCornerRadiusBottomStart="0dp" app:boxCornerRadiusBottomEnd="0dp">
+                <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                    android:id="@+id/quality_textures_select"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:inputType="none" android:textColor="@color/panel_text" />
+            </com.google.android.material.textfield.TextInputLayout>
             <TextView style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:text="@string/quality_textures_hint" />
@@ -844,18 +906,17 @@
             <TextView style="@style/Text.Paper.Heading"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:text="@string/quality_filtering" />
-            <com.google.android.material.chip.ChipGroup
+            <com.google.android.material.textfield.TextInputLayout
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
-                app:singleSelection="true" app:selectionRequired="true">
-                <com.google.android.material.chip.Chip android:id="@+id/quality_filtering_low" style="@style/Widget.Paper.Chip"
-                    android:text="@string/quality_low" />
-                <com.google.android.material.chip.Chip android:id="@+id/quality_filtering_medium" style="@style/Widget.Paper.Chip"
-                    android:text="@string/quality_medium" />
-                <com.google.android.material.chip.Chip android:id="@+id/quality_filtering_high" style="@style/Widget.Paper.Chip"
-                    android:text="@string/quality_high" />
-                <com.google.android.material.chip.Chip android:id="@+id/quality_filtering_ultra" style="@style/Widget.Paper.Chip"
-                    android:text="@string/quality_ultra" />
-            </com.google.android.material.chip.ChipGroup>
+                app:boxStrokeColor="@color/panel_text"
+                app:boxCornerRadiusTopStart="0dp" app:boxCornerRadiusTopEnd="0dp"
+                app:boxCornerRadiusBottomStart="0dp" app:boxCornerRadiusBottomEnd="0dp">
+                <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                    android:id="@+id/quality_filtering_select"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:inputType="none" android:textColor="@color/panel_text" />
+            </com.google.android.material.textfield.TextInputLayout>
             <TextView style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:text="@string/quality_filtering_hint" />
@@ -865,16 +926,17 @@
             <TextView style="@style/Text.Paper.Heading"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:text="@string/quality_models" />
-            <com.google.android.material.chip.ChipGroup
+            <com.google.android.material.textfield.TextInputLayout
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
-                app:singleSelection="true" app:selectionRequired="true">
-                <com.google.android.material.chip.Chip android:id="@+id/quality_models_low" style="@style/Widget.Paper.Chip"
-                    android:text="@string/quality_low" />
-                <com.google.android.material.chip.Chip android:id="@+id/quality_models_medium" style="@style/Widget.Paper.Chip"
-                    android:text="@string/quality_medium" />
-                <com.google.android.material.chip.Chip android:id="@+id/quality_models_high" style="@style/Widget.Paper.Chip"
-                    android:text="@string/quality_high" />
-            </com.google.android.material.chip.ChipGroup>
+                app:boxStrokeColor="@color/panel_text"
+                app:boxCornerRadiusTopStart="0dp" app:boxCornerRadiusTopEnd="0dp"
+                app:boxCornerRadiusBottomStart="0dp" app:boxCornerRadiusBottomEnd="0dp">
+                <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                    android:id="@+id/quality_models_select"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:inputType="none" android:textColor="@color/panel_text" />
+            </com.google.android.material.textfield.TextInputLayout>
             <TextView style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:text="@string/quality_models_hint" />
@@ -884,18 +946,17 @@
             <TextView style="@style/Text.Paper.Heading"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:text="@string/quality_draw_distance" />
-            <com.google.android.material.chip.ChipGroup
+            <com.google.android.material.textfield.TextInputLayout
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
-                app:singleSelection="true" app:selectionRequired="true">
-                <com.google.android.material.chip.Chip android:id="@+id/quality_draw_distance_low" style="@style/Widget.Paper.Chip"
-                    android:text="@string/quality_low" />
-                <com.google.android.material.chip.Chip android:id="@+id/quality_draw_distance_medium" style="@style/Widget.Paper.Chip"
-                    android:text="@string/quality_medium" />
-                <com.google.android.material.chip.Chip android:id="@+id/quality_draw_distance_high" style="@style/Widget.Paper.Chip"
-                    android:text="@string/quality_high" />
-                <com.google.android.material.chip.Chip android:id="@+id/quality_draw_distance_ultra" style="@style/Widget.Paper.Chip"
-                    android:text="@string/quality_ultra" />
-            </com.google.android.material.chip.ChipGroup>
+                app:boxStrokeColor="@color/panel_text"
+                app:boxCornerRadiusTopStart="0dp" app:boxCornerRadiusTopEnd="0dp"
+                app:boxCornerRadiusBottomStart="0dp" app:boxCornerRadiusBottomEnd="0dp">
+                <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                    android:id="@+id/quality_draw_distance_select"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:inputType="none" android:textColor="@color/panel_text" />
+            </com.google.android.material.textfield.TextInputLayout>
             <TextView style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:text="@string/quality_draw_distance_hint" />
@@ -905,20 +966,17 @@
             <TextView style="@style/Text.Paper.Heading"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:text="@string/quality_shadows" />
-            <com.google.android.material.chip.ChipGroup
+            <com.google.android.material.textfield.TextInputLayout
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
-                app:singleSelection="true" app:selectionRequired="true">
-                <com.google.android.material.chip.Chip android:id="@+id/quality_shadows_off" style="@style/Widget.Paper.Chip"
-                    android:text="@string/quality_off" />
-                <com.google.android.material.chip.Chip android:id="@+id/quality_shadows_low" style="@style/Widget.Paper.Chip"
-                    android:text="@string/quality_low" />
-                <com.google.android.material.chip.Chip android:id="@+id/quality_shadows_medium" style="@style/Widget.Paper.Chip"
-                    android:text="@string/quality_medium" />
-                <com.google.android.material.chip.Chip android:id="@+id/quality_shadows_high" style="@style/Widget.Paper.Chip"
-                    android:text="@string/quality_high" />
-                <com.google.android.material.chip.Chip android:id="@+id/quality_shadows_ultra" style="@style/Widget.Paper.Chip"
-                    android:text="@string/quality_ultra" />
-            </com.google.android.material.chip.ChipGroup>
+                app:boxStrokeColor="@color/panel_text"
+                app:boxCornerRadiusTopStart="0dp" app:boxCornerRadiusTopEnd="0dp"
+                app:boxCornerRadiusBottomStart="0dp" app:boxCornerRadiusBottomEnd="0dp">
+                <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                    android:id="@+id/quality_shadows_select"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:inputType="none" android:textColor="@color/panel_text" />
+            </com.google.android.material.textfield.TextInputLayout>
             <TextView style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:text="@string/quality_shadows_hint" />
@@ -973,13 +1031,23 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Settings › Backup: launcher.cfg to and from a file (the desktop's
-         Settings › Backup; this device's folders and driver stay). -->
+    <!-- Settings › Backup: settings, saves, cache, game and add-ons to and
+         from a .zip (the desktop's Settings › Backup; BackupService). The
+         checkboxes and the restore panel are made in LauncherActivity. -->
     <LinearLayout
         android:id="@+id/section_backup"
         style="@style/Section">
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="vertical">
+            <TextView style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/backup_hint" />
+            <LinearLayout android:id="@+id/backup_parts"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="8dp" android:orientation="vertical" />
+            <TextView android:id="@+id/backup_total" style="@style/Text.Paper.Body"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="8dp" />
             <!-- One above the other: side by side, longer labels (PT-BR) wrap. -->
             <Button android:id="@+id/backup_export" style="@style/Widget.Paper.Button"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
@@ -987,9 +1055,18 @@
             <Button android:id="@+id/backup_import" style="@style/Widget.Paper.Button"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:text="@string/backup_import" />
-            <TextView style="@style/Text.Paper.Hint"
+            <LinearLayout android:id="@+id/backup_restore"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:text="@string/backup_hint" />
+                android:layout_marginTop="12dp" android:orientation="vertical"
+                android:visibility="gone" />
+            <com.google.android.material.progressindicator.LinearProgressIndicator
+                android:id="@+id/backup_progress"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="10dp" android:visibility="gone"
+                app:indicatorColor="@color/accent" app:trackColor="@color/field" />
+            <TextView android:id="@+id/backup_status" style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="4dp" android:visibility="gone" />
         </LinearLayout>
     </LinearLayout>
 
@@ -1004,14 +1081,15 @@
                 android:text="@string/fps_cap" />
             <TextView android:id="@+id/fps_cap_value" style="@style/Text.Paper.Hint"
                 android:layout_width="wrap_content" android:layout_height="wrap_content" />
-            <!-- 15..240 in steps of 5; the far end (245) is Unlimited. -->
+            <!-- 15..999; the far end (1000) is Unlimited. -->
             <com.google.android.material.slider.Slider
                 android:id="@+id/fps_cap"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:valueFrom="15" android:valueTo="245" android:stepSize="5"
+                android:valueFrom="15" android:valueTo="1000" android:stepSize="1"
                 app:labelBehavior="gone" app:tickVisible="false" />
-            <!-- Suggestions: a row of chips, scrolling sideways when narrow. -->
-            <HorizontalScrollView android:layout_width="match_parent" android:layout_height="wrap_content"
+            <!-- Suggestions (30, 60, 120, Unlimited). -->
+            <HorizontalScrollView
+                android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:scrollbars="none">
                 <com.google.android.material.chip.ChipGroup android:id="@+id/fps_chips"
                     android:layout_width="wrap_content" android:layout_height="wrap_content"
@@ -1035,18 +1113,17 @@
             <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/show_fps"
                 style="@style/Widget.Paper.Switch" android:text="@string/show_fps" />
             <!-- Its corner (launcher.cfg fps_corner: 0 top left .. 3 bottom right). -->
-            <com.google.android.material.chip.ChipGroup android:id="@+id/fps_corner"
+            <com.google.android.material.textfield.TextInputLayout android:id="@+id/fps_corner"
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
-                app:singleSelection="true" app:selectionRequired="true">
-                <com.google.android.material.chip.Chip android:id="@+id/fps_corner_0" style="@style/Widget.Paper.Chip"
-                    android:text="@string/toast_pos_0" />
-                <com.google.android.material.chip.Chip android:id="@+id/fps_corner_1" style="@style/Widget.Paper.Chip"
-                    android:text="@string/toast_pos_2" />
-                <com.google.android.material.chip.Chip android:id="@+id/fps_corner_2" style="@style/Widget.Paper.Chip"
-                    android:text="@string/toast_pos_5" />
-                <com.google.android.material.chip.Chip android:id="@+id/fps_corner_3" style="@style/Widget.Paper.Chip"
-                    android:text="@string/toast_pos_7" />
-            </com.google.android.material.chip.ChipGroup>
+                app:boxStrokeColor="@color/panel_text"
+                app:boxCornerRadiusTopStart="0dp" app:boxCornerRadiusTopEnd="0dp"
+                app:boxCornerRadiusBottomStart="0dp" app:boxCornerRadiusBottomEnd="0dp">
+                <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                    android:id="@+id/fps_corner_select"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:inputType="none" android:textColor="@color/panel_text" />
+            </com.google.android.material.textfield.TextInputLayout>
         </LinearLayout>
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="vertical">
@@ -1169,16 +1246,15 @@
     </LinearLayout>
 
     <!-- About: the build, this device (Copy, for bug reports), the notice. -->
-    <!-- Achievements: the count, a filter, the list (Achievements.kt). -->
+    <!-- Achievements: the count, the view and a filter, the list or grid (Achievements.kt). -->
     <LinearLayout
         android:id="@+id/page_achievements"
         style="@style/Section">
-        <!-- Several saves: whose unlocks (refreshAchievements). -->
-        <com.google.android.material.chip.ChipGroup android:id="@+id/achievements_slots"
+        <!-- Several saves: whose unlocks, a dropdown (refreshAchievements). -->
+        <FrameLayout android:id="@+id/achievements_slots"
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginBottom="8dp"
-            android:visibility="gone"
-            app:singleSelection="true" app:selectionRequired="true" />
+            android:visibility="gone" />
         <TextView android:id="@+id/achievements_summary" style="@style/Text.Paper.Body"
             android:layout_width="match_parent" android:layout_height="wrap_content" />
         <com.google.android.material.progressindicator.LinearProgressIndicator
@@ -1186,19 +1262,33 @@
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
             app:trackThickness="8dp" app:trackColor="@color/field" app:indicatorColor="@color/mark" />
-        <HorizontalScrollView android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:scrollbars="none">
-            <com.google.android.material.chip.ChipGroup android:id="@+id/achievements_filter"
+        <!-- The view (list or grid icons, launcher.cfg achievements_view, as
+             the desktop's; the name on a long press), then below it the filter (a dropdown). -->
+        <LinearLayout android:id="@+id/achievements_controls"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:orientation="vertical">
+            <com.google.android.material.chip.ChipGroup android:id="@+id/achievements_view"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
                 app:singleLine="true" app:singleSelection="true" app:selectionRequired="true">
-                <com.google.android.material.chip.Chip android:id="@+id/achievements_all" style="@style/Widget.Paper.Chip"
-                    android:text="@string/filter_all" android:checked="true" />
-                <com.google.android.material.chip.Chip android:id="@+id/achievements_unlocked" style="@style/Widget.Paper.Chip"
-                    android:text="@string/filter_unlocked" />
-                <com.google.android.material.chip.Chip android:id="@+id/achievements_locked" style="@style/Widget.Paper.Chip"
-                    android:text="@string/filter_locked" />
+                <com.google.android.material.chip.Chip android:id="@+id/achievements_view_list" style="@style/Widget.Paper.IconChip"
+                    android:contentDescription="@string/view_list" app:chipIcon="@drawable/ic_view_list" android:checked="true" />
+                <com.google.android.material.chip.Chip android:id="@+id/achievements_view_grid" style="@style/Widget.Paper.IconChip"
+                    android:contentDescription="@string/view_grid" app:chipIcon="@drawable/ic_view_grid" />
             </com.google.android.material.chip.ChipGroup>
-        </HorizontalScrollView>
+            <com.google.android.material.textfield.TextInputLayout
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                app:boxStrokeColor="@color/panel_text"
+                app:boxCornerRadiusTopStart="0dp" app:boxCornerRadiusTopEnd="0dp"
+                app:boxCornerRadiusBottomStart="0dp" app:boxCornerRadiusBottomEnd="0dp">
+                <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                    android:id="@+id/achievements_filter_select"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:inputType="none" android:textColor="@color/panel_text" />
+            </com.google.android.material.textfield.TextInputLayout>
+        </LinearLayout>
         <LinearLayout android:id="@+id/achievements_list"
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="vertical"

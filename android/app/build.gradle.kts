@@ -1,4 +1,5 @@
 import java.text.SimpleDateFormat
+import java.util.Properties
 import java.util.Date
 
 // Asura's Wrath Recompiled for Android: a thin Kotlin activity (SDL's
@@ -114,11 +115,32 @@ android {
         }
     }
 
+    // One release key for every build, so a new APK installs over the old
+    // one: Android refuses an update signed with another key, and the debug
+    // key is made anew on each machine (and sandbox) that builds. The key is
+    // android/signing/ (keystore.properties + release.jks, not in git), or
+    // $ASURA_KEYSTORE_PROPERTIES naming another keystore.properties; without
+    // it the debug key is used, with a warning.
+    val keystoreProperties = (System.getenv("ASURA_KEYSTORE_PROPERTIES")?.takeIf { it.isNotEmpty() }?.let(::File)
+        ?: File(rootProject.projectDir, "signing/keystore.properties"))
+    val releaseKey = keystoreProperties.takeIf { it.isFile }?.let { file ->
+        val props = Properties().apply { file.inputStream().use { load(it) } }
+        signingConfigs.create("release") {
+            storeFile = File(file.parentFile, props.getProperty("storeFile"))
+            storePassword = props.getProperty("storePassword")
+            keyAlias = props.getProperty("keyAlias")
+            keyPassword = props.getProperty("keyPassword")
+        }
+    }
+    if (releaseKey == null) {
+        logger.warn("No release key ($keystoreProperties): the APK is signed with this machine's debug key " +
+            "and won't install over builds signed with another key.")
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
-            // Signed with the debug key until there is a release key.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = releaseKey ?: signingConfigs.getByName("debug")
         }
     }
 

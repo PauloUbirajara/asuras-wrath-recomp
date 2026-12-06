@@ -1024,11 +1024,11 @@
                 android:text="@string/fps_cap" />
             <TextView android:id="@+id/fps_cap_value" style="@style/Text.Paper.Hint"
                 android:layout_width="wrap_content" android:layout_height="wrap_content" />
-            <!-- 15..240 in steps of 5; the far end (245) is Unlimited. -->
+            <!-- 15..999; the far end (1000) is Unlimited. -->
             <com.google.android.material.slider.Slider
                 android:id="@+id/fps_cap"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:valueFrom="15" android:valueTo="245" android:stepSize="5"
+                android:valueFrom="15" android:valueTo="1000" android:stepSize="1"
                 app:labelBehavior="gone" app:tickVisible="false" />
             <!-- Suggestions: a row of chips, scrolling sideways when narrow. -->
             <HorizontalScrollView android:layout_width="match_parent" android:layout_height="wrap_content"

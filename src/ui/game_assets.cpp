@@ -663,6 +663,48 @@ std::vector<fs::path> AchievementUnlockFiles(const fs::path& files, uint32_t tit
   return found;
 }
 
+fs::path LauncherAchievementFile(const fs::path& sdk_toml) {
+  return sdk_toml.parent_path() / (sdk_toml.stem().string() + ".launcher.toml");
+}
+
+fs::path ShownAchievementFile(const fs::path& sdk_toml) {
+  std::error_code ec;
+  fs::path own = LauncherAchievementFile(sdk_toml);
+  return fs::is_regular_file(own, ec) ? own : sdk_toml;
+}
+
+std::map<uint32_t, uint64_t> ReadUnlocks(const fs::path& toml) {
+  std::map<uint32_t, uint64_t> unlocks;
+  std::ifstream in(toml);
+  uint32_t current = 0;
+  for (std::string line; std::getline(in, line);) {
+    unsigned id = 0;
+    unsigned long long filetime = 0;
+    if (std::sscanf(line.c_str(), "[unlocked.%u]", &id) == 1) {
+      current = id;
+      if (current) unlocks.emplace(current, 1);  // no time: 1, unknown
+    } else if (current && std::sscanf(line.c_str(), "filetime = %llu", &filetime) == 1) {
+      unlocks[current] = filetime ? filetime : 1;
+    }
+  }
+  return unlocks;
+}
+
+bool WriteUnlocks(const fs::path& toml, const std::map<uint32_t, uint64_t>& unlocks) {
+  std::string text = "# Achievement unlocks as the launcher shows them (Reset achievements\n"
+                     "# clears this file; the game's own are in the .toml next to it)\n\n";
+  for (const auto& [id, filetime] : unlocks) {
+    text += "[unlocked." + std::to_string(id) + "]\nfiletime = " + std::to_string(filetime) + "\n\n";
+  }
+  std::error_code ec;
+  fs::create_directories(toml.parent_path(), ec);
+  fs::path temporary = toml;
+  temporary += ".tmp";
+  if (!WriteFile(temporary, text.data(), text.size())) return false;
+  fs::rename(temporary, toml, ec);
+  return !ec;
+}
+
 bool ExtractUiFonts(const fs::path& game_dir, const fs::path& out_dir, std::string* error) {
   std::error_code ec;
   fs::create_directories(out_dir, ec);

@@ -123,6 +123,8 @@ struct LauncherSettings {
   bool trace_picture = true;                 // save the traced frame as <trace>.png
   bool trace_notice = true;                  // "Frame N traced" over the game
   int trace_notice_position = 1;             // 0..2 top left/centre/right, 3..5 bottom
+  // The launcher's own size, % of what fits the window (the − / + under the logo).
+  int ui_zoom = 100;                         // 50..200, steps of 10
 
   static std::filesystem::path PathIn(const std::filesystem::path& user_data_root);
   // Where launcher.cfg lives: next to the launcher (platform::LauncherDir())
@@ -369,6 +371,11 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   void DrawStory(const SaveSummary& progress, float label_w, float scale);
   void DrawSettings(float scale);
   void LoadAchievements();
+  // The unlock files the Achievements page shows: the chosen save's.
+  std::vector<std::filesystem::path> ShownAchievementFiles();
+  // Reset achievements: its confirmation; true once confirmed.
+  bool DrawResetAchievementsConfirm(float scale);
+  bool reset_achievements_request_ = false;  // its button was clicked: open it
   // Settings' "Show an example": the first achievement (its cached icon), or a placeholder.
   rex::system::AchievementEvent ToastSample();
   void UseDroppedPath(const std::filesystem::path& path);
@@ -379,6 +386,11 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   // In game: the confirmation before Restart.
   bool DrawRestartConfirm(float scale);
   void DrawSidebar(const ImVec2& pos, const ImVec2& size, float scale);
+  // The launcher's zoom (settings_.ui_zoom), kept and saved; not something
+  // Cancel undoes.
+  void SetZoom(int percent);
+  // − 100% + under the logo; returns its height.
+  void DrawZoom(const ImVec2& at, float width, float height, float scale);
   // title_inset: room kept at the band's left (the compact layout's menu
   // button). Returns the top band's height.
   float DrawPanel(const ImVec2& pos, const ImVec2& size, float scale, float title_inset = 0.0f);

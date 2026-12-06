@@ -2731,9 +2731,9 @@ open class LauncherActivity : AppCompatActivity() {
             findViewById<Slider>(R.id.deadzone_left).value = percent(config.double("deadzone_left")).coerceIn(0, 50).toFloat()
             findViewById<Slider>(R.id.deadzone_right).value = percent(config.double("deadzone_right")).coerceIn(0, 50).toFloat()
             showDeadzones()
-            val cap = config.int("fps_cap", 30).coerceIn(0, 240)
+            val cap = config.int("fps_cap", 30).coerceIn(0, 999)
             findViewById<Slider>(R.id.fps_cap).value =
-                if (cap == 0) FPS_UNLIMITED_SLOT.toFloat() else (cap.coerceAtLeast(15) / 5 * 5).toFloat()
+                if (cap == 0) FPS_UNLIMITED_SLOT.toFloat() else cap.coerceAtLeast(15).toFloat()
             showFpsCap(cap)
             for ((id, value) in fpsChips) findViewById<Chip>(id).isChecked = value == cap
             val fpsCorner = config.int("fps_corner", 0).coerceIn(0, 3)
@@ -3349,7 +3349,7 @@ open class LauncherActivity : AppCompatActivity() {
         // Settings › Advanced: launcher.cfg env.NAME=value (src/ui/launcher.cpp).
         private const val ENV_PREFIX = "env."
         private val QUALITY_LEVELS = listOf("off", "low", "medium", "high", "ultra")
-        private const val FPS_UNLIMITED_SLOT = 245  // the frame rate slider's far end
+        private const val FPS_UNLIMITED_SLOT = 1000  // the frame rate slider's far end
         // Settings › Backup: a settings file's first line (LauncherConfig,
         // LauncherSettings::Serialize), and the keys an import leaves alone.
         private const val SETTINGS_HEADER = "# Asura's Wrath Recompiled launcher settings"

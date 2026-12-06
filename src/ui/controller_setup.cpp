@@ -381,10 +381,10 @@ void ControllerSetup::Draw(float scale) {
   if (!found) chosen_ = ids[0];
   if (!joystick_ || SDL_GetJoystickID(joystick_) != chosen_) Open(chosen_);
 
-  ImGui::AlignTextToFramePadding();
+  // The dropdown under its label (as on the launcher's other pages), the
+  // whole line when that's narrower.
   ImGui::TextUnformatted(T("Controller"));
-  ImGui::SameLine(160 * scale);
-  ImGui::SetNextItemWidth(360 * scale);
+  ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x < 360 * scale ? -FLT_MIN : 360 * scale);
   ImGui::BeginDisabled(Listening());
   const char* current = SDL_GetJoystickNameForID(chosen_);
   if (ImGui::BeginCombo("##setup_pad", current ? current : "?")) {

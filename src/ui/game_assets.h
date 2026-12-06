@@ -8,6 +8,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -67,5 +68,17 @@ std::filesystem::path SharedAchievementFile(const std::filesystem::path& files, 
 // shared one (a game not started since the move).
 std::vector<std::filesystem::path> AchievementUnlockFiles(const std::filesystem::path& files,
                                                           uint32_t title_id);
+
+// The launcher's own record of the unlocks, next to the SDK's .toml and in its
+// format (<title id>.launcher.toml): what the Achievements page and the pop-ups
+// go by, and what Reset achievements clears. The SDK's file is the game's own
+// and stays. The game fills it in (UseProfileAchievements), starting from a
+// copy of the SDK's.
+std::filesystem::path LauncherAchievementFile(const std::filesystem::path& sdk_toml);
+// The file with a save's unlocks to show: the launcher's record, else the SDK's.
+std::filesystem::path ShownAchievementFile(const std::filesystem::path& sdk_toml);
+// [unlocked.<id>] / filetime = <FILETIME> entries: read (missing: none), written.
+std::map<uint32_t, uint64_t> ReadUnlocks(const std::filesystem::path& toml);
+bool WriteUnlocks(const std::filesystem::path& toml, const std::map<uint32_t, uint64_t>& unlocks);
 
 }  // namespace asura::ui

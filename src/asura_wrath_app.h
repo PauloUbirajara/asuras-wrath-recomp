@@ -6,6 +6,8 @@
 
 #include <algorithm>
 #include <chrono>
+#include <map>
+#include <mutex>
 #include <cstdio>
 #include <thread>
 #include <cstdlib>
@@ -383,7 +385,55 @@ class AsuraWrathApp : public rex::ReXApp {
     }
     kernel->achievements().SetUnlockSavePath(file);
     kernel->achievements().LoadUnlockState();
+    UseLauncherAchievements(kernel, file);
   }
+  // The launcher's own record of the unlocks (game_assets.h
+  // LauncherAchievementFile): a copy of the SDK's the first time, then every
+  // unlock the game asks for, one the SDK already has too (after Reset
+  // achievements, the game earns them again here, pop-up included).
+  void UseLauncherAchievements(rex::system::KernelState* kernel, const std::filesystem::path& sdk_file) {
+    const auto own = asura::ui::LauncherAchievementFile(sdk_file);
+    std::error_code ec;
+    {
+      std::lock_guard<std::mutex> lock(launcher_unlocks_mutex_);
+      if (!std::filesystem::is_regular_file(own, ec)) {
+        launcher_unlocks_ = asura::ui::ReadUnlocks(sdk_file);
+        if (!asura::ui::WriteUnlocks(own, launcher_unlocks_)) {
+          REXLOG_WARN("Achievements: can't write {}", own.string());
+        }
+      } else {
+        launcher_unlocks_ = asura::ui::ReadUnlocks(own);
+      }
+      launcher_unlocks_path_ = own;
+    }
+    if (launcher_unlocks_handle_) return;
+    auto* achievements = &kernel->achievements();
+    launcher_unlocks_handle_ = achievements->RegisterRequestCallback(
+        [this, achievements](const rex::system::AchievementEvent& event, bool newly_unlocked) {
+          const uint32_t id = event.achievement.id;
+          {
+            std::lock_guard<std::mutex> lock(launcher_unlocks_mutex_);
+            if (launcher_unlocks_path_.empty() || launcher_unlocks_.count(id)) return;
+            // FILETIME: 100 ns ticks since 1601.
+            const auto now = std::chrono::duration_cast<std::chrono::seconds>(
+                                 std::chrono::system_clock::now().time_since_epoch())
+                                 .count();
+            launcher_unlocks_[id] = newly_unlocked && event.unlocked_at_filetime
+                                        ? event.unlocked_at_filetime
+                                        : (uint64_t(now) + 11644473600ull) * 10000000ull;
+            if (!asura::ui::WriteUnlocks(launcher_unlocks_path_, launcher_unlocks_)) {
+              REXLOG_WARN("Achievements: can't write {}", launcher_unlocks_path_.string());
+            }
+          }
+          REXLOG_INFO("Achievement earned again (launcher record): {:08X}", id);
+          // The SDK shows the pop-up for its own new unlocks only.
+          if (!newly_unlocked) achievements->ShowAchievementNotification(id);
+        });
+  }
+  std::mutex launcher_unlocks_mutex_;
+  std::map<uint32_t, uint64_t> launcher_unlocks_;
+  std::filesystem::path launcher_unlocks_path_;
+  rex::system::AchievementListenerHandle launcher_unlocks_handle_ = 0;
   // Debug: ASURA_TEST_TOAST=N shows the game's first N achievements as toasts
   // (4.5 s each) once the title is running.
   void OnPostLaunchModule(rex::system::XThread* thread) override {

@@ -1,6 +1,7 @@
 #include "launcher.h"
 #include "beside_launcher.h"
 #include "report_bundle.h"
+#include "zip_reader.h"
 #include "save_slots.h"
 
 #include <cctype>
@@ -1405,6 +1406,9 @@ LauncherDialog::~LauncherDialog() {
   iso_extract_.Stop();
   move_files_.Join();
   report_job_.Join();
+  backup_job_.progress.cancel = true;
+  backup_job_.Join();
+  backup_measure_.Join();
   dlc_job_.progress.cancel = true;
   dlc_job_.Join();
   asset_job_.Join();
@@ -1959,6 +1963,13 @@ void LauncherDialog::LimitFrameRate(ImGuiIO& io) {
 
 void LauncherDialog::OnDraw(ImGuiIO& io) {
   if (playing_) return;
+  {  // A stuck launcher shows in the log (what it was doing comes before).
+    static auto prev = std::chrono::steady_clock::now();
+    const auto t = std::chrono::steady_clock::now();
+    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(t - prev).count();
+    if (ms > 1000) REXLOG_WARN("launcher: no frame for {} ms", ms);
+    prev = t;
+  }
   LimitFrameRate(io);
   FeedGamepadNav(io);
   ApplyPicked();
@@ -1982,6 +1993,12 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
     if (failed) message_ = T("The game closed with an error (see the log).");
   }
   shader_build_.Tick();
+  // A restore's follow-up (settings, game folder) whatever page is shown: it
+  // may end with Settings > Backup closed.
+  if (backup_job_.restoring && !backup_job_.handled &&
+      (backup_job_.state == BackupJob::kDone || backup_job_.state == BackupJob::kFailed)) {
+    FinishBackupRestore();
+  }
   if (iso_extract_.state == IsoExtract::kDone) {
     if (iso_extract_.worker.joinable()) iso_extract_.worker.join();
     iso_extract_.state = IsoExtract::kIdle;
@@ -3837,9 +3854,14 @@ void LauncherDialog::Pick(PickFor what) {
         request->start = (std::filesystem::path(docs) / "asura_wrath_settings.cfg").string();
       }
       break;
+    case PickFor::kBackupExport:
+      if (const char* docs = SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS)) {
+        request->start = (std::filesystem::path(docs) / "asura_wrath_backup.zip").string();
+      }
+      break;
   }
   std::error_code ec;
-  if (what != PickFor::kSettingsExport && !request->start.empty() &&
+  if (what != PickFor::kSettingsExport && what != PickFor::kBackupExport && !request->start.empty() &&
       !std::filesystem::is_directory(request->start, ec)) {
     request->start = std::filesystem::path(request->start).parent_path().string();
   }
@@ -3858,13 +3880,15 @@ void LauncherDialog::Pick(PickFor what) {
     SDL_ShowOpenFileDialog(done, request, nullptr, kFilters, 1, start, false);
   } else if (what == PickFor::kDlcPackage) {
     SDL_ShowOpenFileDialog(done, request, nullptr, nullptr, 0, start, false);
-  } else if (what == PickFor::kSettingsExport || what == PickFor::kSettingsImport) {
+  } else if (what == PickFor::kSettingsExport) {
     static const SDL_DialogFileFilter kFilters[] = {{"Launcher settings (.cfg)", "cfg"}};
-    if (what == PickFor::kSettingsExport) {
-      SDL_ShowSaveFileDialog(done, request, nullptr, kFilters, 1, start);
-    } else {
-      SDL_ShowOpenFileDialog(done, request, nullptr, kFilters, 1, start, false);
-    }
+    SDL_ShowSaveFileDialog(done, request, nullptr, kFilters, 1, start);
+  } else if (what == PickFor::kBackupExport) {
+    static const SDL_DialogFileFilter kFilters[] = {{"Backup (.zip)", "zip"}};
+    SDL_ShowSaveFileDialog(done, request, nullptr, kFilters, 1, start);
+  } else if (what == PickFor::kSettingsImport) {
+    static const SDL_DialogFileFilter kFilters[] = {{"Backup or launcher settings (.zip, .cfg)", "zip;cfg"}};
+    SDL_ShowOpenFileDialog(done, request, nullptr, kFilters, 1, start, false);
   } else if (what == PickFor::kShaderCache) {
     static const SDL_DialogFileFilter kFilters[] = {{"Shader cache (.mshc)", "mshc"}};
     SDL_ShowOpenFileDialog(done, request, nullptr, kFilters, 1, start, false);
@@ -3906,7 +3930,23 @@ void LauncherDialog::ApplyPicked() {
       break;
     case PickFor::kShaderCache: ImportShaderCache(path); break;
     case PickFor::kSettingsExport: ExportSettings(path); break;
-    case PickFor::kSettingsImport: ImportSettings(path); break;
+    case PickFor::kBackupExport: StartBackupExport(path); break;
+    case PickFor::kSettingsImport:
+      if (IsZipFile(path)) {
+        std::string why;
+        if (ReadBackupParts(path, &backup_import_present_, &backup_import_sizes_, &why)) {
+          backup_import_zip_ = path;
+          backup_import_parts_ = backup_import_present_;
+          backup_message_.clear();
+        } else {
+          backup_import_zip_.clear();
+          backup_message_ = T("Not a backup: ") + path.filename().string();
+        }
+      } else {
+        backup_import_zip_.clear();
+        ImportSettings(path);
+      }
+      break;
     case PickFor::kSaveImport: ImportSaveFrom(path); break;
     case PickFor::kDlcPackage:
     case PickFor::kDlcFolder:
@@ -4219,19 +4259,291 @@ bool LauncherDialog::DrawAdvanced(float scale) {
   return changed;
 }
 
+namespace {
+
+const char* BackupPartName(int part) {
+  switch (part) {
+    case kBackupSettings: return T("Launcher settings");
+    case kBackupSaves: return T("Saves");
+    case kBackupCache: return T("Cache");
+    case kBackupGame: return T("Game");
+    default: return T("DLC");
+  }
+}
+
+const char* BackupPartAbout(int part) {
+  switch (part) {
+    case kBackupSettings: return T("graphics, controls, language and the rest");
+    case kBackupSaves: return T("the save in use and the other save slots");
+    case kBackupCache: return T("shader cache, pipelines, UI art");
+    case kBackupGame: return T("the game folder");
+    default: return T("the installed add-ons");
+  }
+}
+
+std::string BackupSizeText(const BackupSizes& sizes, int part) {
+  if (sizes.files[part] == 0) return T("empty");
+  if (part == kBackupSettings) return FormatBytes(sizes.bytes[part]);
+  return FormatBytes(sizes.bytes[part]) + ", " + std::to_string(sizes.files[part]) + " " +
+         T("files");
+}
+
+uint64_t BackupTotal(const BackupSizes& sizes, const BackupParts& parts) {
+  uint64_t total = 0;
+  for (int part = 0; part < kBackupParts; ++part) {
+    if (parts.on[part]) total += sizes.bytes[part];
+  }
+  return total;
+}
+
+}  // namespace
+
+void LauncherDialog::BackupMeasure::Join() {
+  if (worker.joinable()) worker.join();
+}
+
+void LauncherDialog::BackupJob::Join() {
+  if (worker.joinable()) worker.join();
+}
+
+std::filesystem::path LauncherDialog::BackupGameDir() const {
+  std::error_code ec;
+  if (!settings_.game_data.empty() && std::filesystem::is_directory(settings_.game_data, ec)) {
+    return settings_.game_data;
+  }
+  return platform::FilesDir() / "game";
+}
+
+void LauncherDialog::MeasureBackupParts() {
+  if (backup_measure_.running) return;
+  backup_measure_.Join();
+  backup_measured_ = true;
+  backup_measure_.running = true;
+  std::error_code ec;
+  const std::filesystem::path game =
+      std::filesystem::is_directory(settings_.game_data, ec) ? std::filesystem::path(settings_.game_data)
+                                                              : std::filesystem::path();
+  const size_t settings_size = settings_.Serialize().size();
+  backup_measure_.worker = std::thread([this, game, settings_size] {
+    const BackupSizes sizes = MeasureBackup(platform::FilesDir(), game, settings_size);
+    std::lock_guard<std::mutex> lock(backup_measure_.mutex);
+    backup_measure_.sizes = sizes;
+    backup_measure_.ready = true;
+    backup_measure_.running = false;
+  });
+}
+
+void LauncherDialog::StartBackupExport(std::filesystem::path path) {
+  if (backup_job_.state == BackupJob::kRunning) return;
+  if (!path.has_extension()) path += ".zip";
+  backup_job_.Join();
+  backup_job_.restoring = false;
+  backup_job_.parts = backup_parts_;
+  backup_job_.zip = path;
+  backup_job_.progress.cancel = false;
+  backup_job_.progress.done_bytes = 0;
+  backup_job_.progress.total_bytes = 0;
+  backup_message_.clear();
+  std::error_code ec;
+  const std::filesystem::path game =
+      std::filesystem::is_directory(settings_.game_data, ec) ? std::filesystem::path(settings_.game_data)
+                                                              : std::filesystem::path();
+  const std::string settings_text = settings_.Serialize();
+  backup_job_.state = BackupJob::kRunning;
+  backup_job_.worker = std::thread([this, path, game, settings_text] {
+    std::string error;
+    const bool ok = WriteBackup(path, backup_job_.parts, settings_text, platform::FilesDir(), game,
+                                &backup_job_.progress, &error);
+    REXLOG_INFO("Backup {}: {}", path.string(), ok ? "written" : error);
+    std::lock_guard<std::mutex> lock(backup_job_.mutex);
+    backup_job_.message = error;
+    backup_job_.state = ok ? BackupJob::kDone : BackupJob::kFailed;
+  });
+}
+
+void LauncherDialog::StartBackupRestore() {
+  if (backup_job_.state == BackupJob::kRunning || backup_import_zip_.empty()) return;
+  if (game_.Running() || OverGame()) {
+    backup_message_ = T("Close the game before importing settings.");
+    return;
+  }
+  backup_job_.Join();
+  backup_job_.restoring = true;
+  backup_job_.handled = false;
+  backup_job_.parts = backup_import_parts_;
+  for (int part = 0; part < kBackupParts; ++part) {
+    backup_job_.parts.on[part] = backup_job_.parts.on[part] && backup_import_present_.on[part];
+  }
+  backup_job_.zip = backup_import_zip_;
+  backup_job_.game_dir = BackupGameDir();
+  backup_job_.settings_file = platform::FilesDir() / "launcher.cfg.restored";
+  backup_job_.progress.cancel = false;
+  backup_job_.progress.done_bytes = 0;
+  backup_job_.progress.total_bytes = 0;
+  backup_message_.clear();
+  backup_job_.state = BackupJob::kRunning;
+  backup_job_.worker = std::thread([this] {
+    std::string error;
+    const bool ok = RestoreBackup(backup_job_.zip, backup_job_.parts, platform::FilesDir(),
+                                  backup_job_.game_dir, backup_job_.settings_file,
+                                  &backup_job_.progress, &error);
+    REXLOG_INFO("Backup restore from {}: {}", backup_job_.zip.string(), ok ? "done" : error);
+    std::lock_guard<std::mutex> lock(backup_job_.mutex);
+    backup_job_.message = error;
+    backup_job_.state = ok ? BackupJob::kDone : BackupJob::kFailed;
+  });
+}
+
+// On the UI thread once a restore ends: the settings merged like an import,
+// the game folder pointed at the restored game, the pages read again.
+void LauncherDialog::FinishBackupRestore() {
+  backup_job_.handled = true;
+  std::error_code ec;
+  const bool ok = backup_job_.state == BackupJob::kDone;
+  if (backup_job_.parts.on[kBackupSettings] &&
+      std::filesystem::is_regular_file(backup_job_.settings_file, ec)) {
+    if (ok) ImportSettings(backup_job_.settings_file);
+    std::filesystem::remove(backup_job_.settings_file, ec);
+  }
+  if (ok && backup_job_.parts.on[kBackupGame] &&
+      std::filesystem::is_regular_file(backup_job_.game_dir / "default.xex", ec) &&
+      backup_job_.game_dir != std::filesystem::path(settings_.game_data)) {
+    SetGameData(backup_job_.game_dir.string());
+  }
+  saves_scanned_ = false;
+  dlcs_checked_at_ = -10.0;
+  backup_measured_ = false;
+  if (ok) {
+    backup_message_ = T("Backup restored from ") + backup_job_.zip.filename().string();
+    backup_import_zip_.clear();
+  }
+}
+
 void LauncherDialog::DrawBackup(float scale) {
   SubHeading(HeadingFont(), T("Backup"), scale);
   ImGui::PushTextWrapPos(0);
-  HintText("%s", T("Save the launcher's settings (graphics, controls, language and the rest) to "
-                   "a file, to restore them later or copy them to another computer or phone. "
-                   "Importing keeps this device's folders, graphics card and window."));
+  HintText("%s", T("Copy the launcher's settings, saves, cache, game files and add-ons to a .zip, "
+                   "to restore them later or move them to another computer. Imported settings "
+                   "keep this device's folders, graphics card and window."));
   ImGui::PopTextWrapPos();
   ImGui::Spacing();
-  if (ImGui::Button(T("Export settings..."))) Pick(PickFor::kSettingsExport);
-  ImGui::SameLine();
-  ImGui::BeginDisabled(game_.Running() || OverGame());
-  if (ImGui::Button(T("Import settings..."))) Pick(PickFor::kSettingsImport);
+
+  const bool running = backup_job_.state == BackupJob::kRunning;
+  if (!running && !backup_measured_) MeasureBackupParts();
+  BackupSizes sizes;
+  const bool measured = backup_measure_.ready;
+  if (measured) {
+    std::lock_guard<std::mutex> lock(backup_measure_.mutex);
+    sizes = backup_measure_.sizes;
+  }
+  const float size_x = 220 * scale;
+
+  // Each part with what it holds now; the total follows the checkmarks.
+  auto part_rows = [&](BackupParts* parts, const BackupSizes& shown, const BackupParts* present,
+                       bool known, const char* id) {
+    for (int part = 0; part < kBackupParts; ++part) {
+      const bool there = !present || present->on[part];
+      ImGui::BeginDisabled(running || !there);
+      bool on = parts->on[part] && there;
+      if (ImGui::Checkbox((std::string(BackupPartName(part)) + "##" + id + std::to_string(part)).c_str(),
+                          &on)) {
+        parts->on[part] = on;
+      }
+      ImGui::EndDisabled();
+      ImGui::SameLine(size_x);
+      if (!there) {
+        HintText("%s", T("not in this backup"));
+      } else if (!known) {
+        HintText("%s", T("measuring..."));
+      } else {
+        HintText("%s  (%s)", BackupSizeText(shown, part).c_str(), BackupPartAbout(part));
+      }
+    }
+  };
+
+  part_rows(&backup_parts_, sizes, nullptr, measured, "export");
+  bool any_export = false;
+  for (int part = 0; part < kBackupParts; ++part) any_export |= backup_parts_.on[part];
+  ImGui::AlignTextToFramePadding();
+  if (measured) {
+    ImGui::Text("%s %s", T("Backup size:"), FormatBytes(BackupTotal(sizes, backup_parts_)).c_str());
+  } else {
+    ImGui::Text("%s %s", T("Backup size:"), T("measuring..."));
+  }
+  ImGui::Spacing();
+  ImGui::BeginDisabled(running || !any_export);
+  if (ImGui::Button(T("Export backup..."))) {
+    bool settings_only = backup_parts_.on[kBackupSettings];
+    for (int part = kBackupSettings + 1; part < kBackupParts; ++part) {
+      settings_only &= !backup_parts_.on[part];
+    }
+    // Only the settings: the .cfg file as before (Android reads it too).
+    Pick(settings_only ? PickFor::kSettingsExport : PickFor::kBackupExport);
+  }
   ImGui::EndDisabled();
+  ImGui::SameLine();
+  ImGui::BeginDisabled(running || game_.Running() || OverGame());
+  if (ImGui::Button(T("Import backup..."))) Pick(PickFor::kSettingsImport);
+  ImGui::EndDisabled();
+
+  if (!backup_import_zip_.empty() && !(running && backup_job_.restoring)) {
+    ImGui::Spacing();
+    ImGui::Separator();
+    ImGui::Spacing();
+    ImGui::TextUnformatted((T("Restore from ") + backup_import_zip_.filename().string()).c_str());
+    part_rows(&backup_import_parts_, backup_import_sizes_, &backup_import_present_, true, "import");
+    BackupParts chosen = backup_import_parts_;
+    bool any_import = false;
+    for (int part = 0; part < kBackupParts; ++part) {
+      chosen.on[part] = chosen.on[part] && backup_import_present_.on[part];
+      any_import |= chosen.on[part];
+    }
+    ImGui::AlignTextToFramePadding();
+    ImGui::Text("%s %s", T("To restore:"), FormatBytes(BackupTotal(backup_import_sizes_, chosen)).c_str());
+    ImGui::PushTextWrapPos(0);
+    if (chosen.on[kBackupGame]) {
+      HintText("%s %s", T("The game files go to"), BackupGameDir().string().c_str());
+    }
+    HintText("%s", T("Files already there are replaced."));
+    ImGui::PopTextWrapPos();
+    ImGui::BeginDisabled(running || !any_import || game_.Running() || OverGame());
+    if (ImGui::Button(T("Restore"))) StartBackupRestore();
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (ImGui::Button((std::string(T("Cancel")) + "##backup_import").c_str())) backup_import_zip_.clear();
+  }
+
+  if (running) {
+    ImGui::Spacing();
+    const uint64_t done = backup_job_.progress.done_bytes, total = backup_job_.progress.total_bytes;
+    const std::string label = FormatBytes(done) + " / " + FormatBytes(total);
+    ImGui::ProgressBar(total ? float(double(done) / double(total)) : 0.0f, ImVec2(-1, 0), label.c_str());
+    std::string current;
+    {
+      std::lock_guard<std::mutex> lock(backup_job_.progress.mutex);
+      current = backup_job_.progress.current;
+    }
+    HintText("%s %s", backup_job_.restoring ? T("Restoring") : T("Writing"), current.c_str());
+    if (ImGui::Button((std::string(T("Cancel")) + "##backup_job").c_str())) backup_job_.progress.cancel = true;
+  } else if (backup_job_.state != BackupJob::kIdle) {
+    if (backup_job_.restoring && !backup_job_.handled) FinishBackupRestore();
+    if (!backup_job_.restoring && backup_message_.empty()) {
+      std::lock_guard<std::mutex> lock(backup_job_.mutex);
+      if (backup_job_.state == BackupJob::kDone) {
+        std::error_code ec;
+        backup_message_ = T("Backup written to ") + backup_job_.zip.string() + " (" +
+                          FormatBytes(std::filesystem::file_size(backup_job_.zip, ec)) + ")";
+      } else {
+        backup_message_ = T("Could not write the backup: ") + backup_job_.message;
+      }
+    } else if (backup_job_.restoring && backup_job_.state == BackupJob::kFailed &&
+               backup_message_.empty()) {
+      std::lock_guard<std::mutex> lock(backup_job_.mutex);
+      backup_message_ = T("Could not restore the backup: ") + backup_job_.message;
+    }
+    backup_job_.Join();
+    backup_job_.state = BackupJob::kIdle;
+  }
   if (!backup_message_.empty()) {
     ImGui::PushTextWrapPos(0);
     HintText("%s", backup_message_.c_str());

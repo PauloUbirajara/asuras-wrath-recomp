@@ -973,13 +973,23 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Settings › Backup: launcher.cfg to and from a file (the desktop's
-         Settings › Backup; this device's folders and driver stay). -->
+    <!-- Settings › Backup: settings, saves, cache, game and add-ons to and
+         from a .zip (the desktop's Settings › Backup; BackupService). The
+         checkboxes and the restore panel are made in LauncherActivity. -->
     <LinearLayout
         android:id="@+id/section_backup"
         style="@style/Section">
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="vertical">
+            <TextView style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/backup_hint" />
+            <LinearLayout android:id="@+id/backup_parts"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="8dp" android:orientation="vertical" />
+            <TextView android:id="@+id/backup_total" style="@style/Text.Paper.Body"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="8dp" />
             <!-- One above the other: side by side, longer labels (PT-BR) wrap. -->
             <Button android:id="@+id/backup_export" style="@style/Widget.Paper.Button"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
@@ -987,9 +997,18 @@
             <Button android:id="@+id/backup_import" style="@style/Widget.Paper.Button"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:text="@string/backup_import" />
-            <TextView style="@style/Text.Paper.Hint"
+            <LinearLayout android:id="@+id/backup_restore"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:text="@string/backup_hint" />
+                android:layout_marginTop="12dp" android:orientation="vertical"
+                android:visibility="gone" />
+            <com.google.android.material.progressindicator.LinearProgressIndicator
+                android:id="@+id/backup_progress"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="10dp" android:visibility="gone"
+                app:indicatorColor="@color/accent" app:trackColor="@color/field" />
+            <TextView android:id="@+id/backup_status" style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="4dp" android:visibility="gone" />
         </LinearLayout>
     </LinearLayout>
 

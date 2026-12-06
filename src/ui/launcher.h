@@ -39,6 +39,7 @@
 
 #include "../game/graphics_effects.h"
 #include "../platform/platform.h"
+#include "backup.h"
 #include "controller_setup.h"
 #include "dlc.h"
 #include "save_data.h"
@@ -470,7 +471,7 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   // pick is applied on the next frame.
   enum class PickFor {
     kGame, kDiscImage, kFiles, kExtractTo, kShaderCache, kDlcPackage, kDlcFolder,
-    kSettingsExport, kSettingsImport, kSaveImport
+    kSettingsExport, kSettingsImport, kSaveImport, kBackupExport
   };
   void Pick(PickFor what);
   void ApplyPicked();
@@ -583,7 +584,8 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   std::unique_ptr<ControllerSetup> setup_;  // while Controls > Setup is shown
   enum { kSettingsSystem, kSettingsDisplay, kSettingsGraphics, kSettingsEnhancements, kSettingsBackup,
          kSettingsAdvanced };
-  // Settings > Backup: launcher.cfg to and from another file (this device's
+  // Settings > Backup: launcher.cfg, saves, cache, game and add-ons to and
+  // from a .zip (backup.h); a lone launcher.cfg as before (this device's
   // folders, GPU and window stay as they are on import).
   void DrawBackup(float scale);
   // Settings > Advanced: environment variables, as rows and as text.
@@ -599,6 +601,42 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   void ExportSettings(std::filesystem::path path);
   void ImportSettings(const std::filesystem::path& path);
   std::string backup_message_;
+  // What goes in a backup (all by default), and how large each part is now
+  // (measured in the background: the game folder takes a moment).
+  BackupParts backup_parts_;
+  struct BackupMeasure {
+    std::atomic<bool> running{false}, ready{false};
+    std::thread worker;
+    std::mutex mutex;
+    BackupSizes sizes;  // under mutex
+    void Join();
+  };
+  BackupMeasure backup_measure_;
+  bool backup_measured_ = false;  // started for the sizes shown
+  void MeasureBackupParts();
+  // A backup zip picked to import: what it has, and what to restore of it.
+  std::filesystem::path backup_import_zip_;
+  BackupParts backup_import_present_, backup_import_parts_;
+  BackupSizes backup_import_sizes_;
+  // Writing or restoring a backup in the background.
+  struct BackupJob {
+    enum State { kIdle, kRunning, kDone, kFailed };
+    std::atomic<int> state{kIdle};
+    std::thread worker;
+    BackupProgress progress;
+    std::mutex mutex;
+    std::string message;  // under mutex: the error
+    bool restoring = false;
+    bool handled = false;  // a restore's follow-up (settings, game folder) done
+    BackupParts parts;
+    std::filesystem::path zip, settings_file, game_dir;
+    void Join();
+  };
+  BackupJob backup_job_;
+  void StartBackupExport(std::filesystem::path path);
+  void StartBackupRestore();
+  void FinishBackupRestore();
+  std::filesystem::path BackupGameDir() const;
   enum { kSavesInfo, kSavesProgress, kSavesFolders, kSavesShaders, kSavesDlc };
   int settings_tab_request_ = -1;   // Settings tab to open on the next frame
   int saves_tab_request_ = -1;      // Saves tab to open on the next frame

@@ -16,6 +16,7 @@ import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.text.format.DateFormat
 import android.text.format.Formatter
+import com.google.android.material.checkbox.MaterialCheckBox
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.InputDevice
@@ -170,7 +171,11 @@ open class LauncherActivity : AppCompatActivity() {
         uri?.let(::exportSettings)
     }
     private val importSettingsFrom = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri?.let(::importSettings)
+        uri?.let(::importPicked)
+    }
+    private val exportBackupTo = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        uri?.let(::exportBackup)
     }
     private val pickSave = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         uri?.let(::importSaveFrom)
@@ -274,6 +279,17 @@ open class LauncherActivity : AppCompatActivity() {
                 refresh()
             }
         }
+        BackupService.listener = { status ->
+            showBackup(status)
+            if (status.state != BackupService.State.RUNNING && status !== BackupService.handled) {
+                BackupService.handled = status
+                if (status.restoring) finishRestore(status)
+                backupSizes = null
+                if (section == Section.BACKUP) refreshBackup()
+            }
+        }
+        // It may have ended while the launcher was in the background.
+        BackupService.listener?.invoke(BackupService.status)
         IsoExtractService.listener = { status ->
             showIsoExtract(status)
             if (status.state == IsoExtractService.State.DONE && status.out.isNotEmpty()) {
@@ -304,6 +320,7 @@ open class LauncherActivity : AppCompatActivity() {
         ShaderBuildService.listener = null
         IsoExtractService.listener = null
         DlcInstallService.listener = null
+        BackupService.listener = null
         (getSystemService(Context.INPUT_SERVICE) as InputManager).unregisterInputDeviceListener(inputListener)
         super.onPause()
     }
@@ -410,6 +427,7 @@ open class LauncherActivity : AppCompatActivity() {
             Section.TEST -> refreshPad()
             Section.SETUP -> setup.refresh()
             Section.ADVANCED -> refreshEnv()
+            Section.BACKUP -> refreshBackup()
             else -> if (p == Page.ACHIEVEMENTS) refreshAchievements()
         }
     }
@@ -2215,7 +2233,12 @@ open class LauncherActivity : AppCompatActivity() {
 
         findViewById<Button>(R.id.gpu_driver_choose).setOnClickListener { chooseDriver() }
         findViewById<Button>(R.id.backup_export).setOnClickListener {
-            exportSettingsTo.launch("asura_wrath_settings.cfg")
+            when {
+                BackupService.status.state == BackupService.State.RUNNING -> BackupService.stop(this)
+                // Only the settings: the .cfg file as before (the desktop reads it too).
+                backupParts == setOf(BackupService.Part.SETTINGS) -> exportSettingsTo.launch("asura_wrath_settings.cfg")
+                else -> exportBackupTo.launch("asura_wrath_backup.zip")
+            }
         }
         findViewById<Button>(R.id.backup_import).setOnClickListener {
             importSettingsFrom.launch(arrayOf("*/*"))
@@ -2875,6 +2898,234 @@ open class LauncherActivity : AppCompatActivity() {
 
     // --- Settings › Backup -------------------------------------------------------
 
+    // Backup: what goes in (all by default), what it all weighs now, and a
+    // picked backup zip waiting for Restore.
+    private var backupParts = BackupService.Part.entries.toMutableSet()
+    private var backupSizes: BackupService.Sizes? = null
+    private var backupMeasuring = false
+    private var restoreUri: Uri? = null
+    private var restoreSizes = BackupService.Sizes()
+    private val restoreParts = BackupService.Part.entries.toMutableSet()
+
+    private fun partName(p: BackupService.Part) = getString(when (p) {
+        BackupService.Part.SETTINGS -> R.string.backup_part_settings
+        BackupService.Part.SAVES -> R.string.backup_part_saves
+        BackupService.Part.CACHE -> R.string.backup_part_cache
+        BackupService.Part.GAME -> R.string.backup_part_game
+        BackupService.Part.DLC -> R.string.backup_part_dlc
+    })
+
+    private fun partSize(sizes: BackupService.Sizes, p: BackupService.Part): String {
+        val files = sizes.files[p] ?: 0L
+        if (files == 0L) return getString(R.string.backup_empty)
+        val bytes = Formatter.formatShortFileSize(this, sizes.bytes[p] ?: 0L)
+        return if (p == BackupService.Part.SETTINGS) bytes
+        else resources.getQuantityString(R.plurals.backup_files, files.toInt().coerceAtMost(Int.MAX_VALUE), bytes, files.toInt())
+    }
+
+    private fun total(sizes: BackupService.Sizes, parts: Set<BackupService.Part>) =
+        Formatter.formatShortFileSize(this, parts.sumOf { sizes.bytes[it] ?: 0L })
+
+    /** Checkboxes for each part, its size beside it; `onChange` after a tap. */
+    private fun partBoxes(into: LinearLayout, chosen: MutableSet<BackupService.Part>, sizes: BackupService.Sizes?,
+                          present: BackupService.Sizes?, enabled: Boolean, onChange: () -> Unit) {
+        into.removeAllViews()
+        for (p in BackupService.Part.entries) {
+            val there = present == null || (present.files[p] ?: 0L) > 0
+            val size = when {
+                !there -> getString(R.string.backup_not_in_backup)
+                sizes == null -> getString(R.string.backup_measuring)
+                else -> partSize(sizes, p)
+            }
+            into.addView(MaterialCheckBox(this).apply {
+                text = "${partName(p)} · $size"
+                setTextAppearance(R.style.Text_Paper_Body)
+                isChecked = there && p in chosen
+                isEnabled = enabled && there
+                setOnCheckedChangeListener { _, on ->
+                    if (on) chosen += p else chosen -= p
+                    onChange()
+                }
+            })
+        }
+    }
+
+    private fun refreshBackup() {
+        val files = folders.files(config)
+        val game = gameFolder()?.takeIf { it.isDirectory }
+        if (backupSizes == null && !backupMeasuring) {
+            backupMeasuring = true
+            config.save()
+            val settings = folders.config
+            Thread {
+                val sizes = BackupService.measure(files, game, settings)
+                runOnUiThread {
+                    backupMeasuring = false
+                    backupSizes = sizes
+                    if (!isFinishing && !isDestroyed && section == Section.BACKUP) refreshBackup()
+                }
+            }.start()
+        }
+        val running = BackupService.status.state == BackupService.State.RUNNING
+        partBoxes(findViewById(R.id.backup_parts), backupParts, backupSizes, null, !running) { showBackupTotals() }
+        showRestore()
+        showBackupTotals()
+        showBackup(BackupService.status)
+        LauncherArt.applyFonts(findViewById(R.id.section_backup))
+    }
+
+    private fun showBackupTotals() {
+        findViewById<TextView>(R.id.backup_total).text = getString(R.string.backup_size,
+            backupSizes?.let { total(it, backupParts) } ?: getString(R.string.backup_measuring))
+        val running = BackupService.status.state == BackupService.State.RUNNING
+        findViewById<Button>(R.id.backup_export).isEnabled = running || backupParts.isNotEmpty()
+        findViewById<View>(R.id.backup_restore).findViewWithTag<TextView>("restore_total")?.text =
+            getString(R.string.backup_to_restore, total(restoreSizes, restoreParts))
+        findViewById<View>(R.id.backup_restore).findViewWithTag<Button>("restore_button")?.isEnabled =
+            !running && !inGame && restoreParts.any { (restoreSizes.files[it] ?: 0L) > 0 }
+    }
+
+    /** The panel for a picked backup: what it has, what to put back. */
+    private fun showRestore() {
+        val panel = findViewById<LinearLayout>(R.id.backup_restore)
+        panel.removeAllViews()
+        val uri = restoreUri
+        val running = BackupService.status.state == BackupService.State.RUNNING
+        panel.isVisible = uri != null && !(running && BackupService.status.restoring)
+        if (uri == null) return
+        panel.addView(TextView(this).apply {
+            setTextAppearance(R.style.Text_Paper_Heading)
+            text = getString(R.string.backup_restore_from, displayName(uri))
+        })
+        val boxes = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        partBoxes(boxes, restoreParts, restoreSizes, restoreSizes, !running) { showBackupTotals() }
+        panel.addView(boxes)
+        panel.addView(body("").apply { tag = "restore_total" })
+        if ((restoreSizes.files[BackupService.Part.GAME] ?: 0L) > 0) {
+            panel.addView(hint(getString(R.string.backup_game_to, restoreGameDir().absolutePath)))
+        }
+        panel.addView(hint(getString(R.string.backup_replaces)))
+        panel.addView(Button(this, null, 0, R.style.Widget_Paper_Button).apply {
+            tag = "restore_button"
+            setText(R.string.backup_restore)
+            setOnClickListener { startRestore() }
+        })
+        panel.addView(Button(this, null, 0, R.style.Widget_Paper_Button).apply {
+            setText(R.string.cancel)
+            setOnClickListener {
+                restoreUri = null
+                showRestore()
+            }
+        })
+    }
+
+    private fun displayName(uri: Uri): String = runCatching {
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { if (it.moveToFirst()) it.getString(0) else null }
+    }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/') ?: "?"
+
+    private fun showBackup(s: BackupService.Status) {
+        if (findViewById<View>(R.id.section_backup) == null) return
+        val running = s.state == BackupService.State.RUNNING
+        val progress = findViewById<LinearProgressIndicator>(R.id.backup_progress)
+        progress.isVisible = running
+        if (running && s.totalBytes > 0) {
+            progress.isIndeterminate = false
+            progress.max = 1000
+            progress.progress = (s.doneBytes * 1000 / s.totalBytes).toInt()
+        }
+        val text = BackupService.statusText(this, s)
+        findViewById<TextView>(R.id.backup_status).apply {
+            isVisible = text.isNotEmpty()
+            this.text = text
+        }
+        findViewById<Button>(R.id.backup_export).setText(
+            if (running && !s.restoring) R.string.cancel else R.string.backup_export)
+        findViewById<Button>(R.id.backup_import).isEnabled = !running && !inGame
+        if (running && s.restoring) {
+            findViewById<View>(R.id.backup_restore).isVisible = false
+        }
+    }
+
+    private fun askNotifications() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+        }
+    }
+
+    private fun exportBackup(uri: Uri) {
+        if (BackupService.status.state == BackupService.State.RUNNING) return
+        config.save()
+        askNotifications()
+        BackupService.export(this, uri, backupParts.toSet(), folders.files(config),
+            gameFolder()?.takeIf { it.isDirectory }, folders.config)
+        showBackup(BackupService.status)
+    }
+
+    /** A backup .zip (shown to choose from) or a settings file (imported now). */
+    private fun importPicked(uri: Uri) {
+        val head = runCatching {
+            contentResolver.openInputStream(uri)?.use { input -> ByteArray(2).also { input.read(it) } }
+        }.getOrNull()
+        if (head == null || head[0] != 'P'.code.toByte() || head[1] != 'K'.code.toByte()) {
+            restoreUri = null
+            importSettings(uri)
+            return
+        }
+        val sizes = runCatching {
+            contentResolver.openFileDescriptor(uri, "r")?.use { fd ->
+                FileInputStream(fd.fileDescriptor).channel.use { BackupService.contents(it) }
+            }
+        }.getOrNull()
+        if (sizes == null) {
+            toast(getString(R.string.backup_not_backup))
+            return
+        }
+        restoreUri = uri
+        restoreSizes = sizes
+        restoreParts.clear()
+        restoreParts += BackupService.Part.entries.filter { (sizes.files[it] ?: 0L) > 0 }
+        refreshBackup()
+    }
+
+    /** Where a restored game goes: the game folder, else extracted/. */
+    private fun restoreGameDir(): File = gameFolder()?.takeIf { it.isDirectory } ?: folders.defaultGame
+
+    private fun startRestore() {
+        val uri = restoreUri ?: return
+        if (inGame || BackupService.status.state == BackupService.State.RUNNING) return
+        askNotifications()
+        val parts = restoreParts.filter { (restoreSizes.files[it] ?: 0L) > 0 }.toSet()
+        BackupService.restore(this, uri, parts, folders.files(config), restoreGameDir(),
+            File(folders.root, "launcher.cfg.restored"))
+        showBackup(BackupService.status)
+        showRestore()
+    }
+
+    /** After a restore: the game folder pointed at the game, the settings merged like an import. */
+    private fun finishRestore(s: BackupService.Status) {
+        val settings = File(s.settingsFile)
+        if (s.state == BackupService.State.DONE) {
+            restoreUri = null
+            val game = File(s.gameDir)
+            if (BackupService.Part.GAME in s.parts && File(game, "default.xex").isFile &&
+                config["game_data"] != game.absolutePath) {
+                config["game_data"] = game.absolutePath
+                save()
+            }
+            if (BackupService.Part.SETTINGS in s.parts && settings.isFile) {
+                val lines = runCatching { settings.readLines().filter { it.isNotEmpty() } }.getOrNull()
+                settings.delete()
+                importSettingsLines(lines)  // recreates the activity
+                return
+            }
+        }
+        settings.delete()
+        refresh()
+    }
+
     /** launcher.cfg as it is now, to a file the user picked. */
     private fun exportSettings(uri: Uri) {
         try {
@@ -2904,6 +3155,10 @@ open class LauncherActivity : AppCompatActivity() {
             Log.e(AppFolders.TAG, "reading the settings failed", e)
             null
         }
+        importSettingsLines(lines)
+    }
+
+    private fun importSettingsLines(lines: List<String>?) {
         if (lines == null || lines.firstOrNull()?.startsWith(SETTINGS_HEADER) != true) {
             toast(getString(R.string.backup_not_settings))
             return

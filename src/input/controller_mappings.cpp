@@ -59,45 +59,41 @@ bool IsModel(const std::string& line, const std::string& guid) {
          line[guid.size()] == ',';
 }
 
-// SDL reads one mappings file when its gamepad subsystem starts: the community
-// database (assets/controllers) first, then the player's own Setup lines, so
-// those win for the same controller. Without the database, the player's file.
-std::filesystem::path MergeWithDatabase(const std::filesystem::path& user) {
-  const auto db = platform::ExePath().parent_path() / "assets" / "controllers" /
-                  "gamecontrollerdb.txt";
-  std::error_code ec;
-  if (!std::filesystem::is_regular_file(db, ec)) return user;
-  const auto merged = user.parent_path() / ".controller_mappings_merged.txt";
-  std::filesystem::create_directories(merged.parent_path(), ec);
-  std::ofstream out(merged, std::ios::trunc);
-  for (const auto& source : {db, user}) {
-    std::ifstream in(source);
-    for (std::string line; std::getline(in, line);) out << line << '\n';
-  }
-  if (!out) {
-    REXLOG_WARN("Controller mappings: cannot write {}", merged.string());
-    return user;
-  }
-  return merged;
+// A path as UTF-8, which SDL expects. path::string() is the ANSI code page
+// on Windows and throws for a folder name it can't hold (e.g. Cyrillic or
+// Japanese on a Western Windows).
+std::string Utf8(const std::filesystem::path& path) {
+  const auto text = path.u8string();
+  return std::string(text.begin(), text.end());
 }
 
 }  // namespace
 
+// SDL loads, when its gamepad subsystem starts, the mappings file (the
+// community database in assets/controllers) and then the mappings hint (the
+// player's Setup lines), so those win for the same controller. Nothing is
+// written: the database is read where it ships.
 void SetControllerMappingsFile(const std::filesystem::path& file) {
   std::lock_guard lock(g_mutex);
   g_file = file;
-  const auto merged = MergeWithDatabase(file);
-  SDL_SetHint(SDL_HINT_GAMECONTROLLERCONFIG_FILE, merged.string().c_str());
+  const auto db = platform::ExePath().parent_path() / "assets" / "controllers" /
+                  "gamecontrollerdb.txt";
+  std::error_code ec;
+  // Left by 0.4.6, which merged both into this file.
+  std::filesystem::remove(file.parent_path() / ".controller_mappings_merged.txt", ec);
+  if (std::filesystem::is_regular_file(db, ec)) {
+    SDL_SetHint(SDL_HINT_GAMECONTROLLERCONFIG_FILE, Utf8(db).c_str());
+  }
+  std::string own;
+  for (const auto& line : ReadLines()) {
+    if (line.rfind('#', 0) != 0) own += line + '\n';
+  }
+  if (!own.empty()) SDL_SetHint(SDL_HINT_GAMECONTROLLERCONFIG, own.c_str());
   // The SDK's own file (default "gamecontrollerdb.txt", relative to the working
   // directory) would load after these and replace the player's mappings.
   if (rex::cvar::GetFlagSource("hid_mappings_file") == rex::cvar::Source::kDefault) {
     rex::cvar::SetFlagByName("hid_mappings_file", "");
   }
-}
-
-std::filesystem::path ControllerMappingsFile() {
-  std::lock_guard lock(g_mutex);
-  return g_file;
 }
 
 std::string SavedControllerMapping(const std::string& guid) {
@@ -119,7 +115,7 @@ bool SaveControllerMapping(const std::string& guid, const std::string& mapping) 
     }
     lines.push_back(mapping);
     if (!WriteLines(lines)) {
-      REXLOG_WARN("Controller setup: cannot write {}", g_file.string());
+      REXLOG_WARN("Controller setup: cannot write {}", Utf8(g_file));
       return false;
     }
   }

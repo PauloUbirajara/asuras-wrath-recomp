@@ -12,7 +12,9 @@
 //     game runs in English; TranslationText turns its text into Unicode.
 // A translation folder holds game files at their paths in the game folder
 // (BCGame/CookedXbox360/..., BCGame/Movies/...), achievements.tsv (id, name,
-// description) and CREDITS.txt.
+// description) and CREDITS.txt. DLC/<folder>/CookedXbox360/<file> replaces
+// that file in each installed DLC package that has <folder> (DLCCOLLABO01,
+// DLCBIGEXPAND, ...: the DLC's own .esn/.int text), when the game mounts it.
 
 #include <cstdint>
 #include <filesystem>

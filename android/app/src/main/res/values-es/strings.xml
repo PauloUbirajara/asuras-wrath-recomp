@@ -91,6 +91,23 @@
     <string name="save_delete_text">El juego empieza desde el principio. No se puede deshacer.</string>
     <string name="save_deleted">Partida borrada.</string>
     <string name="save_delete_failed">No se pudo borrar la partida.</string>
+    <string name="save_import_title">¿Falta tu partida?</string>
+    <string name="save_import_hint">Añade una de otro dispositivo, de la carpeta de una versión anterior o de Xenia: elige la carpeta que la contiene (cualquier carpeta por encima de SAVEDATA.DAT). Se une a la lista como la partida en uso; las demás se quedan para volver a ellas.</string>
+    <string name="save_import">Añadir una partida…</string>
+    <string name="save_elsewhere">Encontrada en otro sitio</string>
+    <string name="save_use">Usar esta partida</string>
+    <string name="save_import_in_game">Cierra antes el juego: sobrescribiría la partida importada.</string>
+    <string name="save_imported">Partida añadida: ahora es la que está en uso.</string>
+    <string name="save_import_none">No hay ninguna partida de este juego ahí.</string>
+    <string name="save_import_same">Esa partida ya está en la lista: ahora es la que está en uso.</string>
+    <string name="save_import_failed">No se pudo importar la partida: %1$s</string>
+    <string name="save_delete_slot_text">Sale de la lista. No se puede deshacer.</string>
+    <string name="save_add_to_list">Añadir a la lista</string>
+    <string name="save_switched">Partida cambiada.</string>
+    <string name="save_from_device">Este dispositivo</string>
+    <string name="save_from">Origen</string>
+    <string name="save_waiting">Partida</string>
+    <string name="save_in_use">En uso</string>
     <string name="logs_hint">Cada vez que se inicia, el juego escribe aquí un .game.log. Toca un registro para leerlo o compartirlo (para informar de errores).</string>
     <string name="logs_none">Aún no hay registros: el juego escribe uno cada vez que se inicia.</string>
     <string name="detailed_logs">Registros detallados</string>
@@ -98,10 +115,13 @@
     <string name="log_files">Guardar registros</string>
     <string name="log_files_hint">Desactivado: no se escribe nada en el almacenamiento, así que los informes de errores no tendrán registro. Se aplica en el próximo inicio.</string>
     <string name="log_share">Compartir</string>
+    <string name="log_part_end">Los últimos %1$s de %2$s. Compartir envía el archivo completo.</string>
+    <string name="log_part_start">Los primeros %1$s de %2$s. Compartir envía el archivo completo.</string>
     <string name="pad_connected">Mando: %1$s</string>
     <string name="pad_none">No se encontró ningún mando. Conecta uno para probarlo aquí.</string>
     <string name="pad_none_short">No se encontró ningún mando</string>
     <string name="pad_test_hint">Los botones se iluminan como los ve el juego, tras la reasignación; los círculos sombreados son las zonas muertas de los sticks.</string>
+    <string name="pad_hold_back">Mantén B (Círculo) un segundo para volver a usar el menú con el mando.</string>
     <string name="pad_up">Arriba</string>
     <string name="pad_down">Abajo</string>
     <string name="pad_left">Izquierda</string>
@@ -125,11 +145,13 @@
     <string name="texture_resolution_hint">Más bajo carga las texturas del juego a menor tamaño: más borrosas, pero cada paso usa una cuarta parte de la memoria, lo que ayuda a los móviles que se quedan sin ella. Automática empieza a tamaño completo y lo baja mientras las texturas no caben en memoria. Se aplica la próxima vez que se inicie el juego.</string>
     <string name="aspect">Pantallas anchas</string>
     <string name="aspect_screen">Esta pantalla es %1$s:1; el juego es 16:9 (1,78:1).</string>
-    <string name="aspect_fit">Ajustar: 16:9 con bandas negras</string>
-    <string name="aspect_fill">Rellenar: recortar arriba y abajo</string>
+    <string name="aspect_fit">Ajustar al alto: la imagen entera, con bandas negras a los lados</string>
+    <string name="aspect_fill">Ajustar al ancho: llena la pantalla, recortando arriba y abajo</string>
+    <string name="aspect_fit_tall">Ajustar al ancho: la imagen entera, con bandas negras arriba y abajo</string>
+    <string name="aspect_fill_tall">Ajustar al alto: llena la pantalla, recortando los lados</string>
     <string name="aspect_stretch">Estirar: toda la pantalla, deformado</string>
-    <string name="aspect_fit_short">Ajustar</string>
-    <string name="aspect_fill_short">Rellenar</string>
+    <string name="aspect_fit_height">Ajustar al alto</string>
+    <string name="aspect_fit_width">Ajustar al ancho</string>
     <string name="aspect_stretch_short">Estirar</string>
     <string name="aspect_hint">En pantallas que no son 16:9, como la mayoría de los teléfonos (19,5:9, 20:9), cómo llena el resto la imagen 16:9 del juego.</string>
     <string name="screen_padding">Margen de pantalla</string>
@@ -147,6 +169,8 @@
     <string name="no_letterbox_hint">Las cinemáticas en tiempo real llenan toda la pantalla y muestran lo que tapaban las franjas. Los vídeos prerrenderizados mantienen las suyas. Se aplica la próxima vez que inicies el juego.</string>
     <string name="native_hud">HUD nítido con escala de renderizado baja</string>
     <string name="native_hud_hint">Dibuja el HUD a resolución completa cuando la escala de renderizado es menor del 100 %. Desactivado: se lee peor, va algo más rápido. Se aplica la próxima vez que inicies el juego.</string>
+    <string name="msaa">Suavizar bordes (MSAA)</string>
+    <string name="msaa_hint">El antialiasing del juego. Desactívalo si los contornos de personajes y escenarios muestran puntitos de colores (algunos controladores de GPU, como las versiones de Turnip) o para ganar algo de velocidad. Se aplica la próxima vez que inicies el juego.</string>
     <string name="native_video">Decodificar las películas de forma nativa</string>
     <string name="native_video_hint">Más rápido que el decodificador del juego, con la misma imagen. Desactívalo si las películas se ven mal. Se aplica la próxima vez que se inicie el juego.</string>
     <string name="about_text">El juego de Xbox 360, recompilado para funcionar de forma nativa en Android. Necesitas tu propia copia del juego.\n\nDurante el juego, Atrás abre el menú del juego (controles, ajustes, salir).</string>
@@ -185,7 +209,6 @@
         <item quantity="one">%1$d registro</item>
         <item quantity="other">%1$d registros</item>
     </plurals>
-    <string name="section_info">Información</string>
     <string name="page_achievements">Logros</string>
     <string name="filter_all">Todos</string>
     <string name="filter_unlocked">Desbloqueados</string>
@@ -210,12 +233,8 @@
     <string name="press_back_again">Pulsa Atrás otra vez para salir</string>
     <string name="open_folder">Abrir la carpeta</string>
     <string name="delete_all">Borrar todo</string>
-    <string name="traces_hint">Una traza escribe en un archivo propio lo que hace el renderizador durante un fotograma, para informar de errores de imagen. Ve al momento que se ve mal y trázalo. Se conservan las 30 más recientes.</string>
-    <string name="trace_now">Trazar el siguiente fotograma</string>
     <string name="trace">Trazar</string>
     <string name="trace_on_resume">El juego lo traza cuando continúes.</string>
-    <string name="trace_in_game">Durante el juego: Atrás › Trazar.</string>
-    <string name="trace_resume_hint">Se traza el fotograma justo después de continuar.</string>
     <string name="traces_none">Todavía no hay trazas.</string>
     <string name="trace_picture">Guardar una imagen del fotograma</string>
     <string name="trace_picture_hint">El fotograma trazado como .png junto a su traza.</string>
@@ -302,6 +321,8 @@
     <string name="gpu_driver_installed">%1$s instalado: se usará la próxima vez que se inicie el juego.</string>
     <string name="gpu_driver_install_failed">No se pudo instalar el controlador: %1$s</string>
     <string name="gpu_driver_hint">Para teléfonos Snapdragon (GPU Adreno): un controlador Vulkan propio como Mesa Turnip, desde un .zip de controlador (como los que usan otros emuladores de Android). Puede ir más rápido o corregir la imagen, o puede que el juego no arranque con él: entonces vuelve a elegir el controlador del teléfono. Se aplica la próxima vez que se inicie el juego.</string>
+    <string name="no_compression">Sin compresión de imagen (experimental)</string>
+    <string name="no_compression_hint">Para drivers personalizados que muestran bloques o manchas de colores: pide al driver que no comprima las imágenes que el juego lee en más de un formato. Puede ir algo más lento. Se aplica la próxima vez que se inicie el juego.</string>
     <string name="section_touch">Controles táctiles</string>
     <string name="touch_show">Mostrar controles táctiles</string>
     <string name="touch_auto">Visibles si no hay mando conectado</string>
@@ -309,7 +330,6 @@
     <string name="touch_off">Desactivados</string>
     <string name="touch_status_pad">Hay un mando conectado.</string>
     <string name="touch_status_none">No hay ningún mando conectado.</string>
-    <string name="touch_size">Tamaño</string>
     <string name="touch_opacity">Opacidad</string>
     <string name="touch_hide_with_pad">Ocultarlos si hay un mando conectado</string>
     <string name="section_setup">Configurar el mando</string>
@@ -339,7 +359,7 @@
     <string name="remap_reset">Restablecer botones</string>
     <string name="remap_listening">%1$s: pulsa el botón del mando que usarás (%2$d s)</string>
     <string name="section_touch_layout">Diseño táctil</string>
-    <string name="touch_layout_text">Dónde va cada control táctil y su tamaño: muévelos con el dedo en una pantalla completa como la del juego y cambia el tamaño del que elijas.</string>
+    <string name="touch_layout_text">Dónde va cada control táctil, su tamaño y su opacidad: muévelos con el dedo en una pantalla completa como la del juego y ajusta el tamaño y la opacidad del que elijas.</string>
     <string name="touch_layout_edit">Editar diseño</string>
     <string name="touch_layout_reset">Restablecer</string>
     <string name="touch_layout_done">Listo</string>
@@ -417,7 +437,7 @@
     </string-array>
     <string name="page_report">Informar de un problema</string>
     <string name="section_report">Informe</string>
-    <string name="report_hint">Reúne lo que necesita un informe de errores en un .zip para compartir: adjúntalo a tu informe en la página del proyecto, con lo que hiciste y lo que salió mal.</string>
+    <string name="summary_report">Haz un trace de la imagen errónea, crea el .zip y compártelo</string>
     <string name="report_system">Este dispositivo</string>
     <string name="report_system_hint">Versión, sistema, gráficos</string>
     <string name="report_settings">Ajustes</string>
@@ -436,7 +456,6 @@
     <string name="report_writing">Escribiendo el informe…</string>
     <string name="report_done">%1$s (%2$s)</string>
     <string name="report_failed">No se pudo escribir el informe: %1$s</string>
-    <string name="report_frame_trace">Traza de fotograma</string>
 
     <!-- Game data › DLC (Dlc, DlcInstallService). -->
     <string name="section_dlc">DLC</string>

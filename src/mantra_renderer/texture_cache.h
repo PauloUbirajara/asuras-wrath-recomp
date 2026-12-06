@@ -253,9 +253,6 @@ class TextureCache {
   // Helpers for swapping / untiling / decoding large loads
   // (MANTRA_TEXTURE_THREADS; 0 = render thread only).
   WorkerPool workers_;
-  // MANTRA_TEXTURE_RELOAD_HASH=0: reload on every CPU write, even when the
-  // data hashes the same (for comparison).
-  bool reload_hash_ = true;
   uint64_t unsupported_logged_ = 0;  // guest formats already reported
   Stats stats_;
 };

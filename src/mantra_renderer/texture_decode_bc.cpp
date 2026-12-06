@@ -152,9 +152,4 @@ void DecodeBC4(const uint8_t* block, uint8_t* out, size_t row_pitch) {
   DecodeAlpha(block, out, row_pitch, 1);
 }
 
-void DecodeBC5(const uint8_t* block, uint8_t* out, size_t row_pitch) {
-  DecodeAlpha(block, out, row_pitch, 2);
-  DecodeAlpha(block + 8, out + 1, row_pitch, 2);
-}
-
 }  // namespace mantra::bc

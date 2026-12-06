@@ -42,6 +42,7 @@
 #include "controller_setup.h"
 #include "dlc.h"
 #include "save_data.h"
+#include "save_slots.h"
 
 struct SDL_Gamepad;
 
@@ -91,6 +92,8 @@ struct LauncherSettings {
   bool skip_intro = false;                   // skip the logos and the autosave notice at start
   bool no_letterbox = false;                 // realtime cutscenes without black bars (game/cutscene_bars.h)
   bool native_hud = true;                    // HUD at full resolution below 1x render scale (MANTRA_NATIVE_HUD)
+  bool msaa = true;                          // the game's MSAA; off: one sample per pixel (MANTRA_MSAA)
+  bool no_compression = false;               // experimental: no driver compression on shared-format targets (MANTRA_NO_COMPRESSION)
   bool native_video = true;                  // decode the Bink movies with FFmpeg (game/bink_native.h)
   bool dlc_shaders = false;                  // Game data > DLC: add a DLC's shaders to the cache once it's added
   game::GraphicsOptions graphics;            // Settings > Graphics: quality_<key>=, fx_<key>= (game/graphics_effects.h)
@@ -390,6 +393,13 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   // The first connected controller's raw state (SDL), false if none.
   bool ReadPad(rex::input::X_INPUT_GAMEPAD* out);
   void ClosePad();
+  // A controller drives the launcher (ImGui's gamepad navigation; LB/RB
+  // change pages, B goes back). Not while Controls listens to it.
+  void FeedGamepadNav(ImGuiIO& io);
+  void SelectPage(Page page);
+  std::vector<SDL_Gamepad*> nav_pads_;  // opened here for the navigation
+  bool nav_subsystem_ = false;          // SDL_INIT_GAMEPAD held for it
+  uint32_t nav_held_ = 0;               // last frame's buttons (bit = SDL_GamepadButton)
   void SetPadSource(int target, int source);
   void DrawAchievements(float scale);
   void DrawSystem(float scale);  // Settings > System
@@ -460,7 +470,7 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   // pick is applied on the next frame.
   enum class PickFor {
     kGame, kDiscImage, kFiles, kExtractTo, kShaderCache, kDlcPackage, kDlcFolder,
-    kSettingsExport, kSettingsImport
+    kSettingsExport, kSettingsImport, kSaveImport
   };
   void Pick(PickFor what);
   void ApplyPicked();
@@ -516,6 +526,32 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   uint32_t episodes_language_ = 0;
   std::string confirm_;       // the delete button waiting for a second click
   std::string save_message_;  // result of the last save action
+  // Game data > Saves: the slots (save_slots.h), each with its story and
+  // achievements, and saves in other places (the default Files folder, next
+  // to the launcher), found by ScanSaves.
+  struct SlotView {
+    SaveSlot slot;
+    bool has_progress = false;
+    SaveSummary progress;
+    std::string modified;  // the save's last write; empty: no save yet
+    uint64_t bytes = 0;
+    int unlocked = 0;
+  };
+  std::vector<SlotView> slots_;
+  std::string progress_slot_;      // Progress shows this slot's story (id), else the one in use
+  std::string achievements_slot_;  // Achievements shows this slot's unlocks (id), else the one in use
+  // "2. Saved game (<last saved>)": how a slot is named in the save choosers.
+  std::string SlotName(const SlotView& view) const;
+  // A save chooser (combo) over the slots (only those with a story if
+  // `with_progress`); *chosen is the slot's id, empty for the one in use.
+  // True when the choice changed.
+  bool SlotCombo(const char* id, std::string* chosen, bool with_progress);
+  std::vector<std::filesystem::path> other_saves_;
+  // Episodes cleared and counted (the hidden True Episode only once reached).
+  std::pair<int, int> StoryCleared(const SaveSummary& progress);
+  int saves_tab_shown_ = -1;  // the Game data tab drawn last frame
+  bool CanImportSave();
+  void ImportSaveFrom(const std::filesystem::path& where);
   Image logo_, panel_, title_, button_;
   Page page_ = Page::kSaves;
   std::vector<GpuInfo> gpus_;
@@ -530,6 +566,20 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   std::string capture_flag_;        // keybind being rebound
   int capture_slot_ = 0;            // 0 = primary key, 1 = alternate
   int controls_tab_ = 0;            // 0 test, 1 controller, 2 keyboard, 3 setup
+  int controls_tab_request_ = -1;   // a tab to switch to (controller navigation)
+  // Controller LB / RB: the tabs of the page drawn last (their ids, in order,
+  // those the controller steps through) and the one shown; past the first or
+  // last, the page before or after, opened on its last or first tab.
+  std::vector<int> page_tabs_;
+  int page_tab_shown_ = -1;
+  Page page_tabs_of_ = Page::kSaves;
+  int enter_tab_edge_ = 0;  // a page entered with LT / RT: open its first tab
+  bool focus_panel_ = false;  // the cursor goes to the shown page's (tab's) first item
+  void FocusPanelHere();
+  void NavTab(int id);      // asks the current page's tab bar for tab `id`
+  // Controls > Test / Setup read every button: B held this long leaves them.
+  std::chrono::steady_clock::time_point nav_back_since_{};
+  bool nav_wait_release_ = false;   // no navigation until the controller's buttons are up
   std::unique_ptr<ControllerSetup> setup_;  // while Controls > Setup is shown
   enum { kSettingsSystem, kSettingsDisplay, kSettingsGraphics, kSettingsEnhancements, kSettingsBackup,
          kSettingsAdvanced };

@@ -33,6 +33,10 @@ struct TrackedImage {
   VkAccessFlags access = 0;
 };
 
+// MANTRA_NO_COMPRESSION=1 (Android: Enhancements › No image compression):
+// mutable-format images ask the driver not to compress them.
+bool NoCompression();
+
 // Creates a 2D, single-mip, single-layer image with dedicated device-local
 // memory. `view_formats` (optional) makes the image mutable-format.
 bool CreateTrackedImage(const rex::ui::vulkan::VulkanDevice* device, VkFormat format,

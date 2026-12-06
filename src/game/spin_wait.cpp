@@ -11,25 +11,14 @@
 // Here a wait backs off once it goes on: the first turns yield (a result due
 // in microseconds isn't delayed), then each turn sleeps briefly. The GPU work
 // it waits for takes milliseconds, so ~100 us more latency is invisible.
-// ASURA_SPIN_WAIT=spin keeps the game's busy loop.
 
 #include <chrono>
-#include <cstdlib>
-#include <cstring>
 #include <thread>
 
 #include <rex/ppc/context.h>
 #include <rex/ppc/func.h>
 
 namespace {
-
-bool BackOff() {
-  static const bool on = [] {
-    const char* env = std::getenv("ASURA_SPIN_WAIT");
-    return !env || std::strcmp(env, "spin") != 0;
-  }();
-  return on;
-}
 
 // One turn of a wait that goes on. One wait is a run of turns on this thread
 // less than 1 ms apart (a one-off poll never gets past the first yield).
@@ -52,7 +41,7 @@ void WaitTurn() {
 extern "C" void __imp__sub_8299ECB8(PPCContext& ctx, uint8_t* base);
 extern "C" REX_FUNC(sub_8299ECB8) {
   __imp__sub_8299ECB8(ctx, base);
-  if (BackOff() && ctx.r3.u32 == 1) {
+  if (ctx.r3.u32 == 1) {
     WaitTurn();
   }
 }
@@ -61,7 +50,7 @@ extern "C" REX_FUNC(sub_8299ECB8) {
 extern "C" void __imp__sub_8299FAE8(PPCContext& ctx, uint8_t* base);
 extern "C" REX_FUNC(sub_8299FAE8) {
   __imp__sub_8299FAE8(ctx, base);
-  if (BackOff() && ctx.r3.u32 == 1) {
+  if (ctx.r3.u32 == 1) {
     WaitTurn();
   }
 }

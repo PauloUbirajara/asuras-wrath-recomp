@@ -91,9 +91,11 @@ set(ASURAWRATH_SOURCES
     src/ui/notice_toast.cpp
     src/ui/report_bundle.cpp
     src/ui/save_data.cpp
+    src/ui/save_slots.cpp
     src/ui/translation.cpp
     src/ui/window_icon.cpp
     $<$<PLATFORM_ID:Windows>:src/res/asura_wrath.rc>
+    $<$<PLATFORM_ID:Windows>:src/res/utf8.manifest>
 )
 
 if(WIN32)

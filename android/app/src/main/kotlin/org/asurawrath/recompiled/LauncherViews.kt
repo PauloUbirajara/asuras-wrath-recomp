@@ -207,6 +207,12 @@ class MenuButton @JvmOverloads constructor(context: Context, attrs: AttributeSet
         invalidate()
     }
 
+    // A controller's focus shows (white, with a bar on the left).
+    override fun onFocusChanged(gainFocus: Boolean, direction: Int, previouslyFocusedRect: android.graphics.Rect?) {
+        super.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
+        invalidate()
+    }
+
     override fun onDraw(canvas: Canvas) {
         band?.let {
             val scale = height.toFloat() / it.height
@@ -214,6 +220,7 @@ class MenuButton @JvmOverloads constructor(context: Context, attrs: AttributeSet
             paint.shader.setLocalMatrix(matrix)
             // Multiplied: grey normally, white pressed, warm when current.
             val tint = when {
+                isFocused -> 0xFFFFFF
                 current -> 0xFFC799
                 isPressed -> 0xFFFFFF
                 else -> 0xCCCCCC
@@ -221,6 +228,12 @@ class MenuButton @JvmOverloads constructor(context: Context, attrs: AttributeSet
             paint.colorFilter = LightingColorFilter(tint, 0)
             canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
         }
+        if (isFocused) {
+            focusBar.color = ContextCompat.getColor(context, R.color.mark)
+            canvas.drawRect(0f, 0f, 4 * resources.displayMetrics.density, height.toFloat(), focusBar)
+        }
         super.onDraw(canvas)
     }
+
+    private val focusBar = Paint()
 }

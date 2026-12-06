@@ -6,6 +6,7 @@
 
 #include <rex/logging.h>
 #include <rex/runtime.h>
+#include <rex/system/xam/content_manager.h>
 
 #include "../ui/translation.h"
 #include "game_files.h"
@@ -43,6 +44,38 @@ void ApplyTranslation(rex::Runtime* runtime, uint32_t language) {
     replaced += ReplaceGameFiles(runtime, folder.device, host, folder.game_folder, names);
   }
   REXLOG_INFO("Translation: {} game files from {}", replaced, dir.string());
+
+  // Downloadable content: the packages bring their own text (<name>.esn
+  // next to their packages), which wins over the game's. The translation's
+  // DLC/<folder>/... files go in place of those in each package's folder
+  // (<package>/<folder>/...) when the game mounts it.
+  const fs::path dlc = dir / "DLC";
+  std::error_code ec;
+  if (!fs::is_directory(dlc, ec)) return;
+  rex::system::xam::SetContentMountedCallback(
+      [runtime, dlc](const std::string& device_path, const fs::path& package_path,
+                     const rex::system::xam::XCONTENT_AGGREGATE_DATA&) {
+        std::error_code ec;
+        size_t count = 0;
+        for (const auto& top : fs::directory_iterator(dlc, ec)) {
+          if (!top.is_directory(ec) || !fs::is_directory(package_path / top.path().filename(), ec))
+            continue;
+          // Every folder under DLC/<folder> that has files, at the same place in the package.
+          for (auto it = fs::recursive_directory_iterator(top.path(), ec);
+               it != fs::recursive_directory_iterator(); it.increment(ec)) {
+            if (!it->is_directory(ec)) continue;
+            std::string vfs = device_path;
+            if (!vfs.empty() && vfs.back() == '\\') vfs.pop_back();
+            for (const auto& part : fs::relative(it->path(), dlc, ec)) {
+              vfs += "\\" + rex::path_to_utf8(part);
+            }
+            count += ReplaceFilesInFolder(runtime, vfs, it->path());
+          }
+        }
+        if (count) {
+          REXLOG_INFO("Translation: {} files in {}", count, package_path.filename().string());
+        }
+      });
 }
 
 }  // namespace asura::game

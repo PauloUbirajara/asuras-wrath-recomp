@@ -76,4 +76,9 @@ void SetTouchPad(uint32_t controls, float lx, float ly, float rx, float ry);
 void SetTouchControlsSuspended(bool suspended);
 bool TouchControlsSuspended();
 
+// The in-game menu is open: the controllers drive it (the launcher reads
+// them itself), so the game sees them idle. When it closes, buttons still
+// held (the A that pressed Resume) stay hidden until released.
+void SetPadsToMenu(bool menu);
+
 }  // namespace asura::input

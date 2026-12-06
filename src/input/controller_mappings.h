@@ -1,9 +1,10 @@
 // Controller mappings made with Controls > Setup (ui/controller_setup.h): one
 // SDL gamepad mapping per controller model (its GUID), saved next to
 // launcher.cfg as controller_mappings.txt (gamecontrollerdb.txt's format).
-// SDL reads the file whenever its gamepad subsystem starts (the launcher's,
-// the game's: SDL_HINT_GAMECONTROLLERCONFIG_FILE), and a saved mapping
-// applies at once to the pads already open.
+// SDL gets its lines whenever its gamepad subsystem starts (the launcher's,
+// the game's: SDL_HINT_GAMECONTROLLERCONFIG, after the database in
+// SDL_HINT_GAMECONTROLLERCONFIG_FILE), and a saved mapping applies at once to
+// the pads already open.
 #pragma once
 
 #include <filesystem>
@@ -13,7 +14,6 @@ namespace asura::input {
 
 // Where the mappings live; call before SDL's gamepad subsystem starts.
 void SetControllerMappingsFile(const std::filesystem::path& file);
-std::filesystem::path ControllerMappingsFile();
 
 // The saved mapping of a controller model (its SDL GUID string), or "".
 std::string SavedControllerMapping(const std::string& guid);

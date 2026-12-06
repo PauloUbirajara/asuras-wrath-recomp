@@ -91,6 +91,23 @@
     <string name="save_delete_text">ゲームは最初からになります。元に戻せません。</string>
     <string name="save_deleted">セーブデータを削除しました。</string>
     <string name="save_delete_failed">セーブデータを削除できませんでした。</string>
+    <string name="save_import_title">セーブデータが見つかりませんか？</string>
+    <string name="save_import_hint">別の端末、旧バージョンのフォルダ、Xenia からセーブデータを追加できます。セーブのあるフォルダ（SAVEDATA.DAT より上のどのフォルダでも）を選んでください。リストに加わって使用中になり、ほかのセーブも残るので切り替えて戻せます。</string>
+    <string name="save_import">セーブデータを追加…</string>
+    <string name="save_elsewhere">他の場所</string>
+    <string name="save_use">このセーブを使う</string>
+    <string name="save_import_in_game">先にゲームを終了してください（取り込んだセーブが上書きされます）。</string>
+    <string name="save_imported">セーブデータを追加し、使用中にしました。</string>
+    <string name="save_import_none">このゲームのセーブデータがありません。</string>
+    <string name="save_import_same">そのセーブはすでにリストにあります。使用中にしました。</string>
+    <string name="save_import_failed">セーブデータを取り込めませんでした: %1$s</string>
+    <string name="save_delete_slot_text">リストから削除します。元に戻せません。</string>
+    <string name="save_add_to_list">リストに追加</string>
+    <string name="save_switched">セーブデータを切り替えました。</string>
+    <string name="save_from_device">この端末</string>
+    <string name="save_from">入手元</string>
+    <string name="save_waiting">セーブデータ</string>
+    <string name="save_in_use">使用中</string>
     <string name="logs_hint">ゲームは起動するたびにここへ .game.log を書き出します。ログをタップすると読んだり共有したりできます（不具合の報告用）。</string>
     <string name="logs_none">ログはまだありません。ゲームは起動するたびに作成します。</string>
     <string name="detailed_logs">詳細なログ</string>
@@ -98,10 +115,13 @@
     <string name="log_files">ログファイルを保存</string>
     <string name="log_files_hint">オフ: ディスクには何も書き込まないため、不具合の報告にログが付きません。次回の起動から適用されます。</string>
     <string name="log_share">共有</string>
+    <string name="log_part_end">%2$s のうち最後の %1$s。共有するとファイル全体が送られます。</string>
+    <string name="log_part_start">%2$s のうち最初の %1$s。共有するとファイル全体が送られます。</string>
     <string name="pad_connected">コントローラー: %1$s</string>
     <string name="pad_none">コントローラーが見つかりません。接続するとここで確認できます。</string>
     <string name="pad_none_short">コントローラーが見つかりません</string>
     <string name="pad_test_hint">ボタンは割り当て変更後の、ゲームから見た状態で光ります。影の円はスティックのデッドゾーンです。</string>
+    <string name="pad_hold_back">B（マル）を1秒長押しすると、コントローラーでメニューを操作できるようになります。</string>
     <string name="pad_up">上</string>
     <string name="pad_down">下</string>
     <string name="pad_left">左</string>
@@ -125,11 +145,13 @@
     <string name="texture_resolution_hint">低くするとゲームのテクスチャを小さいサイズで読み込みます。ぼやけますが、1段階ごとにメモリは4分の1になり、メモリ不足のスマートフォンで役立ちます。自動ではフルから始め、テクスチャがメモリに収まらない間は下げます。次にゲームを起動したときに反映されます。</string>
     <string name="aspect">ワイド画面の表示</string>
     <string name="aspect_screen">この画面は %1$s:1、ゲームは 16:9（1.78:1）です。</string>
-    <string name="aspect_fit">16:9 のまま表示（黒い余白あり）</string>
-    <string name="aspect_fill">画面に合わせて上下を切り取る</string>
+    <string name="aspect_fit">高さに合わせる: 画像全体を表示（左右に黒い余白）</string>
+    <string name="aspect_fill">幅に合わせる: 画面いっぱいに表示（上下を切り取る）</string>
+    <string name="aspect_fit_tall">幅に合わせる: 画像全体を表示（上下に黒い余白）</string>
+    <string name="aspect_fill_tall">高さに合わせる: 画面いっぱいに表示（左右を切り取る）</string>
     <string name="aspect_stretch">画面いっぱいに引き伸ばす（ゆがみあり）</string>
-    <string name="aspect_fit_short">16:9 のまま</string>
-    <string name="aspect_fill_short">切り取り</string>
+    <string name="aspect_fit_height">高さに合わせる</string>
+    <string name="aspect_fit_width">幅に合わせる</string>
     <string name="aspect_stretch_short">引き伸ばし</string>
     <string name="aspect_hint">16:9 でない画面（多くのスマートフォンは 19.5:9 や 20:9）で、ゲームの 16:9 の映像を残りの部分にどう合わせるかを選びます。</string>
     <string name="screen_padding">画面の余白</string>
@@ -147,6 +169,8 @@
     <string name="no_letterbox_hint">ゲーム中のイベントシーンが画面いっぱいに表示され、バーで隠れていた部分も見えます。プリレンダームービーのバーはそのままです。 次にゲームを起動したときに反映されます。</string>
     <string name="native_hud">低い描画スケールでもHUDを鮮明に</string>
     <string name="native_hud_hint">描画スケールが100%未満でもHUDをフル解像度で描きます。オフにすると読みにくくなりますが、少し速くなります。 次にゲームを起動したときに反映されます。</string>
+    <string name="msaa">輪郭を滑らかに (MSAA)</string>
+    <string name="msaa_hint">ゲーム本来のアンチエイリアスです。キャラクターや背景の輪郭に色のついた点が出る場合（Turnipなど一部のGPUドライバー）や、少し速くしたい場合はオフにしてください。 次にゲームを起動したときに反映されます。</string>
     <string name="native_video">ムービーを高速にデコードする</string>
     <string name="native_video_hint">ゲーム本来のデコーダーより速く、映像は同じです。ムービーがおかしい場合はオフにしてください。次にゲームを起動したときに反映されます。</string>
     <string name="about_text">Xbox 360 のゲームを Android でネイティブに動くよう再コンパイルしたものです。ゲーム本体はご自分のものが必要です。\n\nゲーム中は、戻るでゲーム内メニュー（操作設定、設定、終了）が開きます。</string>
@@ -184,7 +208,6 @@
     <plurals name="summary_logs">
         <item quantity="other">ログ %1$d 件</item>
     </plurals>
-    <string name="section_info">情報</string>
     <string name="page_achievements">実績</string>
     <string name="filter_all">すべて</string>
     <string name="filter_unlocked">解除済み</string>
@@ -209,12 +232,8 @@
     <string name="press_back_again">もう一度「戻る」を押すと終了します</string>
     <string name="open_folder">フォルダを開く</string>
     <string name="delete_all">すべて削除</string>
-    <string name="traces_hint">トレースは、1フレームの間にレンダラーが行ったことを、それぞれ別のファイルに記録します。画面の不具合を報告するときに使います。おかしく見える場面まで進めてから記録してください。新しい30件が残ります。</string>
-    <string name="trace_now">次のフレームを記録</string>
     <string name="trace">トレース</string>
     <string name="trace_on_resume">ゲームに戻ると記録されます。</string>
-    <string name="trace_in_game">ゲーム中に: 戻る › トレース。</string>
-    <string name="trace_resume_hint">ゲームに戻った直後のフレームが記録されます。</string>
     <string name="traces_none">トレースはまだありません。</string>
     <string name="trace_picture">フレームの画像も保存</string>
     <string name="trace_picture_hint">記録したフレームを .png としてトレースの隣に保存します。</string>
@@ -299,6 +318,8 @@
     <string name="gpu_driver_installed">%1$s をインストールしました。次にゲームを起動したときに使われます。</string>
     <string name="gpu_driver_install_failed">ドライバーをインストールできませんでした: %1$s</string>
     <string name="gpu_driver_hint">Snapdragon 端末(Adreno GPU)向け: Mesa Turnip などのカスタム Vulkan ドライバーを、ドライバーの .zip(ほかの Android エミュレーターと同じ形式)から使えます。速くなったり表示が直ったりしますが、ゲームが起動しないこともあります。その場合は端末標準のドライバーに戻してください。次にゲームを起動したときから適用されます。</string>
+    <string name="no_compression">画像を圧縮しない (実験的)</string>
+    <string name="no_compression_hint">カスタムドライバーで色のついたブロックや斑点が出る場合に: ゲームが複数の形式で読む画像を圧縮しないようドライバーに求めます。少し遅くなることがあります。次にゲームを起動したときから有効です。</string>
     <string name="section_touch">タッチ操作</string>
     <string name="touch_show">タッチ操作を表示</string>
     <string name="touch_auto">コントローラー未接続のとき表示</string>
@@ -306,7 +327,6 @@
     <string name="touch_off">オフ</string>
     <string name="touch_status_pad">コントローラーが接続されています。</string>
     <string name="touch_status_none">コントローラーは接続されていません。</string>
-    <string name="touch_size">大きさ</string>
     <string name="touch_opacity">不透明度</string>
     <string name="touch_hide_with_pad">コントローラー接続中は隠す</string>
     <string name="section_setup">コントローラー設定</string>
@@ -336,7 +356,7 @@
     <string name="remap_reset">割り当てを元に戻す</string>
     <string name="remap_listening">%1$s: 使うコントローラーのボタンを押してください(%2$d 秒)</string>
     <string name="section_touch_layout">タッチ操作の配置</string>
-    <string name="touch_layout_text">各タッチ操作の位置と大きさ: ゲームと同じ全画面で指で動かし、選んだものの大きさを変えられます。</string>
+    <string name="touch_layout_text">各タッチ操作の位置・大きさ・不透明度: ゲームと同じ全画面で指で動かし、選んだものの大きさと不透明度を変えられます。</string>
     <string name="touch_layout_edit">配置を編集</string>
     <string name="touch_layout_reset">元に戻す</string>
     <string name="touch_layout_done">完了</string>
@@ -414,7 +434,7 @@
     </string-array>
     <string name="page_report">問題を報告</string>
     <string name="section_report">報告</string>
-    <string name="report_hint">バグ報告に必要なものを共有用の .zip にまとめます。何をしたか、何が起きたかと一緒に、プロジェクトのページの報告に添付してください。</string>
+    <string name="summary_report">おかしな画面をトレースし、.zip を作って共有</string>
     <string name="report_system">この端末</string>
     <string name="report_system_hint">バージョン、システム、グラフィック</string>
     <string name="report_settings">設定</string>
@@ -433,7 +453,6 @@
     <string name="report_writing">報告を書き込んでいます…</string>
     <string name="report_done">%1$s（%2$s）</string>
     <string name="report_failed">報告を書き込めませんでした: %1$s</string>
-    <string name="report_frame_trace">フレーム記録</string>
 
     <!-- Game data › DLC (Dlc, DlcInstallService). -->
     <string name="section_dlc">DLC</string>

@@ -16,8 +16,9 @@ import com.google.android.material.slider.Slider
 /**
  * Controls › Touch controls › Edit layout: the touch controls full screen,
  * as over the game (landscape, the screen padding too). Drag one to move it;
- * the picked one's size is the slider. Saved to launcher.cfg's touch_layout
- * when leaving (Done or Back); Reset puts them all back.
+ * the sliders set the picked one's size and opacity. Saved to launcher.cfg
+ * (touch_layout) when leaving (Done or Back); Reset puts the picked one back
+ * (Controls › Touch controls › Reset layout, all of them).
  */
 class TouchLayoutActivity : AppCompatActivity() {
 
@@ -69,13 +70,33 @@ class TouchLayoutActivity : AppCompatActivity() {
             }
         }
         bar.addView(slider, LinearLayout.LayoutParams((220 * dp).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT))
+        val opacityLabel = TextView(this).apply {
+            setTextAppearance(R.style.Text_Paper_Body)
+            gravity = Gravity.CENTER
+        }
+        bar.addView(opacityLabel)
+        val opacity = Slider(this).apply {
+            valueFrom = TouchControlsView.MIN_OPACITY.toFloat()
+            valueTo = 100f
+            stepSize = 5f
+            value = TouchControlsView.DEFAULT_OPACITY.toFloat()
+            isEnabled = false
+            labelBehavior = com.google.android.material.slider.LabelFormatter.LABEL_GONE
+            addOnChangeListener { _, v, fromUser ->
+                if (fromUser) controls.setSelectedOpacity(v.toInt())
+                opacityLabel.text = getString(R.string.touch_layout_size, getString(R.string.touch_opacity), v.toInt())
+            }
+        }
+        bar.addView(opacity, LinearLayout.LayoutParams((220 * dp).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT))
+        opacityLabel.text = getString(R.string.touch_layout_size, getString(R.string.touch_opacity), opacity.value.toInt())
         val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         fun button(text: Int, onClick: () -> Unit) = MaterialButton(this, null,
             com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
             setText(text)
             setOnClickListener { onClick() }
         }
-        buttons.addView(button(R.string.touch_layout_reset) { controls.resetLayout() })
+        val reset = button(R.string.touch_layout_reset) { controls.resetSelected() }.apply { isEnabled = false }
+        buttons.addView(reset)
         buttons.addView(button(R.string.touch_layout_done) { finish() },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 marginStart = (8 * dp).toInt()
@@ -89,6 +110,10 @@ class TouchLayoutActivity : AppCompatActivity() {
             slider.isEnabled = true
             slider.value = (Math.round(c.scale * 10) * 10).toFloat().coerceIn(slider.valueFrom, slider.valueTo)
             picked.text = getString(R.string.touch_layout_size, name(c), slider.value.toInt())
+            opacity.isEnabled = true
+            reset.isEnabled = true
+            opacity.value = (c.opacity / 5 * 5).toFloat().coerceIn(opacity.valueFrom, opacity.valueTo)
+            opacityLabel.text = getString(R.string.touch_layout_size, getString(R.string.touch_opacity), opacity.value.toInt())
         }
         setContentView(root)
         controls.reload(config)
@@ -111,6 +136,9 @@ class TouchLayoutActivity : AppCompatActivity() {
         val layout = controls.layoutText()
         config = LauncherConfig.load(AppFolders(this).config)
         if (layout.isEmpty()) config.remove("touch_layout") else config["touch_layout"] = layout
+        // The older one-for-all size and opacity are in each control's now.
+        config.remove("touch_size")
+        config.remove("touch_opacity")
         config.save()
     }
 }

@@ -97,6 +97,23 @@
     <string name="save_delete_text">Игра начнётся с самого начала. Это нельзя отменить.</string>
     <string name="save_deleted">Сохранение удалено.</string>
     <string name="save_delete_failed">Не удалось удалить сохранение.</string>
+    <string name="save_import_title">Пропало сохранение?</string>
+    <string name="save_import_hint">Добавьте его с другого устройства, из папки старой версии или из Xenia: выберите папку с ним (любую папку выше SAVEDATA.DAT). Оно попадёт в список как текущее; остальные останутся, чтобы к ним вернуться.</string>
+    <string name="save_import">Добавить сохранение…</string>
+    <string name="save_elsewhere">Найдено в другом месте</string>
+    <string name="save_use">Использовать это сохранение</string>
+    <string name="save_import_in_game">Сначала закройте игру: она перезапишет импортированное сохранение.</string>
+    <string name="save_imported">Сохранение добавлено и теперь используется.</string>
+    <string name="save_import_none">Там нет сохранения этой игры.</string>
+    <string name="save_import_same">Это сохранение уже в списке и теперь используется.</string>
+    <string name="save_import_failed">Не удалось импортировать сохранение: %1$s</string>
+    <string name="save_delete_slot_text">Оно исчезнет из списка. Это нельзя отменить.</string>
+    <string name="save_add_to_list">Добавить в список</string>
+    <string name="save_switched">Сохранение переключено.</string>
+    <string name="save_from_device">Это устройство</string>
+    <string name="save_from">Откуда</string>
+    <string name="save_waiting">Сохранение</string>
+    <string name="save_in_use">Используется</string>
     <string name="logs_hint">При каждом запуске игра пишет сюда .game.log. Нажмите на лог, чтобы прочитать его или поделиться им (для сообщений об ошибках).</string>
     <string name="logs_none">Логов пока нет: игра пишет лог при каждом запуске.</string>
     <string name="detailed_logs">Подробные логи</string>
@@ -104,10 +121,13 @@
     <string name="log_files">Записывать логи в файлы</string>
     <string name="log_files_hint">Выкл.: на диск ничего не пишется, поэтому в сообщениях об ошибках не будет лога. Действует со следующего запуска.</string>
     <string name="log_share">Поделиться</string>
+    <string name="log_part_end">Последние %1$s из %2$s. «Поделиться» отправляет весь файл.</string>
+    <string name="log_part_start">Первые %1$s из %2$s. «Поделиться» отправляет весь файл.</string>
     <string name="pad_connected">Контроллер: %1$s</string>
     <string name="pad_none">Контроллер не найден. Подключите его, чтобы проверить здесь.</string>
     <string name="pad_none_short">Контроллер не найден</string>
     <string name="pad_test_hint">Кнопки подсвечиваются так, как их видит игра, с учётом переназначения; затенённые круги — мёртвые зоны стиков.</string>
+    <string name="pad_hold_back">Удерживайте B (Круг) секунду, чтобы снова управлять меню с контроллера.</string>
     <string name="pad_up">Вверх</string>
     <string name="pad_down">Вниз</string>
     <string name="pad_left">Влево</string>
@@ -131,11 +151,13 @@
     <string name="texture_resolution_hint">Ниже — текстуры игры загружаются в меньшем размере: размытее, но каждый шаг вчетверо уменьшает память — это помогает телефонам, которым её не хватает. Автоматически начинает с полного размера и снижает его, пока текстуры не помещаются в память. Применяется при следующем запуске игры.</string>
     <string name="aspect">Широкие экраны</string>
     <string name="aspect_screen">Этот экран — %1$s:1; игра — 16:9 (1.78:1).</string>
-    <string name="aspect_fit">Вписать: 16:9 с чёрными полосами</string>
-    <string name="aspect_fill">Заполнить: обрезать сверху и снизу</string>
+    <string name="aspect_fit">По высоте: вся картинка, с чёрными полосами по бокам</string>
+    <string name="aspect_fill">По ширине: заполняет экран, обрезая сверху и снизу</string>
+    <string name="aspect_fit_tall">По ширине: вся картинка, с чёрными полосами сверху и снизу</string>
+    <string name="aspect_fill_tall">По высоте: заполняет экран, обрезая по бокам</string>
     <string name="aspect_stretch">Растянуть: на весь экран, с искажением</string>
-    <string name="aspect_fit_short">Вписать</string>
-    <string name="aspect_fill_short">Заполнить</string>
+    <string name="aspect_fit_height">По высоте</string>
+    <string name="aspect_fit_width">По ширине</string>
     <string name="aspect_stretch_short">Растянуть</string>
     <string name="aspect_hint">На экранах не 16:9, как у большинства телефонов (19.5:9, 20:9), — как картинка игры 16:9 заполняет остальное.</string>
     <string name="screen_padding">Отступ от краёв</string>
@@ -153,6 +175,8 @@
     <string name="no_letterbox_hint">Ролики на движке игры заполняют весь экран и показывают то, что закрывали полосы. У заранее записанных видео полосы остаются. Вступит в силу при следующем запуске игры.</string>
     <string name="native_hud">Чёткий HUD при низком масштабе рендеринга</string>
     <string name="native_hud_hint">HUD рисуется в полном разрешении, когда масштаб рендеринга ниже 100%. Выключено: читать труднее, но немного быстрее. Вступит в силу при следующем запуске игры.</string>
+    <string name="msaa">Сглаживание краёв (MSAA)</string>
+    <string name="msaa_hint">Сглаживание самой игры. Выключите, если на контурах персонажей и окружения видны цветные точки (некоторые драйверы GPU, например сборки Turnip), или ради небольшого прироста скорости. Вступит в силу при следующем запуске игры.</string>
     <string name="native_video">Декодировать видео нативно</string>
     <string name="native_video_hint">Быстрее встроенного декодера игры, картинка та же. Выключите, если видео выглядят неправильно. Вступает в силу при следующем запуске игры.</string>
     <string name="about_text">Игра для Xbox 360, перекомпилированная для нативной работы на Android. Нужна ваша собственная копия игры.\n\nВ игре кнопка «Назад» открывает игровое меню (управление, настройки, выход).</string>
@@ -187,7 +211,6 @@
     <string name="access_text">Игра читает свои файлы прямо из выбранной вами папки. Для этого Android просит разрешить «Доступ ко всем файлам».</string>
     <string name="folder_unsupported">Это расположение нельзя использовать. Выберите папку во внутренней памяти или на SD-карте.</string>
     <string name="files_not_writable">Игра не может записывать в эту папку.</string>
-    <string name="section_info">Сведения</string>
     <string name="page_achievements">Достижения</string>
     <string name="filter_all">Все</string>
     <string name="filter_unlocked">Получено</string>
@@ -212,12 +235,8 @@
     <string name="press_back_again">Нажмите «Назад» ещё раз, чтобы выйти</string>
     <string name="open_folder">Открыть папку</string>
     <string name="delete_all">Удалить всё</string>
-    <string name="traces_hint">Запись кадра сохраняет в отдельный файл то, что рендерер делает за один кадр, — для сообщений об ошибках изображения. Дойдите до момента, который выглядит неправильно, и запишите его. Хранятся 30 последних.</string>
-    <string name="trace_now">Записать следующий кадр</string>
     <string name="trace">Записать</string>
     <string name="trace_on_resume">Игра запишет его, когда вы вернётесь в неё.</string>
-    <string name="trace_in_game">В игре: Назад › Записать.</string>
-    <string name="trace_resume_hint">Записывается кадр сразу после возвращения в игру.</string>
     <string name="traces_none">Записей пока нет.</string>
     <string name="trace_picture">Сохранять картинку кадра</string>
     <string name="trace_picture_hint">Записанный кадр в виде .png рядом с его записью.</string>
@@ -308,6 +327,8 @@
     <string name="gpu_driver_installed">Установлен %1$s: будет использован при следующем запуске игры.</string>
     <string name="gpu_driver_install_failed">Не удалось установить драйвер: %1$s</string>
     <string name="gpu_driver_hint">Для телефонов на Snapdragon (GPU Adreno): сторонний драйвер Vulkan, например Mesa Turnip, из .zip драйвера (такие используют другие эмуляторы для Android). Он может работать быстрее или исправить картинку, а может и не дать игре запуститься: тогда снова выберите собственный драйвер телефона. Действует со следующего запуска игры.</string>
+    <string name="no_compression">Без сжатия изображений (экспериментально)</string>
+    <string name="no_compression_hint">Для сторонних драйверов, у которых появляются цветные блоки или пятна: просит драйвер не сжимать изображения, которые игра читает в нескольких форматах. Может работать немного медленнее. Действует со следующего запуска игры.</string>
     <string name="section_touch">Сенсорное управление</string>
     <string name="touch_show">Показывать сенсорное управление</string>
     <string name="touch_auto">Показывается, когда контроллер не подключён</string>
@@ -315,7 +336,6 @@
     <string name="touch_off">Выкл.</string>
     <string name="touch_status_pad">Контроллер подключён.</string>
     <string name="touch_status_none">Контроллер не подключён.</string>
-    <string name="touch_size">Размер</string>
     <string name="touch_opacity">Непрозрачность</string>
     <string name="touch_hide_with_pad">Скрывать, пока подключён контроллер</string>
     <string name="section_setup">Настройка контроллера</string>
@@ -347,7 +367,7 @@
     <string name="remap_reset">Сбросить переназначение</string>
     <string name="remap_listening">%1$s: нажмите нужную кнопку контроллера (%2$d с)</string>
     <string name="section_touch_layout">Раскладка сенсорного управления</string>
-    <string name="touch_layout_text">Где находится каждый сенсорный элемент и какого он размера: перемещайте их пальцем на полноэкранной картинке, как в игре, и меняйте размер выбранного.</string>
+    <string name="touch_layout_text">Где находится каждый сенсорный элемент, какого он размера и насколько прозрачен: перемещайте их пальцем на полноэкранной картинке, как в игре, и настраивайте размер и непрозрачность выбранного.</string>
     <string name="touch_layout_edit">Изменить раскладку</string>
     <string name="touch_layout_reset">Сбросить</string>
     <string name="touch_layout_done">Готово</string>
@@ -426,7 +446,7 @@
     </string-array>
     <string name="page_report">Сообщить о проблеме</string>
     <string name="section_report">Отчёт</string>
-    <string name="report_hint">Собирает всё нужное для сообщения об ошибке в один .zip, которым можно поделиться: приложите его к сообщению на странице проекта, описав, что вы делали и что пошло не так.</string>
+    <string name="summary_report">Сделайте трассировку неверной картинки, создайте .zip и поделитесь им</string>
     <string name="report_system">Это устройство</string>
     <string name="report_system_hint">Версия, система, графика</string>
     <string name="report_settings">Настройки</string>
@@ -445,7 +465,6 @@
     <string name="report_writing">Запись отчёта…</string>
     <string name="report_done">%1$s (%2$s)</string>
     <string name="report_failed">Не удалось записать отчёт: %1$s</string>
-    <string name="report_frame_trace">Запись кадра</string>
     <string name="language_credit_ru">Фанатский перевод от void2012 (с версии для PS3).</string>
 
     <!-- Game data › DLC (Dlc, DlcInstallService). -->

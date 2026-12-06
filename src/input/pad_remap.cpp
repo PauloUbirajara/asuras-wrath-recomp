@@ -93,6 +93,23 @@ void ApplyTurbo(X_INPUT_GAMEPAD& pad, uint32_t mask) {
 }
 
 std::atomic<uint16_t> g_menu_buttons{0};
+std::atomic<bool> g_pads_to_menu{false};
+std::atomic<bool> g_wait_release{false};
+
+// SetPadsToMenu: the game sees no input while the menu has the pads, and
+// after it closes none of the buttons still held.
+void HideFromGame(X_INPUT_GAMEPAD& pad) {
+  if (g_pads_to_menu.load(std::memory_order_relaxed)) {
+    pad = X_INPUT_GAMEPAD{};
+  } else if (g_wait_release.load(std::memory_order_relaxed)) {
+    if (uint16_t(pad.buttons) == 0 && pad.left_trigger < 30 && pad.right_trigger < 30) {
+      g_wait_release = false;
+    } else {
+      pad.buttons = 0;
+      pad.left_trigger = pad.right_trigger = 0;
+    }
+  }
+}
 std::mutex g_menu_mutex;
 std::function<void()> g_menu_handler;
 
@@ -149,6 +166,7 @@ class RemappedPadDriver final : public InputDriver {
         std::lock_guard lock(watch_mutex_);
         menu_watch_[id].Filter(out_state->gamepad);
       }
+      HideFromGame(out_state->gamepad);
       const PadMap map = GetPadMap();
       if (map != IdentityPadMap()) RemapPad(out_state->gamepad, map);
       if (const uint32_t turbo = g_turbo.load(std::memory_order_relaxed)) {
@@ -268,6 +286,9 @@ void SetTouchPad(uint32_t controls, float lx, float ly, float rx, float ry) {
                        std::memory_order_relaxed);
 }
 void SetTouchControlsSuspended(bool suspended) { g_touch_suspended = suspended; }
+void SetPadsToMenu(bool menu) {
+  if (g_pads_to_menu.exchange(menu) && !menu) g_wait_release = true;
+}
 bool TouchControlsSuspended() { return g_touch_suspended; }
 
 PadMap IdentityPadMap() {
@@ -374,7 +395,11 @@ std::unique_ptr<rex::system::IInputSystem> CreateInputSystem(bool tool_mode) {
     if (mnk->Setup() == X_STATUS_SUCCESS) input->AddDriver(std::move(mnk));
   }
   input->AddDriver(std::make_unique<nop::NopInputDriver>(nullptr, tool_mode ? 0 : 1));
-  input->SetDeviceAssignment(std::make_unique<SlotAssignment>());
+  // Every device plays as player 1. The game is single-player and asks the
+  // pad that pressed Start to be signed in; only user 0 is (the SDK's one
+  // profile), so a pad in another slot (a second or virtual controller,
+  // Steam Input, DS4Windows, a pad that reconnected) got "not signed in".
+  input->SetDeviceAssignment(std::make_unique<SharedAssignment>());
   return input;
 }
 

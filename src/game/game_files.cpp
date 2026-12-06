@@ -7,7 +7,9 @@
 #include <sstream>
 #include <utility>
 
+#include <rex/filesystem.h>
 #include <rex/filesystem/devices/host_path_device.h>
+#include <rex/filesystem/devices/host_path_entry.h>
 #include <rex/filesystem/entry.h>
 #include <rex/filesystem/vfs.h>
 #include <rex/logging.h>
@@ -87,6 +89,40 @@ size_t ReplaceGameFiles(rex::Runtime* runtime, const char* device,
     std::error_code ec;
     const uintmax_t size = std::filesystem::file_size(host_folder / name, ec);
     if (!ec) ReplacedSizes()[Lower(game_folder + "\\" + name)] = size;
+  }
+  return replaced;
+}
+
+size_t ReplaceFilesInFolder(rex::Runtime* runtime, const std::string& vfs_folder,
+                            const std::filesystem::path& host_folder) {
+  namespace fs = std::filesystem;
+  auto* vfs = runtime ? runtime->file_system() : nullptr;
+  if (!vfs) return 0;
+  Entry* folder = vfs->ResolvePath(vfs_folder);
+  if (!folder) {
+    REXLOG_WARN("Replace files: no {}", vfs_folder);
+    return 0;
+  }
+  // Only host folders: a HostPathEntry opens its file through its device.
+  if (!dynamic_cast<rex::filesystem::HostPathDevice*>(folder->device())) {
+    REXLOG_WARN("Replace files: {} isn't a host folder", vfs_folder);
+    return 0;
+  }
+  size_t replaced = 0;
+  std::error_code ec;
+  for (const auto& file : fs::directory_iterator(host_folder, ec)) {
+    if (!file.is_regular_file(ec)) continue;
+    const std::string name = rex::path_to_utf8(file.path().filename());
+    std::unique_ptr<Entry>* original = FindChild(folder, name);
+    if (!original) {
+      REXLOG_WARN("Replace files: {} missing in {}", name, vfs_folder);
+      continue;
+    }
+    rex::filesystem::FileInfo info;
+    if (!rex::filesystem::GetInfo(file.path(), &info)) continue;
+    info.name = rex::to_path((*original)->name());  // the game's spelling
+    original->reset(rex::filesystem::HostPathEntry::Create(folder->device(), folder, file.path(), info));
+    ++replaced;
   }
   return replaced;
 }

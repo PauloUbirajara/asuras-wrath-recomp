@@ -28,11 +28,13 @@ import kotlin.math.min
  * launcher.cfg (Controls › Touch controls):
  *   touch_show            1: shown over the game (default)
  *   touch_hide_with_pad   1: hidden while a controller is connected (default)
- *   touch_size            percent, all of them (100: buttons 64 dp, sticks 132 dp across)
- *   touch_opacity         percent
- *   touch_layout          moved or resized ones (Touch layout, TouchLayoutActivity):
- *                         id:x:y:size;... (x, y the centre as a fraction of the
- *                         screen, size percent)
+ *   touch_layout          moved, resized or see-through ones (TouchLayoutActivity):
+ *                         id:x:y:size[:opacity];... (x, y the centre as a
+ *                         fraction of the screen, size percent, 100: buttons
+ *                         64 dp, sticks 132 dp; opacity percent, left out at 50)
+ *   touch_size            older launchers: one size and one opacity for all,
+ *   touch_opacity         percent; read into each control's, dropped when the
+ *                         layout is saved
  *
  * The view takes every touch while shown. In `editing` (TouchLayoutActivity)
  * the controls are dragged instead of pressed, and nothing reaches the game.
@@ -68,6 +70,7 @@ class TouchControlsView(context: Context, private val editing: Boolean = false) 
         private fun load(id: Int): Bitmap? =
             if (id != 0) BitmapFactory.decodeResource(context.resources, id) else null
         var fx = defaultX; var fy = defaultY; var scale = 1f
+        var opacity = DEFAULT_OPACITY   // percent
         val rect = RectF()          // where it's drawn (a stick: its ring's bounds)
         var pressed = false
         var x = 0f; var y = 0f      // a stick: -1..1, screen axes (y down)
@@ -116,13 +119,11 @@ class TouchControlsView(context: Context, private val editing: Boolean = false) 
 
     private var shown = true
     private var hideWithPad = true
-    private var size = 1f
-    private var opacity = 0.5f
     private var suspended = false
     /** Hide pressed: only it shows, until pressed again. */
     private var hiddenByUser = false
 
-    /** Editing: the control picked (moved by dragging, resized by the editor's slider). */
+    /** Editing: the control picked (moved by dragging, sized and faded by the editor's sliders). */
     var selected: Control? = null
         private set
     var onSelect: ((Control) -> Unit)? = null
@@ -156,40 +157,52 @@ class TouchControlsView(context: Context, private val editing: Boolean = false) 
     fun reload(config: LauncherConfig) {
         shown = config.bool("touch_show", true)
         hideWithPad = config.bool("touch_hide_with_pad", true)
-        size = config.int("touch_size", 100).coerceIn(50, 200) / 100f
-        opacity = config.int("touch_opacity", 50).coerceIn(10, 100) / 100f
         val ps = config["button_prompts"] == "ps3"
         for (c in controls) c.usePlayStation(ps)
-        readLayout(config["touch_layout"].orEmpty())
+        readLayout(config["touch_layout"].orEmpty(), config.int("touch_size", 100).coerceIn(50, 200) / 100f,
+            config.int("touch_opacity", DEFAULT_OPACITY).coerceIn(MIN_OPACITY, 100))
         layoutControls(width, height)
         updateVisibility()
         invalidate()
     }
 
-    private fun readLayout(text: String) {
-        for (c in controls) { c.fx = c.defaultX; c.fy = c.defaultY; c.scale = 1f }
+    /**
+     * touch_layout, with the older one-for-all touch_size and touch_opacity
+     * folded into each control's (an entry's own opacity wins).
+     */
+    private fun readLayout(text: String, allSize: Float = 1f, allOpacity: Int = DEFAULT_OPACITY) {
+        for (c in controls) { c.fx = c.defaultX; c.fy = c.defaultY; c.scale = 1f; c.opacity = allOpacity }
         for (entry in text.split(';')) {
             val parts = entry.split(':')
-            if (parts.size != 4) continue
+            if (parts.size != 4 && parts.size != 5) continue
             val c = controls.firstOrNull { it.id == parts[0].trim() } ?: continue
             c.fx = parts[1].toFloatOrNull()?.coerceIn(0f, 1f) ?: continue
             c.fy = parts[2].toFloatOrNull()?.coerceIn(0f, 1f) ?: continue
             c.scale = (parts[3].toIntOrNull() ?: 100).coerceIn(MIN_SCALE, MAX_SCALE) / 100f
+            if (parts.size == 5) c.opacity = (parts[4].toIntOrNull() ?: allOpacity).coerceIn(MIN_OPACITY, 100)
+        }
+        if (allSize != 1f) {
+            for (c in controls) {
+                c.scale = (Math.round(c.scale * allSize * 100).coerceIn(MIN_SCALE, MAX_SCALE)) / 100f
+            }
         }
     }
 
     /** touch_layout for the controls not at their defaults ("" when none is). */
     fun layoutText(): String = controls.filter { c ->
-        c.fx != c.defaultX || c.fy != c.defaultY || c.scale != 1f
+        c.fx != c.defaultX || c.fy != c.defaultY || c.scale != 1f || c.opacity != DEFAULT_OPACITY
     }.joinToString(";") { c ->
-        String.format(Locale.ROOT, "%s:%.4f:%.4f:%d", c.id, c.fx, c.fy, Math.round(c.scale * 100))
+        String.format(Locale.ROOT, "%s:%.4f:%.4f:%d", c.id, c.fx, c.fy, Math.round(c.scale * 100)) +
+            if (c.opacity != DEFAULT_OPACITY) ":${c.opacity}" else ""
     }
 
-    fun resetLayout() {
-        readLayout("")
+    /** Editing: the picked control back to its default place, size and opacity. */
+    fun resetSelected() {
+        val c = selected ?: return
+        c.fx = c.defaultX; c.fy = c.defaultY; c.scale = 1f; c.opacity = DEFAULT_OPACITY
         layoutControls(width, height)
         invalidate()
-        selected?.let { onSelect?.invoke(it) }
+        onSelect?.invoke(c)
     }
 
     /** Editing: the picked control's size (percent of its default). */
@@ -197,6 +210,13 @@ class TouchControlsView(context: Context, private val editing: Boolean = false) 
         val c = selected ?: return
         c.scale = percent.coerceIn(MIN_SCALE, MAX_SCALE) / 100f
         layoutControls(width, height)
+        invalidate()
+    }
+
+    /** Editing: the picked control's opacity (percent), shown as over the game. */
+    fun setSelectedOpacity(percent: Int) {
+        val c = selected ?: return
+        c.opacity = percent.coerceIn(MIN_OPACITY, 100)
         invalidate()
     }
 
@@ -260,7 +280,7 @@ class TouchControlsView(context: Context, private val editing: Boolean = false) 
         // Sized in dp, but never so large that the default layout overlaps
         // or runs off a small screen (designed on 640x288 dp and up).
         val fit = min(1f, min(aw / (640 * resources.displayMetrics.density), ah / (288 * resources.displayMetrics.density)))
-        val dp = resources.displayMetrics.density * size * fit
+        val dp = resources.displayMetrics.density * fit
         for (c in controls) {
             val half = minOf(c.sizeDp * c.scale * dp / 2, aw / 2, ah / 2)
             // Kept on screen whatever the size.
@@ -273,15 +293,16 @@ class TouchControlsView(context: Context, private val editing: Boolean = false) 
     }
 
     override fun onDraw(canvas: Canvas) {
-        val alpha = if (editing) maxOf(opacity, 0.7f) else opacity
         if (!hiddenByUser || editing) {
             for (c in buttons) {
                 if (c === hide) continue
                 val bitmap = c.bitmap ?: continue
+                val alpha = c.opacity / 100f
                 art.alpha = (255 * alpha * if (c.pressed) 1.6f else 1f).toInt().coerceAtMost(255)
                 canvas.drawBitmap(bitmap, null, c.rect, art)
             }
             for (s in sticks) {
+                val alpha = s.opacity / 100f
                 ring.alpha = (255 * alpha * 0.7f).toInt()
                 canvas.drawCircle(s.rect.centerX(), s.rect.centerY(), s.radius, ring)
                 val kx = s.rect.centerX() + s.x * s.radius
@@ -295,7 +316,8 @@ class TouchControlsView(context: Context, private val editing: Boolean = false) 
                 }
             }
         }
-        drawHide(canvas, if (hiddenByUser && !editing) min(alpha, 0.35f) else alpha)
+        val hideAlpha = hide.opacity / 100f
+        drawHide(canvas, if (hiddenByUser && !editing) min(hideAlpha, 0.35f) else hideAlpha)
         // Editing: each button's press zone, faintly.
         if (editing) {
             zoneRing.strokeWidth = 1.5f * resources.displayMetrics.density
@@ -520,6 +542,10 @@ class TouchControlsView(context: Context, private val editing: Boolean = false) 
         private const val DEAD_ZONE = 0.12f
         const val MIN_SCALE = 50
         const val MAX_SCALE = 250
+        const val MIN_OPACITY = 10
+        const val DEFAULT_OPACITY = 50
+        /** The launcher.cfg keys the layout editor saves (its Reset clears them). */
+        val LAYOUT_KEYS = listOf("touch_layout", "touch_size", "touch_opacity")
 
         /** A controller (not the phone's own buttons) is connected. */
         fun controllerConnected(): Boolean = PadState.connectedPad() != null

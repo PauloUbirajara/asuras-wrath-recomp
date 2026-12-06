@@ -16,7 +16,15 @@
 
 #include "platform/platform.h"
 
-#if !defined(_WIN32)
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#else
 #include <dlfcn.h>
 #include <pthread.h>
 #endif
@@ -49,6 +57,23 @@ std::string Where(uint64_t pc) {
                           pc - reinterpret_cast<uint64_t>(info.dli_saddr));
     }
     return text;
+  }
+#else
+  // "amdvlk64.dll+0x1234": which DLL faulted (a driver's, the game's, Windows').
+  HMODULE module = nullptr;
+  if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                             GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                         reinterpret_cast<LPCWSTR>(pc), &module) &&
+      module) {
+    char path[MAX_PATH] = {};
+    const DWORD length = GetModuleFileNameA(module, path, MAX_PATH);
+    std::string name(path, length);
+    if (const auto slash = name.find_last_of("\\/"); slash != std::string::npos) {
+      name = name.substr(slash + 1);
+    }
+    if (!name.empty()) {
+      return fmt::format("{}+0x{:X}", name, pc - reinterpret_cast<uint64_t>(module));
+    }
   }
 #endif
   return fmt::format("0x{:X}", pc);

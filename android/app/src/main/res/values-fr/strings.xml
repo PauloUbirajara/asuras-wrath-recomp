@@ -91,6 +91,23 @@
     <string name="save_delete_text">Le jeu repart du début. C\'est irréversible.</string>
     <string name="save_deleted">Sauvegarde supprimée.</string>
     <string name="save_delete_failed">Impossible de supprimer la sauvegarde.</string>
+    <string name="save_import_title">Sauvegarde introuvable ?</string>
+    <string name="save_import_hint">Ajoutez-en une d\'un autre appareil, du dossier d\'une ancienne version ou de Xenia : choisissez le dossier qui la contient (n\'importe quel dossier au-dessus de SAVEDATA.DAT). Elle rejoint la liste comme sauvegarde utilisée ; les autres restent pour y revenir.</string>
+    <string name="save_import">Ajouter une sauvegarde…</string>
+    <string name="save_elsewhere">Trouvée ailleurs</string>
+    <string name="save_use">Utiliser cette sauvegarde</string>
+    <string name="save_import_in_game">Fermez d\'abord le jeu : il écraserait la sauvegarde importée.</string>
+    <string name="save_imported">Sauvegarde ajoutée : c\'est maintenant celle utilisée.</string>
+    <string name="save_import_none">Aucune sauvegarde de ce jeu ici.</string>
+    <string name="save_import_same">Cette sauvegarde est déjà dans la liste : c\'est maintenant celle utilisée.</string>
+    <string name="save_import_failed">Impossible d\'importer la sauvegarde : %1$s</string>
+    <string name="save_delete_slot_text">Elle quitte la liste. C\'est définitif.</string>
+    <string name="save_add_to_list">Ajouter à la liste</string>
+    <string name="save_switched">Sauvegarde changée.</string>
+    <string name="save_from_device">Cet appareil</string>
+    <string name="save_from">Provenance</string>
+    <string name="save_waiting">Sauvegarde</string>
+    <string name="save_in_use">Utilisée</string>
     <string name="logs_hint">À chaque lancement, le jeu écrit ici un .game.log. Touchez un journal pour le lire ou le partager (pour signaler un bug).</string>
     <string name="logs_none">Pas encore de journal : le jeu en écrit un à chaque lancement.</string>
     <string name="detailed_logs">Journaux détaillés</string>
@@ -98,10 +115,13 @@
     <string name="log_files">Écrire les journaux</string>
     <string name="log_files_hint">Désactivé : rien n\'est écrit sur le stockage, les rapports de bug n\'auront donc pas de journal. S\'applique au prochain démarrage.</string>
     <string name="log_share">Partager</string>
+    <string name="log_part_end">Les derniers %1$s sur %2$s. Partager envoie le fichier entier.</string>
+    <string name="log_part_start">Les premiers %1$s sur %2$s. Partager envoie le fichier entier.</string>
     <string name="pad_connected">Manette : %1$s</string>
     <string name="pad_none">Aucune manette trouvée. Branchez-en une pour la tester ici.</string>
     <string name="pad_none_short">Aucune manette trouvée</string>
     <string name="pad_test_hint">Les boutons s\'allument comme le jeu les voit, après la réaffectation ; les cercles ombrés sont les zones mortes des sticks.</string>
+    <string name="pad_hold_back">Maintenez B (Rond) une seconde pour utiliser à nouveau le menu à la manette.</string>
     <string name="pad_up">Haut</string>
     <string name="pad_down">Bas</string>
     <string name="pad_left">Gauche</string>
@@ -125,11 +145,13 @@
     <string name="texture_resolution_hint">Plus bas charge les textures du jeu en plus petit : plus floues, mais chaque cran divise la mémoire par quatre, ce qui aide les téléphones qui en manquent. Automatique commence en pleine taille et la baisse tant que les textures ne tiennent pas en mémoire. S\'applique au prochain lancement du jeu.</string>
     <string name="aspect">Écrans larges</string>
     <string name="aspect_screen">Cet écran est en %1$s:1 ; le jeu est en 16:9 (1,78:1).</string>
-    <string name="aspect_fit">Ajuster : 16:9 avec bandes noires</string>
-    <string name="aspect_fill">Remplir : rogner le haut et le bas</string>
+    <string name="aspect_fit">Ajuster en hauteur : l\'image entière, avec des bandes noires sur les côtés</string>
+    <string name="aspect_fill">Ajuster en largeur : remplit l\'écran, en rognant le haut et le bas</string>
+    <string name="aspect_fit_tall">Ajuster en largeur : l\'image entière, avec des bandes noires en haut et en bas</string>
+    <string name="aspect_fill_tall">Ajuster en hauteur : remplit l\'écran, en rognant les côtés</string>
     <string name="aspect_stretch">Étirer : tout l\'écran, déformé</string>
-    <string name="aspect_fit_short">Ajuster</string>
-    <string name="aspect_fill_short">Remplir</string>
+    <string name="aspect_fit_height">Ajuster en hauteur</string>
+    <string name="aspect_fit_width">Ajuster en largeur</string>
     <string name="aspect_stretch_short">Étirer</string>
     <string name="aspect_hint">Sur les écrans qui ne sont pas en 16:9, comme la plupart des téléphones (19,5:9, 20:9), comment l\'image 16:9 du jeu remplit le reste.</string>
     <string name="screen_padding">Marge de l’écran</string>
@@ -147,6 +169,8 @@
     <string name="no_letterbox_hint">Les cinématiques en temps réel remplissent tout l\'écran et montrent ce que les bandes cachaient. Les vidéos précalculées gardent les leurs. Prend effet au prochain lancement du jeu.</string>
     <string name="native_hud">HUD net en faible échelle de rendu</string>
     <string name="native_hud_hint">Affiche le HUD en pleine résolution quand l\'échelle de rendu est sous 100 %. Désactivé : moins lisible, un peu plus rapide. Prend effet au prochain lancement du jeu.</string>
+    <string name="msaa">Lisser les contours (MSAA)</string>
+    <string name="msaa_hint">L\'anticrénelage du jeu. Désactivez-le si les contours des personnages et du décor montrent des points colorés (certains pilotes GPU, comme les builds Turnip), ou pour gagner un peu de vitesse. Prend effet au prochain lancement du jeu.</string>
     <string name="native_video">Décoder les films en natif</string>
     <string name="native_video_hint">Plus rapide que le décodeur du jeu, avec la même image. Désactivez-le si les films s\'affichent mal. Prend effet au prochain lancement du jeu.</string>
     <string name="about_text">Le jeu Xbox 360, recompilé pour tourner nativement sur Android. Il vous faut votre propre copie du jeu.\n\nEn jeu, Retour ouvre le menu en jeu (commandes, paramètres, quitter).</string>
@@ -185,7 +209,6 @@
         <item quantity="one">%1$d journal</item>
         <item quantity="other">%1$d journaux</item>
     </plurals>
-    <string name="section_info">Infos</string>
     <string name="page_achievements">Succès</string>
     <string name="filter_all">Tous</string>
     <string name="filter_unlocked">Débloqués</string>
@@ -210,12 +233,8 @@
     <string name="press_back_again">Appuyez à nouveau sur Retour pour quitter</string>
     <string name="open_folder">Ouvrir le dossier</string>
     <string name="delete_all">Tout supprimer</string>
-    <string name="traces_hint">Une trace écrit dans un fichier à part ce que fait le moteur de rendu pendant une image, pour signaler un problème d\'affichage. Allez au moment qui s\'affiche mal, puis tracez-le. Les 30 plus récentes sont conservées.</string>
-    <string name="trace_now">Tracer l\'image suivante</string>
     <string name="trace">Tracer</string>
     <string name="trace_on_resume">Le jeu la trace quand vous reprenez.</string>
-    <string name="trace_in_game">En jeu : Retour › Tracer.</string>
-    <string name="trace_resume_hint">L\'image juste après la reprise est tracée.</string>
     <string name="traces_none">Aucune trace pour l\'instant.</string>
     <string name="trace_picture">Enregistrer une image de l\'image tracée</string>
     <string name="trace_picture_hint">L\'image tracée en .png à côté de sa trace.</string>
@@ -302,6 +321,8 @@
     <string name="gpu_driver_installed">%1$s installé : utilisé au prochain lancement du jeu.</string>
     <string name="gpu_driver_install_failed">Impossible d\'installer le pilote : %1$s</string>
     <string name="gpu_driver_hint">Pour les téléphones Snapdragon (GPU Adreno) : un pilote Vulkan personnalisé comme Mesa Turnip, depuis un .zip de pilote (comme ceux des autres émulateurs Android). Il peut être plus rapide ou corriger l\'image, ou le jeu peut ne pas démarrer avec : rechoisissez alors le pilote du téléphone. S\'applique au prochain lancement du jeu.</string>
+    <string name="no_compression">Pas de compression d\'image (expérimental)</string>
+    <string name="no_compression_hint">Pour les pilotes personnalisés qui affichent des blocs ou des taches de couleur : demande au pilote de ne pas compresser les images que le jeu lit dans plusieurs formats. Peut être un peu plus lent. S\'applique au prochain lancement du jeu.</string>
     <string name="section_touch">Commandes tactiles</string>
     <string name="touch_show">Afficher les commandes tactiles</string>
     <string name="touch_auto">Affichées sans manette connectée</string>
@@ -309,7 +330,6 @@
     <string name="touch_off">Désactivées</string>
     <string name="touch_status_pad">Une manette est connectée.</string>
     <string name="touch_status_none">Aucune manette connectée.</string>
-    <string name="touch_size">Taille</string>
     <string name="touch_opacity">Opacité</string>
     <string name="touch_hide_with_pad">Les masquer quand une manette est connectée</string>
     <string name="section_setup">Configurer la manette</string>
@@ -339,7 +359,7 @@
     <string name="remap_reset">Rétablir les boutons</string>
     <string name="remap_listening">%1$s : appuyez sur le bouton de la manette à utiliser (%2$d s)</string>
     <string name="section_touch_layout">Disposition tactile</string>
-    <string name="touch_layout_text">La place et la taille de chaque commande tactile : déplacez-les du doigt sur un plein écran comme celui du jeu, et redimensionnez celle choisie.</string>
+    <string name="touch_layout_text">La place, la taille et l\'opacité de chaque commande tactile : déplacez-les du doigt sur un plein écran comme celui du jeu et réglez la taille et l\'opacité de celle choisie.</string>
     <string name="touch_layout_edit">Modifier la disposition</string>
     <string name="touch_layout_reset">Rétablir</string>
     <string name="touch_layout_done">Terminé</string>
@@ -417,7 +437,7 @@
     </string-array>
     <string name="page_report">Signaler un problème</string>
     <string name="section_report">Rapport</string>
-    <string name="report_hint">Rassemble ce dont un rapport de bug a besoin dans un .zip à partager : joignez-le à votre rapport sur la page du projet, avec ce que vous avez fait et ce qui n\'a pas marché.</string>
+    <string name="summary_report">Tracez l\'image fautive, créez le .zip, partagez-le</string>
     <string name="report_system">Cet appareil</string>
     <string name="report_system_hint">Version, système, graphismes</string>
     <string name="report_settings">Paramètres</string>
@@ -436,7 +456,6 @@
     <string name="report_writing">Écriture du rapport…</string>
     <string name="report_done">%1$s (%2$s)</string>
     <string name="report_failed">Impossible d\'écrire le rapport : %1$s</string>
-    <string name="report_frame_trace">Trace d\'image</string>
 
     <!-- Game data › DLC (Dlc, DlcInstallService). -->
     <string name="section_dlc">DLC</string>

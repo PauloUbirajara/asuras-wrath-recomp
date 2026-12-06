@@ -216,6 +216,7 @@ VkBlendOp BlendOp(xenos::BlendOp op) {
 }
 
 VkSampleCountFlagBits SampleCount(xenos::MsaaSamples msaa) {
+  if (!mantra::RenderTargetPool::Msaa()) return VK_SAMPLE_COUNT_1_BIT;  // MANTRA_MSAA=0
   switch (msaa) {
     case xenos::MsaaSamples::k2X: return VK_SAMPLE_COUNT_2_BIT;
     case xenos::MsaaSamples::k4X: return VK_SAMPLE_COUNT_4_BIT;
@@ -653,24 +654,6 @@ uint32_t NativeCommandProcessor::SurfaceScaleUnits() {
                                                                            : rscale;
 }
 
-bool NativeCommandProcessor::NativeResolves() {
-  static const bool on = [] {
-    const char* env = std::getenv("MANTRA_NATIVE_RESOLVES");
-    return env && *env == '1';
-  }();
-  return on;
-}
-
-// MANTRA_CLEARS_IN_PASS=0: deferred clears are applied in passes of their own
-// before a draw pass (the old way) instead of by it.
-bool NativeCommandProcessor::ClearsInPass() {
-  static const bool on = [] {
-    const char* env = std::getenv("MANTRA_CLEARS_IN_PASS");
-    return !env || *env != '0';
-  }();
-  return on;
-}
-
 bool NativeCommandProcessor::BeginDrawRendering(VkCommandBuffer cmd, uint32_t color_mask,
                                                 bool use_depth, mantra::PipelineKey& key,
                                                 VkRect2D& render_area) {
@@ -739,13 +722,8 @@ bool NativeCommandProcessor::BeginDrawRendering(VkCommandBuffer cmd, uint32_t co
   // depth buffer stays in the open pass, its color attachments kept with a
   // write mask of 0. Ending the pass for it costs a store and load of every
   // attachment on tiled GPUs (Mali), ~10 times per frame in gameplay.
-  // MANTRA_KEEP_PASS_FOR_DEPTH_ONLY=0 turns it off.
-  static const bool keep_for_depth_only = [] {
-    const char* env = std::getenv("MANTRA_KEEP_PASS_FOR_DEPTH_ONLY");
-    return !env || *env != '0';
-  }();
   bool borrow_colors = false;
-  if (same && keep_for_depth_only && !color_count && use_depth &&
+  if (same && !color_count && use_depth &&
       key_matches(rendering_.depth, depth_base, mantra::RtClass::kDepth) &&
       rendering_.depth->image.rscale == rendering_.rscale) {
     bool open_colors = false;
@@ -801,8 +779,8 @@ bool NativeCommandProcessor::BeginDrawRendering(VkCommandBuffer cmd, uint32_t co
     }
     EndRendering();
     // Their deferred clears stay pending: the pass below takes them as its
-    // load ops or clears them inside (MANTRA_CLEARS_IN_PASS=0: flushed here).
-    render_targets_.set_keep_clears(ClearsInPass());
+    // load ops or clears them inside.
+    render_targets_.set_keep_clears(true);
     lookup(true);
     render_targets_.set_keep_clears(false);
   }

@@ -80,6 +80,11 @@ struct GraphicsOptions {
                                             kQualityHigh};
   // [TextureStreaming] PoolSize in MB (the game's: 160), or 0 to leave it.
   uint16_t texture_pool_mb = 0;
+  // The sticks' axis bindings' DeadZone= in [Engine.PlayerInput] (the game's:
+  // 0.3 left, 0.2 right, which held back small pushes on top of the
+  // launcher's own deadzone), or below 0 to leave it. Set from launcher.cfg's
+  // deadzone_left / deadzone_right, not from Settings > Graphics.
+  float stick_deadzone[2] = {-1, -1};
   bool operator==(const GraphicsOptions&) const = default;
   // All as the game has them: nothing to patch.
   bool IsDefault() const { return *this == GraphicsOptions{}; }

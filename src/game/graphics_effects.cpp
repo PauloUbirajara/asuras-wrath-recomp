@@ -1,5 +1,8 @@
 #include "graphics_effects.h"
 
+#include <algorithm>
+#include <cctype>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -7,6 +10,7 @@
 #include <iterator>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <rex/logging.h>
@@ -74,6 +78,31 @@ std::string QualityValue(size_t setting, uint8_t level, std::string_view key,
   return {};
 }
 
+// A stick axis binding's value with its DeadZone= set to `deadzone`, or ""
+// when `value` binds no stick axis. The game binds the pad's axes both by
+// their names (XboxTypeS_LeftX) and through its Game_* aliases.
+std::string StickDeadZone(std::string_view value, const float (&deadzone)[2]) {
+  static constexpr std::pair<const char*, int> kAxes[] = {
+      {"Name=\"XboxTypeS_LeftX\"", 0},  {"Name=\"XboxTypeS_LeftY\"", 0},
+      {"Name=\"Game_Movement\"", 0},    {"Name=\"Game_Turn\"", 0},
+      {"Name=\"XboxTypeS_RightX\"", 1}, {"Name=\"XboxTypeS_RightY\"", 1},
+      {"Name=\"Game_LookX\"", 1},       {"Name=\"Game_LookY\"", 1},
+  };
+  int stick = -1;
+  for (const auto& [name, which] : kAxes) {
+    if (value.find(name) != std::string_view::npos) stick = which;
+  }
+  if (stick < 0 || deadzone[stick] < 0) return {};
+  const size_t at = value.find("DeadZone=");
+  if (at == std::string_view::npos) return {};
+  const size_t digits = at + 9;
+  size_t end = digits;
+  while (end < value.size() && (std::isdigit(uint8_t(value[end])) || value[end] == '.')) ++end;
+  char number[16];
+  std::snprintf(number, sizeof(number), "%.2f", double(std::min(deadzone[stick], 0.9f)));
+  return std::string(value.substr(0, digits)) + number + std::string(value.substr(end));
+}
+
 // Coalesced_<LANG>.bin, big-endian: i32 file count, then per file an FString
 // name, i32 section count, per section an FString name, i32 key count and
 // FString key/value pairs. FString: i32 length counting the terminating zero,
@@ -94,17 +123,20 @@ class Patcher {
         const std::string section = String();
         const bool settings = section == "SystemSettings";
         const bool streaming = section == "TextureStreaming";
+        const bool input = section == "Engine.PlayerInput";
         const int32_t keys = I32();
         for (int32_t k = 0; ok_ && k < keys; ++k) {
           const std::string key = String();
           const size_t value_at = pos_;
           const std::string value = String();
-          if (!ok_ || !(settings || streaming)) continue;
+          if (!ok_ || !(settings || streaming || input)) continue;
           const std::string replacement =
-              streaming ? (key == "PoolSize" && options_.texture_pool_mb
-                               ? std::to_string(options_.texture_pool_mb)
-                               : std::string())
-                        : Replacement(key, value);
+              input ? (key == "Bindings" ? StickDeadZone(value, options_.stick_deadzone)
+                                         : std::string())
+              : streaming ? (key == "PoolSize" && options_.texture_pool_mb
+                                 ? std::to_string(options_.texture_pool_mb)
+                                 : std::string())
+                          : Replacement(key, value);
           if (replacement.empty() || replacement == value) continue;
           // Replace the value just copied, in the same encoding (this
           // game's strings are UTF-16).
@@ -247,6 +279,12 @@ void ApplyGraphicsEffects(rex::Runtime* runtime, const GraphicsOptions& settings
   if (options.texture_pool_mb) {
     names += std::string(names.empty() ? "" : ", ") + "texture pool " +
              std::to_string(options.texture_pool_mb) + " MB";
+  }
+  if (options.stick_deadzone[0] >= 0 || options.stick_deadzone[1] >= 0) {
+    char text[64];
+    std::snprintf(text, sizeof(text), "stick dead zones %.2f / %.2f",
+                  double(options.stick_deadzone[0]), double(options.stick_deadzone[1]));
+    names += std::string(names.empty() ? "" : ", ") + text;
   }
   for (size_t e = 0; e < kGraphicsEffectCount; ++e) {
     if (options.effects_off & (1u << e)) {

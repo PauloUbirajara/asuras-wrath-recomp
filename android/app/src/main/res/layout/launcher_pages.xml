@@ -179,6 +179,27 @@
             android:orientation="vertical"
             android:showDividers="middle"
             android:divider="@drawable/section_gap" />
+        <!-- A save from elsewhere (LauncherActivity importSave). -->
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:orientation="vertical">
+            <TextView style="@style/Text.Paper.Heading"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/save_import_title" />
+            <TextView style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/save_import_hint" />
+            <Button android:id="@+id/save_import" style="@style/Widget.Paper.Button"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/save_import" />
+            <TextView android:id="@+id/save_import_in_game" style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/save_import_in_game"
+                android:visibility="gone" />
+            <LinearLayout android:id="@+id/saves_elsewhere"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical" />
+        </LinearLayout>
     </LinearLayout>
 
     <!-- Game data › Progress: the save's story (GameProgress), as the desktop's Saves › Progress. -->
@@ -191,27 +212,11 @@
     </LinearLayout>
 
     <!-- Report an issue › Report: one .zip with what a bug report needs
-         (each part can be left out), shared from here; the trace button first. -->
+         (each part can be left out), shared from here. A trace is taken in game:
+         Back › Trace. -->
     <LinearLayout
         android:id="@+id/section_report"
         style="@style/Section">
-        <TextView style="@style/Text.Paper.Hint"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="@string/report_hint" />
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:orientation="vertical">
-            <TextView style="@style/Text.Paper.Heading"
-                android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="@string/report_frame_trace" />
-            <TextView style="@style/Text.Paper.Hint"
-                android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:text="@string/traces_hint" />
-            <Button android:id="@+id/trace_now" style="@style/Widget.Paper.Button"
-                android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="@string/trace_now" />
-            <TextView android:id="@+id/trace_status" style="@style/Text.Paper.Hint"
-                android:layout_width="match_parent" android:layout_height="wrap_content" />
-        </LinearLayout>
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="vertical">
             <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/report_system"
@@ -379,6 +384,10 @@
             <TextView style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_marginTop="12dp" android:text="@string/pad_test_hint" />
+            <!-- The test takes every button: B held leaves it (dispatchKeyEvent). -->
+            <TextView style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="8dp" android:text="@string/pad_hold_back" />
         </LinearLayout>
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="vertical">
@@ -437,15 +446,19 @@
             <TextView android:id="@+id/setup_pad" style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_marginTop="8dp" />
+            <TextView style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="8dp" android:text="@string/pad_hold_back" />
+            <!-- Start / Forget one above the other (long labels wrap side by side). -->
+            <Button android:id="@+id/setup_start" style="@style/Widget.Paper.Button"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="@string/setup_start" />
+            <Button android:id="@+id/setup_forget" style="@style/Widget.Paper.Toggle"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/setup_forget" />
             <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:orientation="horizontal" android:layout_marginTop="8dp">
-                <Button android:id="@+id/setup_start" style="@style/Widget.Paper.Button"
-                    android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="@string/setup_start" />
-                <Button android:id="@+id/setup_forget" style="@style/Widget.Paper.Toggle"
-                    android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
-                    android:text="@string/setup_forget" />
+                android:orientation="horizontal">
                 <Button android:id="@+id/setup_skip" style="@style/Widget.Paper.Button"
                     android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:text="@string/setup_skip" />
@@ -465,34 +478,8 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Controls › Touch layout: where each touch control sits and its size
-         (TouchLayoutActivity, launcher.cfg touch_layout). -->
-    <LinearLayout
-        android:id="@+id/section_touch_layout"
-        style="@style/Section">
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:orientation="vertical">
-            <TextView style="@style/Text.Paper.Body"
-                android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:text="@string/touch_layout_text" />
-            <TextView android:id="@+id/touch_layout_state" style="@style/Text.Paper.Hint"
-                android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:layout_marginTop="8dp" />
-            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:orientation="horizontal" android:layout_marginTop="8dp">
-                <Button android:id="@+id/touch_layout_edit" style="@style/Widget.Paper.Button"
-                    android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="@string/touch_layout_edit" />
-                <Button android:id="@+id/touch_layout_default" style="@style/Widget.Paper.Toggle"
-                    android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
-                    android:text="@string/touch_layout_reset" />
-            </LinearLayout>
-        </LinearLayout>
-    </LinearLayout>
-
     <!-- Controls › Touch controls (Android): the on-screen pad over the game
-         (TouchControlsView.kt). -->
+         (TouchControlsView.kt) and its layout. -->
     <LinearLayout
         android:id="@+id/section_touch"
         style="@style/Section">
@@ -508,26 +495,24 @@
         <LinearLayout android:id="@+id/touch_options"
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="vertical">
+            <!-- The layout (TouchLayoutActivity, launcher.cfg touch_layout): where each
+                 control sits, its size, and the opacity. -->
             <TextView style="@style/Text.Paper.Heading"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="@string/touch_size" />
-            <TextView android:id="@+id/touch_size_value" style="@style/Text.Paper.Hint"
-                android:layout_width="wrap_content" android:layout_height="wrap_content" />
-            <com.google.android.material.slider.Slider
-                android:id="@+id/touch_size"
+                android:text="@string/section_touch_layout" />
+            <TextView style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:valueFrom="50" android:valueTo="200" android:stepSize="10"
-                app:labelBehavior="gone" app:tickVisible="false" />
-            <TextView style="@style/Text.Paper.Heading"
+                android:text="@string/touch_layout_text" />
+            <TextView android:id="@+id/touch_layout_state" style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="4dp" />
+            <Button android:id="@+id/touch_layout_edit" style="@style/Widget.Paper.Button"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="@string/touch_opacity" />
-            <TextView android:id="@+id/touch_opacity_value" style="@style/Text.Paper.Hint"
-                android:layout_width="wrap_content" android:layout_height="wrap_content" />
-            <com.google.android.material.slider.Slider
-                android:id="@+id/touch_opacity"
-                android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:valueFrom="10" android:valueTo="100" android:stepSize="5"
-                app:labelBehavior="gone" app:tickVisible="false" />
+                android:layout_marginTop="4dp"
+                android:text="@string/touch_layout_edit" />
+            <Button android:id="@+id/touch_layout_default" style="@style/Widget.Paper.Toggle"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/touch_layout_reset" />
             <TextView style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:text="@string/touch_hint" />
@@ -776,7 +761,7 @@
                     android:gravity="center_vertical" android:orientation="horizontal">
                     <RadioButton android:id="@+id/aspect_fit" style="@style/Widget.Paper.Radio"
                         android:layout_width="0dp" android:layout_weight="1"
-                        android:text="@string/aspect_fit_short" />
+                        android:text="@string/aspect_fit_height" />
                     <ImageView android:id="@+id/aspect_fit_info"
                         android:layout_width="44dp" android:layout_height="44dp" android:padding="10dp"
                         android:src="@drawable/ic_info"
@@ -787,7 +772,7 @@
                     android:gravity="center_vertical" android:orientation="horizontal">
                     <RadioButton android:id="@+id/aspect_fill" style="@style/Widget.Paper.Radio"
                         android:layout_width="0dp" android:layout_weight="1"
-                        android:text="@string/aspect_fill_short" />
+                        android:text="@string/aspect_fit_width" />
                     <ImageView android:id="@+id/aspect_fill_info"
                         android:layout_width="44dp" android:layout_height="44dp" android:padding="10dp"
                         android:src="@drawable/ic_info"
@@ -975,16 +960,13 @@
             android:orientation="vertical">
             <TextView android:id="@+id/gpu_driver_value" style="@style/Text.Paper.Heading"
                 android:layout_width="wrap_content" android:layout_height="wrap_content" />
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:layout_marginTop="4dp" android:orientation="horizontal">
-                <Button android:id="@+id/gpu_driver_choose" style="@style/Widget.Paper.Button"
-                    android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:layout_marginEnd="8dp"
-                    android:text="@string/gpu_driver_choose" />
-                <Button android:id="@+id/gpu_driver_install" style="@style/Widget.Paper.Button"
-                    android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="@string/gpu_driver_install" />
-            </LinearLayout>
+            <Button android:id="@+id/gpu_driver_choose" style="@style/Widget.Paper.Button"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="@string/gpu_driver_choose" />
+            <Button android:id="@+id/gpu_driver_install" style="@style/Widget.Paper.Button"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/gpu_driver_install" />
             <TextView style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:text="@string/gpu_driver_hint" />
@@ -998,16 +980,13 @@
         style="@style/Section">
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="vertical">
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:orientation="horizontal">
-                <Button android:id="@+id/backup_export" style="@style/Widget.Paper.Button"
-                    android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:layout_marginEnd="8dp"
-                    android:text="@string/backup_export" />
-                <Button android:id="@+id/backup_import" style="@style/Widget.Paper.Button"
-                    android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="@string/backup_import" />
-            </LinearLayout>
+            <!-- One above the other: side by side, longer labels (PT-BR) wrap. -->
+            <Button android:id="@+id/backup_export" style="@style/Widget.Paper.Button"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/backup_export" />
+            <Button android:id="@+id/backup_import" style="@style/Widget.Paper.Button"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/backup_import" />
             <TextView style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:text="@string/backup_hint" />
@@ -1094,6 +1073,25 @@
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:text="@string/native_hud_hint" />
         </LinearLayout>
+        <!-- The game's MSAA (msaa=, MANTRA_MSAA): off for drivers that corrupt multisampled edges. -->
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/msaa"
+                style="@style/Widget.Paper.Switch" android:text="@string/msaa" />
+            <TextView style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/msaa_hint" />
+        </LinearLayout>
+        <!-- Experimental (no_compression=, MANTRA_NO_COMPRESSION): for custom
+             drivers that compress images the game reads in several formats. -->
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/no_compression"
+                style="@style/Widget.Paper.Switch" android:text="@string/no_compression" />
+            <TextView style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/no_compression_hint" />
+        </LinearLayout>
         <!-- Movies: FFmpeg's Bink decoder in place of the game's (native_video=, game/bink_native.h). -->
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="vertical">
@@ -1175,6 +1173,12 @@
     <LinearLayout
         android:id="@+id/page_achievements"
         style="@style/Section">
+        <!-- Several saves: whose unlocks (refreshAchievements). -->
+        <com.google.android.material.chip.ChipGroup android:id="@+id/achievements_slots"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:visibility="gone"
+            app:singleSelection="true" app:selectionRequired="true" />
         <TextView android:id="@+id/achievements_summary" style="@style/Text.Paper.Body"
             android:layout_width="match_parent" android:layout_height="wrap_content" />
         <com.google.android.material.progressindicator.LinearProgressIndicator

@@ -43,10 +43,6 @@ bool UnpackGamePackages(const std::filesystem::path& game_data,
                         const std::function<bool(const UnpackProgress&)>& progress,
                         std::string* error);
 
-// How many packages are unpacked and up to date, of how many.
-UnpackProgress UnpackedPackagesState(const std::filesystem::path& game_data,
-                                     const std::filesystem::path& out_folder);
-
 // Puts the unpacked copies that are up to date in place of the game's
 // packages. Call before the other replacements (translation, PS3 prompts),
 // so theirs win, and before FixGameToc.

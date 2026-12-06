@@ -12,6 +12,7 @@ import android.hardware.input.InputManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.text.format.DateFormat
 import android.text.format.Formatter
@@ -25,6 +26,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import android.widget.Button
+import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.RadioButton
@@ -103,7 +105,7 @@ open class LauncherActivity : AppCompatActivity() {
         FOLDERS(R.id.section_folders, R.string.section_folders),
         DLC(R.id.section_dlc, R.string.section_dlc),
         SHADERS(R.id.section_shaders, R.string.section_shaders),
-        SAVES(R.id.section_saves, R.string.section_info),
+        SAVES(R.id.section_saves, R.string.section_saves),
         REPORT(R.id.section_report, R.string.section_report),
         LOGS(R.id.section_logs, R.string.section_logs),
         TRACES(R.id.section_traces, R.string.section_traces),
@@ -112,7 +114,6 @@ open class LauncherActivity : AppCompatActivity() {
         CONTROLLER(R.id.section_controller, R.string.section_controller),
         TOUCH(R.id.section_touch, R.string.section_touch),
         SETUP(R.id.section_setup, R.string.section_setup),
-        TOUCH_LAYOUT(R.id.section_touch_layout, R.string.section_touch_layout),
         SYSTEM(R.id.section_system, R.string.section_system),
         DISPLAY(R.id.section_display, R.string.section_display),
         GRAPHICS(R.id.section_graphics, R.string.section_graphics),
@@ -125,7 +126,7 @@ open class LauncherActivity : AppCompatActivity() {
     private enum class Page(val menu: Int, val title: Int, val sections: List<Section>, val view: Int = 0) {
         GAME(R.id.menu_game, R.string.page_game,
             listOf(Section.FOLDERS, Section.DLC, Section.SHADERS, Section.SAVES, Section.PROGRESS)),
-        CONTROLS(R.id.menu_controls, R.string.page_controls, listOf(Section.TEST, Section.CONTROLLER, Section.SETUP, Section.TOUCH, Section.TOUCH_LAYOUT)),
+        CONTROLS(R.id.menu_controls, R.string.page_controls, listOf(Section.TEST, Section.CONTROLLER, Section.SETUP, Section.TOUCH)),
         ACHIEVEMENTS(R.id.menu_achievements, R.string.page_achievements, emptyList(), R.id.page_achievements),
         SETTINGS(R.id.menu_settings, R.string.page_settings, listOf(Section.SYSTEM, Section.DISPLAY, Section.GRAPHICS, Section.ENHANCEMENTS, Section.GPU, Section.BACKUP, Section.ADVANCED)),
         REPORT(R.id.menu_report, R.string.page_report, listOf(Section.REPORT, Section.LOGS, Section.TRACES)),
@@ -171,6 +172,17 @@ open class LauncherActivity : AppCompatActivity() {
     private val importSettingsFrom = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(::importSettings)
     }
+    private val pickSave = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        uri?.let(::importSaveFrom)
+    }
+
+    /**
+     * Every dialog here: Guide is handled in a dialog too (its own window,
+     * which the activity's dispatchKeyEvent never sees), or Android turns it
+     * into its fallback key (Home on some phones) and leaves the game.
+     */
+    private fun dialog(): MaterialAlertDialogBuilder = MaterialAlertDialogBuilder(this)
+        .setOnKeyListener { _, code, _ -> code == KeyEvent.KEYCODE_BUTTON_MODE }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -210,6 +222,7 @@ open class LauncherActivity : AppCompatActivity() {
         findViewById<Button>(R.id.shaders_import).setOnClickListener {
             pickShaders.launch(arrayOf("*/*"))
         }
+        findViewById<Button>(R.id.save_import).setOnClickListener { pickSave.launch(null) }
         findViewById<Button>(R.id.shaders_build).setOnClickListener {
             if (ShaderBuildService.status.state == ShaderBuildService.State.RUNNING) {
                 ShaderBuildService.stop(this)
@@ -418,7 +431,7 @@ open class LauncherActivity : AppCompatActivity() {
     }
 
     private fun row(title: String, summary: String?, enabled: Boolean = true, summaryView: ((TextView) -> Unit)? = null,
-                    onClick: (() -> Unit)?): View {
+                    share: (() -> Unit)? = null, onClick: (() -> Unit)?): View {
         val dp = resources.displayMetrics.density
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -443,6 +456,14 @@ open class LauncherActivity : AppCompatActivity() {
             })
         }
         row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        if (share != null) {
+            row.addView(ImageButton(this).apply {
+                setImageResource(R.drawable.ic_share)
+                contentDescription = getString(R.string.log_share)
+                background = ContextCompat.getDrawable(context, R.drawable.row_background)
+                setOnClickListener { share() }
+            }, LinearLayout.LayoutParams((48 * dp).toInt(), (48 * dp).toInt()))
+        }
         if (onClick != null) {
             row.addView(TextView(this).apply {
                 text = "›"
@@ -481,12 +502,12 @@ open class LauncherActivity : AppCompatActivity() {
             getString(R.string.summary_saves, DateFormat.getDateFormat(this).format(it.modified) + " " +
                 DateFormat.getTimeFormat(this).format(it.modified))
         } ?: getString(R.string.saves_none_short)
-        Section.REPORT -> null
+        Section.REPORT -> getString(R.string.summary_report)
         Section.LOGS -> logFiles().size.let { resources.getQuantityString(R.plurals.summary_logs, it, it) }
         Section.TRACES -> traceFiles().size.let {
             if (it == 0) getString(R.string.traces_none) else resources.getQuantityString(R.plurals.summary_traces, it, it)
         }
-        Section.PROGRESS -> latestProgress()?.let { progress ->
+        Section.PROGRESS -> shownProgress()?.let { progress ->
             val (cleared, total) = episodeCount(progress, episodes())
             if (total > 0) getString(R.string.episodes_cleared, cleared, total)
             else getString(R.string.battle_points_value, progress.battlePoints)
@@ -495,13 +516,12 @@ open class LauncherActivity : AppCompatActivity() {
             ?: getString(R.string.pad_none_short)
         Section.CONTROLLER -> if (ButtonNames.playStation(config)) "PlayStation 3" else "Xbox 360"
         Section.TOUCH -> touchSummary()
-        Section.TOUCH_LAYOUT -> touchLayoutSummary()
         Section.SETUP -> setups.count().let {
             if (it == 0) getString(R.string.setup_none) else resources.getQuantityString(R.plurals.setup_some, it, it)
         }
         Section.SYSTEM -> languageName()
         Section.DISPLAY -> getString(R.string.summary_display, config.int("render_scale", 100),
-            getString(aspectNames.getValue(config["aspect"] ?: "fit")))
+            getString(aspectName(config["aspect"] ?: "fit")))
         Section.GRAPHICS -> graphicsSummary()
         Section.GPU -> currentDriverLabel()
         Section.BACKUP -> getString(R.string.summary_backup)
@@ -633,7 +653,7 @@ open class LauncherActivity : AppCompatActivity() {
 
     private fun choose(picker: androidx.activity.result.ActivityResultLauncher<Uri?>) {
         if (!StorageAccess.granted(this)) {
-            MaterialAlertDialogBuilder(this)
+            dialog()
                 .setTitle(R.string.access_title)
                 .setMessage(R.string.access_text)
                 .setPositiveButton(R.string.open_settings) { _, _ -> StorageAccess.request(this) }
@@ -869,7 +889,7 @@ open class LauncherActivity : AppCompatActivity() {
                 if (names.isEmpty()) {
                     startDlcInstall(uris, files)
                 } else {
-                    MaterialAlertDialogBuilder(this)
+                    dialog()
                         .setTitle(R.string.dlc_already_title)
                         .setMessage(getString(R.string.dlc_already_text, names.joinToString(", ")))
                         .setPositiveButton(R.string.dlc_extract_again) { _, _ -> startDlcInstall(uris, files) }
@@ -997,41 +1017,233 @@ open class LauncherActivity : AppCompatActivity() {
         }
     }
 
+    // As the desktop's Game data › Saves: the list of saves (SaveSlots), the
+    // one in use first, each with its story and achievements.
     private fun refreshSaves() {
         val list = findViewById<LinearLayout>(R.id.saves_list)
         list.removeAllViews()
-        val saves = scanSaves()
-        if (saves.isEmpty()) {
+        val files = folders.files(config)
+        val slots = SaveSlots.list(files)
+        if (slots.isEmpty()) {
             list.addView(body(getString(R.string.saves_none)))
-            list.addView(labelled(getString(R.string.folder), folders.files(config).absolutePath))
+            list.addView(labelled(getString(R.string.folder), files.absolutePath))
         }
-        for (save in saves) {
+        val achievements = Achievements.load(files).size
+        val episodes = episodes()
+        for (slot in slots) {
             val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            card.addView(TextView(this).apply { setTextAppearance(R.style.Text_Paper_Heading); text = save.name })
-            card.addView(labelled(getString(R.string.save_last), DateFormat.getDateFormat(this).format(save.modified) +
-                " " + DateFormat.getTimeFormat(this).format(save.modified)))
-            card.addView(labelled(getString(R.string.save_size), Formatter.formatShortFileSize(this, save.bytes)))
-            card.addView(labelled(getString(R.string.save_profile), save.profile))
-            Achievements.load(folders.files(config)).takeIf { it.isNotEmpty() }?.let { all ->
-                card.addView(labelled(getString(R.string.page_achievements), "${all.count { it.unlocked }} / ${all.size}"))
-            }
-            card.addView(labelled(getString(R.string.folder), save.folder.absolutePath +
-                "\n" + save.files.joinToString(", ") { "${it.name} (${Formatter.formatShortFileSize(this, it.length())})" }))
-            card.addView((LayoutInflater.from(this).inflate(R.layout.paper_button, card, false) as Button).apply {
-                text = getString(R.string.save_delete)
-                setOnClickListener { deleteSave(save) }
+            card.addView(TextView(this).apply {
+                setTextAppearance(R.style.Text_Paper_Heading)
+                text = "${slot.number}. " + getString(if (slot.active) R.string.save_in_use else R.string.save_waiting)
             })
+            card.addView(labelled(getString(R.string.save_from), slot.source.ifEmpty { getString(R.string.save_from_device) }))
+            val modified = slot.save.takeIf(File::isFile)?.lastModified()
+            card.addView(labelled(getString(R.string.save_last), modified?.let {
+                DateFormat.getDateFormat(this).format(it) + " " + DateFormat.getTimeFormat(this).format(it)
+            } ?: getString(R.string.saves_none_short)))
+            if (modified != null) {
+                card.addView(labelled(getString(R.string.save_size), Formatter.formatShortFileSize(this, slot.save.length())))
+            }
+            val progress = slot.save.takeIf(File::isFile)?.let(GameProgress::readSave)
+            if (progress != null) {
+                val (cleared, total) = episodeCount(progress, episodes)
+                if (total > 0) card.addView(labelled(getString(R.string.episodes), getString(R.string.episodes_cleared, cleared, total)))
+            }
+            if (achievements > 0) {
+                card.addView(labelled(getString(R.string.page_achievements), "${SaveSlots.countUnlocked(slot.achievements)} / $achievements"))
+            }
+            val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            fun button(label: Int, onClick: () -> Unit) =
+                (LayoutInflater.from(this).inflate(R.layout.paper_button, buttons, false) as Button).apply {
+                    (layoutParams as ViewGroup.MarginLayoutParams).marginEnd = (8 * resources.displayMetrics.density).toInt()
+                    text = getString(label)
+                    setOnClickListener { onClick() }
+                    buttons.addView(this)
+                }
+            if (!slot.active) button(R.string.save_use) { useSlot(slot) }.isEnabled = !inGame
+            if (progress != null) button(R.string.section_progress) {
+                progressSlot = if (slot.active) "" else slot.id
+                showPage(page, Section.PROGRESS)
+            }
+            button(R.string.save_delete) { deleteSave(slot) }.isEnabled = !(slot.active && inGame)
+            card.addView(buttons)
             list.addView(card)
         }
         LauncherArt.applyFonts(list)
+        refreshSaveImport()
     }
 
-    private fun deleteSave(save: Save) {
-        MaterialAlertDialogBuilder(this)
+    /** Game data › Progress shows this slot's story (id); empty: the one in use. */
+    private var progressSlot = ""
+
+    /** Achievements shows this slot's unlocks (id); empty: the one in use. */
+    private var achievementsSlot = ""
+
+    /** "2. Saved game (<last saved>)" (the game's fonts have no '#' or '·'): how a slot is named in the save choosers. */
+    private fun slotName(slot: SaveSlots.Slot): String {
+        val saved = slot.save.takeIf(File::isFile)?.lastModified()?.let {
+            DateFormat.getDateFormat(this).format(it) + " " + DateFormat.getTimeFormat(this).format(it)
+        } ?: getString(R.string.saves_none_short)
+        return "${slot.number}. " + getString(if (slot.active) R.string.save_in_use else R.string.save_waiting) + " ($saved)"
+    }
+
+    /** A chip per slot in `group`; `chosen` is the slot's id, empty for the one in use. */
+    private fun slotChips(group: ChipGroup, slots: List<SaveSlots.Slot>, chosen: String, pick: (String) -> Unit) {
+        group.removeAllViews()
+        for (slot in slots) {
+            group.addView(Chip(this).apply {
+                text = slotName(slot)
+                isCheckable = true
+                isChecked = if (chosen.isEmpty()) slot.active else slot.id == chosen
+                setOnClickListener { pick(if (slot.active) "" else slot.id) }
+            })
+        }
+        LauncherArt.applyFonts(group)
+    }
+
+    private fun useSlot(slot: SaveSlots.Slot) {
+        val error = SaveSlots.use(folders.files(config), slot.id)
+        toast(if (error == null) getString(R.string.save_switched) else getString(R.string.save_import_failed, error))
+        refreshSaves()
+    }
+
+    // --- Saves › Missing your save? ----------------------------------------------
+
+    private fun refreshSaveImport() {
+        findViewById<Button>(R.id.save_import).isEnabled = !inGame
+        findViewById<TextView>(R.id.save_import_in_game).isVisible = inGame
+        val elsewhere = findViewById<LinearLayout>(R.id.saves_elsewhere)
+        elsewhere.removeAllViews()
+        // The default Files folder, after picking another one, if its save isn't in the list.
+        val files = folders.files(config)
+        val other = SaveSlots.saveFileIn(folders.defaultFiles)
+        if (files == folders.defaultFiles || !other.isFile) return
+        val bytes = other.readBytes()
+        if (SaveSlots.list(files).any { it.save.isFile && it.save.readBytes().contentEquals(bytes) }) return
+        val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        card.addView(labelled(getString(R.string.save_elsewhere), other.absolutePath + "\n" +
+            DateFormat.getDateFormat(this).format(other.lastModified()) + " " +
+            DateFormat.getTimeFormat(this).format(other.lastModified())))
+        card.addView((LayoutInflater.from(this).inflate(R.layout.paper_button, card, false) as Button).apply {
+            text = getString(R.string.save_add_to_list)
+            isEnabled = !inGame
+            setOnClickListener {
+                val toml = File(folders.defaultFiles, "B13EBABEBABEBABE/achievements/43430817.toml")
+                Thread { addSave(bytes, toml.takeIf(File::isFile)?.readBytes(), folders.defaultFiles.absolutePath) }.start()
+            }
+        })
+        elsewhere.addView(card)
+        LauncherArt.applyFonts(elsewhere)
+    }
+
+    private fun importSaveFrom(tree: Uri) {
+        Thread {
+            val found = try { findSaveInTree(tree) } catch (e: Exception) { null }
+            val bytes = try {
+                found?.let { contentResolver.openInputStream(it.save)?.use { s -> s.readBytes() } }
+            } catch (e: Exception) {
+                null
+            }
+            if (found == null || bytes == null) {
+                runOnUiThread { toast(getString(R.string.save_import_none)) }
+            } else {
+                val achievements = try {
+                    found.achievements?.let { contentResolver.openInputStream(it)?.use { s -> s.readBytes() } }
+                } catch (e: Exception) {
+                    null
+                }
+                addSave(bytes, achievements, found.path)
+            }
+        }.start()
+    }
+
+    private class FoundSave(val save: Uri, val achievements: Uri?, val path: String)
+
+    /**
+     * The newest SAVEDATA.DAT that reads as a save, up to 5 folders down the
+     * picked one, and its profile's unlocks if there
+     * (<profile>/achievements/43430817.toml, or one folder up).
+     */
+    private fun findSaveInTree(tree: Uri): FoundSave? {
+        val columns = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE, DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+            DocumentsContract.Document.COLUMN_SIZE,
+        )
+        var best: Uri? = null
+        var bestPath = emptyList<String>()
+        var bestTime = Long.MIN_VALUE
+        val tomls = HashMap<List<String>, Uri>()  // folder path (names) of each achievements/43430817.toml
+        var budget = 5000  // a whole drive: stop looking
+        fun walk(id: String, path: List<String>, depth: Int) {
+            val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, id)
+            contentResolver.query(children, columns, null, null, null)?.use { c ->
+                while (budget-- > 0 && c.moveToNext()) {
+                    val child = c.getString(0) ?: continue
+                    val name = c.getString(1) ?: ""
+                    if (c.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR) {
+                        if (depth > 0 && !name.startsWith(".") && name !in listOf("cache", "logs", "traces", "0000000000000000")) {
+                            walk(child, path + name, depth - 1)
+                        }
+                    } else if (name == "43430817.toml" && path.lastOrNull() == "achievements") {
+                        tomls[path.dropLast(1)] = DocumentsContract.buildDocumentUriUsingTree(tree, child)
+                    } else if (name.equals("SAVEDATA.DAT", ignoreCase = true) && c.getLong(4) < (16L shl 20)) {
+                        val time = c.getLong(3)
+                        val uri = DocumentsContract.buildDocumentUriUsingTree(tree, child)
+                        if ((best == null || time > bestTime) &&
+                            contentResolver.openInputStream(uri)?.use { GameProgress.readSave(it.readBytes()) } != null
+                        ) {
+                            best = uri
+                            bestPath = path
+                            bestTime = time
+                        }
+                    }
+                }
+            }
+        }
+        val root = DocumentsContract.getTreeDocumentId(tree)
+        walk(root, emptyList(), 5)
+        val save = best ?: return null
+        // <profile>/43430817/00000001/SAVEDATA.DAT/ holds the file.
+        val profile = bestPath.dropLast(3)
+        val achievements = tomls[profile] ?: tomls[profile.dropLast(1)]
+        // "From": the folder picked.
+        return FoundSave(save, achievements, StorageAccess.treePath(tree)?.absolutePath ?: root)
+    }
+
+    /** On a worker thread: adds `bytes` (a save) as a slot and puts it in use. */
+    private fun addSave(bytes: ByteArray, achievements: ByteArray?, source: String) {
+        val result = if (GameProgress.readSave(bytes) == null) {
+            getString(R.string.save_import_none)
+        } else {
+            val (error, listed) = SaveSlots.add(folders.files(config), bytes, achievements, source)
+            when {
+                error != null -> getString(R.string.save_import_failed, error)
+                listed -> getString(R.string.save_import_same)
+                else -> getString(R.string.save_imported)
+            }
+        }
+        runOnUiThread {
+            if (isFinishing || isDestroyed) return@runOnUiThread
+            toast(result)
+            refreshSaves()
+        }
+    }
+
+    private fun deleteSave(slot: SaveSlots.Slot) {
+        dialog()
             .setTitle(R.string.save_delete_title)
-            .setMessage(R.string.save_delete_text)
+            .setMessage(if (slot.active) R.string.save_delete_text else R.string.save_delete_slot_text)
             .setPositiveButton(R.string.save_delete) { _, _ ->
-                val ok = save.folder.deleteRecursively().also { if (it) save.header.delete() }
+                val ok = if (slot.active) {
+                    // The save itself (the game starts over); the slot stays, empty.
+                    val folder = slot.save.parentFile!!
+                    folder.deleteRecursively().also {
+                        if (it) File(folder.parentFile!!.parentFile, "Headers/00000001/${folder.name}.header").delete()
+                    }
+                } else {
+                    SaveSlots.delete(folders.files(config), slot.id)
+                }
                 toast(getString(if (ok) R.string.save_deleted else R.string.save_delete_failed))
                 refreshSaves()
             }
@@ -1059,9 +1271,13 @@ open class LauncherActivity : AppCompatActivity() {
     private fun episodes(): List<GameProgress.Episode> =
         gameFolder()?.takeIf { gameFound() }?.let { GameProgress.episodes(it, language()) } ?: emptyList()
 
-    /** The most recent save's progress. */
-    private fun latestProgress(): GameProgress.Summary? =
-        scanSaves().sortedByDescending { it.modified }.firstNotNullOfOrNull { GameProgress.readSaveFolder(it.folder) }
+    /** The progress of the slot chosen in Saves (progressSlot), else the one in use. */
+    private fun shownProgress(): GameProgress.Summary? {
+        val slots = SaveSlots.list(folders.files(config))
+        val slot = slots.firstOrNull { if (progressSlot.isEmpty()) it.active else it.id == progressSlot }
+            ?: slots.firstOrNull { it.active }.also { progressSlot = "" }
+        return slot?.save?.takeIf(File::isFile)?.let(GameProgress::readSave)
+    }
 
     // The hidden True Episode 18 (18_B) only counts once it is reached.
     private fun episodeCount(progress: GameProgress.Summary, episodes: List<GameProgress.Episode>): Pair<Int, Int> {
@@ -1081,7 +1297,16 @@ open class LauncherActivity : AppCompatActivity() {
     private fun refreshProgress() {
         val list = findViewById<LinearLayout>(R.id.progress_list)
         list.removeAllViews()
-        val progress = latestProgress()
+        // Several saves with a story: which one (the one in use, or one waiting in the list).
+        val withStory = SaveSlots.list(folders.files(config)).filter { it.save.isFile && GameProgress.readSave(it.save) != null }
+        val progress = shownProgress()
+        if (withStory.size > 1) {
+            list.addView(ChipGroup(this).apply {
+                isSingleSelection = true
+                isSelectionRequired = true
+                slotChips(this, withStory, progressSlot) { progressSlot = it; refreshProgress() }
+            })
+        }
         if (progress == null) {
             list.addView(body(getString(R.string.saves_none)))
             LauncherArt.applyFonts(list)
@@ -1167,7 +1392,15 @@ open class LauncherActivity : AppCompatActivity() {
     // filter, then icon, name, description, date.
     private fun refreshAchievements() {
         val files = folders.files(config)
-        val all = Achievements.load(files)
+        // Several saves: whose unlocks (the one in use, or one waiting in the list).
+        val slots = SaveSlots.list(files)
+        val chosen = slots.firstOrNull { !it.active && it.id == achievementsSlot }
+        if (chosen == null) achievementsSlot = ""
+        findViewById<ChipGroup>(R.id.achievements_slots).apply {
+            isVisible = slots.size > 1
+            if (slots.size > 1) slotChips(this, slots, achievementsSlot) { achievementsSlot = it; refreshAchievements() }
+        }
+        val all = Achievements.load(files, chosen?.achievements)
         val list = findViewById<LinearLayout>(R.id.achievements_list)
         list.removeAllViews()
         val summary = findViewById<TextView>(R.id.achievements_summary)
@@ -1255,40 +1488,69 @@ open class LauncherActivity : AppCompatActivity() {
         for (log in logs) {
             val when_ = DateFormat.getDateFormat(this).format(log.lastModified()) + " " +
                 DateFormat.getTimeFormat(this).format(log.lastModified())
-            list.addView(row(log.name, "${Formatter.formatShortFileSize(this, log.length())} · $when_") { showLog(log) })
+            list.addView(row(log.name, "${Formatter.formatShortFileSize(this, log.length())} · $when_",
+                share = { shareLog(log) }) { showLog(log) })
         }
         LauncherArt.applyFonts(list)
     }
 
-    /** The log's end (its last 256 KB) in a dialog; Share sends the whole file. */
-    private fun showLog(log: File) {
-        val text = try {
-            RandomAccessFile(log, "r").use { f ->
-                val start = maxOf(0L, f.length() - 256 * 1024)
-                f.seek(start)
-                val bytes = ByteArray((f.length() - start).toInt())
-                f.readFully(bytes)
-                String(bytes, Charsets.UTF_8).let { if (start > 0) "…\n" + it.substringAfter('\n') else it }
+    /**
+     * Part of a text file in a dialog: a long TextView stutters, so only its
+     * last 48 KB (a log: the end is what matters) or first 48 KB (a trace),
+     * read off the UI thread. Share sends the whole file (share()).
+     */
+    private fun showLog(log: File, fromStart: Boolean = false, share: () -> Unit = { shareLog(log) }) {
+        val limit = 48 * 1024L
+        Thread {
+            var length = 0L
+            val text = try {
+                RandomAccessFile(log, "r").use { f ->
+                    length = f.length()
+                    val start = if (fromStart) 0L else maxOf(0L, length - limit)
+                    f.seek(start)
+                    val bytes = ByteArray(minOf(limit, length - start).toInt())
+                    f.readFully(bytes)
+                    val s = String(bytes, Charsets.UTF_8)
+                    when {
+                        length <= limit -> s
+                        fromStart -> s.substringBeforeLast('\n') + "\n…"
+                        else -> "…\n" + s.substringAfter('\n')
+                    }
+                }
+            } catch (e: Exception) {
+                e.message ?: e.toString()
             }
-        } catch (e: Exception) {
-            e.message ?: e.toString()
-        }
-        val dp = resources.displayMetrics.density
-        val view = TextView(this).apply {
-            this.text = text
-            typeface = Typeface.MONOSPACE
-            textSize = 11f
-            setTextIsSelectable(true)
-            setPadding((16 * dp).toInt(), (8 * dp).toInt(), (16 * dp).toInt(), (8 * dp).toInt())
-        }
-        val scroll = ScrollView(this).apply { addView(view) }
-        MaterialAlertDialogBuilder(this)
-            .setTitle(log.name)
-            .setView(scroll)
-            .setPositiveButton(R.string.log_share) { _, _ -> shareLog(log) }
-            .setNegativeButton(R.string.close, null)
-            .show()
-        scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                val dp = resources.displayMetrics.density
+                val pad = (16 * dp).toInt()
+                val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                if (length > limit) {
+                    val part = Formatter.formatShortFileSize(this, limit)
+                    val whole = Formatter.formatShortFileSize(this, length)
+                    content.addView(TextView(this).apply {
+                        setTextAppearance(R.style.Text_Paper_Hint)
+                        this.text = getString(if (fromStart) R.string.log_part_start else R.string.log_part_end, part, whole)
+                        setPadding(pad, (8 * dp).toInt(), pad, 0)
+                    })
+                }
+                content.addView(TextView(this).apply {
+                    this.text = text
+                    typeface = Typeface.MONOSPACE
+                    textSize = 11f
+                    setTextIsSelectable(true)
+                    setPadding(pad, (8 * dp).toInt(), pad, (8 * dp).toInt())
+                })
+                val scroll = ScrollView(this).apply { addView(content) }
+                dialog()
+                    .setTitle(log.name)
+                    .setView(scroll)
+                    .setPositiveButton(R.string.log_share) { _, _ -> share() }
+                    .setNegativeButton(R.string.close, null)
+                    .show()
+                if (!fromStart) scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+            }
+        }.start()
     }
 
     private fun shareLog(log: File) {
@@ -1349,7 +1611,7 @@ open class LauncherActivity : AppCompatActivity() {
         val names = files.map { it.name }
         val checked = BooleanArray(names.size) { names[it] in picked }
         val labels = files.map { "${it.name} · ${Formatter.formatShortFileSize(this, it.length())}" }.toTypedArray()
-        MaterialAlertDialogBuilder(this)
+        dialog()
             .setTitle(title)
             .setMultiChoiceItems(labels, checked) { _, i, on -> checked[i] = on }
             .setPositiveButton(android.R.string.ok) { _, _ ->
@@ -1386,7 +1648,6 @@ open class LauncherActivity : AppCompatActivity() {
             binding = was
         }
         findViewById<Button>(R.id.report_make).isEnabled = !reportRunning
-        refreshTraceButton()
     }
 
     private fun chosen(files: List<File>, mode: ReportMode, picked: Set<String>): List<File> = when (mode) {
@@ -1501,7 +1762,6 @@ open class LauncherActivity : AppCompatActivity() {
             val files = traceDir().listFiles { f -> f.isFile } ?: emptyArray()
             deleteAll(files.toList(), R.string.delete_traces_title) { refreshTraces() }
         }
-        findViewById<Button>(R.id.trace_now).setOnClickListener { traceNextFrame() }
         setUpReport()
     }
 
@@ -1519,16 +1779,6 @@ open class LauncherActivity : AppCompatActivity() {
         resume()
     }
 
-    private fun refreshTraceButton() {
-        val pending = traceTrigger().isFile
-        findViewById<Button>(R.id.trace_now).isEnabled = inGame && !pending
-        findViewById<TextView>(R.id.trace_status).text = getString(when {
-            !inGame -> R.string.trace_in_game
-            pending -> R.string.trace_on_resume
-            else -> R.string.trace_resume_hint
-        })
-    }
-
     private fun refreshTraces() {
         findViewById<TextView>(R.id.traces_path).text = traceDir().absolutePath
         val list = findViewById<LinearLayout>(R.id.traces_list)
@@ -1543,34 +1793,36 @@ open class LauncherActivity : AppCompatActivity() {
             val details = listOfNotNull(getString(R.string.trace_frame, frame),
                 Formatter.formatShortFileSize(this, trace.length()),
                 getString(R.string.picture).takeIf { picture.isFile }).joinToString(" · ")
-            list.addView(row(when_, details) { showTrace(trace, picture) })
+            list.addView(row(when_, details, share = { shareTrace(trace, picture) }) { showTrace(trace, picture) })
         }
         LauncherArt.applyFonts(list)
     }
 
     private fun showTrace(trace: File, picture: File) {
         val actions = ArrayList<Pair<String, () -> Unit>>()
-        actions += getString(R.string.trace_read) to { showLog(trace) }
+        actions += getString(R.string.trace_read) to { showLog(trace, fromStart = true) { shareTrace(trace, picture) } }
         if (picture.isFile) actions += getString(R.string.picture) to { viewFile(picture, "image/png") }
-        actions += getString(R.string.log_share) to {
-            shareFiles(listOfNotNull(trace, picture.takeIf { it.isFile }), trace.name)
-        }
+        actions += getString(R.string.log_share) to { shareTrace(trace, picture) }
         actions += getString(R.string.save_delete) to {
             deleteAll(listOfNotNull(trace, picture.takeIf { it.isFile }), R.string.delete_trace_title) { refreshTraces() }
         }
-        MaterialAlertDialogBuilder(this)
+        dialog()
             .setTitle(trace.name)
             .setItems(actions.map { it.first }.toTypedArray()) { _, i -> actions[i].second() }
             .setNegativeButton(R.string.close, null)
             .show()
     }
 
+    /** A trace and, if it has one, its picture. */
+    private fun shareTrace(trace: File, picture: File) =
+        shareFiles(listOfNotNull(trace, picture.takeIf { it.isFile }), trace.name)
+
     private fun deleteAll(files: List<File>, title: Int, done: () -> Unit) {
         if (files.isEmpty()) {
             toast(getString(R.string.nothing_to_delete))
             return
         }
-        MaterialAlertDialogBuilder(this)
+        dialog()
             .setTitle(title)
             .setMessage(resources.getQuantityString(R.plurals.delete_files, files.size, files.size))
             .setPositiveButton(R.string.save_delete) { _, _ ->
@@ -1682,12 +1934,12 @@ open class LauncherActivity : AppCompatActivity() {
             config["menu_back"] = if (R.id.back_twice in ids) "twice" else "once"
             save()
         }
-        // Controls › Touch layout.
+        // Controls › Touch controls › Layout (positions, sizes, opacity).
         findViewById<Button>(R.id.touch_layout_edit).setOnClickListener {
             startActivity(Intent(this, TouchLayoutActivity::class.java))
         }
         findViewById<Button>(R.id.touch_layout_default).setOnClickListener {
-            config.remove("touch_layout")
+            for (key in TouchControlsView.LAYOUT_KEYS) config.remove(key)
             save()
         }
         findViewById<PadTestView>(R.id.pad_test).state = pad
@@ -1778,7 +2030,26 @@ open class LauncherActivity : AppCompatActivity() {
         return super.dispatchGenericMotionEvent(event)
     }
 
+    /** B held in Controls › Test or Setup left them: its events until it is up. */
+    private var heldBackLeft = false
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // Test and Setup take every button: B held for a second leaves them
+        // (back to the Controls list, which the controller navigates).
+        if (event.keyCode == KeyEvent.KEYCODE_BUTTON_B) {
+            if (heldBackLeft) {
+                if (event.action == KeyEvent.ACTION_UP) heldBackLeft = false
+                return true
+            }
+            if ((testing() || section == Section.SETUP) && event.action == KeyEvent.ACTION_DOWN &&
+                event.eventTime - event.downTime >= 1000) {
+                heldBackLeft = true
+                pad.onKey(KeyEvent.changeAction(event, KeyEvent.ACTION_UP))  // not held in the test
+                showPage(page)
+                findViewById<LinearLayout>(R.id.section_list).getChildAt(0)?.requestFocus()
+                return true
+            }
+        }
         // Controller setup listening: every key of the controller is its.
         if (section == Section.SETUP && setup.onKey(event)) return true
         // Guide is always handled here: left unhandled, Android turns it into
@@ -1805,13 +2076,98 @@ open class LauncherActivity : AppCompatActivity() {
             findViewById<PadTestView>(R.id.pad_test).invalidate()
             return true
         }
+        if (padKey && navigateWithPad(event)) return true
         return super.dispatchKeyEvent(event)
+    }
+
+    /**
+     * A controller moves through the menu as a D-pad would (Android's focus;
+     * A presses, B goes back), plus: LB / RB the previous / next page, Start
+     * resumes the game. With nothing focused yet (after touching), the first
+     * press focuses Resume, or the page's button.
+     */
+    private fun navigateWithPad(event: KeyEvent): Boolean {
+        val code = event.keyCode
+        val shoulder = code in SHOULDER_KEYS
+        if (!shoulder && code != KeyEvent.KEYCODE_BUTTON_START && code !in NAV_KEYS) return false
+        if (event.action != KeyEvent.ACTION_DOWN) {
+            return shoulder || (code == KeyEvent.KEYCODE_BUTTON_START && inGame)
+        }
+        if (code in NAV_KEYS) {
+            if (currentFocus != null) return false
+            val first = if (inGame) findViewById<View>(R.id.resume) else findViewById<View>(page.menu)
+            return first.requestFocus()
+        }
+        if (event.repeatCount > 0) return true
+        when (code) {
+            KeyEvent.KEYCODE_BUTTON_START -> {
+                if (!inGame) return false
+                resume()
+            }
+            else -> {
+                // L1 / R1: the previous / next section of the page (from its
+                // list: the first or last), past the ends the page before or
+                // after. L2 / R2: the previous / next page.
+                val step = if (code == KeyEvent.KEYCODE_BUTTON_R1 || code == KeyEvent.KEYCODE_BUTTON_R2) 1 else -1
+                if (code == KeyEvent.KEYCODE_BUTTON_L1 || code == KeyEvent.KEYCODE_BUTTON_R1) {
+                    val sections = padSections(page)
+                    val at = sections.indexOf(section)
+                    val next = when {
+                        sections.isEmpty() -> null
+                        section == null || at < 0 -> if (step > 0) sections.first() else null
+                        else -> sections.getOrNull(at + step)
+                    }
+                    if (next != null) {
+                        showPage(page, next)
+                        findViewById<View>(page.menu).requestFocus()
+                        return true
+                    }
+                }
+                val pages = Page.entries
+                val nextPage = pages[(pages.indexOf(page) + step + pages.size) % pages.size]
+                showPage(nextPage)
+                findViewById<View>(nextPage.menu).requestFocus()
+            }
+        }
+        return true
+    }
+
+    /** The sections L1 / R1 step through: not those that take the controller or the screen. */
+    private fun padSections(p: Page) = p.sections.filter {
+        it != Section.TEST && it != Section.SETUP &&
+            (it != Section.GPU || GpuDrivers.supported) && it.enabled
     }
 
     // --- Settings --------------------------------------------------------------
 
-    private val aspectNames = mapOf("fit" to R.string.aspect_fit_short, "fill" to R.string.aspect_fill_short,
-        "stretch" to R.string.aspect_stretch_short)
+    /**
+     * This screen's width / height (landscape). Wider than the game's 16:9
+     * (most phones): Fit fills the height (bars on the sides) and Fill the
+     * width (crops the top and bottom); narrower (tablets): the other way.
+     */
+    private fun screenRatio(): Float {
+        // maximumWindowMetrics is Android 11+ (minSdk 29: Android 10 throws).
+        val (sw, sh) = if (Build.VERSION.SDK_INT >= 30) {
+            windowManager.maximumWindowMetrics.bounds.let { it.width() to it.height() }
+        } else {
+            val m = android.util.DisplayMetrics()
+            @Suppress("DEPRECATION")
+            windowManager.defaultDisplay.getRealMetrics(m)
+            m.widthPixels to m.heightPixels
+        }
+        return maxOf(sw, sh).toFloat() / maxOf(1, minOf(sw, sh))
+    }
+
+    private fun screenIsWide() = screenRatio() >= 16f / 9f
+
+    private fun aspectName(key: String): Int {
+        val wide = screenIsWide()
+        return when (key) {
+            "fill" -> if (wide) R.string.aspect_fit_width else R.string.aspect_fit_height
+            "stretch" -> R.string.aspect_stretch_short
+            else -> if (wide) R.string.aspect_fit_height else R.string.aspect_fit_width
+        }
+    }
 
     private fun languageName() = config.int("language", 1).let { id ->
         languages.firstOrNull { it.first == id }?.second?.first ?: "English"
@@ -1881,21 +2237,6 @@ open class LauncherActivity : AppCompatActivity() {
             showFpsCap(cap)
             if (fromUser && !binding) {
                 config["fps_cap"] = cap.toString()
-                save()
-            }
-        }
-        // Controls › Touch controls (TouchControlsView).
-        findViewById<Slider>(R.id.touch_size).addOnChangeListener { _, value, fromUser ->
-            findViewById<TextView>(R.id.touch_size_value).text = getString(R.string.percent_value, value.toInt())
-            if (fromUser && !binding) {
-                config["touch_size"] = value.toInt().toString()
-                save()
-            }
-        }
-        findViewById<Slider>(R.id.touch_opacity).addOnChangeListener { _, value, fromUser ->
-            findViewById<TextView>(R.id.touch_opacity_value).text = getString(R.string.percent_value, value.toInt())
-            if (fromUser && !binding) {
-                config["touch_opacity"] = value.toInt().toString()
                 save()
             }
         }
@@ -1995,26 +2336,26 @@ open class LauncherActivity : AppCompatActivity() {
                 }
             }
         }
-        // This screen's shape, for Wide screens.
-        // maximumWindowMetrics is Android 11+ (minSdk 29: Android 10 throws).
-        val (sw, sh) = if (Build.VERSION.SDK_INT >= 30) {
-            windowManager.maximumWindowMetrics.bounds.let { it.width() to it.height() }
-        } else {
-            val m = android.util.DisplayMetrics()
-            @Suppress("DEPRECATION")
-            windowManager.defaultDisplay.getRealMetrics(m)
-            m.widthPixels to m.heightPixels
-        }
-        val w = maxOf(sw, sh)
-        val h = minOf(sw, sh)
+        // This screen's shape, for Wide screens: the names and tooltips follow it.
+        val ratio = screenRatio()
         findViewById<TextView>(R.id.aspect_screen).text =
-            getString(R.string.aspect_screen, String.format(Locale.ROOT, "%.2f", w.toFloat() / h))
+            getString(R.string.aspect_screen, String.format(Locale.ROOT, "%.2f", ratio))
+        val wide = ratio >= 16f / 9f
+        findViewById<RadioButton>(R.id.aspect_fit).setText(aspectName("fit"))
+        findViewById<RadioButton>(R.id.aspect_fill).setText(aspectName("fill"))
+        for ((id, text) in listOf(R.id.aspect_fit_info to (if (wide) R.string.aspect_fit else R.string.aspect_fit_tall),
+                                  R.id.aspect_fill_info to (if (wide) R.string.aspect_fill else R.string.aspect_fill_tall))) {
+            findViewById<View>(id).apply {
+                contentDescription = getString(text)
+                TooltipCompat.setTooltipText(this, contentDescription)
+            }
+        }
     }
 
     // Switch -> launcher.cfg key, and the native launcher's default.
     private val switches = listOf(
         R.id.show_fps to "show_fps", R.id.skip_intro to "skip_intro", R.id.dlc_shaders to "dlc_shaders",
-        R.id.no_letterbox to "no_letterbox", R.id.native_hud to "native_hud", R.id.native_video to "native_video",
+        R.id.no_letterbox to "no_letterbox", R.id.native_hud to "native_hud", R.id.msaa to "msaa", R.id.no_compression to "no_compression", R.id.native_video to "native_video",
         R.id.toasts to "toasts", R.id.detailed_logs to "detailed_logs", R.id.report_detailed_logs to "detailed_logs", R.id.log_files to "log_files", R.id.trace_picture to "trace_picture",
         // Effects (src/game/graphics_effects.h kGraphicsEffects: the same keys).
         R.id.fx_bloom to "fx_bloom", R.id.fx_depth_of_field to "fx_depth_of_field",
@@ -2033,7 +2374,7 @@ open class LauncherActivity : AppCompatActivity() {
     private fun turboSet(): Set<String> =
         (config["turbo"] ?: "").split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
     private val switchDefaults = mapOf(
-        "show_fps" to false, "skip_intro" to false, "no_letterbox" to false, "native_video" to true, "native_hud" to true, "dlc_shaders" to false, "toasts" to true, "detailed_logs" to false, "log_files" to true, "trace_picture" to true,
+        "show_fps" to false, "skip_intro" to false, "no_letterbox" to false, "native_video" to true, "native_hud" to true, "msaa" to true, "no_compression" to false, "dlc_shaders" to false, "toasts" to true, "detailed_logs" to false, "log_files" to true, "trace_picture" to true,
         "fx_bloom" to true, "fx_depth_of_field" to true, "fx_motion_blur" to true, "fx_radial_blur" to true,
         "fx_ambient_occlusion" to true, "fx_light_shafts" to true, "fx_lens_flares" to true,
         "fx_distortion" to true, "touch_show" to true, "touch_hide_with_pad" to true,
@@ -2134,7 +2475,7 @@ open class LauncherActivity : AppCompatActivity() {
             driverLabel(d) + (if (d.author.isNotEmpty()) " · " + d.author else "")
         }
         var picked = installed.indexOfFirst { it.id == current } + 1  // 0: the phone's
-        MaterialAlertDialogBuilder(this)
+        dialog()
             .setTitle(R.string.gpu_driver)
             .setSingleChoiceItems(labels.toTypedArray(), picked) { _, which -> picked = which }
             .setPositiveButton(R.string.gpu_driver_use) { _, _ ->
@@ -2251,7 +2592,8 @@ open class LauncherActivity : AppCompatActivity() {
             }
             findViewById<View>(R.id.fps_corner).isVisible = config.bool("show_fps", false)
             findViewById<TextView>(R.id.touch_layout_state).text = touchLayoutSummary()
-            findViewById<View>(R.id.touch_layout_default).isEnabled = !config["touch_layout"].isNullOrEmpty()
+            findViewById<View>(R.id.touch_layout_default).isEnabled =
+                TouchControlsView.LAYOUT_KEYS.any { !config[it].isNullOrEmpty() }
             remap.show()
             val touchShown = config.bool("touch_show", true)
             findViewById<View>(R.id.touch_hide_with_pad).isEnabled = touchShown
@@ -2260,12 +2602,6 @@ open class LauncherActivity : AppCompatActivity() {
                 getString(R.string.touch_status_pad) + " (" + it.name + ")"
             } ?: getString(R.string.touch_status_none)
             findViewById<View>(R.id.touch_options).alpha = if (touchShown) 1f else 0.5f
-            val touchSize = config.int("touch_size", 100).coerceIn(50, 200) / 10 * 10
-            findViewById<Slider>(R.id.touch_size).value = touchSize.toFloat()
-            findViewById<TextView>(R.id.touch_size_value).text = getString(R.string.percent_value, touchSize)
-            val touchOpacity = config.int("touch_opacity", 50).coerceIn(10, 100) / 5 * 5
-            findViewById<Slider>(R.id.touch_opacity).value = touchOpacity.toFloat()
-            findViewById<TextView>(R.id.touch_opacity_value).text = getString(R.string.percent_value, touchOpacity)
             val padding = config.int("screen_padding", 0).coerceIn(0, 64) / 4 * 4
             // As launcher.cpp: toast_position, or the older toast_corner; 140% on phones.
             val toastPosition = config.int("toast_position", -1).takeIf { it in 0..7 }
@@ -2411,7 +2747,7 @@ open class LauncherActivity : AppCompatActivity() {
     }
 
     private fun confirm(title: Int, text: String, yes: Int, action: () -> Unit) {
-        MaterialAlertDialogBuilder(this)
+        dialog()
             .setTitle(title)
             .setMessage(text)
             .setPositiveButton(yes) { _, _ -> action() }
@@ -2431,6 +2767,8 @@ open class LauncherActivity : AppCompatActivity() {
             start.bool("no_letterbox", false) != config.bool("no_letterbox", false) ||
             start.bool("native_video", true) != config.bool("native_video", true) ||
             start.bool("native_hud", true) != config.bool("native_hud", true) ||
+            start.bool("msaa", true) != config.bool("msaa", true) ||
+            start.bool("no_compression", false) != config.bool("no_compression", false) ||
             start.withPrefix(ENV_PREFIX).toMap() != config.withPrefix(ENV_PREFIX).toMap() ||
             switches.any { (_, key) ->
                 key.startsWith("fx_") && start.bool(key, true) != config.bool(key, true)
@@ -2444,7 +2782,7 @@ open class LauncherActivity : AppCompatActivity() {
             finish()
             return
         }
-        MaterialAlertDialogBuilder(this)
+        dialog()
             .setTitle(R.string.restart_title)
             .setMessage(getString(R.string.restart_needed) + "\n\n" + getString(R.string.progress_lost))
             .setPositiveButton(R.string.restart) { _, _ -> restartGame() }
@@ -2501,7 +2839,7 @@ open class LauncherActivity : AppCompatActivity() {
         // built in game): build it first, then the game starts by itself.
         val state = shaderState(folders.shaderCache(config)).first
         if (state != ShaderState.READY) {
-            MaterialAlertDialogBuilder(this)
+            dialog()
                 .setMessage(R.string.shaders_needed_build)
                 .setPositiveButton(R.string.build_and_play) { _, _ ->
                     playAfterBuild = true
@@ -2597,6 +2935,15 @@ open class LauncherActivity : AppCompatActivity() {
     }
 
     companion object {
+        /** Keys that move or press with a controller (A arrives as itself, or as DPAD_CENTER). */
+        private val SHOULDER_KEYS = setOf(
+            KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1,
+            KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2,
+        )
+        private val NAV_KEYS = setOf(
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT,
+            KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_BUTTON_A,
+        )
         private const val KEY_PAGE = "page"
         private const val KEY_SECTION = "section"
         // Settings › Advanced: launcher.cfg env.NAME=value (src/ui/launcher.cpp).

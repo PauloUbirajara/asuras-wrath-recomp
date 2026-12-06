@@ -1,6 +1,7 @@
 #include "launcher.h"
 #include "beside_launcher.h"
 #include "report_bundle.h"
+#include "save_slots.h"
 
 #include <cctype>
 #include <cstdarg>
@@ -35,6 +36,7 @@
 #include <rex/ui/window.h>
 
 #include <SDL3/SDL.h>
+#include <imgui_internal.h>
 
 #if defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
@@ -397,6 +399,8 @@ bool LauncherSettings::Load(const std::filesystem::path& path) {
     else if (key == "no_letterbox") no_letterbox = on;
     else if (key == "native_video") native_video = on;
     else if (key == "native_hud") native_hud = on;
+    else if (key == "msaa") msaa = on;
+    else if (key == "no_compression") no_compression = on;
     else if (key == "dlc_shaders") dlc_shaders = on;
     // Dynamic shadows was an effect before Shadow quality had Off.
     else if (key == "fx_shadows") {
@@ -499,7 +503,8 @@ std::string LauncherSettings::Serialize() const {
       << "\nhide_cursor=" << hide_cursor
       << "\nmute_background=" << mute_background << "\nskip_intro=" << skip_intro
       << "\nno_letterbox=" << no_letterbox << "\nnative_video=" << native_video
-      << "\nnative_hud=" << native_hud
+      << "\nnative_hud=" << native_hud << "\nmsaa=" << msaa
+      << "\nno_compression=" << no_compression
       << "\ndlc_shaders=" << dlc_shaders
       << "\ndetailed_logs=" << detailed_logs << "\nlog_files=" << log_files;
   for (size_t e = 0; e < game::kGraphicsEffectCount; ++e) {
@@ -695,10 +700,27 @@ void ApplyEnvironment(const LauncherSettings& s) {
     REXLOG_INFO("Advanced settings: {}={}", name, value);
   }
   // Enhancements > Sharp HUD, read when mantra starts. The shell's value and
-  // Settings > Advanced win.
-  static const bool native_hud_from_shell = std::getenv("MANTRA_NATIVE_HUD") != nullptr;
+  // Settings > Advanced win. ASURA_NATIVE_HUD_SET marks a value this set, so
+  // the game Play starts (which inherits it) still follows the setting.
+  static const bool native_hud_from_shell = std::getenv("MANTRA_NATIVE_HUD") != nullptr &&
+                                            std::getenv("ASURA_NATIVE_HUD_SET") == nullptr;
   if (!native_hud_from_shell && !s.env.count("MANTRA_NATIVE_HUD")) {
     platform::SetEnv("MANTRA_NATIVE_HUD", s.native_hud ? "1" : "0");
+    platform::SetEnv("ASURA_NATIVE_HUD_SET", "1");
+  }
+  // Enhancements > Smooth edges, the same way (ASURA_MSAA_SET).
+  static const bool msaa_from_shell =
+      std::getenv("MANTRA_MSAA") != nullptr && std::getenv("ASURA_MSAA_SET") == nullptr;
+  if (!msaa_from_shell && !s.env.count("MANTRA_MSAA")) {
+    platform::SetEnv("MANTRA_MSAA", s.msaa ? "1" : "0");
+    platform::SetEnv("ASURA_MSAA_SET", "1");
+  }
+  // Enhancements › No image compression (Android), the same way.
+  static const bool compression_from_shell = std::getenv("MANTRA_NO_COMPRESSION") != nullptr &&
+                                             std::getenv("ASURA_NO_COMPRESSION_SET") == nullptr;
+  if (!compression_from_shell && !s.env.count("MANTRA_NO_COMPRESSION")) {
+    platform::SetEnv("MANTRA_NO_COMPRESSION", s.no_compression ? "1" : "0");
+    platform::SetEnv("ASURA_NO_COMPRESSION_SET", "1");
   }
 }
 
@@ -781,7 +803,8 @@ bool NeedsRestart(const LauncherSettings& before, const LauncherSettings& after)
          (before.fullscreen && before.exclusive) != (after.fullscreen && after.exclusive) ||
          (before.aspect == AspectMode::kFill) != (after.aspect == AspectMode::kFill) ||
          before.no_letterbox != after.no_letterbox || before.native_video != after.native_video ||
-         before.native_hud != after.native_hud || !(before.graphics == after.graphics) || before.env != after.env;
+         before.native_hud != after.native_hud || before.msaa != after.msaa ||
+         before.no_compression != after.no_compression || !(before.graphics == after.graphics) || before.env != after.env;
 }
 
 void ApplyOrangeAccent(ImGuiStyle& imgui_style, rex::ui::Style& ui_style) {
@@ -1387,6 +1410,8 @@ LauncherDialog::~LauncherDialog() {
   asset_job_.Join();
   ClosePad();
   if (pad_subsystem_) SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
+  for (SDL_Gamepad* pad : nav_pads_) SDL_CloseGamepad(pad);
+  if (nav_subsystem_) SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
 }
 
 LauncherDialog::Image LauncherDialog::LoadImage(const std::filesystem::path& path, bool repeat) {
@@ -1480,7 +1505,18 @@ void LauncherDialog::LoadAchievements() {
   }
   // [unlocked.<id>] / filetime = <FILETIME>, in the profiles' files (one in
   // practice; with several, an achievement any of them unlocked, earliest).
-  for (const auto& path : AchievementUnlockFiles(platform::FilesDir(), kTitleId)) {
+  // A slot not in use (Achievements' save chooser): its own file.
+  std::vector<std::filesystem::path> unlock_files;
+  for (const SlotView& view : slots_) {
+    if (!achievements_slot_.empty() && view.slot.id == achievements_slot_ && !view.slot.active) {
+      unlock_files.push_back(view.slot.achievements);
+    }
+  }
+  if (unlock_files.empty()) {
+    achievements_slot_.clear();
+    unlock_files = AchievementUnlockFiles(platform::FilesDir(), kTitleId);
+  }
+  for (const auto& path : unlock_files) {
     std::ifstream unlocks(path);
     Achievement* current = nullptr;
     while (unlocks && std::getline(unlocks, line)) {
@@ -1621,6 +1657,13 @@ bool LauncherDialog::GameProcess::Poll(bool* failed) {
 
 void LauncherDialog::UseDroppedPath(const std::filesystem::path& path) {
   std::error_code ec;
+  // A save: its file, or any folder while Game data > Saves shows.
+  if ((page_ == Page::kSaves && saves_tab_shown_ == kSavesInfo &&
+       !std::filesystem::is_regular_file(path / "default.xex", ec)) ||
+      (std::filesystem::is_regular_file(path, ec) && !FindSaveFile(path).empty())) {
+    ImportSaveFrom(path);
+    return;
+  }
   page_ = Page::kSaves;
   saves_tab_request_ = kSavesFolders;
   if (path.filename() == "default.xex") {
@@ -1668,6 +1711,162 @@ void LauncherDialog::UseDroppedPath(const std::filesystem::path& path) {
 
 void LauncherDialog::OnFileDrop(rex::ui::FileDropEvent& e) {
   if (!playing_) UseDroppedPath(e.filename());
+}
+
+void LauncherDialog::SelectPage(Page page) {
+  page_ = page;
+  capture_flag_.clear();
+  pad_capture_ = -1;
+  if (page_ != Page::kControls) ClosePad();
+  confirm_.clear();
+  if (page_ == Page::kSaves) saves_scanned_ = false;
+}
+
+// FeedGamepadNav's button bits past SDL's buttons: the triggers.
+constexpr int kNavLeftTrigger = 30, kNavRightTrigger = 31;
+
+void LauncherDialog::FeedGamepadNav(ImGuiIO& io) {
+  if (!nav_subsystem_ && !SDL_WasInit(SDL_INIT_GAMEPAD)) {
+    nav_subsystem_ = SDL_InitSubSystem(SDL_INIT_GAMEPAD);
+  }
+  // Every connected controller (the game's SDL driver opened some already).
+  int count = 0;
+  uint32_t buttons = 0;
+  float lx = 0, ly = 0;
+  if (SDL_JoystickID* ids = SDL_GetGamepads(&count)) {
+    for (int i = 0; i < count; ++i) {
+      SDL_Gamepad* pad = SDL_GetGamepadFromID(ids[i]);
+      if (!pad && (pad = SDL_OpenGamepad(ids[i]))) nav_pads_.push_back(pad);
+      if (!pad) continue;
+      for (int b = 0; b < SDL_GAMEPAD_BUTTON_COUNT && b < kNavLeftTrigger; ++b) {
+        if (SDL_GetGamepadButton(pad, SDL_GamepadButton(b))) buttons |= 1u << b;
+      }
+      // The triggers, as buttons (past half way).
+      if (SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 16384) buttons |= 1u << kNavLeftTrigger;
+      if (SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 16384) buttons |= 1u << kNavRightTrigger;
+      const float x = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX) / 32767.0f;
+      const float y = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTY) / 32767.0f;
+      if (x * x + y * y > lx * lx + ly * ly) lx = x, ly = y;
+    }
+    SDL_free(ids);
+  }
+  // Controls > Test and Setup listen to the controller themselves (every
+  // button), as does binding one: nothing goes to the navigation, but B (or
+  // Circle) held for a second goes back to the Controller tab, which navigates.
+  // The game Play started (its own window) has the controller too.
+  const bool listening = page_ == Page::kControls && (controls_tab_ == 0 || controls_tab_ == 3) &&
+                         pad_capture_ < 0;
+  const auto now = std::chrono::steady_clock::now();
+  if (listening && (buttons >> SDL_GAMEPAD_BUTTON_EAST) & 1) {
+    if (nav_back_since_ == std::chrono::steady_clock::time_point{}) nav_back_since_ = now;
+    if (now - nav_back_since_ > std::chrono::milliseconds(1000)) {
+      controls_tab_request_ = 1;
+      nav_wait_release_ = true;
+      nav_back_since_ = {};
+    }
+  } else {
+    nav_back_since_ = {};
+  }
+  if (nav_wait_release_ && !buttons) nav_wait_release_ = false;
+  if (listening || nav_wait_release_ || pad_capture_ >= 0 || game_.Running()) {
+    nav_held_ = buttons;  // pressed before: not a press once navigation is back
+    buttons = 0, lx = ly = 0;
+  }
+  io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
+  if (count > 0) {
+    io.BackendFlags |= ImGuiBackendFlags_HasGamepad;
+  } else {
+    io.BackendFlags &= ~ImGuiBackendFlags_HasGamepad;
+  }
+  auto down = [&](SDL_GamepadButton b) { return (buttons >> b) & 1; };
+  io.AddKeyEvent(ImGuiKey_GamepadDpadUp, down(SDL_GAMEPAD_BUTTON_DPAD_UP));
+  io.AddKeyEvent(ImGuiKey_GamepadDpadDown, down(SDL_GAMEPAD_BUTTON_DPAD_DOWN));
+  io.AddKeyEvent(ImGuiKey_GamepadDpadLeft, down(SDL_GAMEPAD_BUTTON_DPAD_LEFT));
+  io.AddKeyEvent(ImGuiKey_GamepadDpadRight, down(SDL_GAMEPAD_BUTTON_DPAD_RIGHT));
+  io.AddKeyEvent(ImGuiKey_GamepadFaceDown, down(SDL_GAMEPAD_BUTTON_SOUTH));
+  io.AddKeyEvent(ImGuiKey_GamepadFaceRight, down(SDL_GAMEPAD_BUTTON_EAST));
+  // X (Square) isn't given to ImGui: held, it opens ImGui's window switcher
+  // (ImGuiKey_NavGamepadMenu), and the launcher has no use for its menu layer.
+  io.AddKeyEvent(ImGuiKey_GamepadFaceLeft, false);
+  ImGui::GetCurrentContext()->ConfigNavWindowingWithGamepad = false;
+  io.AddKeyEvent(ImGuiKey_GamepadFaceUp, down(SDL_GAMEPAD_BUTTON_NORTH));
+  constexpr float kDead = 0.35f;
+  auto stick = [&](float v) { return v > kDead ? (v - kDead) / (1 - kDead) : 0.0f; };
+  io.AddKeyAnalogEvent(ImGuiKey_GamepadLStickLeft, lx < -kDead, stick(-lx));
+  io.AddKeyAnalogEvent(ImGuiKey_GamepadLStickRight, lx > kDead, stick(lx));
+  io.AddKeyAnalogEvent(ImGuiKey_GamepadLStickUp, ly < -kDead, stick(-ly));
+  io.AddKeyAnalogEvent(ImGuiKey_GamepadLStickDown, ly > kDead, stick(ly));
+  const uint32_t pressed = buttons & ~nav_held_;
+  nav_held_ = buttons;
+  if (pressed) last_input_ = std::chrono::steady_clock::now();
+  // A page just entered with LT / RT: its first tab.
+  if (enter_tab_edge_ && page_tabs_of_ == page_) {
+    if (!page_tabs_.empty()) NavTab(page_tabs_.front());
+    enter_tab_edge_ = 0;
+  }
+  // LB / RB: the previous / next tab of this page, stopping at its first and
+  // last; LT / RT: the previous / next page (as the sidebar lists them),
+  // stopping at the first and last too. Either puts the cursor on the new
+  // tab's or page's first item (focus_panel_).
+  constexpr Page kPages[] = {Page::kSaves, Page::kControls, Page::kAchievements,
+                             Page::kSettings, Page::kReport, Page::kAbout};
+  const int pages = int(std::size(kPages));
+  const int tab_step = ((pressed >> SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) & 1) -
+                       ((pressed >> SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) & 1);
+  const int page_step = ((pressed >> kNavRightTrigger) & 1) - ((pressed >> kNavLeftTrigger) & 1);
+  if ((tab_step || page_step) && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId)) {
+    if (tab_step && page_tabs_of_ == page_) {
+      const auto shown = std::find(page_tabs_.begin(), page_tabs_.end(), page_tab_shown_);
+      if (shown != page_tabs_.end()) {
+        const int at_tab = int(shown - page_tabs_.begin());
+        const int next_tab = std::clamp(at_tab + tab_step, 0, int(page_tabs_.size()) - 1);
+        if (next_tab != at_tab) {
+          NavTab(page_tabs_[next_tab]);
+          focus_panel_ = true;
+        }
+      }
+    }
+    if (page_step) {
+      int at = 0;
+      while (at < pages && kPages[at] != page_) ++at;
+      const int next = std::clamp(at + page_step, 0, pages - 1);
+      if (next != at) {
+        SelectPage(kPages[next]);
+        enter_tab_edge_ = 1;
+        focus_panel_ = true;
+      }
+    }
+  }
+  // B (or Start) with nothing for ImGui to close: the launcher's Back (in
+  // game, resume; with Quit's or Restart's confirmation open, Cancel).
+  const bool back = (pressed >> SDL_GAMEPAD_BUTTON_EAST) & 1 || (pressed >> SDL_GAMEPAD_BUTTON_START) & 1;
+  const bool other_popup =
+      ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId) && !quit_confirm_ && !restart_confirm_;
+  if (back && !other_popup && !ImGui::IsAnyItemActive()) Back();
+}
+
+void LauncherDialog::NavTab(int id) {
+  switch (page_) {
+    case Page::kSettings: settings_tab_request_ = id; break;
+    case Page::kSaves: saves_tab_request_ = id; break;
+    case Page::kControls: controls_tab_request_ = id; break;
+    default: break;
+  }
+}
+
+// With focus_panel_ set: the cursor goes to the first item drawn after this
+// (SetKeyboardFocusHere without activating it: a text field isn't opened for
+// typing, and the cursor shows).
+void LauncherDialog::FocusPanelHere() {
+  if (!focus_panel_) return;
+  focus_panel_ = false;
+  ImGui::SetNavWindow(ImGui::GetCurrentContext()->CurrentWindow);
+  ImGui::NavMoveRequestSubmit(ImGuiDir_None, ImGuiDir_Down,
+                              ImGuiNavMoveFlags_IsTabbing | ImGuiNavMoveFlags_FocusApi,
+                              ImGuiScrollFlags_KeepVisibleEdgeX | ImGuiScrollFlags_KeepVisibleEdgeY);
+  ImGuiContext& g = *ImGui::GetCurrentContext();
+  g.NavTabbingDir = 1;
+  g.NavTabbingCounter = 1;
 }
 
 void LauncherDialog::Back() {
@@ -1732,6 +1931,10 @@ void LauncherDialog::OnKeyDown(rex::ui::KeyEvent& e) {
 }
 
 void LauncherDialog::LimitFrameRate(ImGuiIO& io) {
+  // Over the game the window paints at the game's rate anyway, and a sleep
+  // here would hold back the game's frames too (the FPS counter, which
+  // counts the game's own frames, wouldn't show it).
+  if (OverGame()) return;
   using clock = std::chrono::steady_clock;
   const auto now = clock::now();
   bool active = io.MouseDelta.x != 0 || io.MouseDelta.y != 0 || io.MouseWheel != 0 ||
@@ -1757,6 +1960,7 @@ void LauncherDialog::LimitFrameRate(ImGuiIO& io) {
 void LauncherDialog::OnDraw(ImGuiIO& io) {
   if (playing_) return;
   LimitFrameRate(io);
+  FeedGamepadNav(io);
   ApplyPicked();
   if (!dlc_beside_checked_) {
     dlc_beside_checked_ = true;
@@ -1941,7 +2145,8 @@ bool LauncherDialog::SidebarButton(const char* label, bool selected, float width
   return clicked;
 }
 
-// In game: Quit, above Resume, after a confirmation (Esc or Cancel goes back).
+// In game: Restart and Quit, above Resume, after a confirmation (Esc or Cancel
+// goes back).
 void LauncherDialog::DrawQuit(float scale) {
   ImGui::PushFont(font_, 24.0f * scale);
   ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
@@ -1959,6 +2164,14 @@ void LauncherDialog::DrawQuit(float scale) {
         ImVec2(viewport->WorkPos.x + viewport->WorkSize.x - button_size.x - 24 * scale,
                viewport->WorkPos.y + 20 * scale));
     if (ImGui::Button(text.c_str(), button_size)) ImGui::OpenPopup("##quit_confirm");
+    // Restart, left of it (asks first, as the Restart a change needs).
+    const std::string restart = std::string(T("Restart")) + "##restart_game";
+    const ImVec2 restart_size(ImGui::CalcTextSize(restart.c_str(), nullptr, true).x + 32 * scale,
+                              button_size.y);
+    ImGui::SetCursorScreenPos(ImVec2(
+        viewport->WorkPos.x + viewport->WorkSize.x - button_size.x - restart_size.x - 32 * scale,
+        viewport->WorkPos.y + 20 * scale));
+    if (ImGui::Button(restart.c_str(), restart_size)) ImGui::OpenPopup("##restart_confirm");
   }
   ImGui::PopStyleVar();
   ImGui::PopStyleColor(4);
@@ -2113,12 +2326,9 @@ void LauncherDialog::DrawSidebar(const ImVec2& pos, const ImVec2& size, float sc
     const bool clicked = SidebarButton(T(item.label), page_ == item.page, size.x, button_h);
     ImGui::PopID();
     if (clicked) {
-      page_ = item.page;
-      capture_flag_.clear();
-      pad_capture_ = -1;
-      if (page_ != Page::kControls) ClosePad();
-      confirm_.clear();
-      if (page_ == Page::kSaves) saves_scanned_ = false;
+      SelectPage(item.page);
+      // Chosen with the controller or keyboard: the cursor goes into the page.
+      if (ImGui::GetCurrentContext()->NavCursorVisible) focus_panel_ = true;
     }
     y += button_h + gap;
   }
@@ -2464,10 +2674,20 @@ float LauncherDialog::DrawPanel(const ImVec2& pos, const ImVec2& size, float sca
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8 * scale, 6 * scale));
   // The game font draws smaller than ImGui's for the same size.
   ImGui::PushFont(font_, (font_ ? 18.0f : 15.0f) * scale);
+  // NavFlattened: a controller moves between the sidebar, the page and its
+  // tabs as one (FeedGamepadNav).
   if (ImGui::BeginChild("##panel", ImVec2(content_max.x - content_min.x - 2 * side,
-                                          content_max.y - content_min.y - 2 * inner))) {
+                                          content_max.y - content_min.y - 2 * inner),
+                        ImGuiChildFlags_NavFlattened)) {
     // Controls > Setup holds the controller open only while shown.
     if (page_ != Page::kControls && setup_) setup_.reset();
+    page_tabs_.clear();
+    page_tab_shown_ = -1;
+    page_tabs_of_ = page_;
+    // Pages without tabs take the cursor at once; the others in their tab.
+    if (page_ != Page::kControls && page_ != Page::kSaves && page_ != Page::kSettings) {
+      FocusPanelHere();
+    }
     switch (page_) {
       case Page::kControls: DrawControls(scale); break;
       case Page::kAchievements: DrawAchievements(scale); break;
@@ -2492,13 +2712,21 @@ void SubHeading(ImFont* font, const char* text, float scale) {
   ImGui::PopFont();
 }
 
-// "(set by command line)" after a control whose flag was set elsewhere.
-bool LockedNote(std::string_view flag) {
+// "(set by command line)" after a control whose flag was set elsewhere, or
+// on the next line (at `next_line_x` if given) when the row has no room left:
+// wrapped into the little space after a full-width row, it stood one letter
+// per line and pushed the rest of the page down.
+bool LockedNote(std::string_view flag, float next_line_x = -1) {
   if (!SetElsewhere(flag)) return false;
+  const char* note = rex::cvar::GetFlagSource(flag) == rex::cvar::Source::kCommandLine
+                         ? T("(set by command line)")
+                         : T("(set by config)");
   ImGui::SameLine();
-  HintText("%s", rex::cvar::GetFlagSource(flag) == rex::cvar::Source::kCommandLine
-                                ? T("(set by command line)")
-                                : T("(set by config)"));
+  if (ImGui::GetContentRegionAvail().x < ImGui::CalcTextSize(note).x) {
+    ImGui::NewLine();
+    if (next_line_x >= 0) ImGui::SetCursorPosX(next_line_x);
+  }
+  HintText("%s", note);
   return true;
 }
 }  // namespace
@@ -2687,21 +2915,29 @@ void LauncherDialog::DrawControls(float scale) {
   if (ImGui::BeginTabBar("##controls_tabs")) {
     // Test: the live view. Controller: bindings, deadzones, vibration.
     for (int tab = 0; tab < 2; ++tab) {
-      if (!ImGui::BeginTabItem(T(tab == 0 ? "Test" : "Controller"))) continue;
+      if (tab == 1) page_tabs_.push_back(tab);  // Test and Setup take the controller: not stepped to
+      if (!ImGui::BeginTabItem(T(tab == 0 ? "Test" : "Controller"), nullptr,
+                               controls_tab_request_ == tab ? ImGuiTabItemFlags_SetSelected : 0)) {
+        continue;
+      }
       if (controls_tab_ == 2) capture_flag_.clear();
       if (controls_tab_ != tab) pad_capture_ = -1;
       controls_tab_ = tab;
+      if (controls_tab_request_ < 0 || controls_tab_request_ == tab) FocusPanelHere();
       ImGui::Spacing();
       // The contents scroll under the tab bar, which stays put.
-      if (ImGui::BeginChild("##tab_body")) DrawController(scale, /*test=*/tab == 0);
+      if (ImGui::BeginChild("##tab_body", ImVec2(0, 0), ImGuiChildFlags_NavFlattened)) DrawController(scale, /*test=*/tab == 0);
       ImGui::EndChild();
       ImGui::EndTabItem();
     }
-    if (ImGui::BeginTabItem(T("Keyboard"))) {
+    page_tabs_.push_back(2);
+    if (ImGui::BeginTabItem(T("Keyboard"), nullptr,
+                            controls_tab_request_ == 2 ? ImGuiTabItemFlags_SetSelected : 0)) {
       if (controls_tab_ != 2) pad_capture_ = -1;
       controls_tab_ = 2;
+      if (controls_tab_request_ < 0 || controls_tab_request_ == 2) FocusPanelHere();
       ImGui::Spacing();
-      if (ImGui::BeginChild("##tab_body")) DrawKeyboard(scale);
+      if (ImGui::BeginChild("##tab_body", ImVec2(0, 0), ImGuiChildFlags_NavFlattened)) DrawKeyboard(scale);
       ImGui::EndChild();
       ImGui::EndTabItem();
     }
@@ -2717,12 +2953,18 @@ void LauncherDialog::DrawControls(float scale) {
       if (!setup_) setup_ = std::make_unique<ControllerSetup>();
       ImGui::Spacing();
       setup_->SetPlayStation(settings_.button_prompts == game::kButtonsPs3);
-      if (ImGui::BeginChild("##tab_body")) setup_->Draw(scale);
+      if (ImGui::BeginChild("##tab_body", ImVec2(0, 0), ImGuiChildFlags_NavFlattened)) {
+        HintText(T("Hold %s for a second to use the menu with the controller again."),
+                 settings_.button_prompts == game::kButtonsPs3 ? T("Circle") : "B");
+        setup_->Draw(scale);
+      }
       ImGui::EndChild();
       ImGui::EndTabItem();
     } else if (setup_) {
       setup_.reset();
     }
+    controls_tab_request_ = -1;
+    page_tab_shown_ = controls_tab_;
     ImGui::EndTabBar();
   }
 }
@@ -2740,6 +2982,11 @@ void LauncherDialog::DrawController(float scale, bool test) {
     ImGui::Text(T("Controller: %s"), pad_name_.empty() ? "?" : pad_name_.c_str());
   } else {
     HintText("%s", T("No controller found. Connect one to test it here."));
+  }
+  // The controller is all the test's: how to get the menu back.
+  if (test && connected) {
+    HintText(T("Hold %s for a second to use the menu with the controller again."),
+             g_ps_names ? T("Circle") : "B");
   }
 
   // Rebinding: the first control pressed after the click.
@@ -3252,9 +3499,16 @@ void LauncherDialog::ShowAchievements() {
   confirm_.clear();
   drawer_open_ = false;
   achievements_loaded_ = false;  // unlocks since the list was read
+  saves_scanned_ = false;        // and the saves to choose from
 }
 
 void LauncherDialog::DrawAchievements(float scale) {
+  if (!saves_scanned_) ScanSaves();
+  // Several saves: whose unlocks (the one in use, or one waiting in the list).
+  if (slots_.size() > 1) {
+    if (SlotCombo("##achievements_slot", &achievements_slot_, false)) achievements_loaded_ = false;
+    ImGui::Spacing();
+  }
   if (!achievements_loaded_) LoadAchievements();
   if (achievements_.empty()) {
     if (asset_job_.running) {
@@ -3374,7 +3628,7 @@ void LauncherDialog::DrawAchievements(float scale) {
   const float line = ImGui::GetTextLineHeight();
   const ImVec4 kHintText = ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled);
 
-  if (ImGui::BeginChild("##achievements", ImVec2(0, 0))) {
+  if (ImGui::BeginChild("##achievements", ImVec2(0, 0), ImGuiChildFlags_NavFlattened)) {
     const float avail = ImGui::GetContentRegionAvail().x - 6 * scale;
     ImDrawList* draw = ImGui::GetWindowDrawList();
     if (!settings_.achievements_grid) {
@@ -3501,7 +3755,7 @@ void LauncherDialog::DrawGameFolder(float label_w, float scale) {
     }
   }
   ImGui::EndDisabled();
-  LockedNote("game_data_root");
+  LockedNote("game_data_root", label_w);
   ImGui::SetCursorPosX(label_w);
   if (GameDataValid()) {
     HintText("%s", T("default.xex found"));
@@ -3576,7 +3830,8 @@ void LauncherDialog::Pick(PickFor what) {
     case PickFor::kShaderCache:
     case PickFor::kDlcPackage:
     case PickFor::kDlcFolder:
-    case PickFor::kSettingsImport: break;  // the dialog's own default
+    case PickFor::kSettingsImport:
+    case PickFor::kSaveImport: break;  // the dialog's own default
     case PickFor::kSettingsExport:
       if (const char* docs = SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS)) {
         request->start = (std::filesystem::path(docs) / "asura_wrath_settings.cfg").string();
@@ -3652,6 +3907,7 @@ void LauncherDialog::ApplyPicked() {
     case PickFor::kShaderCache: ImportShaderCache(path); break;
     case PickFor::kSettingsExport: ExportSettings(path); break;
     case PickFor::kSettingsImport: ImportSettings(path); break;
+    case PickFor::kSaveImport: ImportSaveFrom(path); break;
     case PickFor::kDlcPackage:
     case PickFor::kDlcFolder:
       if (!InstallDlc(path)) {
@@ -4263,11 +4519,14 @@ void LauncherDialog::DrawSettings(float scale) {
   auto tab = [&](const char* name, int index) {
     const ImGuiTabItemFlags flags =
         settings_tab_request_ == index ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None;
+    page_tabs_.push_back(index);
     if (!ImGui::BeginTabItem(name, nullptr, flags)) return false;
+    page_tab_shown_ = index;
+    if (settings_tab_request_ < 0 || settings_tab_request_ == index) FocusPanelHere();
     if (settings_tab_request_ == index) settings_tab_request_ = -1;
     ImGui::Spacing();
     // The contents scroll under the tab bar, which stays put.
-    ImGui::BeginChild("##tab_body");
+    ImGui::BeginChild("##tab_body", ImVec2(0, 0), ImGuiChildFlags_NavFlattened);
     return true;
   };
 
@@ -4448,9 +4707,34 @@ void LauncherDialog::DrawSettings(float scale) {
 
   label(T("Wide screens"));
   ImGui::SetNextItemWidth(360 * scale);
-  const std::string fill = std::string(T("Fill: crop the top and bottom")) + " *";
-  const char* aspect_labels[] = {T("Fit: 16:9 with black bars"), fill.c_str(),
-                                 T("Stretch: fill the screen, distorted")};
+  // Named by the game's screen shape (the monitor in borderless fullscreen,
+  // else the chosen resolution): wider than 16:9, Fit fills the height (bars
+  // on the sides) and Fill the width (crops the top and bottom); narrower
+  // (16:10, 4:3), the other way.
+  bool wide = true;
+  {
+    int w = settings_.window_width > 0 ? settings_.window_width : 1280;
+    int h = settings_.window_height > 0 ? settings_.window_height : 720;
+    if (settings_.fullscreen && !settings_.exclusive) {
+      int count = 0;
+      SDL_DisplayID* displays = SDL_GetDisplays(&count);
+      const SDL_DisplayID display = settings_.monitor > 0 && settings_.monitor <= count
+                                        ? displays[settings_.monitor - 1]
+                                        : SDL_GetPrimaryDisplay();
+      SDL_free(displays);
+      if (const SDL_DisplayMode* mode = SDL_GetDesktopDisplayMode(display)) {
+        w = mode->w;
+        h = mode->h;
+      }
+    }
+    wide = w * 9 >= h * 16;
+  }
+  const std::string fill =
+      std::string(wide ? T("Fit width: fills the screen, cropping the top and bottom")
+                       : T("Fit height: fills the screen, cropping the sides")) + " *";
+  const char* aspect_labels[] = {wide ? T("Fit height: the whole picture, with black bars on the sides")
+                                      : T("Fit width: the whole picture, with black bars at the top and bottom"),
+                                 fill.c_str(), T("Stretch: fill the screen, distorted")};
   int aspect = int(settings_.aspect);
   ImGui::BeginDisabled(SetElsewhere("present_letterbox"));
   if (ImGui::Combo("##aspect", &aspect, aspect_labels, IM_ARRAYSIZE(aspect_labels))) {
@@ -4592,6 +4876,11 @@ void LauncherDialog::DrawSettings(float scale) {
   hint(T("Draws the HUD at full resolution when the render scale is below 100%. Off: harder to "
          "read, a bit faster."));
 
+  restart_label(T("Edges"));
+  changed |= ImGui::Checkbox(T("Smooth edges (MSAA)"), &settings_.msaa);
+  hint(T("The game's anti-aliasing. Turn it off if the outlines of characters and scenery show "
+         "coloured specks (some GPU drivers), or for a bit more speed."));
+
   restart_label(T("Movies"));
   changed |= ImGui::Checkbox(T("Decode movies natively"), &settings_.native_video);
   hint(T("Faster than the game's own decoder, with the same picture. Turn it off if movies look "
@@ -4616,6 +4905,7 @@ void LauncherDialog::DrawSettings(float scale) {
     settings_.no_letterbox = defaults.no_letterbox;
     settings_.native_video = defaults.native_video;
     settings_.native_hud = defaults.native_hud;
+    settings_.msaa = defaults.msaa;
     settings_.hide_cursor = defaults.hide_cursor;
     settings_.mute_background = defaults.mute_background;
     changed = true;
@@ -4784,6 +5074,90 @@ void LauncherDialog::ScanSaves() {
     ec.clear();
     if (!profile.saves.empty()) profiles_.push_back(std::move(profile));
   }
+  slots_.clear();
+  for (SaveSlot& slot : ListSaveSlots(platform::FilesDir())) {
+    SlotView view;
+    view.slot = std::move(slot);
+    if (std::filesystem::is_regular_file(view.slot.save, ec)) {
+      view.modified = FormatTime(std::filesystem::last_write_time(view.slot.save, ec));
+      view.bytes = std::filesystem::file_size(view.slot.save, ec);
+      view.has_progress = ReadSaveSummary(view.slot.save, &view.progress);
+    }
+    view.unlocked = CountUnlocked(view.slot.achievements);
+    slots_.push_back(std::move(view));
+  }
+  // Saves elsewhere, not in the list yet: the default Files folder (after
+  // picking another, or an older version's), and next to the launcher.
+  other_saves_.clear();
+  for (const auto& dir : {platform::DefaultFilesDir(), ScanBesideLauncher(platform::LauncherDir()).files}) {
+    if (dir.empty()) continue;
+    const auto file = FindSaveFile(dir);
+    if (file.empty()) continue;
+    const std::string bytes = [&] {
+      std::ifstream in(file, std::ios::binary);
+      return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    }();
+    const bool listed = std::any_of(slots_.begin(), slots_.end(), [&](const SlotView& v) {
+      if (std::filesystem::equivalent(v.slot.save, file, ec)) return true;
+      std::ifstream in(v.slot.save, std::ios::binary);
+      return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()) == bytes;
+    });
+    if (!listed && std::find(other_saves_.begin(), other_saves_.end(), file) == other_saves_.end()) {
+      other_saves_.push_back(file);
+    }
+  }
+}
+
+std::pair<int, int> LauncherDialog::StoryCleared(const SaveSummary& progress) {
+  if (GameDataValid() && episodes_language_ != settings_.language) {
+    episodes_ = ReadEpisodes(settings_.game_data, settings_.language);
+    episodes_language_ = settings_.language;
+  }
+  int total = 0, cleared = 0;
+  for (const auto& e : episodes_) {
+    const StoryRecord* r = nullptr;
+    for (const auto& s : progress.stories) {
+      if (s.id == e.id) r = &s;
+    }
+    if (e.number.ends_with("_B") && !(r && r->Reached())) continue;
+    ++total;
+    cleared += r && r->Cleared();
+  }
+  return {cleared, total};
+}
+
+bool LauncherDialog::CanImportSave() {
+  if (!game_.Running() && !OverGame()) return true;
+  save_message_ = T("Close the game first: it would save over the imported one.");
+  return false;
+}
+
+void LauncherDialog::ImportSaveFrom(const std::filesystem::path& where) {
+  page_ = Page::kSaves;
+  saves_tab_request_ = kSavesInfo;
+  if (!CanImportSave()) return;
+  const auto file = FindSaveFile(where);
+  if (file.empty()) {
+    save_message_ = T("No save of this game there: ") + where.string();
+    return;
+  }
+  std::string notice;
+  // The slot's "From": what was picked or dropped (a folder reads better
+  // than the save file's full path).
+  std::filesystem::path source = where;
+  if (source == file && file.parent_path().parent_path().filename() == "00000001") {
+    // <root>/<profile>/43430817/00000001/SAVEDATA.DAT/SAVEDATA.DAT: the root.
+    source = file.parent_path().parent_path().parent_path().parent_path().parent_path();
+  }
+  const std::string error = AddSaveSlot(file, source, platform::FilesDir(), &notice);
+  if (!error.empty()) {
+    save_message_ = error;
+  } else {
+    REXLOG_INFO("launcher: added the save {}", file.string());
+    save_message_ = notice.empty() ? std::string(T("Save added: it is now the one in use.")) : notice;
+  }
+  saves_scanned_ = false;
+  achievements_loaded_ = false;
 }
 
 // Game data > Shaders: the shader cache (build, update, where it is).
@@ -5602,19 +5976,19 @@ void LauncherDialog::DrawReport(float scale) {
   if (!ImGui::BeginTabBar("##report_tabs")) return;
   if (ImGui::BeginTabItem(T("Report"))) {
     ImGui::Spacing();
-    if (ImGui::BeginChild("##tab_body")) DrawReportBundle(scale);
+    if (ImGui::BeginChild("##tab_body", ImVec2(0, 0), ImGuiChildFlags_NavFlattened)) DrawReportBundle(scale);
     ImGui::EndChild();
     ImGui::EndTabItem();
   }
   if (ImGui::BeginTabItem(T("Logs"))) {
     ImGui::Spacing();
-    if (ImGui::BeginChild("##tab_body")) DrawLogs(scale);
+    if (ImGui::BeginChild("##tab_body", ImVec2(0, 0), ImGuiChildFlags_NavFlattened)) DrawLogs(scale);
     ImGui::EndChild();
     ImGui::EndTabItem();
   }
   if (ImGui::BeginTabItem(T("Traces"))) {
     ImGui::Spacing();
-    if (ImGui::BeginChild("##tab_body")) DrawTraces(scale);
+    if (ImGui::BeginChild("##tab_body", ImVec2(0, 0), ImGuiChildFlags_NavFlattened)) DrawTraces(scale);
     ImGui::EndChild();
     ImGui::EndTabItem();
   }
@@ -5827,89 +6201,155 @@ void LauncherDialog::DrawSaves(float scale) {
   auto tab = [&](const char* name, int index) {
     const ImGuiTabItemFlags flags =
         saves_tab_request_ == index ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None;
+    page_tabs_.push_back(index);
     if (!ImGui::BeginTabItem(name, nullptr, flags)) return false;
+    page_tab_shown_ = index;
+    if (saves_tab_request_ < 0 || saves_tab_request_ == index) FocusPanelHere();
     if (saves_tab_request_ == index) saves_tab_request_ = -1;
+    saves_tab_shown_ = index;
     ImGui::Spacing();
     return true;
   };
-  // Info: the save itself (when, size, folder, open/delete).
+  // Saves: the list of saves (save_slots.h), the one in use first, and
+  // adding one from elsewhere.
+  const bool can_switch = !game_.Running() && !OverGame();
+  auto import_section = [&] {
+    SubHeading(HeadingFont(), T("Missing your save?"), scale);
+    ImGui::PushTextWrapPos(0);
+    HintText("%s", T("Add one from another computer, an older version's folder or Xenia: pick the "
+                     "folder that has it, or drop the folder or its SAVEDATA.DAT here. It joins the "
+                     "list as the save in use; the others stay to switch back to."));
+    ImGui::PopTextWrapPos();
+    ImGui::BeginDisabled(!can_switch);
+    // Under the text it explains, as Folders' Browse buttons.
+    ImGui::Spacing();
+    if (ImGui::Button(T("Add a save..."))) Pick(PickFor::kSaveImport);
+    ImGui::Spacing();
+    for (const auto& file : other_saves_) {
+      ImGui::PushID(file.string().c_str());
+      label(T("Found elsewhere"));
+      ImGui::PushTextWrapPos(0);
+      std::error_code ec;
+      ImGui::TextUnformatted(
+          (file.string() + "  (" + FormatTime(std::filesystem::last_write_time(file, ec)) + ")").c_str());
+      ImGui::PopTextWrapPos();
+      ImGui::SetCursorPosX(label_w);
+      if (ImGui::Button(T("Add to the list"))) ImportSaveFrom(file);
+      ImGui::PopID();
+    }
+    ImGui::EndDisabled();
+  };
   auto info = [&] {
   ImGui::PushTextWrapPos(0);
-  HintText("%s", T("The game keeps one save with all your progress and loads it by "
-                              "itself."));
+  HintText("%s %s", T("The game keeps one save with all your progress and loads it by itself."),
+           T("Saves added here wait in the list; switch to one to play it."));
+  if (!can_switch) HintText("%s", T("Close the game first: it would save over the imported one."));
   ImGui::PopTextWrapPos();
   if (!save_message_.empty()) ImGui::TextUnformatted(save_message_.c_str());
 
-  if (profiles_.empty()) {
+  if (slots_.empty()) {
     SubHeading(HeadingFont(), T("Saved games"), scale);
     ImGui::TextWrapped("%s", T("No saves yet. The game makes one when you start a new game."));
     label(T("Folder"));
     ImGui::TextUnformatted(platform::FilesDir().string().c_str());
     ImGui::SetCursorPosX(label_w);
     if (ImGui::Button(T("Open the folder"))) open_folder(platform::FilesDir());
+    import_section();
     return;
   }
 
-  // One card per save (normally a single one: one profile, one save).
-  for (const auto& profile : profiles_) {
-    for (const auto& save : profile.saves) {
-      ImGui::PushID(save.path.string().c_str());
-      SubHeading(HeadingFont(), (save.display_name.empty() ? save.name : save.display_name).c_str(),
-                 scale);
-      label(T("Last saved"));
-      ImGui::TextUnformatted(save.modified.c_str());
+  for (size_t i = 0; i < slots_.size(); ++i) {
+    const SlotView& view = slots_[i];
+    const SaveSlot& slot = view.slot;
+    ImGui::PushID(int(i));
+    SubHeading(HeadingFont(),
+               (std::to_string(slot.number) + ". " + (slot.active ? T("In use") : T("Saved game"))).c_str(),
+               scale);
+    label(T("From"));
+    ImGui::PushTextWrapPos(0);
+    ImGui::TextUnformatted(slot.source.empty() ? T("This computer") : slot.source.c_str());
+    ImGui::PopTextWrapPos();
+    label(T("Last saved"));
+    ImGui::TextUnformatted(view.modified.empty() ? T("No save yet") : view.modified.c_str());
+    if (!view.modified.empty()) {
       label(T("Size"));
-      ImGui::TextUnformatted(FormatBytes(save.bytes).c_str());
-      label(T("Profile"));
-      ImGui::TextUnformatted(profile.xuid.c_str());
-      if (!achievements_.empty()) {
-        int unlocked = 0;
-        for (const auto& a : achievements_) unlocked += a.unlocked_filetime != 0;
-        label(T("Achievements"));
-        ImGui::Text("%d / %d", unlocked, int(achievements_.size()));
-      }
-      label(T("Folder"));
-      ImGui::PushTextWrapPos(0);
-      ImGui::TextUnformatted(save.path.string().c_str());
-      ImGui::PopTextWrapPos();
-      ImGui::SetCursorPosX(label_w);
-      for (size_t i = 0; i < save.files.size(); ++i) {
-        if (i) ImGui::SameLine();
-        HintText("%s (%s)%s", save.files[i].first.c_str(),
-                            FormatBytes(save.files[i].second).c_str(),
-                            i + 1 < save.files.size() ? "," : "");
-      }
-
-      ImGui::Spacing();
-      ImGui::SetCursorPosX(label_w);
-      if (ImGui::Button(T("Open the folder"))) open_folder(save.path);
-      ImGui::SameLine();
-      // Deleting needs a second click; it can't be undone.
-      const std::string key = "delete:" + save.path.string();
-      const bool armed = confirm_ == key;
-      if (armed) ImGui::PushStyleColor(ImGuiCol_Button, kAccent);
-      const bool clicked = ImGui::Button(
-          (std::string(armed ? T("Click again to delete it for good") : T("Delete")) + "##delete")
-              .c_str());
-      if (armed) ImGui::PopStyleColor();
-      if (clicked && !armed) {
-        confirm_ = key;
-      } else if (clicked) {
-        confirm_.clear();
-        std::error_code ec;
-        std::filesystem::remove_all(save.path, ec);
-        if (!ec) std::filesystem::remove(save.header, ec);
-        save_message_ = ec ? T("Could not delete the save.") : T("Save deleted.");
-        saves_scanned_ = false;
-      }
-      if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", T("The game starts over from the beginning"));
-      ImGui::PopID();
+      ImGui::TextUnformatted(FormatBytes(view.bytes).c_str());
     }
+    if (view.has_progress) {
+      const auto [cleared, total] = StoryCleared(view.progress);
+      if (total) {
+        label(T("Episodes"));
+        char text[96];
+        std::snprintf(text, sizeof(text), T("%d of %d episodes cleared"), cleared, total);
+        ProgressBarText(float(cleared) / float(total), ImGui::GetFrameHeight(), text);
+      }
+    }
+    if (!achievements_.empty()) {
+      label(T("Achievements"));
+      ImGui::Text("%d / %d", view.unlocked, int(achievements_.size()));
+    }
+    ImGui::Spacing();
+    ImGui::SetCursorPosX(label_w);
+    if (!slot.active) {
+      ImGui::BeginDisabled(!can_switch);
+      if (ImGui::Button(T("Use this save"))) {
+        const std::string error = UseSaveSlot(platform::FilesDir(), slot.id);
+        save_message_ = error.empty() ? std::string(T("Switched saves.")) : error;
+        saves_scanned_ = false;
+        achievements_loaded_ = false;
+      }
+      ImGui::EndDisabled();
+      ImGui::SameLine();
+    }
+    if (view.has_progress && ImGui::Button(T("Progress"))) {
+      progress_slot_ = slot.active ? std::string() : slot.id;
+      saves_tab_request_ = kSavesProgress;
+    }
+    if (view.has_progress) ImGui::SameLine();
+    if (ImGui::Button(T("Open the folder"))) open_folder(view.slot.save.parent_path());
+    ImGui::SameLine();
+    // Deleting needs a second click; it can't be undone.
+    ImGui::BeginDisabled(slot.active && !can_switch);
+    const std::string key = "delete:" + slot.save.string();
+    const bool armed = confirm_ == key;
+    if (armed) ImGui::PushStyleColor(ImGuiCol_Button, kAccent);
+    const bool clicked = ImGui::Button(
+        (std::string(armed ? T("Click again to delete it for good") : T("Delete")) + "##delete").c_str());
+    if (armed) ImGui::PopStyleColor();
+    ImGui::EndDisabled();
+    if (clicked && !armed) {
+      confirm_ = key;
+    } else if (clicked) {
+      confirm_.clear();
+      std::string error;
+      if (slot.active) {
+        // The save itself (the game starts over); the slot stays, empty.
+        std::error_code ec;
+        const auto folder = slot.save.parent_path();
+        std::filesystem::remove_all(folder, ec);
+        if (!ec) {
+          std::filesystem::remove(folder.parent_path().parent_path() / "Headers" / "00000001" /
+                                      (folder.filename().string() + ".header"),
+                                  ec);
+        }
+        if (ec) error = T("Could not delete the save.");
+      } else {
+        error = DeleteSaveSlot(platform::FilesDir(), slot.id);
+      }
+      save_message_ = error.empty() ? std::string(T("Save deleted.")) : error;
+      saves_scanned_ = false;
+    }
+    if (ImGui::IsItemHovered()) {
+      ImGui::SetTooltip("%s", slot.active ? T("The game starts over from the beginning")
+                                          : T("Removes it from the list"));
+    }
+    ImGui::PopID();
   }
+  import_section();
   };
   // Where the game is and where its files go.
   if (tab(T("Folders"), kSavesFolders)) {
-    if (ImGui::BeginChild("##tab_body")) {
+    if (ImGui::BeginChild("##tab_body", ImVec2(0, 0), ImGuiChildFlags_NavFlattened)) {
       DrawGameFolder(label_w, scale);
       DrawFilesFolder(label_w, scale);
     }
@@ -5918,35 +6358,47 @@ void LauncherDialog::DrawSaves(float scale) {
   }
   // The add-ons (Xbox LIVE Marketplace packages).
   if (tab(T("DLC"), kSavesDlc)) {
-    if (ImGui::BeginChild("##tab_body")) DrawDlc(scale);
+    if (ImGui::BeginChild("##tab_body", ImVec2(0, 0), ImGuiChildFlags_NavFlattened)) DrawDlc(scale);
     ImGui::EndChild();
     ImGui::EndTabItem();
   }
   // The other files the game keeps: the shader cache and the logs.
   if (tab(T("Shaders"), kSavesShaders)) {
-    if (ImGui::BeginChild("##tab_body")) DrawShaders(scale);
+    if (ImGui::BeginChild("##tab_body", ImVec2(0, 0), ImGuiChildFlags_NavFlattened)) DrawShaders(scale);
     ImGui::EndChild();
     ImGui::EndTabItem();
   }
-  if (tab(T("Info"), kSavesInfo)) {
+  if (tab(T("Saves"), kSavesInfo)) {
     // The contents scroll under the tab bar, which stays put.
-    if (ImGui::BeginChild("##tab_body")) info();
+    if (ImGui::BeginChild("##tab_body", ImVec2(0, 0), ImGuiChildFlags_NavFlattened)) info();
     ImGui::EndChild();
     ImGui::EndTabItem();
   }
   // Progress: the story (episodes, ranks) of each save.
   if (tab(T("Progress"), kSavesProgress)) {
-    ImGui::BeginChild("##tab_body");
-    bool any = false;
-    for (const auto& profile : profiles_) {
-      for (const auto& save : profile.saves) {
-        if (!save.has_progress) continue;
-        ImGui::PushID(save.path.string().c_str());
-        DrawStory(save.progress, label_w, scale);
-        ImGui::PopID();
-        any = true;
+    ImGui::BeginChild("##tab_body", ImVec2(0, 0), ImGuiChildFlags_NavFlattened);
+    // The slot chosen (Saves > Progress), else the one in use.
+    const SlotView* shown = nullptr;
+    for (const SlotView& view : slots_) {
+      if (view.has_progress && (progress_slot_.empty() ? view.slot.active : view.slot.id == progress_slot_)) {
+        shown = &view;
       }
     }
+    if (!shown) progress_slot_.clear();
+    int with_progress = 0;
+    for (const SlotView& view : slots_) with_progress += view.has_progress;
+    if (with_progress > 1) {
+      label(T("Saved games"));
+      if (SlotCombo("##progress_slot", &progress_slot_, true)) {
+        shown = nullptr;
+        for (const SlotView& view : slots_) {
+          if (progress_slot_.empty() ? view.slot.active : view.slot.id == progress_slot_) shown = &view;
+        }
+      }
+      ImGui::Spacing();
+    }
+    const bool any = shown != nullptr;
+    if (shown) DrawStory(shown->progress, label_w, scale);
     if (!any) {
       ImGui::TextWrapped("%s", T("No saves yet. The game makes one when you start a new game."));
     }
@@ -5954,6 +6406,33 @@ void LauncherDialog::DrawSaves(float scale) {
     ImGui::EndTabItem();
   }
   ImGui::EndTabBar();
+}
+
+std::string LauncherDialog::SlotName(const SlotView& view) const {
+  // "1. In use (2026-12-04 19:07)": the game's fonts have no '#' or '·'.
+  return std::to_string(view.slot.number) + ". " + (view.slot.active ? T("In use") : T("Saved game")) +
+         " (" + (view.modified.empty() ? T("No save yet") : view.modified) + ")";
+}
+
+bool LauncherDialog::SlotCombo(const char* id, std::string* chosen, bool with_progress) {
+  const SlotView* shown = nullptr;
+  for (const SlotView& view : slots_) {
+    if (chosen->empty() ? view.slot.active : view.slot.id == *chosen) shown = &view;
+  }
+  bool changed = false;
+  ImGui::SetNextItemWidth(-1);
+  if (ImGui::BeginCombo(id, shown ? SlotName(*shown).c_str() : "")) {
+    for (const SlotView& view : slots_) {
+      if (with_progress && !view.has_progress) continue;
+      if (ImGui::Selectable((SlotName(view) + "##" + view.slot.id).c_str(), &view == shown)) {
+        *chosen = view.slot.active ? std::string() : view.slot.id;
+        changed = true;
+      }
+      if (&view == shown) ImGui::SetItemDefaultFocus();
+    }
+    ImGui::EndCombo();
+  }
+  return changed;
 }
 
 void LauncherDialog::DrawStory(const SaveSummary& progress, float label_w, float scale) {

@@ -38,7 +38,8 @@ object Achievements {
         return try { File(dir, "language").readText().trim().toInt() } catch (e: Exception) { 0 }
     }
 
-    fun load(files: File): List<Achievement> {
+    /** The list, with the unlocks of `unlocks` (a save slot's file) or else the profile's. */
+    fun load(files: File, unlocks: File? = null): List<Achievement> {
         val dir = cacheDir(files)
         val lines = try { File(dir, "achievements.tsv").readLines() } catch (e: Exception) { return emptyList() }
         if (lines.isEmpty()) return emptyList()
@@ -58,7 +59,7 @@ object Achievements {
         }
         // [unlocked.<id>] / filetime = <FILETIME>, from each profile's file
         // (one in practice; with several, an achievement any unlocked, earliest).
-        for (file in unlockFiles(files)) {
+        for (file in unlocks?.let { listOf(it).filter(File::isFile) } ?: unlockFiles(files)) {
             var current: Achievement? = null
             try {
                 file.forEachLine { raw ->

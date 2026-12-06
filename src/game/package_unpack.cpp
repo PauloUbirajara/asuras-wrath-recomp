@@ -208,20 +208,6 @@ fs::path UnpackedPackagesFolder() {
   return cache.empty() ? fs::path() : cache / "packages";
 }
 
-UnpackProgress UnpackedPackagesState(const fs::path& game_data, const fs::path& out_folder) {
-  UnpackProgress state;
-  const std::vector<Source> sources = ListPackages(game_data);
-  const auto index = ReadIndex(out_folder);
-  state.total = sources.size();
-  for (const Source& s : sources) {
-    bool unpacked = false;
-    if (!UpToDate(index, s, out_folder, &unpacked)) continue;
-    ++state.done;
-    if (!unpacked) ++state.failed;
-  }
-  return state;
-}
-
 bool UnpackGamePackages(const fs::path& game_data, const fs::path& out_folder, unsigned threads,
                         const std::function<bool(const UnpackProgress&)>& progress,
                         std::string* error) {

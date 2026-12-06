@@ -685,10 +685,7 @@ TranslateResult TranslateContainer(const uint8_t* container) {
         container + shader_container->virtualSize + shader->physicalOffset, shader->size / 4);
   }
 
-  // MANTRA_NO_FLATTEN=1 keeps XenosRecomp's dispatch loop (for comparisons).
-  if (const char* keep = std::getenv("MANTRA_NO_FLATTEN"); !keep || !*keep || *keep == '0') {
-    result.flattened = FlattenForwardControlFlow(result.hlsl);
-  }
+  result.flattened = FlattenForwardControlFlow(result.hlsl);
 
   if (result.is_pixel) {
     // Fixed-point 16-bit render targets are hosted as SNORM value / 32;

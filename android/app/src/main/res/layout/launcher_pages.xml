@@ -19,11 +19,33 @@
         android:showDividers="middle"
         android:divider="@drawable/menu_gap" />
 
-    <!-- Game data › Folders: the game, the Files folder under it. -->
+    <!-- Game data › Folders: the Files folder (required: the disc image is extracted into it), the game under it. -->
     <LinearLayout
         android:id="@+id/section_folders"
         style="@style/Section">
 
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <TextView style="@style/Text.Paper.Heading"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/section_files" />
+            <TextView android:id="@+id/files_path" style="@style/Text.Paper.Path"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="6dp" android:textIsSelectable="true" />
+            <!-- Red until a folder outside the app's own is chosen (Android deletes that one with the app). -->
+            <TextView android:id="@+id/files_status"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="4dp" android:textSize="15sp" />
+            <TextView style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="6dp" android:text="@string/files_hint" />
+            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="6dp" android:orientation="horizontal">
+                <Button android:id="@+id/files_choose" style="@style/Widget.Paper.Button"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="@string/choose_folder" />
+            </LinearLayout>
+        </LinearLayout>
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="vertical">
             <TextView style="@style/Text.Paper.Heading"
@@ -58,27 +80,6 @@
                 android:layout_marginTop="4dp" android:max="1000" android:visibility="gone" />
         </LinearLayout>
 
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:orientation="vertical">
-            <TextView style="@style/Text.Paper.Heading"
-                android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="@string/section_files" />
-            <TextView android:id="@+id/files_path" style="@style/Text.Paper.Path"
-                android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:layout_marginTop="6dp" android:textIsSelectable="true" />
-            <TextView style="@style/Text.Paper.Hint"
-                android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:layout_marginTop="6dp" android:text="@string/files_hint" />
-            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:layout_marginTop="6dp" android:orientation="horizontal">
-                <Button android:id="@+id/files_choose" style="@style/Widget.Paper.Button"
-                    android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="@string/choose_folder" />
-                <Button android:id="@+id/files_default" style="@style/Widget.Paper.Button"
-                    android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp" android:text="@string/use_default" />
-            </LinearLayout>
-        </LinearLayout>
     </LinearLayout>
 
     <!-- Game data › DLC: the add-ons, whether each is there, adding them (Dlc, DlcInstallService). -->

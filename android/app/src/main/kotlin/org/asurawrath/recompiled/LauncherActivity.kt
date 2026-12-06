@@ -214,20 +214,16 @@ open class LauncherActivity : AppCompatActivity() {
         findViewById<Button>(R.id.game_extract_iso).setOnClickListener {
             if (IsoExtractService.status.state == IsoExtractService.State.RUNNING) {
                 IsoExtractService.stop(this)
-            } else {
+            } else if (filesReady()) {
                 // Some providers don't type .iso files; the service checks the image itself.
                 pickIso.launch(arrayOf("application/x-iso9660-image", "application/octet-stream", "*/*"))
             }
         }
         findViewById<Button>(R.id.files_choose).setOnClickListener { choose(pickFiles) }
-        findViewById<Button>(R.id.files_default).setOnClickListener {
-            config["data_folder"] = ""
-            save()
-        }
         findViewById<Button>(R.id.shaders_import).setOnClickListener {
-            pickShaders.launch(arrayOf("*/*"))
+            if (filesReady()) pickShaders.launch(arrayOf("*/*"))
         }
-        findViewById<Button>(R.id.save_import).setOnClickListener { pickSave.launch(null) }
+        findViewById<Button>(R.id.save_import).setOnClickListener { if (filesReady()) pickSave.launch(null) }
         findViewById<Button>(R.id.shaders_build).setOnClickListener {
             if (ShaderBuildService.status.state == ShaderBuildService.State.RUNNING) {
                 ShaderBuildService.stop(this)
@@ -239,7 +235,7 @@ open class LauncherActivity : AppCompatActivity() {
         findViewById<Button>(R.id.dlc_add).setOnClickListener {
             if (DlcInstallService.status.state == DlcInstallService.State.RUNNING) {
                 DlcInstallService.stop(this)
-            } else {
+            } else if (filesReady()) {
                 // The packages have no type; .zip files hold them.
                 pickDlc.launch(arrayOf("*/*"))
             }
@@ -249,7 +245,7 @@ open class LauncherActivity : AppCompatActivity() {
         if (inGame) setUpInGame()
         if (inGame) setOverlay(true)
         findViewById<TextView>(R.id.play_notice).setOnClickListener {
-            showPage(Page.GAME, if (gameFound()) Section.SHADERS else Section.FOLDERS)
+            showPage(Page.GAME, if (filesChosen() && gameFound()) Section.SHADERS else Section.FOLDERS)
         }
     }
 
@@ -308,6 +304,7 @@ open class LauncherActivity : AppCompatActivity() {
         refresh()
         // The build may have ended while the launcher was in the background.
         playIfBuilt(ShaderBuildService.status)
+        if (!inGame && !askedForFiles && !filesChosen()) askForFiles()
         val restart = folders.restartRequest
         if (!inGame && restart.isFile) {
             val what = restart.readText().trim()
@@ -501,7 +498,7 @@ open class LauncherActivity : AppCompatActivity() {
 
     /** A section's line in the list. */
     private fun summary(s: Section): String? = when (s) {
-        Section.FOLDERS -> gameFolder()?.let {
+        Section.FOLDERS -> if (!filesChosen()) getString(R.string.files_not_chosen_short) else gameFolder()?.let {
             if (gameFound()) getString(R.string.summary_game, it.name) else getString(R.string.game_missing_short)
         } ?: getString(R.string.game_not_chosen)
         Section.SHADERS -> if (ShaderBuildService.status.state == ShaderBuildService.State.RUNNING) {
@@ -669,6 +666,38 @@ open class LauncherActivity : AppCompatActivity() {
 
     private fun gameFound() = gameFolder()?.let { File(it, "default.xex").isFile } == true
 
+    /**
+     * A Files folder of the player's own: not the default, inside the app's
+     * folder (Android/data/…), which Android deletes with the app, saves and
+     * all, and which other apps and the computer can't always reach.
+     */
+    private fun filesChosen(): Boolean {
+        val chosen = config["data_folder"]?.takeIf { it.isNotEmpty() } ?: return false
+        return !insideAppFolder(File(chosen))
+    }
+
+    private fun insideAppFolder(f: File): Boolean {
+        val path = f.absolutePath + "/"
+        return path.startsWith(folders.root.absolutePath + "/") || path.startsWith(filesDir.absolutePath + "/")
+    }
+
+    /** True with a Files folder chosen; else asks for one (Play, the disc image, add-ons and the rest wait for it). */
+    private fun filesReady(): Boolean {
+        if (filesChosen()) return true
+        askForFiles()
+        return false
+    }
+
+    private fun askForFiles() {
+        askedForFiles = true
+        dialog()
+            .setTitle(R.string.files_choose_title)
+            .setMessage(R.string.files_choose_text)
+            .setPositiveButton(R.string.choose_folder) { _, _ -> choose(pickFiles) }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
     private fun choose(picker: androidx.activity.result.ActivityResultLauncher<Uri?>) {
         if (!StorageAccess.granted(this)) {
             dialog()
@@ -689,15 +718,114 @@ open class LauncherActivity : AppCompatActivity() {
             return
         }
         if (files) {
+            if (insideAppFolder(path)) {
+                toast(getString(R.string.files_in_app_folder))
+                return
+            }
             if (!path.isDirectory && !path.mkdirs() || !path.canWrite()) {
                 toast(getString(R.string.files_not_writable))
                 return
             }
-            config["data_folder"] = if (path == folders.defaultFiles) "" else path.absolutePath
+            val old = folders.files(config)
+            if (old.absoluteFile == path.absoluteFile) return
+            config["data_folder"] = path.absolutePath
+            save()
+            offerMove(old, path)
+            return
         } else {
             config["game_data"] = path.absolutePath
         }
         save()
+    }
+
+    // --- Moving the Files folder ------------------------------------------------
+
+    /** After choosing another Files folder: what the old one holds can come along. */
+    private fun offerMove(old: File, new: File) {
+        val entries = old.listFiles()?.filter { it.name != ".nomedia" }.orEmpty()
+        if (entries.isEmpty()) return
+        if (busyWithFiles()) {
+            toast(getString(R.string.files_move_later))
+            return
+        }
+        dialog()
+            .setTitle(R.string.files_move_title)
+            .setMessage(getString(R.string.files_move_text, old.absolutePath))
+            .setPositiveButton(R.string.files_move) { _, _ -> moveFiles(old, new) }
+            .setNegativeButton(R.string.files_move_leave, null)
+            .show()
+    }
+
+    private fun busyWithFiles() = inGame ||
+        ShaderBuildService.status.state == ShaderBuildService.State.RUNNING ||
+        IsoExtractService.status.state == IsoExtractService.State.RUNNING ||
+        DlcInstallService.status.state == DlcInstallService.State.RUNNING ||
+        BackupService.status.state == BackupService.State.RUNNING
+
+    private fun moveFiles(old: File, new: File) {
+        val bar = com.google.android.material.progressindicator.LinearProgressIndicator(this).apply {
+            max = 1000
+            val pad = (24 * resources.displayMetrics.density).toInt()
+            setPadding(pad, pad / 2, pad, 0)
+        }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(bar) }
+        val shown = dialog()
+            .setTitle(R.string.files_moving)
+            .setView(box)
+            .setCancelable(false)
+            .show()
+        Thread {
+            val total = old.walkTopDown().filter { it.isFile }.sumOf { it.length() }.coerceAtLeast(1L)
+            var done = 0L
+            var last = 0L
+            var failed: String? = null
+            fun step(bytes: Long) {
+                done += bytes
+                val now = System.currentTimeMillis()
+                if (now - last < 250) return
+                last = now
+                val at = (done * 1000 / total).toInt()
+                runOnUiThread { bar.setProgressCompat(at, true) }
+            }
+            // A folder or file is renamed when it can be (same storage), else copied and deleted.
+            fun move(src: File, dst: File) {
+                if (src.isDirectory) {
+                    if (!dst.exists() && src.renameTo(dst)) {
+                        step(dst.walkTopDown().filter { it.isFile }.sumOf { it.length() })
+                        return
+                    }
+                    dst.mkdirs()
+                    src.listFiles()?.forEach { move(it, File(dst, it.name)) }
+                    src.delete()
+                } else {
+                    val size = src.length()
+                    if (!(dst.delete() || !dst.exists()) || !src.renameTo(dst)) {
+                        val part = File(dst.parentFile, dst.name + ".part")
+                        src.inputStream().use { input -> part.outputStream().use { input.copyTo(it) } }
+                        if (!part.renameTo(dst)) throw java.io.IOException("rename failed: $dst")
+                        src.delete()
+                    }
+                    step(size)
+                }
+            }
+            try {
+                old.listFiles()?.filter { it.name != ".nomedia" }?.forEach { move(it, File(new, it.name)) }
+            } catch (e: Exception) {
+                failed = e.message ?: e.toString()
+            }
+            runOnUiThread {
+                shown.dismiss()
+                // A game extracted into the old folder (the disc image) moved with it.
+                val game = config["game_data"].orEmpty()
+                val prefix = old.absolutePath + "/"
+                if (game.startsWith(prefix)) {
+                    val moved = File(new, game.removePrefix(prefix))
+                    if (File(moved, "default.xex").isFile) config["game_data"] = moved.absolutePath
+                }
+                save()
+                toast(failed?.let { getString(R.string.files_move_failed, it) } ?: getString(R.string.files_moved))
+            }
+        }.start()
     }
 
     // --- Shader cache ----------------------------------------------------------
@@ -757,6 +885,7 @@ open class LauncherActivity : AppCompatActivity() {
 
     /** Starts the build (a stopped one continues unless `fresh`; `update`: only shaders not in the cache). */
     private fun buildShaders(fresh: Boolean, update: Boolean = false) {
+        if (!filesReady()) return
         if (IsoExtractService.status.state == IsoExtractService.State.RUNNING) {
             toast(IsoExtractService.statusText(this, IsoExtractService.status))
             return
@@ -2583,7 +2712,7 @@ open class LauncherActivity : AppCompatActivity() {
         try {
             refreshGame()
             refreshShaders()
-            findViewById<TextView>(R.id.files_path).text = folders.files(config).absolutePath
+            refreshFiles()
 
             findViewById<MaterialAutoCompleteTextView>(R.id.language).setText(languageName(), false)
             val renderScale = config.int("render_scale", 100).coerceIn(5, 400) / 5 * 5
@@ -2669,6 +2798,15 @@ open class LauncherActivity : AppCompatActivity() {
         }
     }
 
+    private fun refreshFiles() {
+        findViewById<TextView>(R.id.files_path).text =
+            if (filesChosen()) folders.files(config).absolutePath else getString(R.string.game_not_chosen)
+        val status = findViewById<TextView>(R.id.files_status)
+        status.isVisible = !filesChosen()
+        status.text = getString(R.string.files_required)
+        status.setTextColor(ContextCompat.getColor(this, R.color.bad))
+    }
+
     private fun refreshGame() {
         val game = gameFolder()
         val path = findViewById<TextView>(R.id.game_path)
@@ -2692,6 +2830,7 @@ open class LauncherActivity : AppCompatActivity() {
         // As the desktop sidebar: what is missing, above Play (and a dot on
         // the menu button when the sidebar is a drawer). Tapping it goes there.
         val text = when {
+            !filesChosen() -> getString(R.string.notice_files)
             !gameFound() -> getString(R.string.notice_game)
             state.first != ShaderState.READY -> getString(R.string.notice_shaders)
             else -> null
@@ -2835,6 +2974,7 @@ open class LauncherActivity : AppCompatActivity() {
     // --- Play ------------------------------------------------------------------
 
     private fun play() {
+        if (!filesReady()) return
         if (IsoExtractService.status.state == IsoExtractService.State.RUNNING) {
             toast(IsoExtractService.statusText(this, IsoExtractService.status))
             return
@@ -3090,12 +3230,13 @@ open class LauncherActivity : AppCompatActivity() {
         refreshBackup()
     }
 
-    /** Where a restored game goes: the game folder, else extracted/. */
-    private fun restoreGameDir(): File = gameFolder()?.takeIf { it.isDirectory } ?: folders.defaultGame
+    /** Where a restored game goes: the game folder, else the Files folder's game/ (as on desktop). */
+    private fun restoreGameDir(): File = gameFolder()?.takeIf { it.isDirectory } ?: File(folders.files(config), "game")
 
     private fun startRestore() {
         val uri = restoreUri ?: return
         if (inGame || BackupService.status.state == BackupService.State.RUNNING) return
+        if (!filesReady()) return
         askNotifications()
         val parts = restoreParts.filter { (restoreSizes.files[it] ?: 0L) > 0 }.toSet()
         BackupService.restore(this, uri, parts, folders.files(config), restoreGameDir(),
@@ -3190,6 +3331,10 @@ open class LauncherActivity : AppCompatActivity() {
     }
 
     companion object {
+        // The start's reminder to choose a Files folder: once per process (the
+        // activity can be created twice at start: language, rotation).
+        private var askedForFiles = false
+
         /** Keys that move or press with a controller (A arrives as itself, or as DPAD_CENTER). */
         private val SHOULDER_KEYS = setOf(
             KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1,

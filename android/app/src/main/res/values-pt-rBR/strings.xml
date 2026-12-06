@@ -71,7 +71,21 @@
     <string name="iso_failed">A extração falhou: %1$s</string>
     <string name="game_needed">Escolha a pasta do jogo primeiro.</string>
     <string name="section_files">Pasta de arquivos</string>
-    <string name="files_hint">Tudo o que o jogo cria: saves, o cache de shaders, logs. Mudá-la não move o que já está na pasta antiga.</string>
+    <string name="files_hint">Tudo o que o jogo cria: saves, o cache de shaders, logs, DLCs e o jogo extraído de uma imagem de disco. Escolha uma pasta sua, por exemplo Games/Asura.</string>
+    <string name="files_required">Obrigatório: escolha uma pasta sua. A pasta do app (Android/data) é apagada junto com o app, saves incluídos.</string>
+    <string name="files_not_chosen_short">Escolha uma pasta de arquivos</string>
+    <string name="notice_files">Escolha uma pasta de arquivos: Dados do jogo › Pastas</string>
+    <string name="files_choose_title">Escolha uma pasta de arquivos</string>
+    <string name="files_choose_text">Saves, conquistas, o cache de shaders, DLCs e o jogo extraído ficam nesta pasta. Escolha uma no armazenamento (por exemplo Games/Asura): a pasta do próprio app é apagada quando ele é desinstalado.</string>
+    <string name="files_in_app_folder">Escolha uma pasta fora da pasta do app (Android/data): o Android a apaga junto com o app.</string>
+    <string name="files_move_later">Pasta alterada. Espere a tarefa em andamento terminar antes de mover os arquivos antigos.</string>
+    <string name="files_move_title">Mover os arquivos?</string>
+    <string name="files_move_text">A pasta de arquivos antiga ainda tem saves, cache ou outros arquivos:\n%1$s\n\nMovê-los para a nova pasta?</string>
+    <string name="files_move">Mover</string>
+    <string name="files_move_leave">Deixar lá</string>
+    <string name="files_moving">Movendo os arquivos…</string>
+    <string name="files_moved">Arquivos movidos.</string>
+    <string name="files_move_failed">Não foi possível mover tudo: %1$s</string>
 
     <!-- Game data › Shader cache -->
     <string name="shaders_ready">Pronto (%1$s)</string>

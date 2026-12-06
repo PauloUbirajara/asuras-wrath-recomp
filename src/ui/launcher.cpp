@@ -4077,7 +4077,6 @@ void LauncherDialog::DrawFilesFolder(float label_w, float scale) {
   const bool busy = moving || game_.Running() || OverGame() ||
                     shader_build_.state == ShaderBuild::kRunning ||
                     iso_extract_.state == IsoExtract::kRunning;
-  ImGui::Spacing();
   ImGui::AlignTextToFramePadding();
   ImGui::TextUnformatted(T("Files folder"));
   ImGui::SameLine(label_w);
@@ -6662,8 +6661,11 @@ void LauncherDialog::DrawSaves(float scale) {
   // Where the game is and where its files go.
   if (tab(T("Folders"), kSavesFolders)) {
     if (ImGui::BeginChild("##tab_body", ImVec2(0, 0), ImGuiChildFlags_NavFlattened)) {
-      DrawGameFolder(label_w, scale);
+      // The Files folder first: the disc image is extracted into it.
       DrawFilesFolder(label_w, scale);
+      ImGui::Spacing();
+      ImGui::Spacing();
+      DrawGameFolder(label_w, scale);
     }
     ImGui::EndChild();
     ImGui::EndTabItem();

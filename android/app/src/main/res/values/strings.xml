@@ -72,7 +72,21 @@
     <string name="iso_failed">Extraction failed: %1$s</string>
     <string name="game_needed">Choose the game folder first.</string>
     <string name="section_files">Files folder</string>
-    <string name="files_hint">Everything the game makes: saves, the shader cache, logs. Changing it doesn\'t move what is already in the old folder.</string>
+    <string name="files_hint">Everything the game makes: saves, the shader cache, logs, add-ons, and the game when extracted from a disc image. Pick a folder of your own, for example Games/Asura.</string>
+    <string name="files_required">Required: choose a folder of your own. The app\'s folder (Android/data) is deleted with the app, saves included.</string>
+    <string name="files_not_chosen_short">Choose a Files folder</string>
+    <string name="notice_files">Choose a Files folder: Game data › Folders</string>
+    <string name="files_choose_title">Choose a Files folder</string>
+    <string name="files_choose_text">Saves, achievements, the shader cache, add-ons and the extracted game go to this folder. Choose one in your storage (for example Games/Asura): the app\'s own folder is deleted when the app is uninstalled.</string>
+    <string name="files_in_app_folder">Choose a folder outside the app\'s own (Android/data): Android deletes it with the app.</string>
+    <string name="files_move_later">Folder changed. Wait for the running task to finish before moving the old files.</string>
+    <string name="files_move_title">Move the files?</string>
+    <string name="files_move_text">The old Files folder still has saves, cache or other files:\n%1$s\n\nMove them to the new folder?</string>
+    <string name="files_move">Move</string>
+    <string name="files_move_leave">Leave them</string>
+    <string name="files_moving">Moving the files…</string>
+    <string name="files_moved">Files moved.</string>
+    <string name="files_move_failed">Could not move everything: %1$s</string>
 
     <!-- Game data › Shader cache -->
     <string name="shaders_ready">Ready (%1$s)</string>

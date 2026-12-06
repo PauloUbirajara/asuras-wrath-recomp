@@ -233,12 +233,8 @@
     <string name="press_back_again">Premi di nuovo Indietro per uscire</string>
     <string name="open_folder">Apri la cartella</string>
     <string name="delete_all">Elimina tutto</string>
-    <string name="traces_hint">Una traccia scrive in un file a sé ciò che fa il renderer durante un fotogramma, per segnalare problemi di immagine. Vai al momento che appare sbagliato, poi traccialo. Vengono conservate le 30 più recenti.</string>
-    <string name="trace_now">Traccia il prossimo fotogramma</string>
     <string name="trace">Traccia</string>
     <string name="trace_on_resume">Il gioco lo traccia quando riprendi.</string>
-    <string name="trace_in_game">In gioco: Indietro › Traccia.</string>
-    <string name="trace_resume_hint">Viene tracciato il fotogramma subito dopo la ripresa.</string>
     <string name="traces_none">Ancora nessuna traccia.</string>
     <string name="trace_picture">Salva un\'immagine del fotogramma</string>
     <string name="trace_picture_hint">Il fotogramma tracciato come .png accanto alla sua traccia.</string>
@@ -325,6 +321,8 @@
     <string name="gpu_driver_installed">%1$s installato: usato al prossimo avvio del gioco.</string>
     <string name="gpu_driver_install_failed">Impossibile installare il driver: %1$s</string>
     <string name="gpu_driver_hint">Per i telefoni Snapdragon (GPU Adreno): un driver Vulkan personalizzato come Mesa Turnip, da uno .zip di driver (come quelli usati da altri emulatori Android). Può essere più veloce o correggere l\'immagine, oppure il gioco può non avviarsi: in quel caso scegli di nuovo il driver del telefono. Vale dal prossimo avvio del gioco.</string>
+    <string name="no_compression">Nessuna compressione delle immagini (sperimentale)</string>
+    <string name="no_compression_hint">Per i driver personalizzati che mostrano blocchi o macchie colorate: chiede al driver di non comprimere le immagini che il gioco legge in più formati. Può essere un po\' più lento. Vale dal prossimo avvio del gioco.</string>
     <string name="section_touch">Comandi touch</string>
     <string name="touch_show">Mostra comandi touch</string>
     <string name="touch_auto">Visibili senza controller collegato</string>
@@ -439,7 +437,7 @@
     </string-array>
     <string name="page_report">Segnala un problema</string>
     <string name="section_report">Segnalazione</string>
-    <string name="report_hint">Raccoglie ciò che serve a una segnalazione in un .zip da condividere.\n1. L\'immagine è sbagliata? Prima fai una traccia: in quel momento del gioco, Indietro › Traccia (oppure tocca Traccia il prossimo fotogramma qui sotto e riprendi).\n2. Scegli cosa includere qui sotto, poi tocca Crea la segnalazione.\n3. Condividi il .zip e allegalo alla tua segnalazione sulla pagina del progetto, con cosa hai fatto e cosa è andato storto.</string>
+    <string name="summary_report">Fai un trace dell\'immagine sbagliata, crea lo .zip e condividilo</string>
     <string name="report_system">Questo dispositivo</string>
     <string name="report_system_hint">Versione, sistema, grafica</string>
     <string name="report_settings">Impostazioni</string>
@@ -458,7 +456,6 @@
     <string name="report_writing">Scrittura della segnalazione…</string>
     <string name="report_done">%1$s (%2$s)</string>
     <string name="report_failed">Impossibile scrivere la segnalazione: %1$s</string>
-    <string name="report_frame_trace">Traccia del fotogramma</string>
 
     <!-- Game data › DLC (Dlc, DlcInstallService). -->
     <string name="section_dlc">DLC</string>

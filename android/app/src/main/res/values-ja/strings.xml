@@ -232,12 +232,8 @@
     <string name="press_back_again">もう一度「戻る」を押すと終了します</string>
     <string name="open_folder">フォルダを開く</string>
     <string name="delete_all">すべて削除</string>
-    <string name="traces_hint">トレースは、1フレームの間にレンダラーが行ったことを、それぞれ別のファイルに記録します。画面の不具合を報告するときに使います。おかしく見える場面まで進めてから記録してください。新しい30件が残ります。</string>
-    <string name="trace_now">次のフレームを記録</string>
     <string name="trace">トレース</string>
     <string name="trace_on_resume">ゲームに戻ると記録されます。</string>
-    <string name="trace_in_game">ゲーム中に: 戻る › トレース。</string>
-    <string name="trace_resume_hint">ゲームに戻った直後のフレームが記録されます。</string>
     <string name="traces_none">トレースはまだありません。</string>
     <string name="trace_picture">フレームの画像も保存</string>
     <string name="trace_picture_hint">記録したフレームを .png としてトレースの隣に保存します。</string>
@@ -322,6 +318,8 @@
     <string name="gpu_driver_installed">%1$s をインストールしました。次にゲームを起動したときに使われます。</string>
     <string name="gpu_driver_install_failed">ドライバーをインストールできませんでした: %1$s</string>
     <string name="gpu_driver_hint">Snapdragon 端末(Adreno GPU)向け: Mesa Turnip などのカスタム Vulkan ドライバーを、ドライバーの .zip(ほかの Android エミュレーターと同じ形式)から使えます。速くなったり表示が直ったりしますが、ゲームが起動しないこともあります。その場合は端末標準のドライバーに戻してください。次にゲームを起動したときから適用されます。</string>
+    <string name="no_compression">画像を圧縮しない (実験的)</string>
+    <string name="no_compression_hint">カスタムドライバーで色のついたブロックや斑点が出る場合に: ゲームが複数の形式で読む画像を圧縮しないようドライバーに求めます。少し遅くなることがあります。次にゲームを起動したときから有効です。</string>
     <string name="section_touch">タッチ操作</string>
     <string name="touch_show">タッチ操作を表示</string>
     <string name="touch_auto">コントローラー未接続のとき表示</string>
@@ -436,7 +434,7 @@
     </string-array>
     <string name="page_report">問題を報告</string>
     <string name="section_report">報告</string>
-    <string name="report_hint">バグ報告に必要なものを共有用の .zip にまとめます。\n1. 画面がおかしい場合は、先にトレースを取ります: その場面でゲーム中に 戻る › トレース (または下の「次のフレームを記録」をタップしてゲームに戻る)。\n2. 下で含めるものを選び、「報告を作成」をタップします。\n3. .zip を共有し、何をしたか、何が起きたかと一緒に、プロジェクトのページの報告に添付してください。</string>
+    <string name="summary_report">おかしな画面をトレースし、.zip を作って共有</string>
     <string name="report_system">この端末</string>
     <string name="report_system_hint">バージョン、システム、グラフィック</string>
     <string name="report_settings">設定</string>
@@ -455,7 +453,6 @@
     <string name="report_writing">報告を書き込んでいます…</string>
     <string name="report_done">%1$s（%2$s）</string>
     <string name="report_failed">報告を書き込めませんでした: %1$s</string>
-    <string name="report_frame_trace">フレーム記録</string>
 
     <!-- Game data › DLC (Dlc, DlcInstallService). -->
     <string name="section_dlc">DLC</string>

@@ -235,12 +235,8 @@
     <string name="press_back_again">Нажмите «Назад» ещё раз, чтобы выйти</string>
     <string name="open_folder">Открыть папку</string>
     <string name="delete_all">Удалить всё</string>
-    <string name="traces_hint">Запись кадра сохраняет в отдельный файл то, что рендерер делает за один кадр, — для сообщений об ошибках изображения. Дойдите до момента, который выглядит неправильно, и запишите его. Хранятся 30 последних.</string>
-    <string name="trace_now">Записать следующий кадр</string>
     <string name="trace">Записать</string>
     <string name="trace_on_resume">Игра запишет его, когда вы вернётесь в неё.</string>
-    <string name="trace_in_game">В игре: Назад › Записать.</string>
-    <string name="trace_resume_hint">Записывается кадр сразу после возвращения в игру.</string>
     <string name="traces_none">Записей пока нет.</string>
     <string name="trace_picture">Сохранять картинку кадра</string>
     <string name="trace_picture_hint">Записанный кадр в виде .png рядом с его записью.</string>
@@ -331,6 +327,8 @@
     <string name="gpu_driver_installed">Установлен %1$s: будет использован при следующем запуске игры.</string>
     <string name="gpu_driver_install_failed">Не удалось установить драйвер: %1$s</string>
     <string name="gpu_driver_hint">Для телефонов на Snapdragon (GPU Adreno): сторонний драйвер Vulkan, например Mesa Turnip, из .zip драйвера (такие используют другие эмуляторы для Android). Он может работать быстрее или исправить картинку, а может и не дать игре запуститься: тогда снова выберите собственный драйвер телефона. Действует со следующего запуска игры.</string>
+    <string name="no_compression">Без сжатия изображений (экспериментально)</string>
+    <string name="no_compression_hint">Для сторонних драйверов, у которых появляются цветные блоки или пятна: просит драйвер не сжимать изображения, которые игра читает в нескольких форматах. Может работать немного медленнее. Действует со следующего запуска игры.</string>
     <string name="section_touch">Сенсорное управление</string>
     <string name="touch_show">Показывать сенсорное управление</string>
     <string name="touch_auto">Показывается, когда контроллер не подключён</string>
@@ -448,7 +446,7 @@
     </string-array>
     <string name="page_report">Сообщить о проблеме</string>
     <string name="section_report">Отчёт</string>
-    <string name="report_hint">Собирает всё нужное для сообщения об ошибке в один .zip, которым можно поделиться.\n1. Картинка выглядит неправильно? Сначала запишите кадр: в этот момент в игре Назад › Записать (или нажмите «Записать следующий кадр» ниже и вернитесь в игру).\n2. Выберите ниже, что включить, и нажмите «Создать отчёт».\n3. Поделитесь .zip и приложите его к сообщению на странице проекта, описав, что вы делали и что пошло не так.</string>
+    <string name="summary_report">Сделайте трассировку неверной картинки, создайте .zip и поделитесь им</string>
     <string name="report_system">Это устройство</string>
     <string name="report_system_hint">Версия, система, графика</string>
     <string name="report_settings">Настройки</string>
@@ -467,7 +465,6 @@
     <string name="report_writing">Запись отчёта…</string>
     <string name="report_done">%1$s (%2$s)</string>
     <string name="report_failed">Не удалось записать отчёт: %1$s</string>
-    <string name="report_frame_trace">Запись кадра</string>
     <string name="language_credit_ru">Фанатский перевод от void2012 (с версии для PS3).</string>
 
     <!-- Game data › DLC (Dlc, DlcInstallService). -->

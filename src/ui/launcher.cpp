@@ -400,6 +400,7 @@ bool LauncherSettings::Load(const std::filesystem::path& path) {
     else if (key == "native_video") native_video = on;
     else if (key == "native_hud") native_hud = on;
     else if (key == "msaa") msaa = on;
+    else if (key == "no_compression") no_compression = on;
     else if (key == "dlc_shaders") dlc_shaders = on;
     // Dynamic shadows was an effect before Shadow quality had Off.
     else if (key == "fx_shadows") {
@@ -503,6 +504,7 @@ std::string LauncherSettings::Serialize() const {
       << "\nmute_background=" << mute_background << "\nskip_intro=" << skip_intro
       << "\nno_letterbox=" << no_letterbox << "\nnative_video=" << native_video
       << "\nnative_hud=" << native_hud << "\nmsaa=" << msaa
+      << "\nno_compression=" << no_compression
       << "\ndlc_shaders=" << dlc_shaders
       << "\ndetailed_logs=" << detailed_logs << "\nlog_files=" << log_files;
   for (size_t e = 0; e < game::kGraphicsEffectCount; ++e) {
@@ -713,6 +715,13 @@ void ApplyEnvironment(const LauncherSettings& s) {
     platform::SetEnv("MANTRA_MSAA", s.msaa ? "1" : "0");
     platform::SetEnv("ASURA_MSAA_SET", "1");
   }
+  // Enhancements › No image compression (Android), the same way.
+  static const bool compression_from_shell = std::getenv("MANTRA_NO_COMPRESSION") != nullptr &&
+                                             std::getenv("ASURA_NO_COMPRESSION_SET") == nullptr;
+  if (!compression_from_shell && !s.env.count("MANTRA_NO_COMPRESSION")) {
+    platform::SetEnv("MANTRA_NO_COMPRESSION", s.no_compression ? "1" : "0");
+    platform::SetEnv("ASURA_NO_COMPRESSION_SET", "1");
+  }
 }
 
 size_t ParseEnvText(const std::string& text, std::map<std::string, std::string>& env) {
@@ -794,7 +803,8 @@ bool NeedsRestart(const LauncherSettings& before, const LauncherSettings& after)
          (before.fullscreen && before.exclusive) != (after.fullscreen && after.exclusive) ||
          (before.aspect == AspectMode::kFill) != (after.aspect == AspectMode::kFill) ||
          before.no_letterbox != after.no_letterbox || before.native_video != after.native_video ||
-         before.native_hud != after.native_hud || before.msaa != after.msaa || !(before.graphics == after.graphics) || before.env != after.env;
+         before.native_hud != after.native_hud || before.msaa != after.msaa ||
+         before.no_compression != after.no_compression || !(before.graphics == after.graphics) || before.env != after.env;
 }
 
 void ApplyOrangeAccent(ImGuiStyle& imgui_style, rex::ui::Style& ui_style) {

@@ -276,12 +276,8 @@
     <!-- Game data › Traces; Logs' and Traces' folder buttons -->
     <string name="open_folder">Open the folder</string>
     <string name="delete_all">Delete all</string>
-    <string name="traces_hint">A trace writes what the renderer does during one frame into a file of its own, for bug reports about the picture. Go to the moment that looks wrong, then trace it. The newest 30 are kept.</string>
-    <string name="trace_now">Trace the next frame</string>
     <string name="trace">Trace</string>
     <string name="trace_on_resume">The game traces it once you resume.</string>
-    <string name="trace_in_game">In game: Back › Trace.</string>
-    <string name="trace_resume_hint">The frame right after you resume is traced.</string>
     <string name="traces_none">No traces yet.</string>
     <string name="trace_picture">Save a picture of the frame</string>
     <string name="trace_picture_hint">The traced frame as a .png next to its trace.</string>
@@ -368,6 +364,8 @@
     <string name="gpu_driver_installed">Installed %1$s: used the next time the game starts.</string>
     <string name="gpu_driver_install_failed">Couldn\'t install the driver: %1$s</string>
     <string name="gpu_driver_hint">For Snapdragon phones (Adreno GPUs): a custom Vulkan driver such as Mesa Turnip, from a driver .zip (the kind other Android emulators use). It can be faster or fix the picture, or the game may not start with it: then choose the phone\'s own driver again. Applies the next time the game starts.</string>
+    <string name="no_compression">No image compression (experimental)</string>
+    <string name="no_compression_hint">For custom drivers that show coloured blocks or patches: asks the driver not to compress the images the game reads in more than one format. Can be a little slower. Takes effect the next time the game starts.</string>
     <string name="section_touch">Touch controls</string>
     <string name="touch_show">Show touch controls</string>
     <string name="touch_auto">Shown when no controller is connected</string>
@@ -482,7 +480,7 @@
     </string-array>
     <string name="page_report">Report an issue</string>
     <string name="section_report">Report</string>
-    <string name="report_hint">Puts what a bug report needs into one .zip to share.\n1. Picture looks wrong? Take a trace first: at that moment in game, Back › Trace (or tap Trace the next frame below, then resume).\n2. Choose what goes in below, then tap Make the report.\n3. Share the .zip and attach it to your report on the project\'s page, with what you did and what went wrong.</string>
+    <string name="summary_report">Trace the wrong picture, make the .zip, share it</string>
     <string name="report_system">This device</string>
     <string name="report_system_hint">Version, system, graphics</string>
     <string name="report_settings">Settings</string>
@@ -501,7 +499,6 @@
     <string name="report_writing">Writing the report…</string>
     <string name="report_done">%1$s (%2$s)</string>
     <string name="report_failed">Could not write the report: %1$s</string>
-    <string name="report_frame_trace">Frame trace</string>
 
     <!-- Game data › DLC (Dlc, DlcInstallService). -->
     <string name="section_dlc">DLC</string>

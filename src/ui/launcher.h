@@ -93,6 +93,7 @@ struct LauncherSettings {
   bool no_letterbox = false;                 // realtime cutscenes without black bars (game/cutscene_bars.h)
   bool native_hud = true;                    // HUD at full resolution below 1x render scale (MANTRA_NATIVE_HUD)
   bool msaa = true;                          // the game's MSAA; off: one sample per pixel (MANTRA_MSAA)
+  bool no_compression = false;               // experimental: no driver compression on shared-format targets (MANTRA_NO_COMPRESSION)
   bool native_video = true;                  // decode the Bink movies with FFmpeg (game/bink_native.h)
   bool dlc_shaders = false;                  // Game data > DLC: add a DLC's shaders to the cache once it's added
   game::GraphicsOptions graphics;            // Settings > Graphics: quality_<key>=, fx_<key>= (game/graphics_effects.h)

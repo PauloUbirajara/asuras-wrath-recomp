@@ -268,12 +268,8 @@
     <!-- Game data › Traces; Logs' and Traces' folder buttons -->
     <string name="open_folder">Abrir a pasta</string>
     <string name="delete_all">Excluir tudo</string>
-    <string name="traces_hint">Um registro grava o que o renderizador faz durante um quadro em um arquivo próprio, para relatar problemas na imagem. Vá até o momento que parece errado e registre-o. Os 30 mais recentes são mantidos.</string>
-    <string name="trace_now">Registrar o próximo quadro</string>
     <string name="trace">Registrar</string>
     <string name="trace_on_resume">O jogo registra quando você voltar a jogar.</string>
-    <string name="trace_in_game">No jogo: Voltar › Registrar.</string>
-    <string name="trace_resume_hint">O quadro logo depois que você voltar a jogar é registrado.</string>
     <string name="traces_none">Nenhum registro ainda.</string>
     <string name="trace_picture">Salvar uma imagem do quadro</string>
     <string name="trace_picture_hint">O quadro registrado como .png ao lado do registro.</string>
@@ -362,6 +358,8 @@
     <string name="gpu_driver_installed">%1$s instalado: usado no próximo início do jogo.</string>
     <string name="gpu_driver_install_failed">Não foi possível instalar o driver: %1$s</string>
     <string name="gpu_driver_hint">Para celulares Snapdragon (GPUs Adreno): um driver Vulkan personalizado, como o Mesa Turnip, de um .zip de driver (o tipo que outros emuladores de Android usam). Ele pode ser mais rápido ou corrigir a imagem, ou o jogo pode não iniciar com ele: nesse caso, escolha de novo o driver do próprio celular. Vale no próximo início do jogo.</string>
+    <string name="no_compression">Sem compressão de imagem (experimental)</string>
+    <string name="no_compression_hint">Para drivers personalizados que mostram blocos ou manchas coloridas: pede ao driver que não comprima as imagens que o jogo lê em mais de um formato. Pode ficar um pouco mais lento. Vale a partir da próxima vez que o jogo iniciar.</string>
     <string name="section_touch">Controles de toque</string>
     <string name="touch_show">Mostrar controles de toque</string>
     <string name="touch_auto">Mostrados quando nenhum controle está conectado</string>
@@ -478,7 +476,7 @@
     </string-array>
     <string name="page_report">Relatar um problema</string>
     <string name="section_report">Relato</string>
-    <string name="report_hint">Junta o que um relato de bug precisa em um .zip para compartilhar.\n1. A imagem está errada? Registre um quadro antes: nesse momento do jogo, Voltar › Registrar (ou toque em Registrar o próximo quadro abaixo e volte ao jogo).\n2. Escolha o que vai no relato abaixo e toque em Criar o relato.\n3. Compartilhe o .zip e anexe-o ao seu relato na página do projeto, com o que você fez e o que deu errado.</string>
+    <string name="summary_report">Faça um trace da imagem errada, gere o .zip e compartilhe</string>
     <string name="report_system">Este aparelho</string>
     <string name="report_system_hint">Versão, sistema, gráficos</string>
     <string name="report_settings">Configurações</string>
@@ -497,7 +495,6 @@
     <string name="report_writing">Gravando o relato…</string>
     <string name="report_done">%1$s (%2$s)</string>
     <string name="report_failed">Não foi possível gravar o relato: %1$s</string>
-    <string name="report_frame_trace">Registro de quadro</string>
 
     <!-- Game data › DLC (Dlc, DlcInstallService). -->
     <string name="section_dlc">DLC</string>

@@ -1,10 +1,12 @@
 #include "vk_image.h"
 #include "render_scale.h"
+#include "mantra_log.h"
 
 #include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <mutex>
 #include <unordered_map>
 
@@ -14,6 +16,14 @@
 namespace mantra {
 
 namespace vk = rex::ui::vulkan;
+
+bool NoCompression() {
+  static const bool on = [] {
+    const char* env = std::getenv("MANTRA_NO_COMPRESSION");
+    return env && *env && std::strcmp(env, "0") != 0;
+  }();
+  return on;
+}
 
 bool CreateTrackedImage(const vk::VulkanDevice* device, VkFormat format,
                         VkImageAspectFlags aspect, uint32_t width, uint32_t height,
@@ -25,12 +35,30 @@ bool CreateTrackedImage(const vk::VulkanDevice* device, VkFormat format,
   height = HostSize(height, rscale);
   VkImageCreateInfo info = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
   VkImageFormatListCreateInfo format_list = {VK_STRUCTURE_TYPE_IMAGE_FORMAT_LIST_CREATE_INFO};
+  VkImageCompressionControlEXT compression = {VK_STRUCTURE_TYPE_IMAGE_COMPRESSION_CONTROL_EXT};
   if (view_format_count) {
     info.flags |= VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT;
     if (device->extensions().ext_1_2_KHR_image_format_list) {
       format_list.viewFormatCount = view_format_count;
       format_list.pViewFormats = view_formats;
+      format_list.pNext = info.pNext;
       info.pNext = &format_list;
+    }
+    // MANTRA_NO_COMPRESSION=1: ask the driver not to compress an image read
+    // in several formats. Upstream Turnip already doesn't; some custom builds
+    // seem to, which shows as coloured blocks.
+    static const bool logged = [&] {
+      if (NoCompression()) {
+        MANTRA_INFO("No image compression: {}", device->properties().imageCompressionControl
+                                                    ? "on" : "not supported by this driver");
+      }
+      return true;
+    }();
+    (void)logged;
+    if (NoCompression() && device->properties().imageCompressionControl) {
+      compression.flags = VK_IMAGE_COMPRESSION_DISABLED_EXT;
+      compression.pNext = info.pNext;
+      info.pNext = &compression;
     }
   }
   info.imageType = VK_IMAGE_TYPE_2D;

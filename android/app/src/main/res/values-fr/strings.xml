@@ -233,12 +233,8 @@
     <string name="press_back_again">Appuyez à nouveau sur Retour pour quitter</string>
     <string name="open_folder">Ouvrir le dossier</string>
     <string name="delete_all">Tout supprimer</string>
-    <string name="traces_hint">Une trace écrit dans un fichier à part ce que fait le moteur de rendu pendant une image, pour signaler un problème d\'affichage. Allez au moment qui s\'affiche mal, puis tracez-le. Les 30 plus récentes sont conservées.</string>
-    <string name="trace_now">Tracer l\'image suivante</string>
     <string name="trace">Tracer</string>
     <string name="trace_on_resume">Le jeu la trace quand vous reprenez.</string>
-    <string name="trace_in_game">En jeu : Retour › Tracer.</string>
-    <string name="trace_resume_hint">L\'image juste après la reprise est tracée.</string>
     <string name="traces_none">Aucune trace pour l\'instant.</string>
     <string name="trace_picture">Enregistrer une image de l\'image tracée</string>
     <string name="trace_picture_hint">L\'image tracée en .png à côté de sa trace.</string>
@@ -325,6 +321,8 @@
     <string name="gpu_driver_installed">%1$s installé : utilisé au prochain lancement du jeu.</string>
     <string name="gpu_driver_install_failed">Impossible d\'installer le pilote : %1$s</string>
     <string name="gpu_driver_hint">Pour les téléphones Snapdragon (GPU Adreno) : un pilote Vulkan personnalisé comme Mesa Turnip, depuis un .zip de pilote (comme ceux des autres émulateurs Android). Il peut être plus rapide ou corriger l\'image, ou le jeu peut ne pas démarrer avec : rechoisissez alors le pilote du téléphone. S\'applique au prochain lancement du jeu.</string>
+    <string name="no_compression">Pas de compression d\'image (expérimental)</string>
+    <string name="no_compression_hint">Pour les pilotes personnalisés qui affichent des blocs ou des taches de couleur : demande au pilote de ne pas compresser les images que le jeu lit dans plusieurs formats. Peut être un peu plus lent. S\'applique au prochain lancement du jeu.</string>
     <string name="section_touch">Commandes tactiles</string>
     <string name="touch_show">Afficher les commandes tactiles</string>
     <string name="touch_auto">Affichées sans manette connectée</string>
@@ -439,7 +437,7 @@
     </string-array>
     <string name="page_report">Signaler un problème</string>
     <string name="section_report">Rapport</string>
-    <string name="report_hint">Rassemble ce dont un rapport de bug a besoin dans un .zip à partager.\n1. L\'image est incorrecte ? Faites d\'abord une trace : à ce moment du jeu, Retour › Tracer (ou touchez Tracer l\'image suivante ci-dessous, puis reprenez).\n2. Choisissez ce qui va dedans ci-dessous, puis touchez Créer le rapport.\n3. Partagez le .zip et joignez-le à votre rapport sur la page du projet, avec ce que vous avez fait et ce qui n\'a pas marché.</string>
+    <string name="summary_report">Tracez l\'image fautive, créez le .zip, partagez-le</string>
     <string name="report_system">Cet appareil</string>
     <string name="report_system_hint">Version, système, graphismes</string>
     <string name="report_settings">Paramètres</string>
@@ -458,7 +456,6 @@
     <string name="report_writing">Écriture du rapport…</string>
     <string name="report_done">%1$s (%2$s)</string>
     <string name="report_failed">Impossible d\'écrire le rapport : %1$s</string>
-    <string name="report_frame_trace">Trace d\'image</string>
 
     <!-- Game data › DLC (Dlc, DlcInstallService). -->
     <string name="section_dlc">DLC</string>

@@ -116,10 +116,19 @@ bool PipelineStore::Open(const std::filesystem::path& path, std::vector<StoredSh
   std::fwrite(&size, sizeof(size), 1, file_);
   for (const StoredShader& s : shaders) WriteShader(s);
   for (const StoredPipeline& p : pipelines) WritePipeline(p);
-  std::fflush(file_);
+  // Closed before the rename: Windows won't rename a file that is still open.
+  std::fclose(file_);
+  file_ = nullptr;
   std::filesystem::rename(temp, path, ec);
   if (ec) {
     MANTRA_WARN("pipeline store: cannot replace {}: {}", path.string(), ec.message());
+    std::filesystem::remove(temp, ec);
+    Close();
+    return false;
+  }
+  file_ = std::fopen(path.string().c_str(), "ab");
+  if (!file_) {
+    MANTRA_WARN("pipeline store: cannot reopen {}", path.string());
     Close();
     return false;
   }

@@ -233,12 +233,8 @@
     <string name="press_back_again">Zum Beenden noch einmal Zurück drücken</string>
     <string name="open_folder">Ordner öffnen</string>
     <string name="delete_all">Alle löschen</string>
-    <string name="traces_hint">Ein Trace schreibt, was der Renderer während eines Frames tut, in eine eigene Datei – für Fehlerberichte zur Grafik. Geh zu der Stelle, die falsch aussieht, und trace sie dann. Die neuesten 30 bleiben erhalten.</string>
-    <string name="trace_now">Nächsten Frame tracen</string>
     <string name="trace">Trace</string>
     <string name="trace_on_resume">Das Spiel tract ihn, sobald du weiterspielst.</string>
-    <string name="trace_in_game">Im Spiel: Zurück › Trace.</string>
-    <string name="trace_resume_hint">Getract wird der Frame direkt nach dem Weiterspielen.</string>
     <string name="traces_none">Noch keine Traces.</string>
     <string name="trace_picture">Ein Bild des Frames speichern</string>
     <string name="trace_picture_hint">Der getracte Frame als .png neben seinem Trace.</string>
@@ -325,6 +321,8 @@
     <string name="gpu_driver_installed">%1$s installiert: wird beim nächsten Spielstart verwendet.</string>
     <string name="gpu_driver_install_failed">Der Treiber konnte nicht installiert werden: %1$s</string>
     <string name="gpu_driver_hint">Für Snapdragon-Telefone (Adreno-GPUs): ein eigener Vulkan-Treiber wie Mesa Turnip, aus einer Treiber-.zip (wie sie andere Android-Emulatoren nutzen). Er kann schneller sein oder Grafikfehler beheben, oder das Spiel startet damit nicht: dann wieder den eigenen Treiber des Telefons wählen. Gilt ab dem nächsten Spielstart.</string>
+    <string name="no_compression">Keine Bildkompression (experimentell)</string>
+    <string name="no_compression_hint">Für eigene Treiber, die farbige Blöcke oder Flecken zeigen: Bittet den Treiber, Bilder, die das Spiel in mehreren Formaten liest, nicht zu komprimieren. Kann etwas langsamer sein. Gilt ab dem nächsten Spielstart.</string>
     <string name="section_touch">Touch-Steuerung</string>
     <string name="touch_show">Touch-Steuerung anzeigen</string>
     <string name="touch_auto">Sichtbar, wenn kein Controller verbunden ist</string>
@@ -439,7 +437,7 @@
     </string-array>
     <string name="page_report">Problem melden</string>
     <string name="section_report">Bericht</string>
-    <string name="report_hint">Packt alles, was ein Fehlerbericht braucht, in eine .zip zum Teilen.\n1. Bild sieht falsch aus? Zuerst einen Trace machen: in diesem Moment im Spiel Zurück › Trace (oder unten Nächsten Frame tracen tippen und weiterspielen).\n2. Unten auswählen, was hinein soll, dann Bericht erstellen tippen.\n3. Die .zip teilen und an deinen Bericht auf der Projektseite anhängen, mit dem, was du getan hast und was schiefging.</string>
+    <string name="summary_report">Falsches Bild tracen, .zip erstellen, teilen</string>
     <string name="report_system">Dieses Gerät</string>
     <string name="report_system_hint">Version, System, Grafik</string>
     <string name="report_settings">Einstellungen</string>
@@ -458,7 +456,6 @@
     <string name="report_writing">Bericht wird geschrieben…</string>
     <string name="report_done">%1$s (%2$s)</string>
     <string name="report_failed">Bericht konnte nicht geschrieben werden: %1$s</string>
-    <string name="report_frame_trace">Frame-Trace</string>
 
     <!-- Game data › DLC (Dlc, DlcInstallService). -->
     <string name="section_dlc">DLC</string>

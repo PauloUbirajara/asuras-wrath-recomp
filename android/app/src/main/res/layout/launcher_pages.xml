@@ -212,27 +212,11 @@
     </LinearLayout>
 
     <!-- Report an issue › Report: one .zip with what a bug report needs
-         (each part can be left out), shared from here; the trace button first. -->
+         (each part can be left out), shared from here. A trace is taken in game:
+         Back › Trace. -->
     <LinearLayout
         android:id="@+id/section_report"
         style="@style/Section">
-        <TextView style="@style/Text.Paper.Hint"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="@string/report_hint" />
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:orientation="vertical">
-            <TextView style="@style/Text.Paper.Heading"
-                android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="@string/report_frame_trace" />
-            <TextView style="@style/Text.Paper.Hint"
-                android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:text="@string/traces_hint" />
-            <Button android:id="@+id/trace_now" style="@style/Widget.Paper.Button"
-                android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="@string/trace_now" />
-            <TextView android:id="@+id/trace_status" style="@style/Text.Paper.Hint"
-                android:layout_width="match_parent" android:layout_height="wrap_content" />
-        </LinearLayout>
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="vertical">
             <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/report_system"
@@ -1097,6 +1081,16 @@
             <TextView style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:text="@string/msaa_hint" />
+        </LinearLayout>
+        <!-- Experimental (no_compression=, MANTRA_NO_COMPRESSION): for custom
+             drivers that compress images the game reads in several formats. -->
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/no_compression"
+                style="@style/Widget.Paper.Switch" android:text="@string/no_compression" />
+            <TextView style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/no_compression_hint" />
         </LinearLayout>
         <!-- Movies: FFmpeg's Bink decoder in place of the game's (native_video=, game/bink_native.h). -->
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"

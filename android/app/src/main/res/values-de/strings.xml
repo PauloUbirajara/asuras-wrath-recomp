@@ -222,6 +222,8 @@
     <string name="files_found_game">Spielordner gefunden: %1$s</string>
     <string name="files_scan_nothing">Weder Spiel noch Spielstand oder Add-ons in diesem Ordner oder daneben gefunden (%1$s).</string>
     <string name="files_scanning">Suche nach Spiel, Spielständen und Add-ons…</string>
+    <string name="files_scan">Ordner in der Nähe durchsuchen</string>
+    <string name="files_scan_nothing_inside">Weder Spiel noch Spielstand oder Add-ons in diesem Ordner gefunden (%1$s).</string>
     <plurals name="summary_logs">
         <item quantity="one">%1$d Protokoll</item>
         <item quantity="other">%1$d Protokolle</item>

@@ -257,6 +257,8 @@
     <string name="files_found_game">Pasta do jogo encontrada: %1$s</string>
     <string name="files_scan_nothing">Nenhum jogo, save ou DLC encontrado nesta pasta nem ao lado dela (%1$s).</string>
     <string name="files_scanning">Procurando o jogo, saves e DLCs…</string>
+    <string name="files_scan">Procurar em pastas próximas</string>
+    <string name="files_scan_nothing_inside">Nenhum jogo, save ou DLC encontrado nesta pasta (%1$s).</string>
 
     <!-- Achievements; Game data › Info and › Progress -->
     <string name="page_achievements">Conquistas</string>

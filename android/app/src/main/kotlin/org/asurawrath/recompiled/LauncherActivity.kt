@@ -237,6 +237,9 @@ open class LauncherActivity : AppCompatActivity() {
             }
         }
         findViewById<Button>(R.id.files_choose).setOnClickListener { choose(pickFiles) }
+        findViewById<Button>(R.id.files_scan).setOnClickListener {
+            if (filesChosen()) scanFiles(folders.files(config))
+        }
         findViewById<Button>(R.id.shaders_import).setOnClickListener {
             if (filesReady()) pickShaders.launch(arrayOf("*/*"))
         }
@@ -802,14 +805,11 @@ open class LauncherActivity : AppCompatActivity() {
                 return
             }
             val old = folders.files(config)
-            if (old.absoluteFile == path.absoluteFile) {
-                scanFiles(path)
-                return
-            }
+            if (old.absoluteFile == path.absoluteFile) return
             config["data_folder"] = path.absolutePath
             save()
-            // Then what it holds (once the old folder's things are in).
-            offerMove(old, path) { scanFiles(path) }
+            // Looking in and beside it is the player's choice (files_scan).
+            offerMove(old, path) { refreshFiles() }
             return
         } else {
             config["game_data"] = path.absolutePath
@@ -838,16 +838,21 @@ open class LauncherActivity : AppCompatActivity() {
     }
 
     /**
-     * The Files folder just picked: what the player keeps in it or below
+     * The Files folder (Scan nearby folders button): what the player keeps in it or below
      * (FilesScan, as the desktop's first start beside the launcher). The
      * game folder when none is set, a save when the folder has none of its
      * own (added as a slot, in use), add-ons not added yet.
      */
     private fun scanFiles(dir: File) {
         if (inGame) return
-        // While it looks: a dialog (no cancelling), the folder buttons off.
-        val folderButtons = listOf(R.id.files_choose, R.id.game_choose).map { findViewById<Button>(it) }
+        // While it looks: a dialog (Cancel drops what was found), the folder buttons off.
+        val folderButtons = listOf(R.id.files_choose, R.id.files_scan, R.id.game_choose).map { findViewById<Button>(it) }
         folderButtons.forEach { it.isEnabled = false }
+        // Beside it too, unless the folder is at the top of a storage volume.
+        val beside = FilesScan.looksBeside(dir)
+        val where = if (beside) dir.absoluteFile.parent ?: dir.absolutePath else dir.absolutePath
+        var lookingAt: TextView? = null  // the folder being searched from
+        val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
         val builder = dialog()
         val shown = builder
             .setTitle(R.string.files_scanning)
@@ -859,21 +864,31 @@ open class LauncherActivity : AppCompatActivity() {
                     isIndeterminate = true
                 })
                 // In the dialog's colours (hint() is for the paper pages).
-                addView(hint(dir.absoluteFile.parent ?: dir.absolutePath).apply {
+                addView(hint(dir.absolutePath).apply {
+                    lookingAt = this
                     setTextColor(com.google.android.material.color.MaterialColors.getColor(
                         builder.context, com.google.android.material.R.attr.colorOnSurfaceVariant, currentTextColor))
                 })
             })
+            .setNegativeButton(R.string.cancel) { _, _ ->
+                cancelled.set(true)
+                folderButtons.forEach { it.isEnabled = true }
+            }
             .setCancelable(false)
             .show()
+        val haveGame = gameFound()
         Thread {
-            val found = FilesScan.scan(dir)
+            val found = FilesScan.scan(dir, haveGame, cancelled = { cancelled.get() }) { from ->
+                runOnUiThread { lookingAt?.text = from.absolutePath }
+            }
+            if (cancelled.get()) return@Thread  // the dialog is gone and the buttons back on
             val dlc = found.dlc.map { Uri.fromFile(it) }.filter {
                 Dlc.alreadyAdded(dir, dlcCandidates(it)).isEmpty()
             }
             val save = found.save?.let { runCatching { it.readBytes() }.getOrNull() }
             val achievements = found.saveAchievements?.let { runCatching { it.readBytes() }.getOrNull() }
             runOnUiThread {
+                if (cancelled.get()) return@runOnUiThread
                 shown.dismiss()
                 folderButtons.forEach { it.isEnabled = true }
                 if (isFinishing || isDestroyed || folders.files(config).absoluteFile != dir.absoluteFile) return@runOnUiThread
@@ -890,7 +905,8 @@ open class LauncherActivity : AppCompatActivity() {
                 }
                 if (dlc.isNotEmpty()) addDlc(dlc)
                 if (found.game == null && save == null && dlc.isEmpty()) {
-                    toast(getString(R.string.files_scan_nothing, dir.absoluteFile.parent ?: dir.absolutePath))
+                    toast(if (beside) getString(R.string.files_scan_nothing, where)
+                          else getString(R.string.files_scan_nothing_inside, where))
                 }
             }
         }.start()
@@ -3148,6 +3164,7 @@ open class LauncherActivity : AppCompatActivity() {
         status.isVisible = !filesChosen()
         status.text = getString(R.string.files_required)
         status.setTextColor(ContextCompat.getColor(this, R.color.bad))
+        findViewById<Button>(R.id.files_scan).isVisible = filesChosen()
     }
 
     private fun refreshGame() {

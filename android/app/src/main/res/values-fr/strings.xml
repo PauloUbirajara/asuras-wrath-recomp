@@ -222,6 +222,8 @@
     <string name="files_found_game">Dossier du jeu trouvé : %1$s</string>
     <string name="files_scan_nothing">Aucun jeu, sauvegarde ou contenu additionnel trouvé dans ce dossier ni à côté (%1$s).</string>
     <string name="files_scanning">Recherche du jeu, des sauvegardes et des contenus additionnels…</string>
+    <string name="files_scan">Chercher dans les dossiers voisins</string>
+    <string name="files_scan_nothing_inside">Aucun jeu, sauvegarde ou contenu additionnel trouvé dans ce dossier (%1$s).</string>
     <plurals name="summary_logs">
         <item quantity="one">%1$d journal</item>
         <item quantity="other">%1$d journaux</item>

@@ -222,6 +222,8 @@
     <string name="files_found_game">ゲームフォルダーが見つかりました: %1$s</string>
     <string name="files_scan_nothing">このフォルダとその周り (%1$s) にゲーム、セーブ、追加コンテンツは見つかりませんでした。</string>
     <string name="files_scanning">ゲーム、セーブ、追加コンテンツを探しています…</string>
+    <string name="files_scan">近くのフォルダを探す</string>
+    <string name="files_scan_nothing_inside">このフォルダ (%1$s) にゲーム、セーブ、追加コンテンツは見つかりませんでした。</string>
     <plurals name="summary_logs">
         <item quantity="other">ログ %1$d 件</item>
     </plurals>

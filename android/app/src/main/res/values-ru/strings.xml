@@ -228,6 +228,8 @@
     <string name="files_found_game">Найдена папка игры: %1$s</string>
     <string name="files_scan_nothing">В этой папке и рядом с ней (%1$s) не найдено ни игры, ни сохранения, ни дополнений.</string>
     <string name="files_scanning">Поиск игры, сохранений и дополнений…</string>
+    <string name="files_scan">Искать в соседних папках</string>
+    <string name="files_scan_nothing_inside">В этой папке (%1$s) не найдено ни игры, ни сохранения, ни дополнений.</string>
     <string name="page_achievements">Достижения</string>
     <string name="filter_all">Все</string>
     <string name="filter_unlocked">Получено</string>

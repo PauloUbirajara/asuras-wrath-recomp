@@ -1,5 +1,6 @@
 package org.asurawrath.recompiled
 
+import android.os.Environment
 import java.io.File
 import java.io.RandomAccessFile
 
@@ -10,7 +11,10 @@ import java.io.RandomAccessFile
  * (this game's Files folder or Xenia's "content", same layout) and add-on
  * packages or their zips: inside the folder, then beside it (its parent and
  * the parent's other folders, so picking A/C finds A/B too), up to 3 levels
- * down from each. What is inside the picked folder wins.
+ * down from each. Inside the picked folder first, and it wins; beside it only
+ * for what is still missing. Nothing beside a
+ * folder at the top of a storage volume (its parent is the whole of
+ * internal storage or an SD card).
  */
 object FilesScan {
     class Found(
@@ -31,18 +35,37 @@ object FilesScan {
     private fun skip(dir: File) = dir.name.startsWith(".") ||
         dir.name in listOf("cache", "logs", "traces", "0000000000000000", "43430817", "save_slots", "Android")
 
-    fun scan(root: File, depth: Int = 3): Found {
+    /** The top of a storage volume (/storage/emulated/0, /sdcard, an SD card's /storage/1A2B-3C4D) or above it. */
+    fun isVolumeRoot(dir: File): Boolean {
+        val path = runCatching { dir.canonicalPath }.getOrDefault(dir.absolutePath).trimEnd('/')
+        val external = runCatching { Environment.getExternalStorageDirectory().canonicalPath }.getOrNull()
+        return path.isEmpty() || path == external ||
+            Regex("/storage(/[^/]+)?|/storage/emulated/\\d+|/sdcard|/mnt(/[^/]+)*|/data(/media(/\\d+)?)?").matches(path)
+    }
+
+    /** Whether scan() would look beside [root] (its parent isn't a storage volume's top). */
+    fun looksBeside(root: File): Boolean = root.absoluteFile.parentFile?.let { !isVolumeRoot(it) } ?: false
+
+    /**
+     * Inside [root] first; then beside it, only while the game (unless
+     * [haveGame]) or a save is still missing. [looking] gets each folder
+     * searched from (root, then its parent). Stops as soon as [cancelled].
+     */
+    fun scan(
+        root: File, haveGame: Boolean = false, depth: Int = 3,
+        cancelled: () -> Boolean = { false }, looking: (File) -> Unit = {},
+    ): Found {
         var game: File? = null
         var saves: File? = null  // the folder holding <profile>/43430817/...
         val dlc = ArrayList<File>()
-        var budget = 5000  // a huge folder (Download, a whole card): stop looking
+        var budget = 0  // per folder searched from: a huge folder (Download, a whole card) stops it
         val ownSave = saveIn(root) != null
         fun walk(dir: File, left: Int, except: File?) {
             if (game == null && File(dir, "default.xex").isFile) game = dir
             if (!ownSave && saves == null && dir != root && saveIn(dir) != null) saves = dir
             val children = dir.listFiles()?.sortedBy { it.name } ?: return
             for (child in children) {
-                if (budget-- <= 0) return
+                if (budget-- <= 0 || cancelled()) return
                 if (child.isDirectory) {
                     if (left > 0 && !skip(child) && child != except) walk(child, left - 1, except)
                 } else if (isDlc(child)) {
@@ -51,9 +74,18 @@ object FilesScan {
             }
         }
         if (root.isDirectory) {
+            looking(root)
+            budget = 5000
             walk(root, depth, null)
             // Beside it: the parent and its other folders (not the picked one again).
-            root.absoluteFile.parentFile?.takeIf { it.canRead() }?.let { walk(it, depth, root.absoluteFile) }
+            val missing = (game == null && !haveGame) || (saves == null && !ownSave)
+            if (missing && !cancelled() && looksBeside(root)) {
+                root.absoluteFile.parentFile?.takeIf { it.canRead() }?.let {
+                    looking(it)
+                    budget = 5000
+                    walk(it, depth, root.absoluteFile)
+                }
+            }
         }
         val save = saves?.let(::saveIn)
         // <profile>/43430817/00000001/SAVEDATA.DAT; the unlocks in <profile>/achievements.

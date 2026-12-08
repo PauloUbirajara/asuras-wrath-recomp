@@ -44,6 +44,11 @@
                 <Button android:id="@+id/files_choose" style="@style/Widget.Paper.Button"
                     android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:text="@string/choose_folder" />
+                <!-- Optional: the game, a save and add-ons in or beside the Files folder (FilesScan). -->
+                <Button android:id="@+id/files_scan" style="@style/Widget.Paper.Button"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:text="@string/files_scan" />
             </LinearLayout>
         </LinearLayout>
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"

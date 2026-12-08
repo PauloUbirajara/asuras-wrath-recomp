@@ -222,6 +222,8 @@
     <string name="files_found_game">Carpeta del juego encontrada: %1$s</string>
     <string name="files_scan_nothing">No se encontró juego, partida ni contenido adicional en esta carpeta ni junto a ella (%1$s).</string>
     <string name="files_scanning">Buscando el juego, las partidas y el contenido adicional…</string>
+    <string name="files_scan">Buscar en carpetas cercanas</string>
+    <string name="files_scan_nothing_inside">No se encontró juego, partida ni contenido adicional en esta carpeta (%1$s).</string>
     <plurals name="summary_logs">
         <item quantity="one">%1$d registro</item>
         <item quantity="other">%1$d registros</item>

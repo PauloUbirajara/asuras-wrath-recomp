@@ -228,6 +228,8 @@
     <string name="files_found_game">Найдена папка игры: %1$s</string>
     <string name="files_scan_nothing">В этой папке и рядом с ней (%1$s) не найдено ни игры, ни сохранения, ни дополнений.</string>
     <string name="files_scanning">Поиск игры, сохранений и дополнений…</string>
+    <string name="files_scan">Искать в соседних папках</string>
+    <string name="files_scan_nothing_inside">В этой папке (%1$s) не найдено ни игры, ни сохранения, ни дополнений.</string>
     <string name="page_achievements">Достижения</string>
     <string name="filter_all">Все</string>
     <string name="filter_unlocked">Получено</string>
@@ -295,7 +297,7 @@
     <string name="button_prompts">Значки кнопок</string>
     <string name="button_prompts_hint">Кнопки, показываемые в меню, интерфейсе, QTE и на сенсорном управлении.</string>
     <string name="turbo">Турбо</string>
-    <string name="turbo_hint">Удерживайте отмеченную кнопку вместо того, чтобы долбить её (только контроллер).</string>
+    <string name="turbo_hint">Удерживайте отмеченную кнопку вместо того, чтобы долбить её.</string>
     <string name="section_graphics">Графика</string>
     <string name="quality_off">Выкл.</string>
     <string name="quality_low">Низкое</string>
@@ -377,7 +379,7 @@
         <item quantity="many">Настроено %d контроллеров</item>
         <item quantity="other">Настроено %d контроллера</item>
     </plurals>
-    <string name="setup_text">Для контроллера, который игра читает неправильно (триггер вращает камеру, стик ничего не делает). Нажмите на элемент ниже и нажмите его на контроллере, или «Начать настройку», чтобы задать все по очереди. Каждый ждёт 10 секунд и сохраняется сразу; игра использует настройку, когда вы вернётесь в неё.</string>
+    <string name="setup_text">Если игра неправильно читает контроллер: нажмите на элемент и нажмите его на контроллере, или «Начать настройку».</string>
     <string name="setup_start">Начать настройку</string>
     <string name="setup_forget">Забыть мою настройку</string>
     <string name="setup_skip">Пропустить</string>
@@ -620,4 +622,44 @@
     <string name="menu_back_hint">Нажать дважды: первое «Назад» лишь просит второе, чтобы случайный жест не ставил игру на паузу.</string>
     <string name="menu_back_again">Нажмите «Назад» ещё раз для меню</string>
     <string name="setup_prompt_ps_button">Нажмите кнопку PS</string>
+    <!-- Controls: the dialog while listening for a control (ListenOverlay). -->
+    <string name="listen_step">Шаг %1$d из %2$d</string>
+    <string name="listen_waiting">Ожидание контроллера… (осталось %1$d с)</string>
+    <string name="listen_waiting_short">Ожидание контроллера…</string>
+    <string name="listen_set">Назначено: %1$s</string>
+    <string name="listen_names">Xbox: %1$s    PlayStation: %2$s</string>
+    <string name="listen_xbox_button">Кнопка Xbox</string>
+    <string name="listen_ps_button">Кнопка PS</string>
+    <string name="remap_dialog_prompt">Нажмите кнопку контроллера для %1$s</string>
+    <string name="remap_dialog_menu">Нажмите вместе кнопки, открывающие меню, затем отпустите</string>
+    <!-- Debug run (the checkbox under Play) and its summary. -->
+    <string name="debug_run">Отладочный запуск</string>
+    <string name="debug_run_time">%1$d мин %2$02d с</string>
+    <string name="debug_run_failed">Игра завершилась с ошибкой через %1$s (см. журнал).</string>
+    <string name="debug_run_ok">Игра работала %1$s и закрылась.</string>
+    <string name="debug_run_logs">Журналы: %1$d (%2$s)</string>
+    <string name="debug_run_traces">Снятые трассировки кадров: %1$d (%2$s)</string>
+    <string name="debug_run_summary">Сводка</string>
+    <string name="debug_run_finished">Отладочный запуск завершён</string>
+    <string name="debug_run_make">Создать отчёт</string>
+    <string name="debug_run_pick">Нажмите на изображение, чтобы исключить его из отчёта или вернуть.</string>
+    <string name="debug_run_picked">%1$d из %2$d трассировок войдут в отчёт (вкладка «Трассировки»)</string>
+    <!-- Touch controls: the camera button (TouchControlsView, GameActivity.traceNextFrame). -->
+    <string name="touch_trace">Трассировка</string>
+    <string name="trace_taken">Трассировка следующего кадра («Сообщить о проблеме» › «Трассировки»)</string>
+    <!-- Game data › Shader cache: shaders the game met that the cache lacks (LauncherActivity.shadersSeenMissing). -->
+    <string name="shaders_add_missing">Добавить недостающие шейдеры</string>
+    <plurals name="shaders_seen_missing">
+        <item quantity="one">%d шейдер, встреченный в игре, отсутствует в кэше: добавьте его, иначе то, что он рисует, останется чёрным.</item>
+        <item quantity="few">%d шейдера, встреченных в игре, отсутствуют в кэше: добавьте их, иначе то, что они рисуют, останется чёрным.</item>
+        <item quantity="many">%d шейдеров, встреченных в игре, отсутствуют в кэше: добавьте их, иначе то, что они рисуют, останется чёрным.</item>
+        <item quantity="other">%d шейдера, встреченных в игре, отсутствуют в кэше: добавьте их, иначе то, что они рисуют, останется чёрным.</item>
+    </plurals>
+    <string name="zoom_out">Меньше</string>
+    <string name="zoom_in">Больше</string>
+    <string name="zoom_reset">Размер лаунчера: нажмите для 100%</string>
+    <string name="section_extras">Дополнительно</string>
+    <string name="summary_controller">Кнопка меню: %1$s</string>
+    <string name="summary_extras">%1$s · Турбо: %2$s</string>
+    <string name="turbo_off">выкл.</string>
 </resources>

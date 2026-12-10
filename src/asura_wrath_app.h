@@ -434,27 +434,11 @@ class AsuraWrathApp : public rex::ReXApp {
   std::map<uint32_t, uint64_t> launcher_unlocks_;
   std::filesystem::path launcher_unlocks_path_;
   rex::system::AchievementListenerHandle launcher_unlocks_handle_ = 0;
-  // Debug: ASURA_TEST_TOAST=N shows the game's first N achievements as toasts
-  // (4.5 s each) once the title is running.
   void OnPostLaunchModule(rex::system::XThread* thread) override {
     (void)thread;
     asura::game::StartFrameRateHook(runtime());
     DumpAchievementIcons();
     StartTraceWatcher();
-    const char* env = std::getenv("ASURA_TEST_TOAST");
-    if (!env || !toast_) return;
-    const auto list = achievements().ListAchievements();
-    const int count = std::max(1, std::atoi(env));
-    for (int i = 0; i < count; ++i) {
-      rex::system::AchievementEvent event;
-      if (!list.empty()) {
-        event.achievement = list[size_t(i) % list.size()];
-      } else {
-        event.achievement.label = "Wrath of a God";
-        event.achievement.gamerscore = 30;
-      }
-      toast_->Push(event);
-    }
   }
   void OnShutdown() override {
     asura::game::StopFrameRateHook();

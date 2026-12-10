@@ -75,6 +75,24 @@ constexpr Step kStepList[] = {
 };
 static_assert(std::size(kStepList) == ControllerSetup::kSteps);
 
+// The control's names on each family of controller, for the listening
+// dialog (null: the prompt says it all, as for the D-pad and sticks).
+struct Names {
+  const char* xbox;
+  const char* playstation;
+};
+constexpr Names kNames[] = {
+    {"A", "Cross"}, {"B", "Circle"}, {"X", "Square"}, {"Y", "Triangle"},
+    {"LB", "L1"}, {"RB", "R1"}, {"LT", "L2"}, {"RT", "R2"},
+    {"View / Back", "Share / Select"}, {"Menu / Start", "Options / Start"},
+    {"LS", "L3"}, {"RS", "R3"},
+    {nullptr, nullptr}, {nullptr, nullptr}, {nullptr, nullptr}, {nullptr, nullptr},
+    {nullptr, nullptr}, {nullptr, nullptr}, {nullptr, nullptr}, {nullptr, nullptr},
+    {nullptr, nullptr}, {nullptr, nullptr}, {nullptr, nullptr}, {nullptr, nullptr},
+    {"Xbox button", "PS button"},
+};
+static_assert(std::size(kNames) == ControllerSetup::kSteps);
+
 constexpr int kPressed = 16384;  // an axis this far from rest counts
 constexpr int kLetGo = 8000;     // and back within this, let go
 
@@ -306,6 +324,8 @@ void ControllerSetup::Capture() {
   if (got.empty()) return;
   const int step = listening_;
   Set(step, got);
+  last_set_ = std::string(T(StepLabel(step))) + ": " + Describe(got);
+  last_set_at_ = now;
   if (sequence_ && step + 1 < kSteps) {
     Listen(step + 1, true);
   } else {
@@ -346,6 +366,96 @@ bool ControllerSetup::Back() {
   listening_ = -1;
   sequence_ = false;
   return true;
+}
+
+// While listening: a dialog over the page saying which control to press
+// (its Xbox and PlayStation names), the time left, and whether the
+// controller must be let go of first. Closes itself when listening ends.
+void ControllerSetup::DrawListenDialog(float scale) {
+  constexpr const char* kId = "##setup_listen";
+  if (Listening() && !ImGui::IsPopupOpen(kId)) ImGui::OpenPopup(kId);
+  const ImGuiViewport* viewport = ImGui::GetMainViewport();
+  ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+  ImGui::SetNextWindowSize(ImVec2(std::min(560 * scale, viewport->Size.x * 0.9f), 0));
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(28 * scale, 22 * scale));
+  // Light text on the dark dialog (the page's own text is dark, for its paper).
+  ImGui::PushStyleColor(ImGuiCol_PopupBg, ImVec4(0.11f, 0.10f, 0.10f, 0.98f));
+  ImGui::PushStyleColor(ImGuiCol_ModalWindowDimBg, ImVec4(0, 0, 0, 0.60f));
+  ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.96f, 0.94f, 0.90f, 1.0f));
+  ImGui::PushStyleColor(ImGuiCol_TextDisabled, ImVec4(0.74f, 0.71f, 0.66f, 1.0f));
+  ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.80f, 0.33f, 0.18f, 0.9f));
+  // The bar's track and the buttons dark too, so the light text reads on them.
+  ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0.24f, 0.22f, 0.21f, 1.0f));
+  ImGui::PushStyleColor(ImGuiCol_PlotHistogram, ImVec4(0.80f, 0.33f, 0.18f, 1.0f));
+  ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.30f, 0.27f, 0.25f, 1.0f));
+  ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.42f, 0.37f, 0.33f, 1.0f));
+  ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.80f, 0.33f, 0.18f, 1.0f));
+  ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 2.0f * scale);
+  if (ImGui::BeginPopupModal(kId, nullptr,
+                             ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove |
+                                 ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoResize)) {
+    if (!Listening()) {
+      ImGui::CloseCurrentPopup();
+    } else {
+      const int step = listening_;
+      ImGui::PushTextWrapPos(0);
+      if (sequence_) {
+        ImGui::TextDisabled(T("Step %d of %d"), step + 1, kSteps);
+      } else {
+        ImGui::TextDisabled("%s", T(StepLabel(step)));
+      }
+      ImGui::Spacing();
+      ImGui::PushFont(nullptr, ImGui::GetFontSize() * 1.5f);
+      ImGui::TextUnformatted(T(StepPrompt(step)));
+      ImGui::PopFont();
+      if (const Names& n = kNames[step]; n.xbox) {
+        ImGui::PushFont(nullptr, ImGui::GetFontSize() * 1.15f);
+        ImGui::TextColored(ImVec4(1.0f, 0.78f, 0.55f, 1.0f), "Xbox: %s    PlayStation: %s",
+                           T(n.xbox), T(n.playstation));
+        ImGui::PopFont();
+      }
+      ImGui::Spacing();
+      const uint64_t elapsed = SDL_GetTicks() - listen_since_;
+      const uint64_t total = uint64_t(kListenSeconds) * 1000;
+      const float left = elapsed >= total ? 0.0f : float(total - elapsed) / float(total);
+      char seconds[32];
+      std::snprintf(seconds, sizeof(seconds), T("%d s left"),
+                    int((total - std::min(elapsed, total) + 999) / 1000));
+      ImGui::ProgressBar(left, ImVec2(-FLT_MIN, 0), seconds);
+      if (!armed_) {
+        ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f), "%s",
+                           T("Let go of everything first."));
+      } else {
+        ImGui::TextDisabled("%s", T("Waiting for the controller..."));
+      }
+      // The answer just given, while the next control is asked for.
+      if (sequence_ && !last_set_.empty() && SDL_GetTicks() - last_set_at_ < 2500) {
+        ImGui::TextColored(ImVec4(0.45f, 0.85f, 0.45f, 1.0f), T("Set %s"), last_set_.c_str());
+      } else {
+        ImGui::TextUnformatted("");
+      }
+      ImGui::PopTextWrapPos();
+      ImGui::Spacing();
+      const float w = 160 * scale;
+      if (sequence_) {
+        if (ImGui::Button(T("Skip"), ImVec2(w, 0))) {
+          if (step + 1 < kSteps) {
+            Listen(step + 1, true);
+          } else {
+            Back();
+          }
+        }
+        ImGui::SameLine();
+      }
+      if (ImGui::Button(T("Stop"), ImVec2(w, 0))) Back();
+      ImGui::SameLine();
+      ImGui::TextDisabled("%s", "(Esc)");
+    }
+    ImGui::EndPopup();
+  }
+  ImGui::PopStyleVar();
+  ImGui::PopStyleColor(10);
+  ImGui::PopStyleVar();
 }
 
 void ControllerSetup::Draw(float scale) {
@@ -404,23 +514,9 @@ void ControllerSetup::Draw(float scale) {
 
   if (Listening() && joystick_) Capture();
 
+  DrawListenDialog(scale);
   if (Listening()) {
-    const int left = kListenSeconds - int((SDL_GetTicks() - listen_since_) / 1000);
-    ImGui::PushFont(nullptr, ImGui::GetFontSize() * 1.5f);
-    ImGui::Text("%s  (%d s)", T(StepPrompt(listening_)), std::max(left, 0));
-    ImGui::PopFont();
-    if (!armed_) ImGui::TextDisabled("%s", T("Let go of everything first."));
-    if (sequence_) {
-      if (ImGui::Button(T("Skip"))) {
-        if (listening_ + 1 < kSteps) {
-          Listen(listening_ + 1, true);
-        } else {
-          Back();
-        }
-      }
-      ImGui::SameLine();
-    }
-    if (ImGui::Button(T("Stop"))) Back();
+    ImGui::TextDisabled("%s", T("Waiting for the controller..."));
   } else {
     if (ImGui::Button(T("Start setup"))) Listen(0, true);
     if (saved_) {

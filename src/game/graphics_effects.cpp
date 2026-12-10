@@ -122,21 +122,17 @@ class Patcher {
       for (int32_t s = 0; ok_ && s < sections; ++s) {
         const std::string section = String();
         const bool settings = section == "SystemSettings";
-        const bool streaming = section == "TextureStreaming";
         const bool input = section == "Engine.PlayerInput";
         const int32_t keys = I32();
         for (int32_t k = 0; ok_ && k < keys; ++k) {
           const std::string key = String();
           const size_t value_at = pos_;
           const std::string value = String();
-          if (!ok_ || !(settings || streaming || input)) continue;
+          if (!ok_ || !(settings || input)) continue;
           const std::string replacement =
               input ? (key == "Bindings" ? StickDeadZone(value, options_.stick_deadzone)
                                          : std::string())
-              : streaming ? (key == "PoolSize" && options_.texture_pool_mb
-                                 ? std::to_string(options_.texture_pool_mb)
-                                 : std::string())
-                          : Replacement(key, value);
+                    : Replacement(key, value);
           if (replacement.empty() || replacement == value) continue;
           // Replace the value just copied, in the same encoding (this
           // game's strings are UTF-16).
@@ -226,11 +222,7 @@ class Patcher {
 void ApplyGraphicsEffects(rex::Runtime* runtime, const GraphicsOptions& settings,
                           uint32_t language) {
   namespace fs = std::filesystem;
-  GraphicsOptions options = settings;
-  // ASURA_TEXTURE_POOL=<MB>: the game's texture streaming pool (160 MB).
-  if (const char* env = std::getenv("ASURA_TEXTURE_POOL"); env && *env) {
-    options.texture_pool_mb = uint16_t(std::strtoul(env, nullptr, 10));
-  }
+  const GraphicsOptions& options = settings;
   if (options.IsDefault() || !runtime) return;
   const fs::path cooked = runtime->game_data_root() / "BCGame" / "CookedXbox360";
   const fs::path cache = asura::ui::GameCacheRoot();
@@ -275,10 +267,6 @@ void ApplyGraphicsEffects(rex::Runtime* runtime, const GraphicsOptions& settings
     if (options.quality[q] == kQualityHigh) continue;
     names += std::string(names.empty() ? "" : ", ") + kGraphicsQualities[q].key + " " +
              kQualityNames[options.quality[q]];
-  }
-  if (options.texture_pool_mb) {
-    names += std::string(names.empty() ? "" : ", ") + "texture pool " +
-             std::to_string(options.texture_pool_mb) + " MB";
   }
   if (options.stick_deadzone[0] >= 0 || options.stick_deadzone[1] >= 0) {
     char text[64];

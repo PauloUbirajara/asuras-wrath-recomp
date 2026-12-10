@@ -123,6 +123,7 @@ class TouchLayoutActivity : AppCompatActivity() {
         "ls" -> getString(R.string.touch_left_stick)
         "rs" -> getString(R.string.touch_right_stick)
         "hide" -> getString(R.string.touch_hide)
+        "trace" -> getString(R.string.touch_trace)
         else -> {
             // PadState order: a b x y lb rb lt rt back start.
             val i = listOf("a", "b", "x", "y", "lb", "rb", "lt", "rt", "back", "start").indexOf(c.id)

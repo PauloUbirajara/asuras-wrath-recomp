@@ -68,6 +68,13 @@ class GpuDrivers(context: Context) {
             if (library.isEmpty() || !File(temp, library).isFile) {
                 throw IllegalArgumentException("the driver library ($library) isn't in the .zip")
             }
+            // A driver built for a newer Android loads but may not work (a
+            // PanVK build with minApi 31 drew only black on Android 11).
+            val minApi = json.optInt("minApi", 0)
+            if (minApi > Build.VERSION.SDK_INT) {
+                throw IllegalArgumentException(
+                    "this driver needs Android API $minApi or newer; this phone has API ${Build.VERSION.SDK_INT}")
+            }
             val label = listOf(json.optString("name"), json.optString("driverVersion"))
                 .filter { it.isNotEmpty() }.joinToString("-").ifEmpty { "driver" }
             var id = label.replace(Regex("[^A-Za-z0-9._-]+"), "_").trim('_', '.').take(60).ifEmpty { "driver" }

@@ -77,6 +77,7 @@ class ControllerSetup(
     private val context: Context,
     private val setups: SdlPad.Setups,
     private val views: Views,
+    private val overlay: ListenOverlay,
     private val onSaved: () -> Unit,
 ) {
     class Views(val pad: TextView, val start: View, val forget: View, val prompt: TextView,
@@ -101,13 +102,17 @@ class ControllerSetup(
     private val GUIDE = steps.size - 1
     private var prompts = context.resources.getStringArray(R.array.setup_prompts).toList()
     private val rows = Rows(context, views.rows, labels, { listen(it, sequence = false) })
+    private var names = labels  // the rows' names (PlayStation ones with its prompts)
 
     /** Xbox 360 or PlayStation 3 names (Button prompts): the first rows and face-button prompts. */
     fun setPlayStation(ps: Boolean) {
         val all = context.resources.getStringArray(R.array.setup_prompts).toMutableList()
-        val names = ButtonNames.long(context, ps)
-        for (i in names.indices) rows.label(i, names[i])
-        rows.label(GUIDE, if (ps) "PS" else labels[GUIDE])
+        val long = ButtonNames.long(context, ps)
+        val shown = labels.toMutableList()
+        for (i in long.indices) shown[i] = long[i]
+        shown[GUIDE] = if (ps) "PS" else labels[GUIDE]
+        shown.forEachIndexed { i, name -> rows.label(i, name) }
+        names = shown
         if (ps) {
             context.resources.getStringArray(R.array.setup_prompts_ps).forEachIndexed { i, p -> all[i] = p }
             all[GUIDE] = context.getString(R.string.setup_prompt_ps_button)
@@ -127,6 +132,10 @@ class ControllerSetup(
     private var rest = FloatArray(0)
     private var pending: String? = null
     private var pendingSince = 0L
+    private var lastSet: String? = null  // "A: Button 0", shown in the dialog a moment
+    private var lastSetAt = 0L
+
+    private var overlayShown = false
 
     private val handler = Handler(Looper.getMainLooper())
     private val tick = object : Runnable {
@@ -276,6 +285,8 @@ class ControllerSetup(
         val d = device ?: return
         for (key in fields.keys.toList()) if (fields[key] == input) fields.remove(key)
         fields[steps[step].field] = input
+        lastSet = "${names[step]}: ${describe(input)}"
+        lastSetAt = SystemClock.uptimeMillis()
         setups.save(d, fields)
         saved = true
         onSaved()
@@ -295,13 +306,30 @@ class ControllerSetup(
         val on = listening >= 0
         views.start.visibility = if (on || d == null) View.GONE else View.VISIBLE
         views.forget.visibility = if (on || !saved) View.GONE else View.VISIBLE
-        views.stop.visibility = if (on) View.VISIBLE else View.GONE
-        views.skip.visibility = if (on && sequence) View.VISIBLE else View.GONE
+        // While listening the dialog (ListenOverlay) has the prompt, Skip and Stop.
+        views.stop.visibility = View.GONE
+        views.skip.visibility = View.GONE
         views.prompt.visibility = if (on) View.VISIBLE else View.GONE
         if (on) {
-            val left = ((LISTEN_MS - (SystemClock.uptimeMillis() - since)) / 1000 + 1).coerceIn(0, 10)
-            views.prompt.text = context.getString(R.string.setup_listening, prompts[listening], left) +
-                if (!armed) "\n" + context.getString(R.string.setup_let_go) else ""
+            views.prompt.text = context.getString(R.string.listen_waiting_short)
+            val now = SystemClock.uptimeMillis()
+            overlay.show(ListenOverlay.State(
+                title = if (sequence) context.getString(R.string.listen_step, listening + 1, steps.size)
+                    else names[listening],
+                prompt = prompts[listening],
+                names = ListenOverlay.names(context, if (listening == GUIDE) ListenOverlay.GUIDE_NAMES else listening),
+                leftMs = LISTEN_MS - (now - since),
+                totalMs = LISTEN_MS,
+                letGo = !armed,
+                note = lastSet?.takeIf { sequence && now - lastSetAt < 2500 }
+                    ?.let { context.getString(R.string.listen_set, it) },
+                canSkip = sequence,
+            ), onSkip = { if (listening + 1 < steps.size) listen(listening + 1, true) else stop() },
+                onStop = { stop() })
+            overlayShown = true
+        } else if (overlayShown) {
+            overlay.hide()
+            overlayShown = false
         }
         views.rows.visibility = if (d == null) View.GONE else View.VISIBLE
         for (i in steps.indices) {
@@ -329,6 +357,7 @@ class ButtonRemap(
     private val pad: PadState,
     private val prompt: TextView,
     list: LinearLayout,
+    private val overlay: ListenOverlay,
     private val onChanged: () -> Unit,
 ) {
     private var short = ButtonNames.short(context, false)
@@ -367,6 +396,7 @@ class ButtonRemap(
     private var listening = -1
     private var since = 0L
     private var held = 0
+    private var overlayShown = false
     private val handler = Handler(Looper.getMainLooper())
     private val tick = object : Runnable {
         override fun run() {
@@ -378,7 +408,7 @@ class ButtonRemap(
                 return
             }
             show()
-            handler.postDelayed(this, 250)
+            handler.postDelayed(this, 100)
         }
     }
 
@@ -450,9 +480,23 @@ class ButtonRemap(
         val map = PadState.map(config())
         prompt.visibility = if (listening >= 0) View.VISIBLE else View.GONE
         if (listening >= 0) {
-            val left = ((ControllerSetup.LISTEN_MS - (SystemClock.uptimeMillis() - since)) / 1000 + 1).coerceIn(0, 10)
             val name = if (listening == MENU) context.getString(R.string.menu_row) else names[listening]
-            prompt.text = context.getString(R.string.remap_listening, name, left)
+            prompt.text = context.getString(R.string.listen_waiting_short)
+            overlay.show(ListenOverlay.State(
+                title = name,
+                prompt = if (listening == MENU) context.getString(R.string.remap_dialog_menu)
+                    else context.getString(R.string.remap_dialog_prompt, name),
+                names = if (listening == MENU) null else ListenOverlay.names(context, listening),
+                leftMs = ControllerSetup.LISTEN_MS - (SystemClock.uptimeMillis() - since),
+                totalMs = ControllerSetup.LISTEN_MS,
+                letGo = false,
+                note = if (listening == MENU && chord != 0) menuLabel(chord) + " …" else null,
+                canSkip = false,
+            ), onSkip = {}, onStop = { stop() })
+            overlayShown = true
+        } else if (overlayShown) {
+            overlay.hide()
+            overlayShown = false
         }
         for (t in 0 until PadState.COUNT) {
             rows.set(t, if (t == listening) "…" else short[map[t]], map[t] == t, t == listening)

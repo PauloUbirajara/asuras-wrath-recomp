@@ -215,12 +215,21 @@ void DrawPipelines::OpenCache(const std::filesystem::path& path) {
 void DrawPipelines::SaveCache() {
   const VkDevice device = device_->device();
   const uint64_t changes = cache_changes_.load();
+  // Pipelines built meanwhile grow the cache between the size query and the
+  // copy: the copy then returns VK_INCOMPLETE (Mesa warns "Insufficient
+  // memory for pipeline cache data"). Ask again with room to spare.
+  std::vector<char> data;
   size_t size = 0;
-  if (get_cache_data_(device, cache_, &size, nullptr) != VK_SUCCESS || !size) {
-    return;
+  VkResult result = VK_INCOMPLETE;
+  for (int attempt = 0; attempt < 4 && result == VK_INCOMPLETE; ++attempt) {
+    if (get_cache_data_(device, cache_, &size, nullptr) != VK_SUCCESS || !size) {
+      return;
+    }
+    size += size / 8 + 65536;
+    data.resize(size);
+    result = get_cache_data_(device, cache_, &size, data.data());
   }
-  std::vector<char> data(size);
-  if (get_cache_data_(device, cache_, &size, data.data()) != VK_SUCCESS) {
+  if (result != VK_SUCCESS) {
     return;
   }
   std::error_code ec;

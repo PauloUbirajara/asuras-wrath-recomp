@@ -19,4 +19,8 @@
     <color name="in_game_dim">#B3000000</color>
     <color name="in_game_sidebar">#E619191B</color>
     <color name="in_game_panel">#EB998F80</color>
+    <!-- Text on the dark dialogs (the debug run's summary). -->
+    <color name="dialog_text">#FFEBE6DB</color>
+    <color name="dialog_text_dim">#FFB8AFA3</color>
+    <color name="dialog_bad">#FFFF8A70</color>
 </resources>

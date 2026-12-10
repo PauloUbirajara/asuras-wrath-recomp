@@ -44,6 +44,11 @@
                 <Button android:id="@+id/files_choose" style="@style/Widget.Paper.Button"
                     android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:text="@string/choose_folder" />
+                <!-- Optional: the game, a save and add-ons in or beside the Files folder (FilesScan). -->
+                <Button android:id="@+id/files_scan" style="@style/Widget.Paper.Button"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:text="@string/files_scan" />
             </LinearLayout>
         </LinearLayout>
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -148,6 +153,10 @@
                 <Button android:id="@+id/shaders_build" style="@style/Widget.Paper.Button"
                     android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:text="@string/shaders_build" />
+                <!-- Shaders the game met while playing that the cache lacks (only those). -->
+                <Button android:id="@+id/shaders_add_missing" style="@style/Widget.Paper.Button"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="@string/shaders_add_missing" android:visibility="gone" />
                 <Button android:id="@+id/shaders_start_over" style="@style/Widget.Paper.Button"
                     android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:text="@string/shaders_build_start_over"
@@ -520,9 +529,9 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Controls › Controller: button prompts, menu button, Turbo, remap. -->
+    <!-- Controls › Extras: button prompts and Turbo (the desktop's Extras). -->
     <LinearLayout
-        android:id="@+id/section_controller"
+        android:id="@+id/section_extras"
         style="@style/Section">
         <!-- Button prompts: the game's Xbox 360 or PlayStation 3 glyphs, and the touch
              controls' (button_prompts= in launcher.cfg, game/button_prompts.h). -->
@@ -546,6 +555,44 @@
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:text="@string/button_prompts_hint" />
         </LinearLayout>
+        <!-- Turbo: held buttons repeat (turbo=a,b,... in launcher.cfg, pad_remap.cpp); a tick each. -->
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <TextView style="@style/Text.Paper.Heading"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/turbo" />
+            <LinearLayout android:id="@+id/turbo_list"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical">
+                <com.google.android.material.checkbox.MaterialCheckBox android:id="@+id/turbo_a"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:textColor="@color/panel_text" android:text="A" />
+                <com.google.android.material.checkbox.MaterialCheckBox android:id="@+id/turbo_b"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:textColor="@color/panel_text" android:text="B" />
+                <com.google.android.material.checkbox.MaterialCheckBox android:id="@+id/turbo_x"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:textColor="@color/panel_text" android:text="X" />
+                <com.google.android.material.checkbox.MaterialCheckBox android:id="@+id/turbo_y"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:textColor="@color/panel_text" android:text="Y" />
+                <com.google.android.material.checkbox.MaterialCheckBox android:id="@+id/turbo_lb"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:textColor="@color/panel_text" android:text="LB" />
+                <com.google.android.material.checkbox.MaterialCheckBox android:id="@+id/turbo_rb"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:textColor="@color/panel_text" android:text="RB" />
+            </LinearLayout>
+            <TextView style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/turbo_hint" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Controls › Controller: menu button, Back, Trace button, remap. -->
+    <LinearLayout
+        android:id="@+id/section_controller"
+        style="@style/Section">
         <!-- Menu button: controller buttons that open the in-game menu (menu_button= in
              launcher.cfg, pad_remap.h); other buttons from the remap list's Menu row. -->
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -611,38 +658,6 @@
             <TextView style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:text="@string/trace_button_hint" />
-        </LinearLayout>
-        <!-- Turbo: held buttons repeat (turbo=a,b,... in launcher.cfg, pad_remap.cpp); a tick each. -->
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:orientation="vertical">
-            <TextView style="@style/Text.Paper.Heading"
-                android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="@string/turbo" />
-            <LinearLayout android:id="@+id/turbo_list"
-                android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:orientation="vertical">
-                <com.google.android.material.checkbox.MaterialCheckBox android:id="@+id/turbo_a"
-                    android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:textColor="@color/panel_text" android:text="A" />
-                <com.google.android.material.checkbox.MaterialCheckBox android:id="@+id/turbo_b"
-                    android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:textColor="@color/panel_text" android:text="B" />
-                <com.google.android.material.checkbox.MaterialCheckBox android:id="@+id/turbo_x"
-                    android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:textColor="@color/panel_text" android:text="X" />
-                <com.google.android.material.checkbox.MaterialCheckBox android:id="@+id/turbo_y"
-                    android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:textColor="@color/panel_text" android:text="Y" />
-                <com.google.android.material.checkbox.MaterialCheckBox android:id="@+id/turbo_lb"
-                    android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:textColor="@color/panel_text" android:text="LB" />
-                <com.google.android.material.checkbox.MaterialCheckBox android:id="@+id/turbo_rb"
-                    android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:textColor="@color/panel_text" android:text="RB" />
-            </LinearLayout>
-            <TextView style="@style/Text.Paper.Hint"
-                android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:text="@string/turbo_hint" />
         </LinearLayout>
         <!-- Button remap (launcher.cfg pad.*, ButtonRemap in ControllerSetup.kt). -->
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"

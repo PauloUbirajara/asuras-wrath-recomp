@@ -303,17 +303,25 @@ void NativeCommandProcessor::StartPipelineWarmUp() {
       vulkan_device_->physical_device(), &properties);
   std::string uuid;
   for (uint8_t b : properties.pipelineCacheUUID) uuid += fmt::format("{:02x}", b);
-  // Keys per GPU model (formats depend on it); driver cache per driver build.
-  draw_pipelines_.OpenCache(dir / fmt::format("{}.vkcache", uuid));
+  const std::string model = fmt::format("{:04x}_{:04x}", properties.vendorID, properties.deviceID);
+  const std::filesystem::path vkcache = dir / fmt::format("{}.vkcache", uuid);
+  const int safety = StartPipelineGuard(dir / (model + ".guard"), properties.vendorID);
+  if (safety >= 1) {
+    // The driver's own cache data is neither read nor written.
+    std::error_code ec;
+    std::filesystem::remove(vkcache, ec);
+  } else {
+    // Keys per GPU model (formats depend on it); driver cache per driver build.
+    draw_pipelines_.OpenCache(vkcache);
+  }
   std::vector<mantra::StoredShader> shaders;
   std::vector<mantra::StoredPipeline> pipelines;
-  const auto path =
-      dir / fmt::format("{:04x}_{:04x}.mpso", properties.vendorID, properties.deviceID);
+  const auto path = dir / (model + ".mpso");
   if (!pipeline_store_.Open(path, shaders, pipelines)) {
     return;
   }
   const char* env = std::getenv("MANTRA_PIPELINE_WARMUP");
-  if (env && *env == '0') {
+  if ((env && *env == '0') || safety >= 2) {
     return;
   }
   const auto t0 = std::chrono::steady_clock::now();
@@ -344,6 +352,58 @@ void NativeCommandProcessor::StartPipelineWarmUp() {
   draw_pipelines_.WarmUp(std::move(keys));
 }
 
+// Some drivers crash on pipelines from their own saved cache, or while many
+// are built at once (a PowerVR BXM-8-256: vulkan.mtk.so faulted in vkCmdDraw
+// on every start after the first). The guard file per GPU model holds a
+// safety level and whether a run is under way; a run that ends before
+// kGuardStableSwaps (crash, or the app killed early) raises the level for
+// the next ones, up to:
+//   1  the driver's pipeline cache (.vkcache) is not used
+//   2  also no warm-up from the pipeline store (pipelines built as needed,
+//      as on the first start)
+// The level stays (deleting the cache folder resets it). PowerVR starts at 1.
+// MANTRA_PIPELINE_SAFETY=<level> overrides.
+int NativeCommandProcessor::StartPipelineGuard(const std::filesystem::path& path,
+                                               uint32_t vendor_id) {
+  constexpr uint32_t kVendorImagination = 0x1010;
+  int level = vendor_id == kVendorImagination ? 1 : 0;
+  bool was_running = false;
+  if (std::ifstream in(path); in) {
+    std::string word;
+    int value = 0;
+    while (in >> word >> value) {
+      if (word == "level") level = std::max(level, value);
+      if (word == "running") was_running = value != 0;
+    }
+  }
+  if (was_running && level < 2) {
+    ++level;
+    MANTRA_WARN("pipeline guard: the last run ended early; safety level {} ({})", level,
+                level == 1 ? "no driver pipeline cache" : "no driver cache, no warm-up");
+  }
+  if (const char* env = std::getenv("MANTRA_PIPELINE_SAFETY"); env && *env) {
+    level = std::clamp(std::atoi(env), 0, 2);
+  }
+  if (level) MANTRA_INFO("pipeline guard: safety level {}", level);
+  pipeline_guard_path_ = path;
+  pipeline_guard_level_ = level;
+  WritePipelineGuard(true);
+  return level;
+}
+
+void NativeCommandProcessor::WritePipelineGuard(bool running) {
+  if (pipeline_guard_path_.empty()) return;
+  const std::filesystem::path temp = pipeline_guard_path_.string() + ".tmp";
+  {
+    std::ofstream out(temp, std::ios::trunc);
+    if (!out) return;
+    out << "level " << pipeline_guard_level_ << "\nrunning " << (running ? 1 : 0) << "\n";
+    if (!out) return;
+  }
+  std::error_code ec;
+  std::filesystem::rename(temp, pipeline_guard_path_, ec);
+}
+
 void NativeCommandProcessor::RecordPipeline(const MantraShader& vs, const MantraShader* ps,
                                             const mantra::PipelineKey& key) {
   if (!pipeline_store_.is_open()) {
@@ -370,6 +430,7 @@ void NativeCommandProcessor::RecordPipeline(const MantraShader& vs, const Mantra
 }
 
 void NativeCommandProcessor::ShutdownContext() {
+  WritePipelineGuard(false);  // a clean exit, however early
   ReportMissingShaders(true);
   ReportDrawCensus();
   DestroyFrameResources();
@@ -2024,6 +2085,9 @@ void NativeCommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontb
   EndFrameTiming();
   ScopedNs swap_timer{frame_timing_.swap_ns};
   ++swap_stats_.swaps;
+  if (swap_stats_.swaps == kGuardStableSwaps) {
+    WritePipelineGuard(false);  // this driver got through the start
+  }
   // Testing live scale changes: MANTRA_RENDER_SCALE_SCHEDULE="600:0.5,900:1.5"
   // (swap number: scale).
   static const char* schedule = std::getenv("MANTRA_RENDER_SCALE_SCHEDULE");

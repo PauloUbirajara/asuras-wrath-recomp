@@ -645,6 +645,12 @@ class NativeCommandProcessor : public CommandProcessor, private mantra::TextureC
   // Pipelines from earlier runs (MANTRA_PIPELINE_WARMUP=0 skips building them).
   mantra::PipelineStore pipeline_store_;
   void StartPipelineWarmUp();
+  // Pipeline crash guard (see StartPipelineGuard): returns the safety level.
+  int StartPipelineGuard(const std::filesystem::path& path, uint32_t vendor_id);
+  void WritePipelineGuard(bool running);
+  static constexpr uint64_t kGuardStableSwaps = 1800;  // ~1 min at 30 fps
+  std::filesystem::path pipeline_guard_path_;
+  int pipeline_guard_level_ = 0;
   void RecordPipeline(const MantraShader& vs, const MantraShader* ps,
                       const mantra::PipelineKey& key);
   mantra::BufferCache buffer_cache_;

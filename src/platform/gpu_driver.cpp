@@ -1,6 +1,7 @@
 #include "gpu_driver.h"
 
 #if defined(ASURA_ADRENOTOOLS)
+#include <android/api-level.h>
 #include <dlfcn.h>
 
 #include <cctype>
@@ -21,10 +22,13 @@ namespace asura::platform {
 #if defined(ASURA_ADRENOTOOLS)
 namespace {
 
+std::string ReadText(const std::filesystem::path& path) {
+  std::ifstream in(path);
+  return std::string((std::istreambuf_iterator<char>(in)), {});
+}
+
 // meta.json's "libraryName" (the driver .so in the same folder).
-std::string LibraryName(const std::filesystem::path& meta) {
-  std::ifstream in(meta);
-  const std::string text((std::istreambuf_iterator<char>(in)), {});
+std::string LibraryName(const std::string& text) {
   const size_t key = text.find("\"libraryName\"");
   if (key == std::string::npos) return {};
   const size_t open = text.find('"', text.find(':', key) + 1);
@@ -32,6 +36,15 @@ std::string LibraryName(const std::filesystem::path& meta) {
   const size_t close = text.find('"', open + 1);
   if (close == std::string::npos) return {};
   return text.substr(open + 1, close - open - 1);
+}
+
+// meta.json's "minApi" (the oldest Android API level it's built for), 0 if none.
+int MinApi(const std::string& text) {
+  const size_t key = text.find("\"minApi\"");
+  if (key == std::string::npos) return 0;
+  const size_t colon = text.find(':', key);
+  if (colon == std::string::npos) return 0;
+  return std::atoi(text.c_str() + colon + 1);
 }
 
 bool ContainsNoCase(std::string text, std::string_view word) {
@@ -78,11 +91,19 @@ bool LoadCustomGpuDriver(const std::string& name) {
     return false;
   }
   const fs::path dir = fs::path(drivers) / name;
-  const std::string library = LibraryName(dir / "meta.json");
+  const std::string meta = ReadText(dir / "meta.json");
+  const std::string library = LibraryName(meta);
   std::error_code ec;
   if (library.empty() || !fs::is_regular_file(dir / library, ec)) {
     REXLOG_WARN("GPU driver {}: no meta.json or driver library in {}; using the system's", name,
                 dir.string());
+    return false;
+  }
+  // Built for a newer Android: it may load and then draw nothing (a PanVK
+  // build with minApi 31 showed only black on Android 11).
+  if (const int min_api = MinApi(meta), api = android_get_device_api_level(); min_api > api) {
+    REXLOG_WARN("GPU driver {}: needs Android API {} (this phone: {}); using the system's",
+                name, min_api, api);
     return false;
   }
   // The driver's own files (its shader cache) go here instead of /data/local.

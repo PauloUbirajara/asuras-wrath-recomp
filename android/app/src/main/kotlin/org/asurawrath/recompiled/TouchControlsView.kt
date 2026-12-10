@@ -20,8 +20,10 @@ import kotlin.math.min
 /**
  * On-screen controls over the game (GameActivity): two sticks, A B X Y, the
  * bumpers and triggers, Back and Start, and Hide between those two (hides
- * the others until tapped again, for cutscenes), with Trace under it (a
- * camera: traces the next frame, Report an issue › Traces; stays with Hide). They feed a pad of their own
+ * the others, for cutscenes; after 1.5 s, shown as a ring running out
+ * around it, it goes too; a touch anywhere shows them all again),
+ * with Trace under it (a camera: traces the next frame, Report an issue ›
+ * Traces; hidden with the others). They feed a pad of their own
  * in the game (pad_remap.cpp TouchPadDriver, through
  * GameActivity.nativeTouchPad), which plays alongside a real controller and
  * goes through the same remap and Turbo.
@@ -128,6 +130,23 @@ class TouchControlsView(context: Context, private val editing: Boolean = false) 
     private var suspended = false
     /** Hide pressed: only it shows, until pressed again. */
     private var hiddenByUser = false
+    /** When Hide was pressed or the screen last touched since (Hide goes after HIDE_FADE_MS). */
+    private var hiddenSince = 0L
+    /** When Hide was pressed (the others fade out from then). */
+    private var hiddenAt = 0L
+    /** When they were shown again (they fade back in from then). */
+    private var shownAt = 0L
+    /** Ease-out fade from 1 to 0 over [ms] since [since]: quick at first, gentle at the end. */
+    private fun fadeOut(since: Long, ms: Long): Float {
+        val p = ((android.os.SystemClock.uptimeMillis() - since).toFloat() / ms).coerceIn(0f, 1f)
+        val eased = 1f - (1f - p) * (1f - p) * (1f - p)
+        return 1f - eased
+    }
+    private val hideRing = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        color = 0xFFE0642E.toInt()
+    }
 
     /** Editing: the control picked (moved by dragging, sized and faded by the editor's sliders). */
     var selected: Control? = null
@@ -299,7 +318,15 @@ class TouchControlsView(context: Context, private val editing: Boolean = false) 
     }
 
     override fun onDraw(canvas: Canvas) {
-        if (!hiddenByUser || editing) {
+        // Hidden a moment ago: the others (and Trace) still fading out.
+        // Shown again a moment ago: fading back in (the same ease out).
+        val controlsFade = when {
+            editing -> 1f
+            hiddenByUser -> fadeOut(hiddenAt, CONTROLS_FADE_MS)
+            else -> 1f - fadeOut(shownAt, CONTROLS_FADE_MS)
+        }
+        if (controlsFade > 0f) {
+            val layer = if (controlsFade < 1f) canvas.saveLayerAlpha(null, (255 * controlsFade).toInt()) else -1
             for (c in buttons) {
                 if (c === hide || c === trace) continue
                 val bitmap = c.bitmap ?: continue
@@ -321,11 +348,39 @@ class TouchControlsView(context: Context, private val editing: Boolean = false) 
                     canvas.drawBitmap(it, null, RectF(kx - knob, ky - knob, kx + knob, ky + knob), art)
                 }
             }
+            if (hiddenByUser && !editing) drawTrace(canvas, trace.opacity / 100f)
+            if (!hiddenByUser && !editing && layer >= 0) {
+                // Hide itself fades back in with the others (it may have gone).
+                drawHide(canvas, hide.opacity / 100f)
+                drawTrace(canvas, trace.opacity / 100f)
+            }
+            if (layer >= 0) {
+                canvas.restoreToCount(layer)
+                postInvalidateOnAnimation()
+            }
         }
         val hideAlpha = hide.opacity / 100f
-        drawHide(canvas, if (hiddenByUser && !editing) min(hideAlpha, 0.35f) else hideAlpha)
-        val traceAlpha = trace.opacity / 100f
-        drawTrace(canvas, if (hiddenByUser && !editing) min(traceAlpha, 0.35f) else traceAlpha)
+        if (hiddenByUser && !editing) {
+            // Hidden: Hide alone, dim, with a ring running out over 1.5 s; then nothing.
+            val left = HIDE_FADE_MS - (android.os.SystemClock.uptimeMillis() - hiddenSince)
+            if (left > 0) {
+                // Its last part: Hide and its ring fade out too.
+                val fade = if (left < HIDE_LAST_FADE_MS)
+                    fadeOut(hiddenSince + HIDE_FADE_MS - HIDE_LAST_FADE_MS, HIDE_LAST_FADE_MS) else 1f
+                val layer = if (fade < 1f) canvas.saveLayerAlpha(null, (255 * fade).toInt()) else -1
+                drawHide(canvas, min(hideAlpha, 0.35f).coerceAtLeast(0.2f))
+                val r = hide.radius + 4 * resources.displayMetrics.density
+                hideRing.strokeWidth = 3 * resources.displayMetrics.density
+                canvas.drawArc(hide.rect.centerX() - r, hide.rect.centerY() - r,
+                    hide.rect.centerX() + r, hide.rect.centerY() + r,
+                    -90f, 360f * left / HIDE_FADE_MS, false, hideRing)
+                if (layer >= 0) canvas.restoreToCount(layer)
+                postInvalidateOnAnimation()
+            }
+        } else if (controlsFade >= 1f) {
+            drawHide(canvas, hideAlpha)
+            drawTrace(canvas, trace.opacity / 100f)
+        }
         // Editing: each button's press zone, faintly.
         if (editing) {
             zoneRing.strokeWidth = 1.5f * resources.displayMetrics.density
@@ -387,15 +442,30 @@ class TouchControlsView(context: Context, private val editing: Boolean = false) 
         canvas.drawCircle(cx, top + bh / 2, r * 0.13f, dark)
     }
 
+    private fun showAgain() {
+        hiddenByUser = false
+        // Still fading out: back in from where it got to.
+        val out = fadeOut(hiddenAt, CONTROLS_FADE_MS)
+        shownAt = android.os.SystemClock.uptimeMillis() - if (out > 0f) {
+            // The fade-in point with the same opacity (solve 1-(1-p)^3 = out).
+            val p = 1f - Math.cbrt((1f - out).toDouble()).toFloat()
+            (p * CONTROLS_FADE_MS).toLong()
+        } else 0L
+        invalidate()
+    }
+
     private fun onTraceControl(x: Float, y: Float) =
         hypot(x - trace.rect.centerX(), y - trace.rect.centerY()) <= trace.radius * 1.3f
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (editing) return edit(event)
-        // Hidden: only Hide and Trace answer; the rest of the screen is the game's.
-        if (hiddenByUser && event.actionMasked == MotionEvent.ACTION_DOWN &&
-            hypot(event.x - hide.rect.centerX(), event.y - hide.rect.centerY()) > hide.radius * 1.3f &&
-            !onTraceControl(event.x, event.y)) return false
+        // Hidden: a touch anywhere shows them all again, fading in (the touch
+        // itself only does that; the next one plays).
+        if (hiddenByUser && event.actionMasked == MotionEvent.ACTION_DOWN) {
+            showAgain()
+            return true
+        }
+        if (hiddenByUser) return true
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 val i = event.actionIndex
@@ -442,7 +512,7 @@ class TouchControlsView(context: Context, private val editing: Boolean = false) 
 
     private fun down(id: Int, x: Float, y: Float) {
         // Trace: a tap traces the next frame (nothing reaches the game).
-        if (onTraceControl(x, y)) {
+        if (!hiddenByUser && onTraceControl(x, y)) {
             onTrace?.invoke()
             traceFlashUntil = android.os.SystemClock.uptimeMillis() + 500
             postInvalidateDelayed(550)
@@ -450,8 +520,10 @@ class TouchControlsView(context: Context, private val editing: Boolean = false) 
         }
         // Hide toggles the others (a tap; nothing reaches the game).
         if (hypot(x - hide.rect.centerX(), y - hide.rect.centerY()) <= hide.radius * 1.3f) {
-            hiddenByUser = !hiddenByUser
-            if (hiddenByUser) releaseAll()
+            hiddenByUser = true
+            hiddenSince = android.os.SystemClock.uptimeMillis()
+            hiddenAt = hiddenSince
+            releaseAll()
             return
         }
         if (hiddenByUser) return
@@ -581,6 +653,12 @@ class TouchControlsView(context: Context, private val editing: Boolean = false) 
     }
 
     companion object {
+        /** Hidden: how long Hide stays (its ring running out) after a touch. */
+        const val HIDE_FADE_MS = 1500L
+        /** Hide pressed: the others fade out over this (ease out). */
+        const val CONTROLS_FADE_MS = 300L
+        /** The end of HIDE_FADE_MS, over which Hide itself fades out. */
+        const val HIDE_LAST_FADE_MS = 300L
         private const val DEAD_ZONE = 0.12f
         const val MIN_SCALE = 50
         const val MAX_SCALE = 250

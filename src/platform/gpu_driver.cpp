@@ -3,10 +3,13 @@
 #if defined(ASURA_ADRENOTOOLS)
 #include <dlfcn.h>
 
+#include <cctype>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <string_view>
+#include <utility>
 
 #include <adrenotools/driver.h>
 #include <rex/logging.h>
@@ -29,6 +32,38 @@ std::string LibraryName(const std::filesystem::path& meta) {
   const size_t close = text.find('"', open + 1);
   if (close == std::string::npos) return {};
   return text.substr(open + 1, close - open - 1);
+}
+
+bool ContainsNoCase(std::string text, std::string_view word) {
+  for (char& c : text) c = char(std::tolower(static_cast<unsigned char>(c)));
+  return text.find(word) != std::string::npos;
+}
+
+bool IsTurnip(const std::string& name, const std::string& library) {
+  return ContainsNoCase(library, "freedreno") || ContainsNoCase(name, "turnip") ||
+         ContainsNoCase(library, "turnip");
+}
+
+// Custom Turnip builds (forks of Mesa main) showed purple tints, scan lines,
+// coloured blocks and exploding vertices that players can't easily narrow
+// down. Their usual suspects are turned off before the driver starts, each
+// unless set already (env.txt, Settings > Advanced; an empty value keeps the
+// driver's default):
+//   TU_DEBUG=noubwc           no UBWC compression on any image, also on builds
+//                             without VK_EXT_image_compression_control
+//                             (some GPU bandwidth)
+//   IR3_SHADER_DEBUG=nofp16   no 16-bit lowering in the shader compiler
+// (The renderer also decodes scaled vertex formats on the CPU on Turnip.)
+void SetTurnipDefaults() {
+  for (const auto& [variable, value] :
+       {std::pair{"TU_DEBUG", "noubwc"}, std::pair{"IR3_SHADER_DEBUG", "nofp16"}}) {
+    if (const char* set = std::getenv(variable)) {
+      REXLOG_INFO("Turnip: {} left as set ({})", variable, *set ? set : "empty");
+      continue;
+    }
+    setenv(variable, value, 1);
+    REXLOG_INFO("Turnip: {}={}", variable, value);
+  }
 }
 
 }  // namespace
@@ -71,6 +106,7 @@ bool LoadCustomGpuDriver(const std::string& name) {
   }
   rex::ui::vulkan::VulkanInstance::SetLoaderOverride(get_proc, destroy);
   REXLOG_INFO("GPU driver: {} ({})", name, library);
+  if (IsTurnip(name, library)) SetTurnipDefaults();
   return true;
 }
 #else

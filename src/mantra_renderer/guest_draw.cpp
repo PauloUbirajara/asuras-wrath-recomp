@@ -1083,9 +1083,17 @@ bool NativeCommandProcessor::VertexFormatSupported(VkFormat format) {
   if (uint32_t(format) >= std::size(vertex_format_support_)) return true;
   int8_t& known = vertex_format_support_[format];
   if (!known) {
-    static const bool force = [] {
+    // Turnip (Mesa, often a custom build on Android) decodes them itself by
+    // default: exploding vertices were seen on two such builds and scaled
+    // fetches are the likeliest cause. The CPU path is Mali's, and its
+    // results are cached. MANTRA_FORCE_VERTEX_DECODE=0/1 overrides.
+    const bool turnip =
+        vulkan_device_->properties().driverID == VK_DRIVER_ID_MESA_TURNIP;
+    static const bool force = [turnip] {
       const char* env = std::getenv("MANTRA_FORCE_VERTEX_DECODE");
-      return env && *env && std::strcmp(env, "0") != 0;
+      if (env && *env) return std::strcmp(env, "0") != 0;
+      if (turnip) MANTRA_INFO("Turnip: scaled vertex formats decoded on the CPU");
+      return turnip;
     }();
     const bool scaled =
         format == VK_FORMAT_R8G8B8A8_SSCALED || format == VK_FORMAT_R8G8B8A8_USCALED ||
@@ -1100,8 +1108,8 @@ bool NativeCommandProcessor::VertexFormatSupported(VkFormat format) {
                            !(force && scaled);
     known = supported ? 1 : -1;
     if (!supported) {
-      MANTRA_INFO("vertex format {} not supported by the GPU{}: decoded on the CPU",
-                  uint32_t(format), force && scaled ? " (MANTRA_FORCE_VERTEX_DECODE)" : "");
+      MANTRA_INFO("vertex format {} {}: decoded on the CPU", uint32_t(format),
+                  force && scaled ? "forced" : "not supported by the GPU");
     }
   }
   return known > 0;

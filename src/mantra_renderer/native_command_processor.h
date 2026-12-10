@@ -349,7 +349,8 @@ class NativeCommandProcessor : public CommandProcessor, private mantra::TextureC
   // Whether the GPU reads `format` from vertex buffers (asked once per
   // format). The scaled formats are optional in Vulkan and missing on many
   // Android GPUs (Adreno 6xx): those inputs are decoded on the CPU instead.
-  // MANTRA_FORCE_VERTEX_DECODE=1 treats every scaled format as missing.
+  // Every scaled format counts as missing on Turnip, and with
+  // MANTRA_FORCE_VERTEX_DECODE=1 (=0: never).
   bool VertexFormatSupported(VkFormat format);
   int8_t vertex_format_support_[256] = {};  // 0 unknown, 1 yes, -1 no
 

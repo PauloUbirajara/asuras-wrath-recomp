@@ -105,6 +105,8 @@ open class LauncherActivity : AppCompatActivity() {
     private var drawer: DrawerLayout? = null  // portrait only
     /** The launcher's zoom (launcher.cfg ui_zoom, as the desktop's − 100% +), set in attachBaseContext. */
     private var uiZoom = 100
+    /** Closing only to open again (a new zoom): the game behind the in-game menu stays paused. */
+    protected var relaunching = false
 
     /** A section of a page: its view, its name; `enabled` false: listed, greyed (not on Android yet). */
     private enum class Section(val view: Int, val title: Int, val enabled: Boolean = true) {
@@ -405,7 +407,26 @@ open class LauncherActivity : AppCompatActivity() {
         if (zoom == uiZoom) return
         config["ui_zoom"] = zoom.toString()
         config.save()
-        recreate()  // keeps the page, the section and the open drawer
+        relaunch()
+    }
+
+    /**
+     * Opens the launcher again (the zoom is read when it starts), on the same
+     * page, section and drawer. Not recreate(): that removes the window
+     * first, which showed black for a moment; a new instance fades in over
+     * this one instead. Finished first, or singleTask would hand the intent
+     * back to this one.
+     */
+    private fun relaunch() {
+        val again = Intent(intent).apply {
+            putExtra(KEY_PAGE, page.name)
+            putExtra(KEY_SECTION, section?.name)
+            putExtra(KEY_DRAWER, drawer?.isDrawerOpen(GravityCompat.START) == true)
+        }
+        relaunching = true
+        finish()
+        startActivity(again)
+        @Suppress("DEPRECATION") overridePendingTransition(R.anim.relaunch_in, R.anim.relaunch_out)
     }
 
     // --- Language --------------------------------------------------------------
@@ -437,6 +458,18 @@ open class LauncherActivity : AppCompatActivity() {
 
     private fun setUpPages(savedInstanceState: Bundle?) {
         drawer = findViewById(R.id.drawer)
+        // The drawer is 300dp; past 85% of the screen (a large zoom on a
+        // phone) it fills the screen instead: DrawerLayout would let a fixed
+        // width run off it. Again on each rotation.
+        drawer?.addOnLayoutChangeListener { d, left, _, right, _, oldLeft, _, oldRight, _ ->
+            if (right - left == oldRight - oldLeft) return@addOnLayoutChangeListener
+            val wanted = (300 * resources.displayMetrics.density).toInt()
+            val width = if (wanted > d.width * 0.85f) d.width else wanted  // (MATCH_PARENT keeps a 64dp margin)
+            val sidebar = findViewById<View>(R.id.sidebar)
+            if (sidebar.layoutParams.width != width) {
+                d.post { sidebar.layoutParams = sidebar.layoutParams.apply { this.width = width } }
+            }
+        }
         findViewById<View>(R.id.menu_button).apply {
             isVisible = drawer != null
             setOnClickListener { drawer?.openDrawer(GravityCompat.START) }
@@ -469,10 +502,12 @@ open class LauncherActivity : AppCompatActivity() {
                 }
             }
         })
-        val p = Page.entries.firstOrNull { it.name == savedInstanceState?.getString(KEY_PAGE) } ?: Page.GAME
-        val s = Section.entries.firstOrNull { it.name == savedInstanceState?.getString(KEY_SECTION) }
+        // Saved state, else a relaunch's extras (relaunch).
+        val state = savedInstanceState ?: intent.extras
+        val p = Page.entries.firstOrNull { it.name == state?.getString(KEY_PAGE) } ?: Page.GAME
+        val s = Section.entries.firstOrNull { it.name == state?.getString(KEY_SECTION) }
         showPage(p, s)
-        if (savedInstanceState?.getBoolean(KEY_DRAWER) == true) drawer?.openDrawer(GravityCompat.START, false)
+        if (state?.getBoolean(KEY_DRAWER) == true) drawer?.openDrawer(GravityCompat.START, false)
     }
 
     /** Shows a page: its section `s`, else its list (or its own view). */

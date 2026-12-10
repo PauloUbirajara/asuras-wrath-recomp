@@ -208,8 +208,9 @@ class InGameMenuActivity : LauncherActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        // Not when the game ends (Quit, Restart): only when it carries on.
-        if (GameActivity.current?.isFinishing == false) {
+        // Not when the game ends (Quit, Restart), nor when the menu opens
+        // again (a new zoom): only when the game carries on.
+        if (!relaunching && GameActivity.current?.isFinishing == false) {
             try { GameActivity.nativeMenuClosed() } catch (e: UnsatisfiedLinkError) { }
         }
     }

@@ -3477,70 +3477,107 @@ open class LauncherActivity : AppCompatActivity() {
         showDebugRunSummary(((ended - started) / 1000).coerceAtLeast(0), failed, logs, traces)
     }
 
+    /** A box 16:9 as wide as it's given (a trace picture in the summary's grid). */
+    private class Frame16x9(context: android.content.Context) : android.widget.FrameLayout(context) {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val w = MeasureSpec.getSize(widthMeasureSpec)
+            super.onMeasure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(w * 9 / 16, MeasureSpec.EXACTLY))
+        }
+    }
+
+    /**
+     * The debug run's summary: Summary, Logs and Traces tabs (the traces a
+     * grid of their pictures, each tapped out of the report or back), the
+     * folder, report and Close buttons in one row. A dialog of its own,
+     * sized to the screen it's on (most of it; all of a small one) and again
+     * whenever that changes (turning the phone doesn't restart the launcher).
+     */
     private fun showDebugRunSummary(seconds: Long, failed: Boolean, logs: List<File>, traces: List<File>) {
         val dp = resources.displayMetrics.density
         fun px(v: Int) = (v * dp).toInt()
-        // Most of the screen (the trace pictures want room); all of a small one.
-        val metrics = resources.displayMetrics
-        val small = metrics.widthPixels / dp < 800 || metrics.heightPixels / dp < 600
-        val dialogW = if (small) metrics.widthPixels else (metrics.widthPixels * 0.75f).toInt()
-        val dialogH = if (small) metrics.heightPixels else (metrics.heightPixels * 0.8f).toInt()
-        val pageHeight = (dialogH - px(220)).coerceAtLeast(px(140))
         fun size(f: File) = Formatter.formatShortFileSize(this, f.length())
         fun picture(t: File) = File(t.parentFile, t.nameWithoutExtension + ".png")
+        val light = ContextCompat.getColor(this, R.color.dialog_text)
+        val dim = ContextCompat.getColor(this, R.color.dialog_text_dim)
+        val badColor = ContextCompat.getColor(this, R.color.dialog_bad)
+        val accent = ContextCompat.getColor(this, R.color.accent)
         val played = getString(R.string.debug_run_time, seconds / 60, seconds % 60)
+        val include = BooleanArray(traces.size) { true }
+        val pickedText = { getString(R.string.debug_run_picked, include.count { it }, traces.size) }
+
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(px(24), px(8), px(24), 0)
+            setPadding(px(24), px(20), px(24), px(12))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFF2B2930.toInt())
+                cornerRadius = 24 * dp
+            }
         }
-        val tabs = com.google.android.material.tabs.TabLayout(this)
+        box.addView(TextView(this).apply {
+            setText(R.string.debug_run_finished)
+            setTextColor(light)
+            textSize = 22f
+            setPadding(0, 0, 0, px(10))
+        })
+        val tabs = com.google.android.material.tabs.TabLayout(this).apply {
+            setBackgroundColor(0xFF1F1D22.toInt())
+            setTabTextColors(light, accent)
+            setSelectedTabIndicatorColor(accent)
+        }
         box.addView(tabs)
+        // The tab's page: text (Summary, Logs) or the pictures (Traces).
+        val pages = android.widget.FrameLayout(this)
+        box.addView(pages, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         val content = TextView(this).apply {
             setTextAppearance(R.style.Text_Paper_Body)
+            setTextColor(light)
             setTextIsSelectable(true)
             setPadding(0, px(12), 0, px(4))
         }
-        val status = TextView(this).apply { setTextAppearance(R.style.Text_Paper_Hint) }
-        val textPage = android.widget.ScrollView(this).apply { addView(content) }
-        // Traces: their pictures in a grid; a tap leaves one out of the report
-        // (all go in at first) or puts it back.
-        val include = BooleanArray(traces.size) { true }
-        val galleryPage = android.widget.ScrollView(this).apply { isVisible = false }
-        val grid = android.widget.GridLayout(this).apply { columnCount = 3; setPadding(0, px(8), 0, 0) }
+        val textPage = ScrollView(this).apply { addView(content) }
+        pages.addView(textPage)
+        val galleryPage = ScrollView(this).apply { isVisible = false }
         val galleryBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         galleryBox.addView(TextView(this).apply {
             setTextAppearance(R.style.Text_Paper_Hint)
+            setTextColor(dim)
             setText(R.string.debug_run_pick)
+            setPadding(0, px(8), 0, px(8))
         })
+        val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         galleryBox.addView(grid)
         galleryPage.addView(galleryBox)
-        var galleryBuilt = false
-        val pickedText = { getString(R.string.debug_run_picked, include.count { it }, traces.size) }
-        fun buildGallery() {
-            if (galleryBuilt) return
-            galleryBuilt = true
-            val columns = ((dialogW - px(48)) / px(200)).coerceIn(2, 5)
-            grid.columnCount = columns
-            val cellW = ((dialogW - px(64)) / columns - px(8)).coerceAtLeast(px(80))
-            for ((i, trace) in traces.withIndex()) {
-                val cell = android.widget.FrameLayout(this).apply { setPadding(px(3), px(3), px(3), px(3)) }
+        pages.addView(galleryPage)
+        val status = TextView(this).apply { setTextAppearance(R.style.Text_Paper_Hint); setTextColor(dim) }
+        box.addView(status)
+
+        // The pictures, decoded small once (the game's are 1280x720 or more).
+        val bitmaps = arrayOfNulls<android.graphics.Bitmap>(traces.size)
+        var decoding = false
+        var columns = 0
+        fun buildGrid(wanted: Int) {
+            if (wanted == columns && grid.childCount > 0) return
+            columns = wanted
+            grid.removeAllViews()
+            var row: LinearLayout? = null
+            for ((i, _) in traces.withIndex()) {
+                if (i % columns == 0) {
+                    row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; weightSum = columns.toFloat() }
+                    grid.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = px(8) })
+                }
+                val cell = Frame16x9(this).apply { setPadding(px(3), px(3), px(3), px(3)) }
                 val image = ImageView(this).apply {
                     scaleType = ImageView.ScaleType.CENTER_CROP
-                    setBackgroundColor(ContextCompat.getColor(this@LauncherActivity, R.color.panel_text_dim))
+                    setBackgroundColor(0xFF1F1D22.toInt())
+                    bitmaps[i]?.let(::setImageBitmap)
+                    tag = "thumb$i"
                 }
-                // Decoded small (the pictures are the game's 1280x720 or more).
-                Thread {
-                    val bitmap = runCatching {
-                        android.graphics.BitmapFactory.decodeFile(picture(trace).absolutePath,
-                            android.graphics.BitmapFactory.Options().apply { inSampleSize = 4 })
-                    }.getOrNull()
-                    runOnUiThread { if (bitmap != null) image.setImageBitmap(bitmap) }
-                }.start()
-                cell.addView(image, android.widget.FrameLayout.LayoutParams(cellW, cellW * 9 / 16))
+                cell.addView(image, android.widget.FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
                 val check = CheckBox(this).apply {
-                    isChecked = true
-                    buttonTintList = android.content.res.ColorStateList.valueOf(
-                        ContextCompat.getColor(this@LauncherActivity, R.color.accent))
+                    buttonTintList = android.content.res.ColorStateList.valueOf(accent)
                     setBackgroundColor(0x99000000.toInt())
                     isClickable = false
                 }
@@ -3549,23 +3586,39 @@ open class LauncherActivity : AppCompatActivity() {
                 fun mark() {
                     check.isChecked = include[i]
                     image.alpha = if (include[i]) 1f else 0.35f
-                    cell.setBackgroundColor(if (include[i]) ContextCompat.getColor(this, R.color.accent) else 0)
+                    cell.setBackgroundColor(if (include[i]) accent else 0)
                 }
                 mark()
                 cell.setOnClickListener {
                     include[i] = !include[i]
                     mark()
                 }
-                grid.addView(cell, android.widget.GridLayout.LayoutParams().apply {
-                    setMargins(0, 0, px(8), px(8))
+                row?.addView(cell, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = if (i % columns < columns - 1) px(8) else 0
                 })
             }
+            // Empty cells keep the last row's pictures the others' size.
+            val rest = (columns - traces.size % columns) % columns
+            repeat(rest) { row?.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f)) }
+            if (!decoding) {
+                decoding = true
+                Thread {
+                    for ((i, trace) in traces.withIndex()) {
+                        val bitmap = runCatching {
+                            android.graphics.BitmapFactory.decodeFile(picture(trace).absolutePath,
+                                android.graphics.BitmapFactory.Options().apply { inSampleSize = 4 })
+                        }.getOrNull() ?: continue
+                        runOnUiThread {
+                            bitmaps[i] = bitmap
+                            grid.findViewWithTag<ImageView>("thumb$i")?.setImageBitmap(bitmap)
+                        }
+                    }
+                }.start()
+            }
         }
-        box.addView(textPage, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, pageHeight))
-        box.addView(galleryPage, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, pageHeight))
-        box.addView(status)
-        val pages = listOf(
-            getString(R.string.debug_run_summary) to {
+
+        val pageTexts = listOf(
+            {
                 listOf(
                     getString(if (failed) R.string.debug_run_failed else R.string.debug_run_ok, played),
                     "",
@@ -3574,58 +3627,86 @@ open class LauncherActivity : AppCompatActivity() {
                         Formatter.formatShortFileSize(this, traces.sumOf { it.length() + picture(it).length() })),
                 ).joinToString("\n") + if (traces.isEmpty()) "" else "\n" + pickedText()
             },
-            getString(R.string.section_logs) to {
-                if (logs.isEmpty()) getString(R.string.logs_none)
-                else logs.joinToString("\n") { "${it.name} (${size(it)})" }
-            },
-            getString(R.string.section_traces) to {
-                if (traces.isEmpty()) getString(R.string.traces_none)
-                else traces.joinToString("\n") { "${it.nameWithoutExtension} (${Formatter.formatShortFileSize(this, it.length() + picture(it).length())})" }
-            },
+            { if (logs.isEmpty()) getString(R.string.logs_none) else logs.joinToString("\n") { "${it.name} (${size(it)})" } },
+            { getString(R.string.traces_none) },
         )
-        for ((title, _) in pages) tabs.addTab(tabs.newTab().setText(title))
+        for (title in listOf(getString(R.string.debug_run_summary), getString(R.string.section_logs),
+                getString(R.string.section_traces))) {
+            tabs.addTab(tabs.newTab().setText(title))
+        }
+
+        // The report and Close, bottom right.
+        fun textButton(text: Int) = Button(this, null, android.R.attr.borderlessButtonStyle).apply {
+            setText(text)
+            isAllCaps = false
+            setTextColor(accent)
+        }
+        val make = textButton(R.string.debug_run_make)
+        val close = textButton(R.string.close)
+        box.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            addView(make)
+            addView(close)
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        fun showTab(position: Int) {
+            content.text = pageTexts[position]()
+            content.setTextColor(if (failed && position == 0) badColor else light)
+            val gallery = position == 2 && traces.isNotEmpty()
+            galleryPage.isVisible = gallery
+            textPage.isVisible = !gallery
+        }
         tabs.addOnTabSelectedListener(object : com.google.android.material.tabs.TabLayout.OnTabSelectedListener {
-            override fun onTabSelected(tab: com.google.android.material.tabs.TabLayout.Tab) {
-                content.text = pages[tab.position].second()
-                val gallery = tab.position == 2 && traces.isNotEmpty()
-                if (gallery) buildGallery()
-                galleryPage.isVisible = gallery
-                textPage.isVisible = !gallery
-            }
+            override fun onTabSelected(tab: com.google.android.material.tabs.TabLayout.Tab) = showTab(tab.position)
             override fun onTabUnselected(tab: com.google.android.material.tabs.TabLayout.Tab) {}
             override fun onTabReselected(tab: com.google.android.material.tabs.TabLayout.Tab) {}
         })
-        content.text = pages[0].second()
-        if (failed) content.setTextColor(ContextCompat.getColor(this, R.color.bad))
-        tabs.addOnTabSelectedListener(object : com.google.android.material.tabs.TabLayout.OnTabSelectedListener {
-            override fun onTabSelected(tab: com.google.android.material.tabs.TabLayout.Tab) {
-                content.setTextColor(ContextCompat.getColor(this@LauncherActivity,
-                    if (failed && tab.position == 0) R.color.bad else R.color.panel_text))
-            }
-            override fun onTabUnselected(tab: com.google.android.material.tabs.TabLayout.Tab) {}
-            override fun onTabReselected(tab: com.google.android.material.tabs.TabLayout.Tab) {}
-        })
+        showTab(0)
         LauncherArt.applyFonts(box)
+
+        val dialog = android.app.Dialog(this)
+        dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+        // Kept clear of the status and navigation bars and any cutout, in
+        // either orientation: the insets the window really gets (none when
+        // Android already placed it clear of them) go on top of its padding.
+        val basePadding = intArrayOf(box.paddingLeft, box.paddingTop, box.paddingRight, box.paddingBottom)
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(box) { v, insets ->
+            val bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars() or
+                androidx.core.view.WindowInsetsCompat.Type.displayCutout())
+            v.setPadding(basePadding[0] + bars.left, basePadding[1] + bars.top,
+                basePadding[2] + bars.right, basePadding[3] + bars.bottom)
+            insets
+        }
+        dialog.setContentView(box)
+        dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+        // Sized to the launcher's own area now: 75% x 80%, all of it below 800 x 600 dp.
+        val screen = findViewById<View>(android.R.id.content)
+        fun fit() {
+            // The visible part (no status or navigation bar): the dialog's window
+            // is kept out of those, so sizing it to the whole screen cut the
+            // buttons off at the bottom.
+            val visible = android.graphics.Rect()
+            screen.getWindowVisibleDisplayFrame(visible)
+            val w = visible.width().takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
+            val h = visible.height().takeIf { it > 0 } ?: resources.displayMetrics.heightPixels
+            val small = w / dp < 800 || h / dp < 600
+            val dialogW = if (small) w else (w * 0.75f).toInt()
+            val dialogH = if (small) h else (h * 0.8f).toInt()
+            if (small) dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            else dialog.window?.setLayout(dialogW, dialogH)
+            if (traces.isNotEmpty()) buildGrid(((dialogW - px(48)) / px(220)).coerceIn(2, 5))
+        }
+        val onResize = View.OnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
+            if (r - l != or - ol || b - t != ob - ot) screen.post { fit() }
+        }
+        screen.addOnLayoutChangeListener(onResize)
+        dialog.setOnDismissListener { screen.removeOnLayoutChangeListener(onResize) }
+        fit()
+        dialog.show()
+
         var zip: File? = null
-        val shown = dialog()
-            .setTitle(R.string.debug_run_finished)
-            .setView(box)
-            .setPositiveButton(R.string.debug_run_make, null)  // set below: keeps the dialog open
-            .setNegativeButton(R.string.close, null)
-            .setNeutralButton(R.string.open_folder, null)  // set below: Logs and Traces tabs
-            .show()
-        shown.window?.setLayout(dialogW, dialogH)
-        val folder = shown.getButton(android.content.DialogInterface.BUTTON_NEUTRAL)
-        folder.isVisible = false
-        folder.setOnClickListener { openFolder(if (tabs.selectedTabPosition == 2) traceDir() else logDir()) }
-        tabs.addOnTabSelectedListener(object : com.google.android.material.tabs.TabLayout.OnTabSelectedListener {
-            override fun onTabSelected(tab: com.google.android.material.tabs.TabLayout.Tab) {
-                folder.isVisible = tab.position == 1 || (tab.position == 2 && traces.isNotEmpty())
-            }
-            override fun onTabUnselected(tab: com.google.android.material.tabs.TabLayout.Tab) {}
-            override fun onTabReselected(tab: com.google.android.material.tabs.TabLayout.Tab) {}
-        })
-        val make = shown.getButton(android.content.DialogInterface.BUTTON_POSITIVE)
+        close.setOnClickListener { dialog.dismiss() }
         make.setOnClickListener {
             val done = zip
             if (done != null) {

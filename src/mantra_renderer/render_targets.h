@@ -199,11 +199,6 @@ class RenderTargetPool {
                   const VkRect2D& rect, uint32_t clear_value);
 
   size_t size() const { return targets_.size(); }
-  // Bytes of every image the pool holds (targets, twins, retired), from
-  // their sizes and formats.
-  uint64_t Bytes() const;
-  // One debug line per target: key, image size, rows written so far.
-  void LogTargets() const;
 
   // Native HUD (render scale below 1x): the 32bpp target the game resolves
   // to the frontbuffer (where it draws the HUD over the tonemapped scene)
@@ -237,13 +232,6 @@ class RenderTargetPool {
   uint32_t ScaleFor(const RtKey& key) const;
   // Frees targets replaced at another scale once `completed_frame` is done.
   void Collect(uint64_t completed_frame);
-  // Retires targets (and twins) not used in the last `idle_frames`
-  // submissions: the title menu's and loading screens' configurations stay
-  // allocated otherwise (35 MB of 127 at 720p in Episode 2). A target the
-  // game comes back to is made again, cleared; by then other targets have
-  // drawn over its EDRAM on the real console too. Call between passes.
-  // Returns the bytes retired.
-  uint64_t RetireIdle(uint64_t frame, uint64_t idle_frames);
 
  private:
   bool inside_rendering_ = false;

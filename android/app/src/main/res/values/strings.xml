@@ -666,7 +666,10 @@
     <string name="debug_run_traces">Frame traces taken: %1$d (%2$s)</string>
     <string name="debug_run_summary">Summary</string>
     <string name="debug_run_finished">Debug run finished</string>
-    <string name="debug_run_make">Make a report .zip</string>
+    <string name="debug_run_make">Create report</string>
     <string name="debug_run_pick">Tap a picture to leave it out of the report, or put it back.</string>
     <string name="debug_run_picked">%1$d of %2$d traces go in the report (Traces tab)</string>
+    <!-- Touch controls: the camera button (TouchControlsView, GameActivity.traceNextFrame). -->
+    <string name="touch_trace">Trace</string>
+    <string name="trace_taken">Tracing the next frame (Report an issue › Traces)</string>
 </resources>

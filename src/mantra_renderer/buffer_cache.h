@@ -109,7 +109,6 @@ class BufferCache {
   static constexpr uint32_t kPageCount = kPhysicalBytes >> kPageShift;
   static constexpr VkDeviceSize kBlockBytes = 32u << 20;
   static constexpr uint32_t kMaxBlocks = 8;
-  uint32_t max_blocks_ = kMaxBlocks;  // by RAM on Android; MANTRA_BUFFER_BLOCKS
   static constexpr VkDeviceSize kAlignment = 16;
   // Regions where the CPU rewrote cached data this often (recently) are
   // streamed instead: protecting them costs a fault per page and the copies

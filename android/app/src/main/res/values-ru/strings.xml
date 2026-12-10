@@ -641,7 +641,10 @@
     <string name="debug_run_traces">Снятые трассировки кадров: %1$d (%2$s)</string>
     <string name="debug_run_summary">Сводка</string>
     <string name="debug_run_finished">Отладочный запуск завершён</string>
-    <string name="debug_run_make">Создать отчёт .zip</string>
+    <string name="debug_run_make">Создать отчёт</string>
     <string name="debug_run_pick">Нажмите на изображение, чтобы исключить его из отчёта или вернуть.</string>
     <string name="debug_run_picked">%1$d из %2$d трассировок войдут в отчёт (вкладка «Трассировки»)</string>
+    <!-- Touch controls: the camera button (TouchControlsView, GameActivity.traceNextFrame). -->
+    <string name="touch_trace">Трассировка</string>
+    <string name="trace_taken">Трассировка следующего кадра («Сообщить о проблеме» › «Трассировки»)</string>
 </resources>

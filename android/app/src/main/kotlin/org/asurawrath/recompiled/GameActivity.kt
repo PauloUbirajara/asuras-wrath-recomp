@@ -39,12 +39,30 @@ class GameActivity : SDLActivity() {
         super.onCreate(savedInstanceState)
         // The touch controls over the game's surface (Controls › Touch controls).
         touch = TouchControlsView(this).also {
+            it.onTrace = ::traceNextFrame
             mLayout?.addView(it, android.view.ViewGroup.LayoutParams(
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT))
         }
     }
 
     private var touch: TouchControlsView? = null
+
+    /**
+     * The touch controls' Trace: the file the game looks for each frame
+     * (MANTRA_TRACE_TRIGGER, <Files>/cache/trace.now, as the launcher's
+     * Trace button); it traces the next frame and deletes it.
+     */
+    private fun traceNextFrame() {
+        try {
+            val folders = AppFolders(this)
+            val trigger = File(folders.files(LauncherConfig.load(folders.config)), "cache/trace.now")
+            trigger.parentFile?.mkdirs()
+            trigger.writeText("1\n")
+            android.widget.Toast.makeText(this, R.string.trace_taken, android.widget.Toast.LENGTH_SHORT).show()
+        } catch (e: Exception) {
+            android.widget.Toast.makeText(this, e.message ?: e.toString(), android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
 
     private fun describeInputDevices(): String =
         InputDevice.getDeviceIds().toList().mapNotNull { InputDevice.getDevice(it) }.joinToString("; ") { d ->

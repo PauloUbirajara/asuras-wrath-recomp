@@ -20,7 +20,8 @@ import kotlin.math.min
 /**
  * On-screen controls over the game (GameActivity): two sticks, A B X Y, the
  * bumpers and triggers, Back and Start, and Hide between those two (hides
- * the others until tapped again, for cutscenes). They feed a pad of their own
+ * the others until tapped again, for cutscenes), with Trace under it (a
+ * camera: traces the next frame, Report an issue › Traces; stays with Hide). They feed a pad of their own
  * in the game (pad_remap.cpp TouchPadDriver, through
  * GameActivity.nativeTouchPad), which plays alongside a real controller and
  * goes through the same remap and Turbo.
@@ -89,6 +90,7 @@ class TouchControlsView(context: Context, private val editing: Boolean = false) 
         Control("rt", Pad.RT, R.drawable.touch_rt, R.drawable.touch_ps_r2, 0.94f, 0.12f, 56f, context),
         Control("back", Pad.BACK, R.drawable.touch_back, R.drawable.touch_ps_select, 0.42f, 0.08f, 44f, context),
         Control("hide", -1, 0, 0, 0.50f, 0.08f, 40f, context),
+        Control("trace", -1, 0, 0, 0.50f, 0.22f, 40f, context),
         Control("start", Pad.START, R.drawable.touch_start, R.drawable.touch_ps_start, 0.58f, 0.08f, 44f, context),
         Control("ls", -1, R.drawable.touch_stick_left, R.drawable.touch_ps_stick_left, 0.15f, 0.66f, 132f, context, stick = true),
         Control("rs", -1, R.drawable.touch_stick_right, R.drawable.touch_ps_stick_right, 0.66f, 0.76f, 132f, context, stick = true),
@@ -96,6 +98,10 @@ class TouchControlsView(context: Context, private val editing: Boolean = false) 
     private val left = controls.first { it.id == "ls" }
     private val right = controls.first { it.id == "rs" }
     private val hide = controls.first { it.id == "hide" }
+    private val trace = controls.first { it.id == "trace" }
+    /** Trace tapped (GameActivity: the trigger file the game looks for). */
+    var onTrace: (() -> Unit)? = null
+    private var traceFlashUntil = 0L  // drawn lit a moment after a tap
     private val sticks = listOf(left, right)
     private val buttons = controls.filter { !it.stick }
     private val pointerButton = HashMap<Int, Control>()
@@ -295,7 +301,7 @@ class TouchControlsView(context: Context, private val editing: Boolean = false) 
     override fun onDraw(canvas: Canvas) {
         if (!hiddenByUser || editing) {
             for (c in buttons) {
-                if (c === hide) continue
+                if (c === hide || c === trace) continue
                 val bitmap = c.bitmap ?: continue
                 val alpha = c.opacity / 100f
                 art.alpha = (255 * alpha * if (c.pressed) 1.6f else 1f).toInt().coerceAtMost(255)
@@ -318,6 +324,8 @@ class TouchControlsView(context: Context, private val editing: Boolean = false) 
         }
         val hideAlpha = hide.opacity / 100f
         drawHide(canvas, if (hiddenByUser && !editing) min(hideAlpha, 0.35f) else hideAlpha)
+        val traceAlpha = trace.opacity / 100f
+        drawTrace(canvas, if (hiddenByUser && !editing) min(traceAlpha, 0.35f) else traceAlpha)
         // Editing: each button's press zone, faintly.
         if (editing) {
             zoneRing.strokeWidth = 1.5f * resources.displayMetrics.density
@@ -356,11 +364,38 @@ class TouchControlsView(context: Context, private val editing: Boolean = false) 
         }
     }
 
+    // Trace: a camera on a disc (lit for a moment after a tap).
+    private fun drawTrace(canvas: Canvas, alpha: Float) {
+        val r = trace.radius
+        val cx = trace.rect.centerX()
+        val cy = trace.rect.centerY()
+        val lit = android.os.SystemClock.uptimeMillis() < traceFlashUntil
+        fill.alpha = (255 * alpha * if (trace.pressed || lit) 1f else 0.6f).toInt().coerceAtMost(255)
+        canvas.drawCircle(cx, cy, r, fill)
+        if (lit) {
+            selection.alpha = 255
+            canvas.drawCircle(cx, cy, r, selection)
+        }
+        dark.alpha = (255 * min(1f, alpha * 1.6f)).toInt()
+        // The body, the bump on top and the lens.
+        dark.style = Paint.Style.FILL
+        val bw = r * 1.1f; val bh = r * 0.72f; val top = cy - bh * 0.42f
+        canvas.drawRoundRect(cx - bw / 2, top, cx + bw / 2, top + bh, r * 0.12f, r * 0.12f, dark)
+        canvas.drawRect(cx - r * 0.2f, top - r * 0.16f, cx + r * 0.2f, top + 1f, dark)
+        fill.alpha = (255 * alpha * if (trace.pressed || lit) 1f else 0.6f).toInt().coerceAtMost(255)
+        canvas.drawCircle(cx, top + bh / 2, r * 0.24f, fill)
+        canvas.drawCircle(cx, top + bh / 2, r * 0.13f, dark)
+    }
+
+    private fun onTraceControl(x: Float, y: Float) =
+        hypot(x - trace.rect.centerX(), y - trace.rect.centerY()) <= trace.radius * 1.3f
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (editing) return edit(event)
-        // Hidden: only Hide answers; the rest of the screen is the game's.
+        // Hidden: only Hide and Trace answer; the rest of the screen is the game's.
         if (hiddenByUser && event.actionMasked == MotionEvent.ACTION_DOWN &&
-            hypot(event.x - hide.rect.centerX(), event.y - hide.rect.centerY()) > hide.radius * 1.3f) return false
+            hypot(event.x - hide.rect.centerX(), event.y - hide.rect.centerY()) > hide.radius * 1.3f &&
+            !onTraceControl(event.x, event.y)) return false
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 val i = event.actionIndex
@@ -406,6 +441,13 @@ class TouchControlsView(context: Context, private val editing: Boolean = false) 
     }?.takeIf { hypot(x - it.rect.centerX(), y - it.rect.centerY()) <= it.radius * 1.3f }
 
     private fun down(id: Int, x: Float, y: Float) {
+        // Trace: a tap traces the next frame (nothing reaches the game).
+        if (onTraceControl(x, y)) {
+            onTrace?.invoke()
+            traceFlashUntil = android.os.SystemClock.uptimeMillis() + 500
+            postInvalidateDelayed(550)
+            return
+        }
         // Hide toggles the others (a tap; nothing reaches the game).
         if (hypot(x - hide.rect.centerX(), y - hide.rect.centerY()) <= hide.radius * 1.3f) {
             hiddenByUser = !hiddenByUser

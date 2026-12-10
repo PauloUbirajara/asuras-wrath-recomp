@@ -624,7 +624,10 @@
     <string name="debug_run_traces">Trazas de fotograma tomadas: %1$d (%2$s)</string>
     <string name="debug_run_summary">Resumen</string>
     <string name="debug_run_finished">Ejecución de depuración terminada</string>
-    <string name="debug_run_make">Crear un informe .zip</string>
+    <string name="debug_run_make">Crear informe</string>
     <string name="debug_run_pick">Toca una imagen para quitarla del informe o volver a incluirla.</string>
     <string name="debug_run_picked">%1$d de %2$d trazas irán en el informe (pestaña Trazas)</string>
+    <!-- Touch controls: the camera button (TouchControlsView, GameActivity.traceNextFrame). -->
+    <string name="touch_trace">Traza</string>
+    <string name="trace_taken">Trazando el siguiente fotograma (Informar de un problema › Trazas)</string>
 </resources>

@@ -6996,7 +6996,7 @@ void LauncherDialog::DrawDebugRunSummary(float scale) {
     }
     ImGui::BeginDisabled(state == ReportJob::kRunning);
     if (!written) {
-      if (ImGui::Button(T("Make a report .zip"), ImVec2(w * 1.3f, 0))) {
+      if (ImGui::Button(T("Create report"), ImVec2(w * 1.3f, 0))) {
         std::vector<ZipEntry> entries;
         entries.push_back({"system.txt", {}, SystemReportText()});
         if (std::filesystem::is_regular_file(settings_path_, ec)) {

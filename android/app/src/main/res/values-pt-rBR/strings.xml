@@ -663,7 +663,10 @@
     <string name="debug_run_traces">Traces de quadro capturados: %1$d (%2$s)</string>
     <string name="debug_run_summary">Resumo</string>
     <string name="debug_run_finished">Depuração concluída</string>
-    <string name="debug_run_make">Criar relatório .zip</string>
+    <string name="debug_run_make">Criar relatório</string>
     <string name="debug_run_pick">Toque numa imagem para tirá-la do relatório ou incluí-la de novo.</string>
     <string name="debug_run_picked">%1$d de %2$d traces vão no relatório (aba Traces)</string>
+    <!-- Touch controls: the camera button (TouchControlsView, GameActivity.traceNextFrame). -->
+    <string name="touch_trace">Trace</string>
+    <string name="trace_taken">Gravando o trace do próximo quadro (Reportar um problema › Traces)</string>
 </resources>

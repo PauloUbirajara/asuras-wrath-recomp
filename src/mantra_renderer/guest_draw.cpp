@@ -2044,7 +2044,6 @@ NativeCommandProcessor::DrawResult NativeCommandProcessor::DrawGuest(
         rendering_.color[i]->NoteWritten(bottom);
       }
     }
-    if (rendering_.depth) rendering_.depth->written_rows = std::max(rendering_.depth->written_rows, bottom);
   }
 
   // Depth bias, blend constants, stencil.

@@ -771,12 +771,6 @@ VkCommandBuffer NativeCommandProcessor::BeginCommands() {
   // The slot's commands completed: its framebuffers (render pass backend) go.
   if (rendering_backend_) rendering_backend_->BeginSlot(uint32_t(submission_current_ % kFrameSlots));
   resolved_surfaces_.Collect(submission_completed_);
-  // No pass is open here (SubmitCommands ended it), so rendering_ holds no
-  // live target pointers.
-  if (const uint64_t bytes = render_targets_.RetireIdle(submission_current_, kRenderTargetIdle)) {
-    MANTRA_DEBUG("render targets: freed {:.1f} MB unused for {} submissions", bytes / 1048576.0,
-                 kRenderTargetIdle);
-  }
   render_targets_.Collect(submission_completed_);
 
   VkCommandBufferBeginInfo begin_info = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
@@ -986,14 +980,13 @@ void NativeCommandProcessor::LogGpuMemory(bool error_level) {
   log(fmt::format("gpu memory: mantra holds {} allocations, {:.1f} MB (peak {} / {:.1f} MB; "
                   "{} made, {} freed; device limit {} allocations); textures {} cached "
                   "({:.1f} MB of a {} MB budget, {:.1f} MB retired, {} evicted), render "
-                  "targets {} ({:.1f} MB), resolved surfaces {}, buffer blocks {}; {}system available {} MB; "
+                  "targets {}, resolved surfaces {}, buffer blocks {}; {}system available {} MB; "
                   "{}",
                   totals.count, totals.bytes / 1048576.0, totals.peak_count,
                   totals.peak_bytes / 1048576.0, totals.allocated, totals.freed, max_allocations,
                   texture_cache_.size(), texture_cache_.bytes() / 1048576.0,
                   texture_cache_.budget() >> 20, texture_cache_.retired_bytes() / 1048576.0,
-                  texture_cache_.stats().evictions, render_targets_.size(),
-                  render_targets_.Bytes() / 1048576.0, resolved_surfaces_.size(),
+                  texture_cache_.stats().evictions, render_targets_.size(), resolved_surfaces_.size(),
                   buffer_cache_.blocks_in_use(), process,
                   asura::platform::AvailableMemoryBytes() >> 20, heaps));
 }
@@ -2974,7 +2967,6 @@ void NativeCommandProcessor::ReportSwapStats() {
               tc.load_ns / 1e6, tc.watch_ns / 1e6, tc.hash_ns / 1e6, tc.swap_ns / 1e6,
               tc.untile_ns / 1e6, tc.staging_wait_ns / 1e6);
   LogGpuMemory(false);
-  render_targets_.LogTargets();
   swap_stats_.last_report_time = now;
   swap_stats_.swaps_at_last_report = swap_stats_.swaps;
   // The draw census every 30 seconds.

@@ -616,7 +616,10 @@
     <string name="debug_run_traces">撮ったフレームトレース: %1$d (%2$s)</string>
     <string name="debug_run_summary">概要</string>
     <string name="debug_run_finished">デバッグ実行が終了しました</string>
-    <string name="debug_run_make">レポート .zip を作成</string>
+    <string name="debug_run_make">レポートを作成</string>
     <string name="debug_run_pick">画像をタップするとレポートから外したり戻したりできます。</string>
     <string name="debug_run_picked">%2$d 件中 %1$d 件のトレースをレポートに含めます (トレースタブ)</string>
+    <!-- Touch controls: the camera button (TouchControlsView, GameActivity.traceNextFrame). -->
+    <string name="touch_trace">トレース</string>
+    <string name="trace_taken">次のフレームをトレースします (問題を報告 › トレース)</string>
 </resources>

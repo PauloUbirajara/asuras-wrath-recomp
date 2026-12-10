@@ -624,7 +624,10 @@
     <string name="debug_run_traces">Tracce di fotogramma acquisite: %1$d (%2$s)</string>
     <string name="debug_run_summary">Riepilogo</string>
     <string name="debug_run_finished">Sessione di debug terminata</string>
-    <string name="debug_run_make">Crea un report .zip</string>
+    <string name="debug_run_make">Crea report</string>
     <string name="debug_run_pick">Tocca un\'immagine per escluderla dal report o reinserirla.</string>
     <string name="debug_run_picked">%1$d di %2$d tracce andranno nel report (scheda Tracce)</string>
+    <!-- Touch controls: the camera button (TouchControlsView, GameActivity.traceNextFrame). -->
+    <string name="touch_trace">Traccia</string>
+    <string name="trace_taken">Traccia del fotogramma successivo (Segnala un problema › Tracce)</string>
 </resources>

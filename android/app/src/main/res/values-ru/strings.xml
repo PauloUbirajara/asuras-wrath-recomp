@@ -647,4 +647,12 @@
     <!-- Touch controls: the camera button (TouchControlsView, GameActivity.traceNextFrame). -->
     <string name="touch_trace">Трассировка</string>
     <string name="trace_taken">Трассировка следующего кадра («Сообщить о проблеме» › «Трассировки»)</string>
+    <!-- Game data › Shader cache: shaders the game met that the cache lacks (LauncherActivity.shadersSeenMissing). -->
+    <string name="shaders_add_missing">Добавить недостающие шейдеры</string>
+    <plurals name="shaders_seen_missing">
+        <item quantity="one">%d шейдер, встреченный в игре, отсутствует в кэше: добавьте его, иначе то, что он рисует, останется чёрным.</item>
+        <item quantity="few">%d шейдера, встреченных в игре, отсутствуют в кэше: добавьте их, иначе то, что они рисуют, останется чёрным.</item>
+        <item quantity="many">%d шейдеров, встреченных в игре, отсутствуют в кэше: добавьте их, иначе то, что они рисуют, останется чёрным.</item>
+        <item quantity="other">%d шейдера, встреченных в игре, отсутствуют в кэше: добавьте их, иначе то, что они рисуют, останется чёрным.</item>
+    </plurals>
 </resources>

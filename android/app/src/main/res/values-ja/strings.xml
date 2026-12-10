@@ -622,4 +622,9 @@
     <!-- Touch controls: the camera button (TouchControlsView, GameActivity.traceNextFrame). -->
     <string name="touch_trace">トレース</string>
     <string name="trace_taken">次のフレームをトレースします (問題を報告 › トレース)</string>
+    <!-- Game data › Shader cache: shaders the game met that the cache lacks (LauncherActivity.shadersSeenMissing). -->
+    <string name="shaders_add_missing">足りないシェーダーを追加</string>
+    <plurals name="shaders_seen_missing">
+        <item quantity="other">プレイ中に見つかった %d 個のシェーダーがキャッシュにありません。追加しないと、その部分は黒く表示されます。</item>
+    </plurals>
 </resources>

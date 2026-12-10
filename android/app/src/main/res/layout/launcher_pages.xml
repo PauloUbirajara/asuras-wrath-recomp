@@ -153,6 +153,10 @@
                 <Button android:id="@+id/shaders_build" style="@style/Widget.Paper.Button"
                     android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:text="@string/shaders_build" />
+                <!-- Shaders the game met while playing that the cache lacks (only those). -->
+                <Button android:id="@+id/shaders_add_missing" style="@style/Widget.Paper.Button"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="@string/shaders_add_missing" android:visibility="gone" />
                 <Button android:id="@+id/shaders_start_over" style="@style/Widget.Paper.Button"
                     android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:text="@string/shaders_build_start_over"

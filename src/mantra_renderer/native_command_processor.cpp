@@ -3242,15 +3242,19 @@ void NativeCommandProcessor::LogShaderCacheState(bool loaded) const {
     }
   }
 
-  // Shaders the game used that the cache lacked (exactly), waiting for the
-  // launcher's next update.
+  // Shaders the game used that the cache lacked (exactly), since it was
+  // written: added by the launcher's "Add the missing shaders" (Game data ›
+  // Shader cache), as it counts them.
   size_t waiting = 0;
+  const auto built = fs::last_write_time(path, ec);
   for (fs::directory_iterator it(path.parent_path() / "shader_dumps", ec), end; !ec && it != end;
        it.increment(ec)) {
-    waiting += it->path().extension() == ".mc";
+    std::error_code time_ec;
+    waiting += it->path().extension() == ".mc" && it->last_write_time(time_ec) > built;
   }
   if (waiting) {
-    MANTRA_INFO("shader cache: {} shaders seen in earlier runs wait for the next update", waiting);
+    MANTRA_INFO("shader cache: {} shaders seen in earlier runs are missing (the launcher adds them: "
+                "Game data > Shader cache)", waiting);
   }
 }
 
@@ -3291,7 +3295,7 @@ void NativeCommandProcessor::ReportMissingShaders(bool final_report) {
               "shaders; {} shaders missing ({})",
               skipped, skipped + drawn, 100.0 * double(skipped) / double(skipped + drawn),
               ShadersWithoutTranslation(),
-              shader_cache_.loaded() ? "added after the game closes or in the in-game menu"
+              shader_cache_.loaded() ? "the launcher adds them: Game data > Shader cache"
                                      : "no shader cache loaded");
 }
 
@@ -3365,7 +3369,7 @@ void NativeCommandProcessor::KeepForNextCacheBuild(uint64_t hash, bool is_pixel,
     std::fclose(file);
     if (ok) {
       std::filesystem::rename(temporary, path, ec);
-      MANTRA_DEBUG("shader {:016X} is not in the cache exactly; kept for the next cache build", hash);
+      MANTRA_DEBUG("shader {:016X} is not in the cache exactly; kept for the launcher to add", hash);
       return;
     }
   }

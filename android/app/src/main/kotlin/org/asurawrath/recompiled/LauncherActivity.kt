@@ -253,6 +253,12 @@ open class LauncherActivity : AppCompatActivity() {
                 buildShaders(fresh = false, update = dlcShadersMissing())
             }
         }
+        findViewById<Button>(R.id.shaders_add_missing).setOnClickListener {
+            // Keeps the cache; translates only what the game met that it lacks.
+            if (ShaderBuildService.status.state != ShaderBuildService.State.RUNNING) {
+                buildShaders(fresh = false, update = true, requestedOnly = true)
+            }
+        }
         findViewById<Button>(R.id.dlc_add).setOnClickListener {
             if (DlcInstallService.status.state == DlcInstallService.State.RUNNING) {
                 DlcInstallService.stop(this)
@@ -1055,7 +1061,7 @@ open class LauncherActivity : AppCompatActivity() {
     }
 
     /** Starts the build (a stopped one continues unless `fresh`; `update`: only shaders not in the cache). */
-    private fun buildShaders(fresh: Boolean, update: Boolean = false) {
+    private fun buildShaders(fresh: Boolean, update: Boolean = false, requestedOnly: Boolean = false) {
         if (!filesReady()) return
         if (IsoExtractService.status.state == IsoExtractService.State.RUNNING) {
             toast(IsoExtractService.statusText(this, IsoExtractService.status))
@@ -1076,7 +1082,7 @@ open class LauncherActivity : AppCompatActivity() {
         ) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         }
-        ShaderBuildService.start(this, game, folders.shaderCache(config), fresh, update)
+        ShaderBuildService.start(this, game, folders.shaderCache(config), fresh, update, requestedOnly)
     }
 
     // --- Disc image ----------------------------------------------------------------
@@ -1153,6 +1159,14 @@ open class LauncherActivity : AppCompatActivity() {
                 setText(R.string.dlc_shaders_missing)
             }
         }
+        val seenMissing = if (running || dlcMissing || inGame) 0 else shadersSeenMissing()
+        if (seenMissing > 0 && text.isEmpty()) {
+            findViewById<TextView>(R.id.shaders_build_status).apply {
+                isVisible = true
+                this.text = resources.getQuantityString(R.plurals.shaders_seen_missing, seenMissing, seenMissing)
+            }
+        }
+        findViewById<Button>(R.id.shaders_add_missing).isVisible = seenMissing > 0
         findViewById<Button>(R.id.shaders_build).text = when {
             running -> getString(R.string.shaders_build_stop)
             dlcMissing -> getString(R.string.dlc_shaders_add)
@@ -1179,6 +1193,19 @@ open class LauncherActivity : AppCompatActivity() {
 
     private var dlcHandled: DlcInstallService.Status? = null
     private var dlcConfirm: String? = null  // the package a Remove was tapped for (tap again)
+
+    /**
+     * Shaders the game met while playing that the cache lacks: what it wrote to
+     * <cache>/shader_dumps since the cache was written (a cache of the current
+     * format: --update keeps it). Those draws are skipped (black) until added.
+     */
+    private fun shadersSeenMissing(): Int {
+        val cache = folders.shaderCache(config)
+        if (shaderState(cache).second != BuildConfig.SHADER_CACHE_VERSION) return 0
+        val built = cache.lastModified()
+        return File(cache.parentFile, "shader_dumps").listFiles()
+            ?.count { it.name.endsWith(".mc") && it.lastModified() > built } ?: 0
+    }
 
     /** DLC added after the cache was built (a cache of the current format: --update keeps it). */
     private fun dlcShadersMissing(): Boolean {

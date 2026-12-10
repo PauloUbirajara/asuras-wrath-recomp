@@ -630,4 +630,10 @@
     <!-- Touch controls: the camera button (TouchControlsView, GameActivity.traceNextFrame). -->
     <string name="touch_trace">Traza</string>
     <string name="trace_taken">Trazando el siguiente fotograma (Informar de un problema › Trazas)</string>
+    <!-- Game data › Shader cache: shaders the game met that the cache lacks (LauncherActivity.shadersSeenMissing). -->
+    <string name="shaders_add_missing">Añadir los shaders que faltan</string>
+    <plurals name="shaders_seen_missing">
+        <item quantity="one">Falta en la caché %d shader visto al jugar: añádelo, o lo que dibuja se queda en negro.</item>
+        <item quantity="other">Faltan en la caché %d shaders vistos al jugar: añádelos, o lo que dibujan se queda en negro.</item>
+    </plurals>
 </resources>

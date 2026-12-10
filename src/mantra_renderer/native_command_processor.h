@@ -648,6 +648,9 @@ class NativeCommandProcessor : public CommandProcessor, private mantra::TextureC
   // Pipeline crash guard (see StartPipelineGuard): returns the safety level.
   int StartPipelineGuard(const std::filesystem::path& path, uint32_t vendor_id);
   void WritePipelineGuard(bool running);
+  // Render targets unused for this many submissions are freed (RetireIdle):
+  // ~20-40 s of play.
+  static constexpr uint64_t kRenderTargetIdle = 1200;
   static constexpr uint64_t kGuardStableSwaps = 1800;  // ~1 min at 30 fps
   std::filesystem::path pipeline_guard_path_;
   int pipeline_guard_level_ = 0;

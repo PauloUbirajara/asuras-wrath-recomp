@@ -157,6 +157,71 @@ uint32_t RenderTargetPool::ScaleFor(const RtKey& key) const {
   return rscale;
 }
 
+namespace {
+uint64_t ImageBytes(const TrackedImage& image) {
+  uint32_t bpp = 4;
+  switch (image.format) {
+    case VK_FORMAT_R16G16B16A16_SFLOAT:
+    case VK_FORMAT_R16G16B16A16_SNORM:
+    case VK_FORMAT_R32G32_SFLOAT:
+    case VK_FORMAT_D32_SFLOAT_S8_UINT: bpp = 8; break;
+    default: break;
+  }
+  return uint64_t(image.host_width) * image.host_height * uint32_t(image.samples) * bpp;
+}
+}  // namespace
+
+uint64_t RenderTargetPool::Bytes() const {
+  uint64_t bytes = 0;
+  for (const auto* map : {&targets_, &depth_twins_, &work_twins_}) {
+    for (const auto& [hash, rt] : *map) bytes += ImageBytes(rt->image);
+  }
+  for (const auto& [frame, rt] : retired_) bytes += ImageBytes(rt->image);
+  return bytes;
+}
+
+void RenderTargetPool::LogTargets() const {
+  const auto log = [](const char* kind, const RenderTarget& rt) {
+    MANTRA_DEBUG("  {} base {} pitch {} msaa {} {}: {}x{} (host {}x{}), {:.1f} MB, rows written "
+                 "{}, last used {}",
+                 kind, rt.key.base_tiles, rt.key.pitch_px, 1u << uint32_t(rt.key.msaa),
+                 rt.key.cls == RtClass::kDepth     ? "depth"
+                 : rt.key.cls == RtClass::kColor64 ? "color64"
+                                                   : "color32",
+                 rt.image.width, rt.image.height, rt.image.host_width, rt.image.host_height,
+                 ImageBytes(rt.image) / 1048576.0, rt.written_rows, rt.last_used_frame);
+  };
+  for (const auto& [hash, rt] : targets_) log("target", *rt);
+  for (const auto& [hash, rt] : depth_twins_) log("depth twin", *rt);
+  for (const auto& [hash, rt] : work_twins_) log("work twin", *rt);
+}
+
+uint64_t RenderTargetPool::RetireIdle(uint64_t frame, uint64_t idle_frames) {
+  if (frame <= idle_frames) return 0;
+  const uint64_t oldest = frame - idle_frames;
+  uint64_t bytes = 0;
+  const auto retire = [&](auto& map, bool primary) {
+    std::erase_if(map, [&](auto& entry) {
+      RenderTarget& rt = *entry.second;
+      // A target whose accesses go to its work twin isn't idle while the twin is in use.
+      if (rt.last_used_frame >= oldest || (primary && on_work_twin_.contains(entry.first))) {
+        return false;
+      }
+      bytes += ImageBytes(rt.image);
+      retired_.emplace_back(frame, std::move(entry.second));
+      return true;
+    });
+  };
+  retire(targets_, true);
+  retire(depth_twins_, false);
+  retire(work_twins_, false);
+  // Twins whose target went (or that went themselves) take their routing along.
+  std::erase_if(on_work_twin_, [&](uint64_t hash) {
+    return !targets_.contains(hash) || !work_twins_.contains(hash);
+  });
+  return bytes;
+}
+
 void RenderTargetPool::Collect(uint64_t completed_frame) {
   std::erase_if(retired_, [&](auto& entry) {
     if (entry.first > completed_frame) return false;
@@ -432,6 +497,9 @@ RenderTarget* RenderTargetPool::Create(VkCommandBuffer cmd, const RtKey& key, bo
 
   auto rt = std::make_unique<RenderTarget>();
   rt->key = key;
+  // None of its 32bpp <-> 7e3 counterpart's rows yet (it may be remade after
+  // RetireIdle): the first conversion into it copies every written row.
+  rt->full_sync = key.cls != RtClass::kDepth;
   bool created;
   if (key.cls == RtClass::kDepth) {
     if (!(props.framebufferDepthSampleCounts & samples)) {

@@ -292,7 +292,7 @@
     <string name="button_prompts">Icônes des boutons</string>
     <string name="button_prompts_hint">Les boutons affichés dans les menus, le HUD, les QTE et les commandes tactiles.</string>
     <string name="turbo">Turbo</string>
-    <string name="turbo_hint">Maintenez un bouton coché au lieu de le marteler (manette uniquement).</string>
+    <string name="turbo_hint">Maintenez un bouton coché au lieu de le marteler.</string>
     <string name="section_graphics">Graphismes</string>
     <string name="quality_off">Désactivée</string>
     <string name="quality_low">Faible</string>
@@ -371,7 +371,7 @@
         <item quantity="one">%d manette configurée</item>
         <item quantity="other">%d manettes configurées</item>
     </plurals>
-    <string name="setup_text">Pour une manette que le jeu lit mal (une gâchette bouge la caméra, un stick ne fait rien). Touchez une commande ci-dessous et appuyez dessus sur la manette, ou lancez la configuration pour qu\'on vous les demande tour à tour. Chacune attend 10 secondes et est enregistrée aussitôt ; le jeu l\'utilise à votre retour.</string>
+    <string name="setup_text">Si le jeu lit mal votre manette : touchez une commande et appuyez dessus, ou utilisez Lancer la configuration.</string>
     <string name="setup_start">Lancer la configuration</string>
     <string name="setup_forget">Oublier ma configuration</string>
     <string name="setup_skip">Passer</string>
@@ -636,4 +636,11 @@
         <item quantity="one">%d shader vu en jeu manque dans le cache : ajoutez-le, sinon ce qu\'il dessine reste noir.</item>
         <item quantity="other">%d shaders vus en jeu manquent dans le cache : ajoutez-les, sinon ce qu\'ils dessinent reste noir.</item>
     </plurals>
+    <string name="zoom_out">Plus petit</string>
+    <string name="zoom_in">Plus grand</string>
+    <string name="zoom_reset">Taille du lanceur : toucher pour 100 %</string>
+    <string name="section_extras">Extras</string>
+    <string name="summary_controller">Bouton du menu : %1$s</string>
+    <string name="summary_extras">%1$s · Turbo : %2$s</string>
+    <string name="turbo_off">non</string>
 </resources>

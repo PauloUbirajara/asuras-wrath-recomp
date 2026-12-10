@@ -3243,10 +3243,89 @@ void LauncherDialog::DrawControls(float scale) {
     } else if (setup_) {
       setup_.reset();
     }
+    // Extras: the button prompts and Turbo.
+    page_tabs_.push_back(4);
+    if (ImGui::BeginTabItem(T("Extras"), nullptr,
+                            controls_tab_request_ == 4 ? ImGuiTabItemFlags_SetSelected : 0)) {
+      if (controls_tab_ != 4) {
+        pad_capture_ = -1;
+        capture_flag_.clear();
+      }
+      controls_tab_ = 4;
+      if (controls_tab_request_ < 0 || controls_tab_request_ == 4) FocusPanelHere();
+      ImGui::Spacing();
+      if (ImGui::BeginChild("##tab_body", ImVec2(0, 0), ImGuiChildFlags_NavFlattened)) DrawControlExtras(scale);
+      ImGui::EndChild();
+      ImGui::EndTabItem();
+    }
     controls_tab_request_ = -1;
     page_tab_shown_ = controls_tab_;
     ImGui::EndTabBar();
   }
+}
+
+void LauncherDialog::DrawControlExtras(float scale) {
+  g_ps_names = settings_.button_prompts == game::kButtonsPs3;
+  const float label_w = StackedColumn(220 * scale, 400 * scale);
+
+  // The game's button glyphs: Xbox 360 or PlayStation 3 (game/button_prompts.h).
+  // Read at the next game start.
+  ImGui::AlignTextToFramePadding();
+  ImGui::TextUnformatted(T("Button prompts"));
+  LabelGap(label_w);
+  ImGui::SetNextItemWidth(FieldWidth(label_w, 260 * scale));
+  {
+    const char* kPrompts[] = {"Xbox 360", "PlayStation 3"};
+    const uint32_t current = std::min<uint32_t>(settings_.button_prompts, 1);
+    if (ImGui::BeginCombo("##button_prompts", kPrompts[current])) {
+      for (uint32_t i = 0; i < 2; ++i) {
+        if (ImGui::Selectable(kPrompts[i], current == i) && current != i) {
+          settings_.button_prompts = i;
+          SaveSettings();
+        }
+      }
+      ImGui::EndCombo();
+    }
+  }
+
+
+  // Held buttons repeat (controller, after the remap).
+  ImGui::AlignTextToFramePadding();
+  ImGui::TextUnformatted(T("Turbo"));
+  LabelGap(label_w);
+  {
+    struct TurboButton {
+      const char* name;
+      input::PadControl control;
+    };
+    static const TurboButton kTurbo[] = {{"A", input::kPadA},   {"B", input::kPadB},
+                                         {"X", input::kPadX},   {"Y", input::kPadY},
+                                         {"LB", input::kPadLB}, {"RB", input::kPadRB}};
+    bool first = true;
+    for (const auto& b : kTurbo) {
+      if (!first) {
+        // A narrow window: the rest on the next line.
+        const float w = ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x +
+                        ImGui::CalcTextSize(PadShort(b.control)).x;
+        ImGui::SameLine(0, 18 * scale);
+        if (ImGui::GetContentRegionAvail().x < w) {
+          ImGui::NewLine();
+          ColumnX(label_w);
+        }
+      }
+      first = false;
+      bool on = settings_.turbo & (1u << b.control);
+      if (ImGui::Checkbox(PadShort(b.control), &on)) {
+        settings_.turbo = on ? settings_.turbo | (1u << b.control) : settings_.turbo & ~(1u << b.control);
+        input::SetTurboControls(settings_.turbo);
+        SaveSettings();
+      }
+    }
+  }
+  ColumnX(label_w);
+  ImGui::PushTextWrapPos(0);
+  HintText("%s", T("Hold a ticked button instead of mashing it (controller only)."));
+  ImGui::PopTextWrapPos();
 }
 
 void LauncherDialog::DrawController(float scale, bool test) {
@@ -3511,26 +3590,6 @@ void LauncherDialog::DrawController(float scale, bool test) {
 
   const float label_w = StackedColumn(220 * scale, 400 * scale);
 
-  // The game's button glyphs: Xbox 360 or PlayStation 3 (game/button_prompts.h).
-  // Read at the next game start.
-  ImGui::AlignTextToFramePadding();
-  ImGui::TextUnformatted(T("Button prompts"));
-  LabelGap(label_w);
-  ImGui::SetNextItemWidth(FieldWidth(label_w, 260 * scale));
-  {
-    const char* kPrompts[] = {"Xbox 360", "PlayStation 3"};
-    const uint32_t current = std::min<uint32_t>(settings_.button_prompts, 1);
-    if (ImGui::BeginCombo("##button_prompts", kPrompts[current])) {
-      for (uint32_t i = 0; i < 2; ++i) {
-        if (ImGui::Selectable(kPrompts[i], current == i) && current != i) {
-          settings_.button_prompts = i;
-          SaveSettings();
-        }
-      }
-      ImGui::EndCombo();
-    }
-  }
-
   // The in-game menu from the controller (pad_remap.h MenuButton); the
   // keyboard's key is Keyboard > Launcher (in game).
   ImGui::AlignTextToFramePadding();
@@ -3589,44 +3648,6 @@ void LauncherDialog::DrawController(float scale, bool test) {
     ColumnX(label_w);
     ImGui::TextColored(kRestartMark, "%s", T("The same buttons as the menu button: both happen."));
   }
-  ImGui::PopTextWrapPos();
-
-  // Held buttons repeat (controller, after the remap).
-  ImGui::AlignTextToFramePadding();
-  ImGui::TextUnformatted(T("Turbo"));
-  LabelGap(label_w);
-  {
-    struct TurboButton {
-      const char* name;
-      input::PadControl control;
-    };
-    static const TurboButton kTurbo[] = {{"A", input::kPadA},   {"B", input::kPadB},
-                                         {"X", input::kPadX},   {"Y", input::kPadY},
-                                         {"LB", input::kPadLB}, {"RB", input::kPadRB}};
-    bool first = true;
-    for (const auto& b : kTurbo) {
-      if (!first) {
-        // A narrow window: the rest on the next line.
-        const float w = ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x +
-                        ImGui::CalcTextSize(PadShort(b.control)).x;
-        ImGui::SameLine(0, 18 * scale);
-        if (ImGui::GetContentRegionAvail().x < w) {
-          ImGui::NewLine();
-          ColumnX(label_w);
-        }
-      }
-      first = false;
-      bool on = settings_.turbo & (1u << b.control);
-      if (ImGui::Checkbox(PadShort(b.control), &on)) {
-        settings_.turbo = on ? settings_.turbo | (1u << b.control) : settings_.turbo & ~(1u << b.control);
-        input::SetTurboControls(settings_.turbo);
-        SaveSettings();
-      }
-    }
-  }
-  ColumnX(label_w);
-  ImGui::PushTextWrapPos(0);
-  HintText("%s", T("Hold a ticked button instead of mashing it (controller only)."));
   ImGui::PopTextWrapPos();
 
   ImGui::Spacing();

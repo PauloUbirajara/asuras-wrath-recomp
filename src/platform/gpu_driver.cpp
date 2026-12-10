@@ -11,6 +11,7 @@
 #include <iterator>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include <adrenotools/driver.h>
 #include <rex/logging.h>
@@ -52,9 +53,25 @@ bool ContainsNoCase(std::string text, std::string_view word) {
   return text.find(word) != std::string::npos;
 }
 
-bool IsTurnip(const std::string& name, const std::string& library) {
+// Whether the file contains `word` (read in 1 MB chunks).
+bool FileContains(const std::filesystem::path& path, std::string_view word) {
+  std::ifstream in(path, std::ios::binary);
+  std::string buffer;
+  std::vector<char> chunk(size_t(1) << 20);
+  while (in.read(chunk.data(), std::streamsize(chunk.size())), in.gcount() > 0) {
+    buffer.append(chunk.data(), size_t(in.gcount()));
+    if (buffer.find(word) != std::string::npos) return true;
+    buffer.erase(0, buffer.size() - (word.size() - 1));  // keep a word split across chunks
+  }
+  return false;
+}
+
+// By name, else by the library's contents: some Turnip builds are named after
+// the app they came from (Rutabaga, GameHub) or ship as vulkan.adreno.so.
+bool IsTurnip(const std::string& name, const std::string& library,
+              const std::filesystem::path& library_path) {
   return ContainsNoCase(library, "freedreno") || ContainsNoCase(name, "turnip") ||
-         ContainsNoCase(library, "turnip");
+         ContainsNoCase(library, "turnip") || FileContains(library_path, "TU_DEBUG");
 }
 
 // Custom Turnip builds (forks of Mesa main) showed purple tints, scan lines,
@@ -127,7 +144,7 @@ bool LoadCustomGpuDriver(const std::string& name) {
   }
   rex::ui::vulkan::VulkanInstance::SetLoaderOverride(get_proc, destroy);
   REXLOG_INFO("GPU driver: {} ({})", name, library);
-  if (IsTurnip(name, library)) SetTurnipDefaults();
+  if (IsTurnip(name, library, dir / library)) SetTurnipDefaults();
   return true;
 }
 #else

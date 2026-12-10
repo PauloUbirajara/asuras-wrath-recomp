@@ -289,7 +289,7 @@
     <string name="button_prompts">ボタン表示</string>
     <string name="button_prompts_hint">メニュー、HUD、QTE、タッチ操作に表示するボタン。</string>
     <string name="turbo">連射</string>
-    <string name="turbo_hint">チェックしたボタンは、連打せずに押し続けるだけで連射されます（コントローラーのみ）。</string>
+    <string name="turbo_hint">チェックしたボタンは、連打せずに押し続けるだけで連射されます。</string>
     <string name="section_graphics">グラフィック</string>
     <string name="quality_off">オフ</string>
     <string name="quality_low">低</string>
@@ -368,7 +368,7 @@
         <item quantity="one">%d 台設定済み</item>
         <item quantity="other">%d 台設定済み</item>
     </plurals>
-    <string name="setup_text">ゲームが正しく読めないコントローラー向け(トリガーでカメラが動く、スティックが効かないなど)。下の項目をタップしてコントローラーで押すか、「設定を開始」で順番に案内されます。それぞれ 10 秒待ち、すぐに保存されます。ゲームに戻ると使われます。</string>
+    <string name="setup_text">ゲームがコントローラーを正しく読めない場合：項目をタップして押すか、「設定を開始」を使います。</string>
     <string name="setup_start">設定を開始</string>
     <string name="setup_forget">設定を削除</string>
     <string name="setup_skip">スキップ</string>
@@ -627,4 +627,11 @@
     <plurals name="shaders_seen_missing">
         <item quantity="other">プレイ中に見つかった %d 個のシェーダーがキャッシュにありません。追加しないと、その部分は黒く表示されます。</item>
     </plurals>
+    <string name="zoom_out">小さく</string>
+    <string name="zoom_in">大きく</string>
+    <string name="zoom_reset">ランチャーの大きさ：タップで100%</string>
+    <string name="section_extras">その他</string>
+    <string name="summary_controller">メニューボタン：%1$s</string>
+    <string name="summary_extras">%1$s · 連射：%2$s</string>
+    <string name="turbo_off">なし</string>
 </resources>

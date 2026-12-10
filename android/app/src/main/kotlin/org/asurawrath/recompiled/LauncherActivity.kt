@@ -7,6 +7,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Typeface
 import android.hardware.input.InputManager
 import android.net.Uri
@@ -102,6 +103,8 @@ open class LauncherActivity : AppCompatActivity() {
     private lateinit var drivers: GpuDrivers
     private var binding = false  // filling the views: their listeners don't save
     private var drawer: DrawerLayout? = null  // portrait only
+    /** The launcher's zoom (launcher.cfg ui_zoom, as the desktop's − 100% +), set in attachBaseContext. */
+    private var uiZoom = 100
 
     /** A section of a page: its view, its name; `enabled` false: listed, greyed (not on Android yet). */
     private enum class Section(val view: Int, val title: Int, val enabled: Boolean = true) {
@@ -117,6 +120,7 @@ open class LauncherActivity : AppCompatActivity() {
         CONTROLLER(R.id.section_controller, R.string.section_controller),
         TOUCH(R.id.section_touch, R.string.section_touch),
         SETUP(R.id.section_setup, R.string.section_setup),
+        EXTRAS(R.id.section_extras, R.string.section_extras),
         SYSTEM(R.id.section_system, R.string.section_system),
         DISPLAY(R.id.section_display, R.string.section_display),
         GRAPHICS(R.id.section_graphics, R.string.section_graphics),
@@ -129,7 +133,7 @@ open class LauncherActivity : AppCompatActivity() {
     private enum class Page(val menu: Int, val title: Int, val sections: List<Section>, val view: Int = 0) {
         GAME(R.id.menu_game, R.string.page_game,
             listOf(Section.FOLDERS, Section.DLC, Section.SHADERS, Section.SAVES, Section.PROGRESS)),
-        CONTROLS(R.id.menu_controls, R.string.page_controls, listOf(Section.TEST, Section.CONTROLLER, Section.SETUP, Section.TOUCH)),
+        CONTROLS(R.id.menu_controls, R.string.page_controls, listOf(Section.TEST, Section.CONTROLLER, Section.SETUP, Section.TOUCH, Section.EXTRAS)),
         ACHIEVEMENTS(R.id.menu_achievements, R.string.page_achievements, emptyList(), R.id.page_achievements),
         SETTINGS(R.id.menu_settings, R.string.page_settings, listOf(Section.SYSTEM, Section.DISPLAY, Section.GRAPHICS, Section.ENHANCEMENTS, Section.GPU, Section.BACKUP, Section.ADVANCED)),
         REPORT(R.id.menu_report, R.string.page_report, listOf(Section.REPORT, Section.LOGS, Section.TRACES)),
@@ -191,6 +195,22 @@ open class LauncherActivity : AppCompatActivity() {
     private fun dialog(): MaterialAlertDialogBuilder = MaterialAlertDialogBuilder(this)
         .setOnKeyListener { _, code, _ -> code == KeyEvent.KEYCODE_BUTTON_MODE }
 
+    // The zoom scales the density: every dp and sp of the launcher's views.
+    // Only densityDpi is overridden, so rotation still updates the rest.
+    override fun attachBaseContext(newBase: Context) {
+        uiZoom = try {
+            LauncherConfig.load(AppFolders(newBase).config).int("ui_zoom", 100)
+        } catch (e: Exception) { 100 }.let { (it + 5) / 10 * 10 }.coerceIn(ZOOM_MIN, ZOOM_MAX)
+        if (uiZoom == 100) return super.attachBaseContext(newBase)
+        val override = Configuration().apply {
+            densityDpi = newBase.resources.configuration.densityDpi * uiZoom / 100
+        }
+        super.attachBaseContext(newBase.createConfigurationContext(override))
+    }
+
+    /** The screen's width in the launcher's (zoomed) dp. */
+    private val screenWidthDp get() = resources.configuration.screenWidthDp * 100 / uiZoom
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Achievements.listDir = File(cacheDir, "achievements")  // the game writes it there (its AchievementCacheDir)
@@ -207,6 +227,7 @@ open class LauncherActivity : AppCompatActivity() {
         if (inGame) overGame()
         LauncherArt.applyFonts(window.decorView)
         LauncherArt.bitmap(this, "logo.png")?.let { findViewById<ImageView>(R.id.logo).setImageBitmap(it) }
+        setUpZoom()
         setUpControls()  // before the pages: showing one stops the controls' listening
         setUpPages(savedInstanceState)
         setUpSettings()
@@ -356,6 +377,35 @@ open class LauncherActivity : AppCompatActivity() {
         super.onSaveInstanceState(outState)
         outState.putString(KEY_PAGE, page.name)
         outState.putString(KEY_SECTION, section?.name)
+        outState.putBoolean(KEY_DRAWER, drawer?.isDrawerOpen(GravityCompat.START) == true)
+    }
+
+    // --- Zoom ------------------------------------------------------------------
+
+    /** − 100% + under the logo, as on the desktop; the size resets to 100% on a tap. */
+    private fun setUpZoom() {
+        val reset = findViewById<TextView>(R.id.zoom_reset)
+        reset.text = getString(R.string.zoom_percent, uiZoom)
+        reset.setTextColor(getColor(if (uiZoom != 100) R.color.accent else R.color.sidebar_text))
+        TooltipCompat.setTooltipText(reset, getString(R.string.zoom_reset))
+        reset.setOnClickListener { setZoom(100) }
+        for ((id, step) in listOf(R.id.zoom_out to -10, R.id.zoom_in to 10)) {
+            findViewById<View>(id).apply {
+                val target = uiZoom + step
+                isEnabled = target in ZOOM_MIN..ZOOM_MAX
+                alpha = if (isEnabled) 1f else 0.35f
+                TooltipCompat.setTooltipText(this, contentDescription)
+                setOnClickListener { setZoom(target) }
+            }
+        }
+    }
+
+    private fun setZoom(percent: Int) {
+        val zoom = percent.coerceIn(ZOOM_MIN, ZOOM_MAX)
+        if (zoom == uiZoom) return
+        config["ui_zoom"] = zoom.toString()
+        config.save()
+        recreate()  // keeps the page, the section and the open drawer
     }
 
     // --- Language --------------------------------------------------------------
@@ -422,6 +472,7 @@ open class LauncherActivity : AppCompatActivity() {
         val p = Page.entries.firstOrNull { it.name == savedInstanceState?.getString(KEY_PAGE) } ?: Page.GAME
         val s = Section.entries.firstOrNull { it.name == savedInstanceState?.getString(KEY_SECTION) }
         showPage(p, s)
+        if (savedInstanceState?.getBoolean(KEY_DRAWER) == true) drawer?.openDrawer(GravityCompat.START, false)
     }
 
     /** Shows a page: its section `s`, else its list (or its own view). */
@@ -566,7 +617,12 @@ open class LauncherActivity : AppCompatActivity() {
         } ?: getString(R.string.saves_none_short)
         Section.TEST -> PadState.connectedPad()?.let { getString(R.string.pad_connected, it.name) }
             ?: getString(R.string.pad_none_short)
-        Section.CONTROLLER -> if (ButtonNames.playStation(config)) "PlayStation 3" else "Xbox 360"
+        Section.CONTROLLER -> if (::remap.isInitialized) getString(R.string.summary_controller, remap.menuLabel(PadState.menuButtons(config)))
+            else getString(R.string.menu_button)
+        Section.EXTRAS -> getString(R.string.summary_extras,
+            if (ButtonNames.playStation(config)) "PlayStation 3" else "Xbox 360",
+            PadState.NAMES.filter { it in turboSet() }.joinToString(", ") { it.uppercase() }
+                .ifEmpty { getString(R.string.turbo_off) })
         Section.TOUCH -> touchSummary()
         Section.SETUP -> setups.count().let {
             if (it == 0) getString(R.string.setup_none) else resources.getQuantityString(R.plurals.setup_some, it, it)
@@ -1686,7 +1742,7 @@ open class LauncherActivity : AppCompatActivity() {
         // (extracted by the game at start; none until then), larger on a wide
         // screen; the number and title, then the rank on each difficulty.
         val files = folders.files(config)
-        val wide = resources.configuration.screenWidthDp >= 600
+        val wide = screenWidthDp >= 600
         val pictureSize = ((if (wide) 76 else 60) * dp).toInt()
         val pictures = GameProgress.picturesDir(this)
         fun episodeRow(id: Int, number: String, title: String, r: GameProgress.StoryRecord) =
@@ -1835,7 +1891,7 @@ open class LauncherActivity : AppCompatActivity() {
             // date; as many ~160dp columns as fit, each row as tall as its
             // tallest card.
             val gap = (10 * dp).toInt()
-            val widthDp = resources.configuration.screenWidthDp - 32  // the page's margins
+            val widthDp = screenWidthDp - 32  // the page's margins
             val columns = maxOf(2, (widthDp + 10) / (160 + 10))
             for (first in shown.indices step columns) {
                 val row = LinearLayout(this).apply {
@@ -4087,6 +4143,10 @@ open class LauncherActivity : AppCompatActivity() {
         )
         private const val KEY_PAGE = "page"
         private const val KEY_SECTION = "section"
+        private const val KEY_DRAWER = "drawer"
+        // Smaller than the desktop's 50..200: a phone's screen is small already.
+        private const val ZOOM_MIN = 70
+        private const val ZOOM_MAX = 150
         // Settings › Advanced: launcher.cfg env.NAME=value (src/ui/launcher.cpp).
         private const val ENV_PREFIX = "env."
         private val QUALITY_LEVELS = listOf("off", "low", "medium", "high", "ultra")

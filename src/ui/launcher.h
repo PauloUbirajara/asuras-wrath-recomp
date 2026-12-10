@@ -406,6 +406,7 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   // test: the live view (Controls > Test); else the bindings and sliders.
   void DrawController(float scale, bool test);
   void DrawKeyboard(float scale);
+  void DrawControlExtras(float scale);  // Controls > Extras: button prompts, Turbo
   // The first connected controller's raw state (SDL), false if none.
   bool ReadPad(rex::input::X_INPUT_GAMEPAD* out);
   void ClosePad();
@@ -588,7 +589,7 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   std::string message_;             // shown above Play (validation errors)
   std::string capture_flag_;        // keybind being rebound
   int capture_slot_ = 0;            // 0 = primary key, 1 = alternate
-  int controls_tab_ = 0;            // 0 test, 1 controller, 2 keyboard, 3 setup
+  int controls_tab_ = 0;            // 0 test, 1 controller, 2 keyboard, 3 setup, 4 extras
   int controls_tab_request_ = -1;   // a tab to switch to (controller navigation)
   // Controller LB / RB: the tabs of the page drawn last (their ids, in order,
   // those the controller steps through) and the one shown; past the first or

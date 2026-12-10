@@ -292,7 +292,7 @@
     <string name="button_prompts">Icone dei pulsanti</string>
     <string name="button_prompts_hint">I pulsanti mostrati nei menu, nell\'HUD, nei QTE e nei comandi touch.</string>
     <string name="turbo">Turbo</string>
-    <string name="turbo_hint">Tieni premuto un pulsante spuntato invece di premerlo a ripetizione (solo controller).</string>
+    <string name="turbo_hint">Tieni premuto un pulsante spuntato invece di premerlo a ripetizione.</string>
     <string name="section_graphics">Grafica</string>
     <string name="quality_off">Disattivata</string>
     <string name="quality_low">Bassa</string>
@@ -371,7 +371,7 @@
         <item quantity="one">%d controller configurato</item>
         <item quantity="other">%d controller configurati</item>
     </plurals>
-    <string name="setup_text">Per un controller che il gioco legge male (un grilletto muove la telecamera, uno stick non fa nulla). Tocca un comando qui sotto e premilo sul controller, oppure avvia la configurazione per farteli chiedere a turno. Ognuno attende 10 secondi e viene salvato subito; il gioco lo usa quando ci torni.</string>
+    <string name="setup_text">Se il gioco legge male il controller: tocca un comando e premilo, oppure usa Avvia configurazione.</string>
     <string name="setup_start">Avvia configurazione</string>
     <string name="setup_forget">Dimentica la configurazione</string>
     <string name="setup_skip">Salta</string>
@@ -636,4 +636,11 @@
         <item quantity="one">Manca nella cache %d shader visto giocando: aggiungilo, o ciò che disegna resta nero.</item>
         <item quantity="other">Mancano nella cache %d shader visti giocando: aggiungili, o ciò che disegnano resta nero.</item>
     </plurals>
+    <string name="zoom_out">Più piccolo</string>
+    <string name="zoom_in">Più grande</string>
+    <string name="zoom_reset">Dimensione del launcher: tocca per 100%</string>
+    <string name="section_extras">Extra</string>
+    <string name="summary_controller">Tasto menu: %1$s</string>
+    <string name="summary_extras">%1$s · Turbo: %2$s</string>
+    <string name="turbo_off">no</string>
 </resources>

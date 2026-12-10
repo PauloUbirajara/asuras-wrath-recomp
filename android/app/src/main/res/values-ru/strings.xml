@@ -297,7 +297,7 @@
     <string name="button_prompts">Значки кнопок</string>
     <string name="button_prompts_hint">Кнопки, показываемые в меню, интерфейсе, QTE и на сенсорном управлении.</string>
     <string name="turbo">Турбо</string>
-    <string name="turbo_hint">Удерживайте отмеченную кнопку вместо того, чтобы долбить её (только контроллер).</string>
+    <string name="turbo_hint">Удерживайте отмеченную кнопку вместо того, чтобы долбить её.</string>
     <string name="section_graphics">Графика</string>
     <string name="quality_off">Выкл.</string>
     <string name="quality_low">Низкое</string>
@@ -379,7 +379,7 @@
         <item quantity="many">Настроено %d контроллеров</item>
         <item quantity="other">Настроено %d контроллера</item>
     </plurals>
-    <string name="setup_text">Для контроллера, который игра читает неправильно (триггер вращает камеру, стик ничего не делает). Нажмите на элемент ниже и нажмите его на контроллере, или «Начать настройку», чтобы задать все по очереди. Каждый ждёт 10 секунд и сохраняется сразу; игра использует настройку, когда вы вернётесь в неё.</string>
+    <string name="setup_text">Если игра неправильно читает контроллер: нажмите на элемент и нажмите его на контроллере, или «Начать настройку».</string>
     <string name="setup_start">Начать настройку</string>
     <string name="setup_forget">Забыть мою настройку</string>
     <string name="setup_skip">Пропустить</string>
@@ -655,4 +655,11 @@
         <item quantity="many">%d шейдеров, встреченных в игре, отсутствуют в кэше: добавьте их, иначе то, что они рисуют, останется чёрным.</item>
         <item quantity="other">%d шейдера, встреченных в игре, отсутствуют в кэше: добавьте их, иначе то, что они рисуют, останется чёрным.</item>
     </plurals>
+    <string name="zoom_out">Меньше</string>
+    <string name="zoom_in">Больше</string>
+    <string name="zoom_reset">Размер лаунчера: нажмите для 100%</string>
+    <string name="section_extras">Дополнительно</string>
+    <string name="summary_controller">Кнопка меню: %1$s</string>
+    <string name="summary_extras">%1$s · Турбо: %2$s</string>
+    <string name="turbo_off">выкл.</string>
 </resources>

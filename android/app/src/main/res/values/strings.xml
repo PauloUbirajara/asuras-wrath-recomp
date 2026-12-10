@@ -335,7 +335,7 @@
     <string name="button_prompts">Button prompts</string>
     <string name="button_prompts_hint">The buttons shown in menus, the HUD, QTEs and on the touch controls.</string>
     <string name="turbo">Turbo</string>
-    <string name="turbo_hint">Hold a ticked button instead of mashing it (controller only).</string>
+    <string name="turbo_hint">Hold a ticked button instead of mashing it.</string>
     <string name="section_graphics">Graphics</string>
     <string name="quality_off">Off</string>
     <string name="quality_low">Low</string>
@@ -414,7 +414,7 @@
         <item quantity="one">%d controller set up</item>
         <item quantity="other">%d controllers set up</item>
     </plurals>
-    <string name="setup_text">For a controller the game reads wrongly (a trigger moving the camera, a stick doing nothing). Tap a control below and press it on the controller, or Start setup to be asked for each in turn. Each waits 10 seconds, and is saved at once; the game uses it when you go back to it.</string>
+    <string name="setup_text">If the game reads your controller wrongly: tap a control and press it, or use Start setup.</string>
     <string name="setup_start">Start setup</string>
     <string name="setup_forget">Forget my setup</string>
     <string name="setup_skip">Skip</string>
@@ -678,4 +678,12 @@
         <item quantity="one">%d shader seen while playing is missing from the cache: add it, or what it draws stays black.</item>
         <item quantity="other">%d shaders seen while playing are missing from the cache: add them, or what they draw stays black.</item>
     </plurals>
+    <string name="zoom_out">Smaller</string>
+    <string name="zoom_in">Larger</string>
+    <string name="zoom_reset">Launcher size: tap for 100%</string>
+    <string name="zoom_percent" translatable="false">%1$d%%</string>
+    <string name="section_extras">Extras</string>
+    <string name="summary_controller">Menu button: %1$s</string>
+    <string name="summary_extras">%1$s · Turbo: %2$s</string>
+    <string name="turbo_off">off</string>
 </resources>

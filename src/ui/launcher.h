@@ -41,6 +41,7 @@
 #include "../platform/platform.h"
 #include "backup.h"
 #include "controller_setup.h"
+#include "report_bundle.h"
 #include "dlc.h"
 #include "save_data.h"
 #include "save_slots.h"
@@ -405,6 +406,7 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   // test: the live view (Controls > Test); else the bindings and sliders.
   void DrawController(float scale, bool test);
   void DrawKeyboard(float scale);
+  void DrawControlExtras(float scale);  // Controls > Extras: button prompts, Turbo
   // The first connected controller's raw state (SDL), false if none.
   bool ReadPad(rex::input::X_INPUT_GAMEPAD* out);
   void ClosePad();
@@ -587,7 +589,7 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   std::string message_;             // shown above Play (validation errors)
   std::string capture_flag_;        // keybind being rebound
   int capture_slot_ = 0;            // 0 = primary key, 1 = alternate
-  int controls_tab_ = 0;            // 0 test, 1 controller, 2 keyboard, 3 setup
+  int controls_tab_ = 0;            // 0 test, 1 controller, 2 keyboard, 3 setup, 4 extras
   int controls_tab_request_ = -1;   // a tab to switch to (controller navigation)
   // Controller LB / RB: the tabs of the page drawn last (their ids, in order,
   // those the controller steps through) and the one shown; past the first or
@@ -696,6 +698,8 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
     // error, not by Stop).
     bool Poll(bool* failed);
     bool Running() const { return process.Running(); }
+    std::filesystem::path log_file;  // the game's log (set by Start; empty if none)
+    std::string exit_text;           // how it last exited: "status 0", "signal 11"
   };
   GameProcess game_;
   std::function<void(const LauncherSettings&)> play_here_;  // SetPlayInThisProcess
@@ -703,6 +707,32 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   bool playing_ = false;
   bool play_without_shaders_ = false;  // Play was pressed once without a shader cache
   bool play_after_build_ = false;  // Play started the shader build: play when it's done
+  // Debug run (the checkbox under Play): the game started from here gets
+  // detailed logs, and when it ends a summary offers a report .zip.
+  bool debug_run_ = false;
+  struct DebugRun {
+    bool active = false;            // the game started as a debug run is running
+    bool detailed_before = false;   // Detailed logs as the player had it
+    std::chrono::steady_clock::time_point started{};
+    std::set<std::string> traces_before;  // trace names already there at Play
+    // The summary, once it ended.
+    bool summary = false;
+    bool failed = false;
+    double seconds = 0;
+    std::string exit_text;
+    std::filesystem::path game_log, launcher_log;
+    std::vector<std::filesystem::path> traces;  // taken during the run (.log; .png beside)
+    std::vector<char> include;                  // per trace: goes in the report
+    std::vector<Image> thumbs;                  // per trace: its picture (Traces tab)
+    bool thumbs_loaded = false;
+  };
+  DebugRun debug_run_state_;
+  void StartDebugRun();
+  void EndDebugRun(bool failed);
+  void DrawDebugRunSummary(float scale);
+  // Writes a report .zip in the background (report_job_); Report an issue's
+  // Make the report and the debug run's summary.
+  void StartReportZip(std::vector<ZipEntry> entries);
   // Frame limiter (the SDK repaints dialogs continuously).
   std::chrono::steady_clock::time_point last_frame_{}, last_input_{};
   void LimitFrameRate(ImGuiIO& io);

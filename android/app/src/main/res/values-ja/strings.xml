@@ -222,6 +222,8 @@
     <string name="files_found_game">ゲームフォルダーが見つかりました: %1$s</string>
     <string name="files_scan_nothing">このフォルダとその周り (%1$s) にゲーム、セーブ、追加コンテンツは見つかりませんでした。</string>
     <string name="files_scanning">ゲーム、セーブ、追加コンテンツを探しています…</string>
+    <string name="files_scan">近くのフォルダを探す</string>
+    <string name="files_scan_nothing_inside">このフォルダ (%1$s) にゲーム、セーブ、追加コンテンツは見つかりませんでした。</string>
     <plurals name="summary_logs">
         <item quantity="other">ログ %1$d 件</item>
     </plurals>
@@ -287,7 +289,7 @@
     <string name="button_prompts">ボタン表示</string>
     <string name="button_prompts_hint">メニュー、HUD、QTE、タッチ操作に表示するボタン。</string>
     <string name="turbo">連射</string>
-    <string name="turbo_hint">チェックしたボタンは、連打せずに押し続けるだけで連射されます（コントローラーのみ）。</string>
+    <string name="turbo_hint">チェックしたボタンは、連打せずに押し続けるだけで連射されます。</string>
     <string name="section_graphics">グラフィック</string>
     <string name="quality_off">オフ</string>
     <string name="quality_low">低</string>
@@ -366,7 +368,7 @@
         <item quantity="one">%d 台設定済み</item>
         <item quantity="other">%d 台設定済み</item>
     </plurals>
-    <string name="setup_text">ゲームが正しく読めないコントローラー向け(トリガーでカメラが動く、スティックが効かないなど)。下の項目をタップしてコントローラーで押すか、「設定を開始」で順番に案内されます。それぞれ 10 秒待ち、すぐに保存されます。ゲームに戻ると使われます。</string>
+    <string name="setup_text">ゲームがコントローラーを正しく読めない場合：項目をタップして押すか、「設定を開始」を使います。</string>
     <string name="setup_start">設定を開始</string>
     <string name="setup_forget">設定を削除</string>
     <string name="setup_skip">スキップ</string>
@@ -595,4 +597,41 @@
     <string name="menu_back_hint">2回押す：最初の「戻る」では確認だけ行い、誤ったスワイプでゲームが止まらないようにします。</string>
     <string name="menu_back_again">もう一度「戻る」を押すとメニューを開きます</string>
     <string name="setup_prompt_ps_button">PSボタンを押してください</string>
+    <!-- Controls: the dialog while listening for a control (ListenOverlay). -->
+    <string name="listen_step">ステップ %1$d / %2$d</string>
+    <string name="listen_waiting">コントローラーの入力を待っています…(残り %1$d 秒)</string>
+    <string name="listen_waiting_short">コントローラーの入力を待っています…</string>
+    <string name="listen_set">設定: %1$s</string>
+    <string name="listen_names">Xbox: %1$s    PlayStation: %2$s</string>
+    <string name="listen_xbox_button">Xbox ボタン</string>
+    <string name="listen_ps_button">PS ボタン</string>
+    <string name="remap_dialog_prompt">%1$s として使うコントローラーのボタンを押してください</string>
+    <string name="remap_dialog_menu">メニューを開くボタンを同時に押してから離してください</string>
+    <!-- Debug run (the checkbox under Play) and its summary. -->
+    <string name="debug_run">デバッグ実行</string>
+    <string name="debug_run_time">%1$d 分 %2$02d 秒</string>
+    <string name="debug_run_failed">ゲームは %1$s 後にエラーで終了しました (ログを参照)。</string>
+    <string name="debug_run_ok">ゲームは %1$s 動作して終了しました。</string>
+    <string name="debug_run_logs">ログ: %1$d (%2$s)</string>
+    <string name="debug_run_traces">撮ったフレームトレース: %1$d (%2$s)</string>
+    <string name="debug_run_summary">概要</string>
+    <string name="debug_run_finished">デバッグ実行が終了しました</string>
+    <string name="debug_run_make">レポートを作成</string>
+    <string name="debug_run_pick">画像をタップするとレポートから外したり戻したりできます。</string>
+    <string name="debug_run_picked">%2$d 件中 %1$d 件のトレースをレポートに含めます (トレースタブ)</string>
+    <!-- Touch controls: the camera button (TouchControlsView, GameActivity.traceNextFrame). -->
+    <string name="touch_trace">トレース</string>
+    <string name="trace_taken">次のフレームをトレースします (問題を報告 › トレース)</string>
+    <!-- Game data › Shader cache: shaders the game met that the cache lacks (LauncherActivity.shadersSeenMissing). -->
+    <string name="shaders_add_missing">足りないシェーダーを追加</string>
+    <plurals name="shaders_seen_missing">
+        <item quantity="other">プレイ中に見つかった %d 個のシェーダーがキャッシュにありません。追加しないと、その部分は黒く表示されます。</item>
+    </plurals>
+    <string name="zoom_out">小さく</string>
+    <string name="zoom_in">大きく</string>
+    <string name="zoom_reset">ランチャーの大きさ：タップで100%</string>
+    <string name="section_extras">その他</string>
+    <string name="summary_controller">メニューボタン：%1$s</string>
+    <string name="summary_extras">%1$s · 連射：%2$s</string>
+    <string name="turbo_off">なし</string>
 </resources>

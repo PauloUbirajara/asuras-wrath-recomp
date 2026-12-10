@@ -303,17 +303,25 @@ void NativeCommandProcessor::StartPipelineWarmUp() {
       vulkan_device_->physical_device(), &properties);
   std::string uuid;
   for (uint8_t b : properties.pipelineCacheUUID) uuid += fmt::format("{:02x}", b);
-  // Keys per GPU model (formats depend on it); driver cache per driver build.
-  draw_pipelines_.OpenCache(dir / fmt::format("{}.vkcache", uuid));
+  const std::string model = fmt::format("{:04x}_{:04x}", properties.vendorID, properties.deviceID);
+  const std::filesystem::path vkcache = dir / fmt::format("{}.vkcache", uuid);
+  const int safety = StartPipelineGuard(dir / (model + ".guard"), properties.vendorID);
+  if (safety >= 1) {
+    // The driver's own cache data is neither read nor written.
+    std::error_code ec;
+    std::filesystem::remove(vkcache, ec);
+  } else {
+    // Keys per GPU model (formats depend on it); driver cache per driver build.
+    draw_pipelines_.OpenCache(vkcache);
+  }
   std::vector<mantra::StoredShader> shaders;
   std::vector<mantra::StoredPipeline> pipelines;
-  const auto path =
-      dir / fmt::format("{:04x}_{:04x}.mpso", properties.vendorID, properties.deviceID);
+  const auto path = dir / (model + ".mpso");
   if (!pipeline_store_.Open(path, shaders, pipelines)) {
     return;
   }
   const char* env = std::getenv("MANTRA_PIPELINE_WARMUP");
-  if (env && *env == '0') {
+  if ((env && *env == '0') || safety >= 2) {
     return;
   }
   const auto t0 = std::chrono::steady_clock::now();
@@ -344,6 +352,58 @@ void NativeCommandProcessor::StartPipelineWarmUp() {
   draw_pipelines_.WarmUp(std::move(keys));
 }
 
+// Some drivers crash on pipelines from their own saved cache, or while many
+// are built at once (a PowerVR BXM-8-256: vulkan.mtk.so faulted in vkCmdDraw
+// on every start after the first). The guard file per GPU model holds a
+// safety level and whether a run is under way; a run that ends before
+// kGuardStableSwaps (crash, or the app killed early) raises the level for
+// the next ones, up to:
+//   1  the driver's pipeline cache (.vkcache) is not used
+//   2  also no warm-up from the pipeline store (pipelines built as needed,
+//      as on the first start)
+// The level stays (deleting the cache folder resets it). PowerVR starts at 1.
+// MANTRA_PIPELINE_SAFETY=<level> overrides.
+int NativeCommandProcessor::StartPipelineGuard(const std::filesystem::path& path,
+                                               uint32_t vendor_id) {
+  constexpr uint32_t kVendorImagination = 0x1010;
+  int level = vendor_id == kVendorImagination ? 1 : 0;
+  bool was_running = false;
+  if (std::ifstream in(path); in) {
+    std::string word;
+    int value = 0;
+    while (in >> word >> value) {
+      if (word == "level") level = std::max(level, value);
+      if (word == "running") was_running = value != 0;
+    }
+  }
+  if (was_running && level < 2) {
+    ++level;
+    MANTRA_WARN("pipeline guard: the last run ended early; safety level {} ({})", level,
+                level == 1 ? "no driver pipeline cache" : "no driver cache, no warm-up");
+  }
+  if (const char* env = std::getenv("MANTRA_PIPELINE_SAFETY"); env && *env) {
+    level = std::clamp(std::atoi(env), 0, 2);
+  }
+  if (level) MANTRA_INFO("pipeline guard: safety level {}", level);
+  pipeline_guard_path_ = path;
+  pipeline_guard_level_ = level;
+  WritePipelineGuard(true);
+  return level;
+}
+
+void NativeCommandProcessor::WritePipelineGuard(bool running) {
+  if (pipeline_guard_path_.empty()) return;
+  const std::filesystem::path temp = pipeline_guard_path_.string() + ".tmp";
+  {
+    std::ofstream out(temp, std::ios::trunc);
+    if (!out) return;
+    out << "level " << pipeline_guard_level_ << "\nrunning " << (running ? 1 : 0) << "\n";
+    if (!out) return;
+  }
+  std::error_code ec;
+  std::filesystem::rename(temp, pipeline_guard_path_, ec);
+}
+
 void NativeCommandProcessor::RecordPipeline(const MantraShader& vs, const MantraShader* ps,
                                             const mantra::PipelineKey& key) {
   if (!pipeline_store_.is_open()) {
@@ -370,6 +430,7 @@ void NativeCommandProcessor::RecordPipeline(const MantraShader& vs, const Mantra
 }
 
 void NativeCommandProcessor::ShutdownContext() {
+  WritePipelineGuard(false);  // a clean exit, however early
   ReportMissingShaders(true);
   ReportDrawCensus();
   DestroyFrameResources();
@@ -1199,41 +1260,12 @@ void NativeCommandProcessor::WriteRegistersFromMem(uint32_t start_index, uint32_
   in_register_range_write_ = false;
 }
 
-// Debug: MANTRA_PS_CONST_OVERRIDE="<ps hash>:<c>=x,y,z,w;..." replaces pixel
-// shader float constant c (0..31) for draws with that pixel shader; the
-// register file is restored after the draw.
 namespace {
-struct PsConstOverride {
+struct PsConstRule {
   uint64_t hash;
   uint32_t constant;
-  float value[4];
+  float value;
 };
-const std::vector<PsConstOverride>& PsConstOverrides() {
-  static const std::vector<PsConstOverride> rules = [] {
-    std::vector<PsConstOverride> out;
-    const char* env = std::getenv("MANTRA_PS_CONST_OVERRIDE");
-    for (const char* p = env; p && *p;) {
-      PsConstOverride rule{};
-      char* end;
-      rule.hash = std::strtoull(p, &end, 16);
-      if (*end != ':') break;
-      rule.constant = uint32_t(std::strtoul(end + 1, &end, 10));
-      if (*end != '=' || rule.constant >= 32) break;
-      p = end + 1;
-      for (int i = 0; i < 4; ++i) {
-        rule.value[i] = std::strtof(p, &end);
-        p = *end == ',' ? end + 1 : end;
-      }
-      out.push_back(rule);
-      MANTRA_INFO("PS constant override: {:016X} c{} = ({:g} {:g} {:g} {:g})", rule.hash,
-                  rule.constant, rule.value[0], rule.value[1], rule.value[2], rule.value[3]);
-      p = std::strchr(p, ';');
-      p = p ? p + 1 : nullptr;
-    }
-    return out;
-  }();
-  return rules;
-}
 }  // namespace
 
 // --- Draws and resolves ------------------------------------------------------
@@ -1244,58 +1276,28 @@ bool NativeCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, uint32_t 
     return true;  // nothing reaches the GPU any more (OnDeviceLost)
   }
   ScopedNs timer{frame_timing_.draw_ns};
-  // Debug constant overrides, restored when the draw returns.
-  struct SavedConstant {
-    uint32_t reg;
-    uint32_t value[4];
-  };
-  std::vector<SavedConstant> saved_constants;
-  if (const auto& rules = PsConstOverrides(); !rules.empty()) {
-    auto* ps = static_cast<MantraShader*>(active_pixel_shader());
-    if (ps && ps->cache_entry) {
-      for (const PsConstOverride& rule : rules) {
-        if (rule.hash != ps->cache_entry->exact_hash) continue;
-        const uint32_t reg = kPsConstFirst + rule.constant * 4;
-        SavedConstant saved{reg, {}};
-        for (uint32_t i = 0; i < 4; ++i) {
-          saved.value[i] = (*register_file_)[reg + i];
-          std::memcpy(&(*register_file_)[reg + i], &rule.value[i], 4);
-        }
-        saved_constants.push_back(saved);
-      }
-    }
-  }
-  struct RestoreConstants {
-    RegisterFile& regs;
-    std::vector<SavedConstant>& saved;
-    ~RestoreConstants() {
-      for (auto it = saved.rbegin(); it != saved.rend(); ++it) {
-        for (uint32_t i = 0; i < 4; ++i) regs[it->reg + i] = it->value[i];
-      }
-    }
-  } restore_constants{*register_file_, saved_constants};
   // Debug: MANTRA_SKIP_PS_CONST="<ps hash>:<c>=<x>" drops draws with that
   // pixel shader whose float constant c.x is x (to within 1e-3), e.g. one
   // light's pass picked out by its colour.
-  static const std::optional<PsConstOverride> skip_rule = []() -> std::optional<PsConstOverride> {
+  static const std::optional<PsConstRule> skip_rule = []() -> std::optional<PsConstRule> {
     const char* env = std::getenv("MANTRA_SKIP_PS_CONST");
     if (!env || !*env) return std::nullopt;
-    PsConstOverride rule{};
+    PsConstRule rule{};
     char* end;
     rule.hash = std::strtoull(env, &end, 16);
     if (*end != ':') return std::nullopt;
     rule.constant = uint32_t(std::strtoul(end + 1, &end, 10));
     if (*end != '=' || rule.constant >= 32) return std::nullopt;
-    rule.value[0] = std::strtof(end + 1, nullptr);
+    rule.value = std::strtof(end + 1, nullptr);
     MANTRA_INFO("skipping draws of PS {:016X} with c{}.x = {:g}", rule.hash, rule.constant,
-                rule.value[0]);
+                rule.value);
     return rule;
   }();
   if (skip_rule) {
     auto* ps = static_cast<MantraShader*>(active_pixel_shader());
     if (ps && ps->cache_entry && ps->cache_entry->exact_hash == skip_rule->hash &&
         std::abs(register_file_->Get<float>(kPsConstFirst + skip_rule->constant * 4) -
-                 skip_rule->value[0]) < 1e-3f) {
+                 skip_rule->value) < 1e-3f) {
       if (TracingThisFrame()) MANTRA_FRAME_TRACE("skipped by MANTRA_SKIP_PS_CONST");
       return true;
     }
@@ -2024,16 +2026,8 @@ void NativeCommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontb
   EndFrameTiming();
   ScopedNs swap_timer{frame_timing_.swap_ns};
   ++swap_stats_.swaps;
-  // Testing live scale changes: MANTRA_RENDER_SCALE_SCHEDULE="600:0.5,900:1.5"
-  // (swap number: scale).
-  static const char* schedule = std::getenv("MANTRA_RENDER_SCALE_SCHEDULE");
-  for (const char* p = schedule; p && *p;) {
-    char* end = nullptr;
-    const unsigned long swap = std::strtoul(p, &end, 10);
-    if (*end != ':') break;
-    const double factor = std::strtod(end + 1, &end);
-    if (swap == swap_stats_.swaps) mantra_set_render_scale(factor);
-    p = *end == ',' ? end + 1 : end;
+  if (swap_stats_.swaps == kGuardStableSwaps) {
+    WritePipelineGuard(false);  // this driver got through the start
   }
   if (mantra::ApplyPendingRenderScale()) {
     MANTRA_INFO("render scale {}x", double(mantra::RenderScaleUnits()) / mantra::kScaleOne);
@@ -2094,15 +2088,6 @@ void NativeCommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontb
     }
   }
   ReportSwapStats();
-  // Debug: MANTRA_TEST_DEVICE_LOST=<swap> runs the device-lost report and
-  // handler at that swap (the GPU keeps working; nothing is submitted after).
-  static const uint64_t test_lost_swap = [] {
-    const char* env = std::getenv("MANTRA_TEST_DEVICE_LOST");
-    return env ? std::strtoull(env, nullptr, 10) : 0;
-  }();
-  if (test_lost_swap && swap_stats_.swaps == test_lost_swap) {
-    OnDeviceLost("MANTRA_TEST_DEVICE_LOST", VK_ERROR_DEVICE_LOST, -1);
-  }
   if (device_lost_) {
     ++swap_stats_.skipped;
     return;
@@ -3178,15 +3163,19 @@ void NativeCommandProcessor::LogShaderCacheState(bool loaded) const {
     }
   }
 
-  // Shaders the game used that the cache lacked (exactly), waiting for the
-  // launcher's next update.
+  // Shaders the game used that the cache lacked (exactly), since it was
+  // written: added by the launcher's "Add the missing shaders" (Game data ›
+  // Shader cache), as it counts them.
   size_t waiting = 0;
+  const auto built = fs::last_write_time(path, ec);
   for (fs::directory_iterator it(path.parent_path() / "shader_dumps", ec), end; !ec && it != end;
        it.increment(ec)) {
-    waiting += it->path().extension() == ".mc";
+    std::error_code time_ec;
+    waiting += it->path().extension() == ".mc" && it->last_write_time(time_ec) > built;
   }
   if (waiting) {
-    MANTRA_INFO("shader cache: {} shaders seen in earlier runs wait for the next update", waiting);
+    MANTRA_INFO("shader cache: {} shaders seen in earlier runs are missing (the launcher adds them: "
+                "Game data > Shader cache)", waiting);
   }
 }
 
@@ -3227,7 +3216,7 @@ void NativeCommandProcessor::ReportMissingShaders(bool final_report) {
               "shaders; {} shaders missing ({})",
               skipped, skipped + drawn, 100.0 * double(skipped) / double(skipped + drawn),
               ShadersWithoutTranslation(),
-              shader_cache_.loaded() ? "added after the game closes or in the in-game menu"
+              shader_cache_.loaded() ? "the launcher adds them: Game data > Shader cache"
                                      : "no shader cache loaded");
 }
 
@@ -3301,7 +3290,7 @@ void NativeCommandProcessor::KeepForNextCacheBuild(uint64_t hash, bool is_pixel,
     std::fclose(file);
     if (ok) {
       std::filesystem::rename(temporary, path, ec);
-      MANTRA_DEBUG("shader {:016X} is not in the cache exactly; kept for the next cache build", hash);
+      MANTRA_DEBUG("shader {:016X} is not in the cache exactly; kept for the launcher to add", hash);
       return;
     }
   }

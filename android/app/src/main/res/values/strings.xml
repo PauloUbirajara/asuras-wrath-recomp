@@ -264,6 +264,8 @@
     <string name="files_found_game">Game folder found: %1$s</string>
     <string name="files_scan_nothing">No game, save or add-ons found in this folder or beside it (%1$s).</string>
     <string name="files_scanning">Looking for the game, saves and add-ons…</string>
+    <string name="files_scan">Scan nearby folders</string>
+    <string name="files_scan_nothing_inside">No game, save or add-ons found in this folder (%1$s).</string>
 
     <!-- Achievements; Game data › Info and › Progress -->
     <string name="achievements_summary" translatable="false">%1$d / %2$d</string>
@@ -333,7 +335,7 @@
     <string name="button_prompts">Button prompts</string>
     <string name="button_prompts_hint">The buttons shown in menus, the HUD, QTEs and on the touch controls.</string>
     <string name="turbo">Turbo</string>
-    <string name="turbo_hint">Hold a ticked button instead of mashing it (controller only).</string>
+    <string name="turbo_hint">Hold a ticked button instead of mashing it.</string>
     <string name="section_graphics">Graphics</string>
     <string name="quality_off">Off</string>
     <string name="quality_low">Low</string>
@@ -412,7 +414,7 @@
         <item quantity="one">%d controller set up</item>
         <item quantity="other">%d controllers set up</item>
     </plurals>
-    <string name="setup_text">For a controller the game reads wrongly (a trigger moving the camera, a stick doing nothing). Tap a control below and press it on the controller, or Start setup to be asked for each in turn. Each waits 10 seconds, and is saved at once; the game uses it when you go back to it.</string>
+    <string name="setup_text">If the game reads your controller wrongly: tap a control and press it, or use Start setup.</string>
     <string name="setup_start">Start setup</string>
     <string name="setup_forget">Forget my setup</string>
     <string name="setup_skip">Skip</string>
@@ -645,4 +647,43 @@
     <string name="menu_back_hint">Press twice: the first Back only asks for a second one, so a stray swipe doesn\'t pause the game.</string>
     <string name="menu_back_again">Press Back again for the menu</string>
     <string name="setup_prompt_ps_button">Press the PS button</string>
+    <!-- Controls: the dialog while listening for a control (ListenOverlay). -->
+    <string name="listen_step">Step %1$d of %2$d</string>
+    <string name="listen_waiting">Waiting for the controller… (%1$d s left)</string>
+    <string name="listen_waiting_short">Waiting for the controller…</string>
+    <string name="listen_set">Set %1$s</string>
+    <string name="listen_names">Xbox: %1$s    PlayStation: %2$s</string>
+    <string name="listen_xbox_button">Xbox button</string>
+    <string name="listen_ps_button">PS button</string>
+    <string name="remap_dialog_prompt">Press the controller button to use as %1$s</string>
+    <string name="remap_dialog_menu">Press the buttons that will open the menu, together, then let go</string>
+    <!-- Debug run (the checkbox under Play) and its summary. -->
+    <string name="debug_run">Debug run</string>
+    <string name="debug_run_time">%1$d min %2$02d s</string>
+    <string name="debug_run_failed">The game closed with an error after %1$s (see the log).</string>
+    <string name="debug_run_ok">The game ran for %1$s and closed.</string>
+    <string name="debug_run_logs">Logs: %1$d (%2$s)</string>
+    <string name="debug_run_traces">Frame traces taken: %1$d (%2$s)</string>
+    <string name="debug_run_summary">Summary</string>
+    <string name="debug_run_finished">Debug run finished</string>
+    <string name="debug_run_make">Create report</string>
+    <string name="debug_run_pick">Tap a picture to leave it out of the report, or put it back.</string>
+    <string name="debug_run_picked">%1$d of %2$d traces go in the report (Traces tab)</string>
+    <!-- Touch controls: the camera button (TouchControlsView, GameActivity.traceNextFrame). -->
+    <string name="touch_trace">Trace</string>
+    <string name="trace_taken">Tracing the next frame (Report an issue › Traces)</string>
+    <!-- Game data › Shader cache: shaders the game met that the cache lacks (LauncherActivity.shadersSeenMissing). -->
+    <string name="shaders_add_missing">Add the missing shaders</string>
+    <plurals name="shaders_seen_missing">
+        <item quantity="one">%d shader seen while playing is missing from the cache: add it, or what it draws stays black.</item>
+        <item quantity="other">%d shaders seen while playing are missing from the cache: add them, or what they draw stays black.</item>
+    </plurals>
+    <string name="zoom_out">Smaller</string>
+    <string name="zoom_in">Larger</string>
+    <string name="zoom_reset">Launcher size: tap for 100%</string>
+    <string name="zoom_percent" translatable="false">%1$d%%</string>
+    <string name="section_extras">Extras</string>
+    <string name="summary_controller">Menu button: %1$s</string>
+    <string name="summary_extras">%1$s · Turbo: %2$s</string>
+    <string name="turbo_off">off</string>
 </resources>

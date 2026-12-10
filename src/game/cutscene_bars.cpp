@@ -85,7 +85,12 @@ void NotEqualObject(PPCContext& ctx, uint8_t* base) {
   // Slide in (bIn true): LetterBoxMC counts as None. Sliding out goes on.
   if (check && Load32(base, Load32(base, frame + kFrameLocals)) != 0) {
     Store32(base, result, 0);
-    REXLOG_INFO("Cutscene bars: kept off the screen");  // once per cutscene
+    // Once per run (each cutscene would log a line); the setting itself is
+    // logged at startup ("Cutscene bars: removed").
+    static std::atomic<bool> logged{false};
+    if (!logged.exchange(true, std::memory_order_relaxed)) {
+      REXLOG_INFO("Cutscene bars: kept off the screen (first cutscene; not logged again)");
+    }
   }
 }
 

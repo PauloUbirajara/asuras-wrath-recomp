@@ -104,8 +104,6 @@ struct GraphicsOptions {
   uint32_t effects_off = 0;  // bit n = kGraphicsEffects[n] turned off
   uint8_t quality[kGraphicsQualityCount] = {kQualityHigh, kQualityHigh, kQualityHigh, kQualityHigh,
                                             kQualityHigh};
-  // [TextureStreaming] PoolSize in MB (the game's: 160), or 0 to leave it.
-  uint16_t texture_pool_mb = 0;
   // The sticks' axis bindings' DeadZone= in [Engine.PlayerInput] (the game's:
   // 0.3 left, 0.2 right, which held back small pushes on top of the
   // launcher's own deadzone), or below 0 to leave it. Set from launcher.cfg's

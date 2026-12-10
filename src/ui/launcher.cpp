@@ -1660,6 +1660,7 @@ bool LauncherDialog::GameProcess::Start(std::string* error) {
   };
   std::vector<std::string> game_args = {args[0]};
   bool have_log_file = false;
+  log_file.clear();
   for (size_t i = 1; i < args.size(); ++i) {
     const std::string& a = args[i];
     if (a == "--log_file" || a.rfind("--log_file=", 0) == 0) have_log_file = true;
@@ -1669,10 +1670,12 @@ bool LauncherDialog::GameProcess::Start(std::string* error) {
       continue;
     }
     if (a.rfind("--log_file=", 0) == 0) {
-      game_args.push_back("--log_file=" + game_log(a.substr(11)));
+      log_file = game_log(a.substr(11));
+      game_args.push_back("--log_file=" + log_file.string());
     } else if (a == "--log_file" && i + 1 < args.size()) {
       game_args.push_back(a);
-      game_args.push_back(game_log(args[++i]));
+      log_file = game_log(args[++i]);
+      game_args.push_back(log_file.string());
     } else {
       game_args.push_back(a);
     }
@@ -1684,8 +1687,8 @@ bool LauncherDialog::GameProcess::Start(std::string* error) {
     const std::filesystem::path& own = LogFile();
     std::error_code ec;
     std::filesystem::create_directories(LogDirectory(), ec);
-    game_args.push_back("--log_file=" +
-                        (LogDirectory() / (own.stem().string() + ".game.log")).string());
+    log_file = LogDirectory() / (own.stem().string() + ".game.log");
+    game_args.push_back("--log_file=" + log_file.string());
   }
   game_args.push_back("--launcher=false");
   if (const auto traces = TraceDirectory(); !traces.empty()) {
@@ -1722,6 +1725,7 @@ bool LauncherDialog::GameProcess::Poll(bool* failed) {
     return true;
   }
   *failed = !stopping && !status->Ok();
+  exit_text = fmt::format("{} {}", status->normal ? "status" : "signal", status->code);
   REXLOG_INFO("launcher: the game exited ({} {})", status->normal ? "status" : "signal",
               status->code);
   stopping = false;
@@ -2060,6 +2064,7 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
     saves_scanned_ = false;
     achievements_loaded_ = false;
     if (failed) message_ = T("The game closed with an error (see the log).");
+    if (debug_run_state_.active) EndDebugRun(failed);
   }
   shader_build_.Tick();
   // A restore's follow-up (settings, game folder) whatever page is shown: it
@@ -2430,7 +2435,10 @@ void LauncherDialog::DrawSidebar(const ImVec2& pos, const ImVec2& size, float sc
     notice_size = ImGui::CalcTextSize(notice.c_str(), nullptr, false, notice_wrap);
     ImGui::PopFont();
   }
-  const float play_above = (can_cancel ? 160 : 100) * scale;
+  // Debug run, under Play: for a game started from here (not over one, not
+  // where the game runs in this process).
+  const bool show_debug_run = !OverGame() && !play_here_;
+  const float play_above = (can_cancel ? 160 : show_debug_run ? 136 : 100) * scale;
   // The menu ends above the notice (or Play). A short window: the gaps
   // shrink first, then the logo, so nothing overlaps.
   const float menu_bottom = pos.y + size.y - play_above - notice_size.y - 10 * scale;
@@ -2591,7 +2599,8 @@ void LauncherDialog::DrawSidebar(const ImVec2& pos, const ImVec2& size, float sc
   ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(1, 1, 1, 0.12f));
   ImGui::PushStyleColor(ImGuiCol_Text, busy ? ImVec4(0.5f, 0.5f, 0.5f, 1.0f)
                                             : ImVec4(0.96f, 0.95f, 0.92f, 1.0f));
-  ImGui::SetCursorScreenPos(ImVec2(pos.x, pos.y + size.y - (can_cancel ? 150 : 90) * scale));
+  ImGui::SetCursorScreenPos(
+      ImVec2(pos.x, pos.y + size.y - (can_cancel ? 150 : show_debug_run ? 126 : 90) * scale));
   const bool restart = in_game && in_game_needs_restart_(settings_);
   // The game started from here: Stop while it runs.
   const bool stop = !in_game && game_.Running();
@@ -2605,6 +2614,30 @@ void LauncherDialog::DrawSidebar(const ImVec2& pos, const ImVec2& size, float sc
   const bool play_hovered = ImGui::IsItemHovered();
   ImGui::PopStyleColor(4);
   ImGui::PopFont();
+  if (show_debug_run) {
+    ImGui::PushFont(font_, 20.0f * scale);
+    const char* text = T("Debug run");
+    const float w = ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x +
+                    ImGui::CalcTextSize(text).x;
+    ImGui::SetCursorScreenPos(ImVec2(pos.x + std::max(10 * scale, (size.x - w) * 0.5f),
+                                     pos.y + size.y - 54 * scale));
+    ImGui::BeginDisabled(game_.Running());
+    ImGui::Checkbox((std::string(text) + "##debug_run").c_str(), &debug_run_);
+    ImGui::EndDisabled();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+      ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(14 * scale, 10 * scale));
+      ImGui::BeginTooltip();
+      ImGui::PushTextWrapPos(420 * scale);
+      ImGui::TextUnformatted(T("For bug reports: the game writes detailed logs, and when it "
+                               "closes (or crashes) a summary shows its log and the traces "
+                               "taken, with a button to make a report .zip."));
+      ImGui::PopTextWrapPos();
+      ImGui::EndTooltip();
+      ImGui::PopStyleVar();
+    }
+    ImGui::PopFont();
+  }
+  DrawDebugRunSummary(scale);
   bool cancel = false;
   if (can_cancel) {
     ImGui::PushFont(font_, 24.0f * scale);
@@ -2761,7 +2794,16 @@ void LauncherDialog::DrawSidebar(const ImVec2& pos, const ImVec2& size, float sc
       message_.clear();
       // The game inherits this process's environment: Settings > Advanced as now.
       ApplyEnvironment(settings_);
-      if (std::string error; !game_.Start(&error)) message_ = error;
+      if (debug_run_) StartDebugRun();
+      if (std::string error; !game_.Start(&error)) {
+        message_ = error;
+        if (debug_run_state_.active) {
+          debug_run_state_.active = false;
+          settings_.detailed_logs = debug_run_state_.detailed_before;
+          ApplyDetailedLogs(settings_.detailed_logs);
+          SaveSettings();
+        }
+      }
       play_without_shaders_ = false;
       return;
     }
@@ -3201,10 +3243,89 @@ void LauncherDialog::DrawControls(float scale) {
     } else if (setup_) {
       setup_.reset();
     }
+    // Extras: the button prompts and Turbo.
+    page_tabs_.push_back(4);
+    if (ImGui::BeginTabItem(T("Extras"), nullptr,
+                            controls_tab_request_ == 4 ? ImGuiTabItemFlags_SetSelected : 0)) {
+      if (controls_tab_ != 4) {
+        pad_capture_ = -1;
+        capture_flag_.clear();
+      }
+      controls_tab_ = 4;
+      if (controls_tab_request_ < 0 || controls_tab_request_ == 4) FocusPanelHere();
+      ImGui::Spacing();
+      if (ImGui::BeginChild("##tab_body", ImVec2(0, 0), ImGuiChildFlags_NavFlattened)) DrawControlExtras(scale);
+      ImGui::EndChild();
+      ImGui::EndTabItem();
+    }
     controls_tab_request_ = -1;
     page_tab_shown_ = controls_tab_;
     ImGui::EndTabBar();
   }
+}
+
+void LauncherDialog::DrawControlExtras(float scale) {
+  g_ps_names = settings_.button_prompts == game::kButtonsPs3;
+  const float label_w = StackedColumn(220 * scale, 400 * scale);
+
+  // The game's button glyphs: Xbox 360 or PlayStation 3 (game/button_prompts.h).
+  // Read at the next game start.
+  ImGui::AlignTextToFramePadding();
+  ImGui::TextUnformatted(T("Button prompts"));
+  LabelGap(label_w);
+  ImGui::SetNextItemWidth(FieldWidth(label_w, 260 * scale));
+  {
+    const char* kPrompts[] = {"Xbox 360", "PlayStation 3"};
+    const uint32_t current = std::min<uint32_t>(settings_.button_prompts, 1);
+    if (ImGui::BeginCombo("##button_prompts", kPrompts[current])) {
+      for (uint32_t i = 0; i < 2; ++i) {
+        if (ImGui::Selectable(kPrompts[i], current == i) && current != i) {
+          settings_.button_prompts = i;
+          SaveSettings();
+        }
+      }
+      ImGui::EndCombo();
+    }
+  }
+
+
+  // Held buttons repeat (controller, after the remap).
+  ImGui::AlignTextToFramePadding();
+  ImGui::TextUnformatted(T("Turbo"));
+  LabelGap(label_w);
+  {
+    struct TurboButton {
+      const char* name;
+      input::PadControl control;
+    };
+    static const TurboButton kTurbo[] = {{"A", input::kPadA},   {"B", input::kPadB},
+                                         {"X", input::kPadX},   {"Y", input::kPadY},
+                                         {"LB", input::kPadLB}, {"RB", input::kPadRB}};
+    bool first = true;
+    for (const auto& b : kTurbo) {
+      if (!first) {
+        // A narrow window: the rest on the next line.
+        const float w = ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x +
+                        ImGui::CalcTextSize(PadShort(b.control)).x;
+        ImGui::SameLine(0, 18 * scale);
+        if (ImGui::GetContentRegionAvail().x < w) {
+          ImGui::NewLine();
+          ColumnX(label_w);
+        }
+      }
+      first = false;
+      bool on = settings_.turbo & (1u << b.control);
+      if (ImGui::Checkbox(PadShort(b.control), &on)) {
+        settings_.turbo = on ? settings_.turbo | (1u << b.control) : settings_.turbo & ~(1u << b.control);
+        input::SetTurboControls(settings_.turbo);
+        SaveSettings();
+      }
+    }
+  }
+  ColumnX(label_w);
+  ImGui::PushTextWrapPos(0);
+  HintText("%s", T("Hold a ticked button instead of mashing it (controller only)."));
+  ImGui::PopTextWrapPos();
 }
 
 void LauncherDialog::DrawController(float scale, bool test) {
@@ -3469,26 +3590,6 @@ void LauncherDialog::DrawController(float scale, bool test) {
 
   const float label_w = StackedColumn(220 * scale, 400 * scale);
 
-  // The game's button glyphs: Xbox 360 or PlayStation 3 (game/button_prompts.h).
-  // Read at the next game start.
-  ImGui::AlignTextToFramePadding();
-  ImGui::TextUnformatted(T("Button prompts"));
-  LabelGap(label_w);
-  ImGui::SetNextItemWidth(FieldWidth(label_w, 260 * scale));
-  {
-    const char* kPrompts[] = {"Xbox 360", "PlayStation 3"};
-    const uint32_t current = std::min<uint32_t>(settings_.button_prompts, 1);
-    if (ImGui::BeginCombo("##button_prompts", kPrompts[current])) {
-      for (uint32_t i = 0; i < 2; ++i) {
-        if (ImGui::Selectable(kPrompts[i], current == i) && current != i) {
-          settings_.button_prompts = i;
-          SaveSettings();
-        }
-      }
-      ImGui::EndCombo();
-    }
-  }
-
   // The in-game menu from the controller (pad_remap.h MenuButton); the
   // keyboard's key is Keyboard > Launcher (in game).
   ImGui::AlignTextToFramePadding();
@@ -3547,44 +3648,6 @@ void LauncherDialog::DrawController(float scale, bool test) {
     ColumnX(label_w);
     ImGui::TextColored(kRestartMark, "%s", T("The same buttons as the menu button: both happen."));
   }
-  ImGui::PopTextWrapPos();
-
-  // Held buttons repeat (controller, after the remap).
-  ImGui::AlignTextToFramePadding();
-  ImGui::TextUnformatted(T("Turbo"));
-  LabelGap(label_w);
-  {
-    struct TurboButton {
-      const char* name;
-      input::PadControl control;
-    };
-    static const TurboButton kTurbo[] = {{"A", input::kPadA},   {"B", input::kPadB},
-                                         {"X", input::kPadX},   {"Y", input::kPadY},
-                                         {"LB", input::kPadLB}, {"RB", input::kPadRB}};
-    bool first = true;
-    for (const auto& b : kTurbo) {
-      if (!first) {
-        // A narrow window: the rest on the next line.
-        const float w = ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x +
-                        ImGui::CalcTextSize(PadShort(b.control)).x;
-        ImGui::SameLine(0, 18 * scale);
-        if (ImGui::GetContentRegionAvail().x < w) {
-          ImGui::NewLine();
-          ColumnX(label_w);
-        }
-      }
-      first = false;
-      bool on = settings_.turbo & (1u << b.control);
-      if (ImGui::Checkbox(PadShort(b.control), &on)) {
-        settings_.turbo = on ? settings_.turbo | (1u << b.control) : settings_.turbo & ~(1u << b.control);
-        input::SetTurboControls(settings_.turbo);
-        SaveSettings();
-      }
-    }
-  }
-  ColumnX(label_w);
-  ImGui::PushTextWrapPos(0);
-  HintText("%s", T("Hold a ticked button instead of mashing it (controller only)."));
   ImGui::PopTextWrapPos();
 
   ImGui::Spacing();
@@ -6663,6 +6726,346 @@ bool IsGameLog(const std::filesystem::path& path) {
 }
 }  // namespace
 
+
+// The zip of a report, in the background (report_job_).
+void LauncherDialog::StartReportZip(std::vector<ZipEntry> entries) {
+  char stamp[32] = "report";
+  const std::time_t t = std::time(nullptr);
+  if (const std::tm* tm = std::localtime(&t)) {
+    std::strftime(stamp, sizeof(stamp), "%Y-%m-%d_%H-%M-%S", tm);
+  }
+  const std::filesystem::path zip =
+      platform::FilesDir() / "reports" / ("asura_wrath_report_" + std::string(stamp) + ".zip");
+  report_job_.Join();
+  rex::FlushLogging();
+  report_job_.state = ReportJob::kRunning;
+  report_job_.worker = std::thread([this, zip, entries = std::move(entries)] {
+    std::string error;
+    std::vector<std::string> skipped;
+    const bool ok = WriteZip(zip, entries, &error, &skipped);
+    std::lock_guard<std::mutex> lock(report_job_.mutex);
+    report_job_.zip = ok ? zip : std::filesystem::path();
+    if (ok) {
+      std::error_code ec;
+      report_job_.message = FormatBytes(std::filesystem::file_size(zip, ec));
+      if (!skipped.empty()) {
+        report_job_.message += std::string(", ") + T("could not read:");
+        for (const auto& name : skipped) report_job_.message += " " + name;
+      }
+    } else {
+      report_job_.message = error;
+    }
+    REXLOG_INFO("Report {}: {}", ok ? zip.string() : "failed", report_job_.message);
+    report_job_.state = ok ? ReportJob::kDone : ReportJob::kFailed;
+  });
+}
+
+// --- Debug run ---------------------------------------------------------------
+
+// Play with Debug run on: Detailed logs for this game (put back when it ends),
+// and what is there now, to tell what the run added.
+void LauncherDialog::StartDebugRun() {
+  DebugRun& r = debug_run_state_;
+  r = {};
+  r.active = true;
+  r.detailed_before = settings_.detailed_logs;
+  r.started = std::chrono::steady_clock::now();
+  for (const auto& trace : NewestFirst(TraceDirectory(), ".log")) {
+    r.traces_before.insert(trace.filename().string());
+  }
+  if (!settings_.detailed_logs && !SetElsewhere("log_level")) {
+    settings_.detailed_logs = true;  // the game reads it from launcher.cfg
+    ApplyDetailedLogs(true);
+    SaveSettings();
+  }
+  REXLOG_INFO("launcher: debug run (detailed logs {})",
+              settings_.detailed_logs ? "on" : "set elsewhere");
+}
+
+void LauncherDialog::EndDebugRun(bool failed) {
+  DebugRun& r = debug_run_state_;
+  r.active = false;
+  r.summary = true;
+  r.failed = failed;
+  r.exit_text = game_.exit_text;
+  r.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - r.started).count();
+  r.game_log = game_.log_file;
+  r.launcher_log = LogFile();
+  r.traces.clear();
+  for (const auto& trace : NewestFirst(TraceDirectory(), ".log")) {
+    if (!r.traces_before.count(trace.filename().string())) r.traces.push_back(trace);
+  }
+  std::reverse(r.traces.begin(), r.traces.end());  // in the order taken
+  r.include.assign(r.traces.size(), 1);
+  r.thumbs.clear();
+  r.thumbs_loaded = false;
+  if (settings_.detailed_logs != r.detailed_before) {
+    settings_.detailed_logs = r.detailed_before;
+    ApplyDetailedLogs(r.detailed_before);
+    SaveSettings();
+  }
+  if (report_job_.state != ReportJob::kRunning) report_job_.state = ReportJob::kIdle;
+  REXLOG_INFO("launcher: debug run ended after {:.0f} s ({}), {} traces", r.seconds,
+              r.exit_text, r.traces.size());
+}
+
+// The debug run's end: how long, how it ended, its log and traces, and a
+// report .zip of them.
+void LauncherDialog::DrawDebugRunSummary(float scale) {
+  DebugRun& r = debug_run_state_;
+  constexpr const char* kId = "##debug_run_summary";
+  if (r.summary && !ImGui::IsPopupOpen(kId)) ImGui::OpenPopup(kId);
+  const ImGuiViewport* viewport = ImGui::GetMainViewport();
+  ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+  // Most of the window (the trace pictures want room); all of a small one.
+  {
+    const ImVec2 v = viewport->Size;
+    const bool small = v.x < 800 || v.y < 600;
+    ImGui::SetNextWindowSize(small ? v : ImVec2(std::floor(v.x * 0.72f), std::floor(v.y * 0.75f)));
+  }
+  ImGui::PushFont(font_, 20.0f * scale);
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(28 * scale, 22 * scale));
+  ImGui::PushStyleColor(ImGuiCol_PopupBg, ImVec4(0.11f, 0.10f, 0.10f, 0.98f));
+  ImGui::PushStyleColor(ImGuiCol_ModalWindowDimBg, ImVec4(0, 0, 0, 0.55f));
+  ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.95f, 0.93f, 0.88f, 1.0f));
+  ImGui::PushStyleColor(ImGuiCol_TextDisabled, ImVec4(0.72f, 0.69f, 0.64f, 1.0f));
+  ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.30f, 0.27f, 0.25f, 1.0f));
+  ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.42f, 0.37f, 0.33f, 1.0f));
+  ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.80f, 0.33f, 0.18f, 1.0f));
+  ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.80f, 0.33f, 0.18f, 0.9f));
+  ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 2.0f * scale);
+  ImGui::PushStyleColor(ImGuiCol_Tab, ImVec4(0.22f, 0.20f, 0.19f, 1.0f));
+  ImGui::PushStyleColor(ImGuiCol_TabHovered, ImVec4(0.42f, 0.37f, 0.33f, 1.0f));
+  ImGui::PushStyleColor(ImGuiCol_TabSelected, ImVec4(0.80f, 0.33f, 0.18f, 1.0f));
+  ImGui::PushStyleColor(ImGuiCol_TabSelectedOverline, ImVec4(0.80f, 0.33f, 0.18f, 1.0f));
+  ImGui::PushStyleColor(ImGuiCol_Separator, ImVec4(0.40f, 0.36f, 0.33f, 1.0f));
+  ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.15f, 0.14f, 0.13f, 1.0f));
+  if (ImGui::BeginPopupModal(kId, nullptr,
+                             ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove |
+                                 ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoScrollbar)) {
+    std::error_code ec;
+    ImGui::PushTextWrapPos(0);
+    ImGui::PushFont(font_, 26.0f * scale);
+    ImGui::TextUnformatted(T("Debug run finished"));
+    ImGui::PopFont();
+    const int total = int(r.seconds + 0.5);
+    char played[64];
+    std::snprintf(played, sizeof(played), T("%d min %02d s"), total / 60, total % 60);
+    auto size_of = [&](const std::filesystem::path& file) -> uint64_t {
+      return !file.empty() && std::filesystem::is_regular_file(file, ec)
+                 ? std::filesystem::file_size(file, ec) : 0;
+    };
+    uint64_t trace_bytes = 0;
+    for (const auto& trace : r.traces) {
+      std::filesystem::path picture = trace;
+      picture.replace_extension(".png");
+      trace_bytes += size_of(trace) + size_of(picture);
+    }
+    const ImVec4 bad(1.0f, 0.55f, 0.40f, 1.0f), good(0.55f, 0.88f, 0.55f, 1.0f);
+    // A file's line: its name and size (the folder is a button away).
+    auto file_row = [&](const char* what, const std::filesystem::path& file) {
+      ImGui::AlignTextToFramePadding();
+      ImGui::TextUnformatted(what);
+      if (file.empty() || !std::filesystem::is_regular_file(file, ec)) {
+        ImGui::TextDisabled("%s", T("None"));
+        return;
+      }
+      ImGui::Text("%s  (%s)", file.filename().string().c_str(), FormatBytes(size_of(file)).c_str());
+    };
+    ImGui::Spacing();
+    // The report status and the buttons, kept at the bottom.
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const float footer_h = ImGui::GetTextLineHeightWithSpacing() + ImGui::GetFrameHeight() +
+                           5 * style.ItemSpacing.y;
+    if (ImGui::BeginTabBar("##debug_run_tabs")) {
+      if (ImGui::BeginTabItem(T("Summary"))) {
+        ImGui::Spacing();
+        if (r.failed) {
+          ImGui::TextColored(bad, T("The game closed with an error (%s) after %s."),
+                             r.exit_text.c_str(), played);
+        } else {
+          ImGui::TextColored(good, T("The game ran for %s and closed normally."), played);
+        }
+        ImGui::Spacing();
+        ImGui::Text("%s: %s", T("Game log"), FormatBytes(size_of(r.game_log)).c_str());
+        ImGui::Text("%s: %s", T("Launcher log"), FormatBytes(size_of(r.launcher_log)).c_str());
+        ImGui::Text("%s: %d (%s)", T("Frame traces taken"), int(r.traces.size()),
+                    FormatBytes(trace_bytes).c_str());
+        if (!r.traces.empty()) {
+          const int picked = int(std::count(r.include.begin(), r.include.end(), 1));
+          ImGui::TextDisabled(T("%d of %d go in the report (Traces tab)"), picked,
+                              int(r.traces.size()));
+        }
+        ImGui::EndTabItem();
+      }
+      if (ImGui::BeginTabItem(T("Logs"))) {
+        ImGui::Spacing();
+        file_row(T("Game log"), r.game_log);
+        ImGui::Spacing();
+        file_row(T("Launcher log"), r.launcher_log);
+        ImGui::Spacing();
+        if (ImGui::Button(T("Open the logs folder"))) OpenFolder(LogDirectory());
+        ImGui::EndTabItem();
+      }
+      if (ImGui::BeginTabItem(T("Traces"))) {
+        ImGui::Spacing();
+        if (r.traces.empty()) {
+          ImGui::TextDisabled("%s", T("None"));
+        } else {
+          if (!r.thumbs_loaded) {
+            r.thumbs_loaded = true;
+            r.thumbs.clear();
+            for (const auto& trace : r.traces) {
+              std::filesystem::path picture = trace;
+              picture.replace_extension(".png");
+              r.thumbs.push_back(LoadImage(picture, false));
+            }
+          }
+          ImGui::TextDisabled("%s", T("Click a picture to leave it out of the report, or put it back."));
+          // A grid of the pictures, three across; the picked ones framed.
+          const float avail = ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ScrollbarSize;
+          const float gap = 10 * scale;
+          const int columns = std::clamp(int(avail / (240 * scale)), 2, 5);
+          const float cell_w = std::floor((avail - gap * (columns - 1)) / columns);
+          const float cell_h = std::floor(cell_w * 9.0f / 16.0f);
+          const int rows = int((r.traces.size() + columns - 1) / columns);
+          (void)rows;
+          const float grid_h = std::max(cell_h + gap, ImGui::GetContentRegionAvail().y - footer_h -
+                                                          ImGui::GetFrameHeightWithSpacing());
+          if (ImGui::BeginChild("##debug_traces", ImVec2(0, grid_h))) {
+            ImDrawList* draw = ImGui::GetWindowDrawList();
+            const ImU32 accent = IM_COL32(204, 84, 46, 255);
+            for (size_t t = 0; t < r.traces.size(); ++t) {
+              if (t % columns) ImGui::SameLine(0, gap);
+              ImGui::PushID(int(t));
+              ImGui::BeginGroup();
+              const ImVec2 p0 = ImGui::GetCursorScreenPos();
+              const ImVec2 p1(p0.x + cell_w, p0.y + cell_h);
+              if (ImGui::InvisibleButton("##pick", ImVec2(cell_w, cell_h))) {
+                r.include[t] = !r.include[t];
+              }
+              const bool hovered = ImGui::IsItemHovered();
+              const bool on = r.include[t];
+              const Image& thumb = r.thumbs[t];
+              if (thumb.texture) {
+                draw->AddImage(reinterpret_cast<ImTextureID>(thumb.texture.get()), p0, p1,
+                               ImVec2(0, 0), ImVec2(1, 1),
+                               on ? IM_COL32_WHITE : IM_COL32(255, 255, 255, 70));
+              } else {
+                draw->AddRectFilled(p0, p1, IM_COL32(40, 37, 35, 255));
+                draw->AddText(ImVec2(p0.x + 8 * scale, p0.y + 8 * scale), IM_COL32(180, 172, 160, 255),
+                              T("No picture"));
+              }
+              if (on) draw->AddRect(p0, p1, accent, 0, 0, 3 * scale);
+              else if (hovered) draw->AddRect(p0, p1, IM_COL32(180, 172, 160, 255), 0, 0, 1.5f * scale);
+              // A check mark in the corner.
+              const float box = 22 * scale;
+              const ImVec2 b0(p0.x + 6 * scale, p0.y + 6 * scale), b1(b0.x + box, b0.y + box);
+              draw->AddRectFilled(b0, b1, on ? accent : IM_COL32(20, 18, 17, 200), 3 * scale);
+              draw->AddRect(b0, b1, IM_COL32(240, 235, 225, 255), 3 * scale, 0, 1.5f * scale);
+              if (on) {
+                draw->AddLine(ImVec2(b0.x + box * 0.22f, b0.y + box * 0.52f),
+                              ImVec2(b0.x + box * 0.42f, b0.y + box * 0.72f), IM_COL32_WHITE, 2.5f * scale);
+                draw->AddLine(ImVec2(b0.x + box * 0.42f, b0.y + box * 0.72f),
+                              ImVec2(b0.x + box * 0.80f, b0.y + box * 0.28f), IM_COL32_WHITE, 2.5f * scale);
+              }
+              ImGui::EndGroup();
+              ImGui::PopID();
+            }
+          }
+          ImGui::EndChild();
+          if (ImGui::Button(T("Open the folder"))) OpenFolder(TraceDirectory());
+        }
+        ImGui::EndTabItem();
+      }
+      ImGui::EndTabBar();
+    }
+    if (const float y = ImGui::GetWindowHeight() - style.WindowPadding.y - footer_h;
+        ImGui::GetCursorPosY() < y) {
+      ImGui::SetCursorPosY(y);
+    }
+    ImGui::Separator();
+    ImGui::Spacing();
+    const int state = report_job_.state;
+    if (state == ReportJob::kRunning) {
+      ImGui::TextDisabled("%s", T("Writing the report..."));
+    } else if (state == ReportJob::kDone || state == ReportJob::kFailed) {
+      std::filesystem::path zip;
+      std::string message;
+      {
+        std::lock_guard<std::mutex> lock(report_job_.mutex);
+        zip = report_job_.zip;
+        message = report_job_.message;
+      }
+      if (zip.empty()) {
+        ImGui::TextColored(bad, "%s %s", T("Could not write the report:"), message.c_str());
+      } else {
+        ImGui::TextColored(good, "%s %s (%s)", T("Report written:"),
+                           zip.filename().string().c_str(), message.c_str());
+      }
+    }
+    ImGui::PopTextWrapPos();
+    ImGui::Spacing();
+    ImGui::Spacing();
+    const bool written = state == ReportJob::kDone;
+    const float w = 190 * scale;
+    // Bottom right, as dialogs have them.
+    {
+      const float row = w * 1.3f + ImGui::GetStyle().ItemSpacing.x + w * 0.7f;
+      const float avail = ImGui::GetContentRegionAvail().x;
+      if (avail > row) ImGui::SetCursorPosX(ImGui::GetCursorPosX() + avail - row);
+    }
+    ImGui::BeginDisabled(state == ReportJob::kRunning);
+    if (!written) {
+      if (ImGui::Button(T("Create report"), ImVec2(w * 1.3f, 0))) {
+        std::vector<ZipEntry> entries;
+        entries.push_back({"system.txt", {}, SystemReportText()});
+        if (std::filesystem::is_regular_file(settings_path_, ec)) {
+          entries.push_back({"launcher.cfg", settings_path_, {}});
+        }
+        entries.push_back({"debug_run.txt", {},
+                           fmt::format("Debug run: {} s, {} ({}), {} traces\n", total,
+                                       r.failed ? "closed with an error" : "closed normally",
+                                       r.exit_text, r.traces.size())});
+        for (const auto& log : {r.game_log, r.launcher_log}) {
+          if (!log.empty() && std::filesystem::is_regular_file(log, ec)) {
+            entries.push_back({"logs/" + log.filename().string(), log, {}});
+          }
+        }
+        for (size_t t = 0; t < r.traces.size(); ++t) {
+          if (!r.include[t]) continue;
+          const auto& trace = r.traces[t];
+          entries.push_back({"traces/" + trace.filename().string(), trace, {}});
+          std::filesystem::path picture = trace;
+          picture.replace_extension(".png");
+          if (std::filesystem::is_regular_file(picture, ec)) {
+            entries.push_back({"traces/" + picture.filename().string(), picture, {}});
+          }
+        }
+        StartReportZip(std::move(entries));
+      }
+    } else if (ImGui::Button(T("Open the report's folder"), ImVec2(w * 1.3f, 0))) {
+      std::lock_guard<std::mutex> lock(report_job_.mutex);
+      OpenFolder(report_job_.zip.parent_path());
+    }
+    ImGui::SameLine();
+    const bool back = ImGui::IsKeyPressed(ImGuiKey_Escape) ||
+                      ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight);
+    if (ImGui::Button((std::string(T("Close")) + "##debug_close").c_str(), ImVec2(w * 0.7f, 0)) ||
+        back) {
+      r.summary = false;
+      r.thumbs.clear();  // the pictures' textures
+      r.thumbs_loaded = false;
+      ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndDisabled();
+    ImGui::EndPopup();
+  }
+  ImGui::PopStyleColor(14);
+  ImGui::PopStyleVar(2);
+  ImGui::PopFont();
+}
+
 // Report an issue: everything a bug report needs, in one .zip, plus the
 // frame trace (was Report an issue > Traces).
 void LauncherDialog::DrawReport(float scale) {
@@ -6765,8 +7168,6 @@ void LauncherDialog::DrawReportBundle(float scale) {
   const bool running = report_job_.state == ReportJob::kRunning;
   ImGui::BeginDisabled(running);
   if (ImGui::Button(T("Make the report"))) {
-    report_job_.Join();
-    rex::FlushLogging();
     if (parts.save && !saves_scanned_) ScanSaves();
     std::vector<ZipEntry> entries;
     if (parts.system) entries.push_back({"system.txt", {}, SystemReportText()});
@@ -6819,33 +7220,7 @@ void LauncherDialog::DrawReportBundle(float scale) {
         }
       }
     }
-    char stamp[32] = "report";
-    const std::time_t t = std::time(nullptr);
-    if (const std::tm* tm = std::localtime(&t)) {
-      std::strftime(stamp, sizeof(stamp), "%Y-%m-%d_%H-%M-%S", tm);
-    }
-    const std::filesystem::path zip =
-        platform::FilesDir() / "reports" / ("asura_wrath_report_" + std::string(stamp) + ".zip");
-    report_job_.state = ReportJob::kRunning;
-    report_job_.worker = std::thread([this, zip, entries = std::move(entries)] {
-      std::string error;
-      std::vector<std::string> skipped;
-      const bool ok = WriteZip(zip, entries, &error, &skipped);
-      std::lock_guard<std::mutex> lock(report_job_.mutex);
-      report_job_.zip = ok ? zip : std::filesystem::path();
-      if (ok) {
-        std::error_code ec;
-        report_job_.message = FormatBytes(std::filesystem::file_size(zip, ec));
-        if (!skipped.empty()) {
-          report_job_.message += std::string(", ") + T("could not read:");
-          for (const auto& name : skipped) report_job_.message += " " + name;
-        }
-      } else {
-        report_job_.message = error;
-      }
-      REXLOG_INFO("Report {}: {}", ok ? zip.string() : "failed", report_job_.message);
-      report_job_.state = ok ? ReportJob::kDone : ReportJob::kFailed;
-    });
+    StartReportZip(std::move(entries));
   }
   ImGui::EndDisabled();
   ImGui::SameLine();

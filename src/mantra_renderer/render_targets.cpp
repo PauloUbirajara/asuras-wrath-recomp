@@ -47,7 +47,13 @@ bool RenderTargetPool::Initialize(const vk::VulkanDevice* device, RenderingBacke
   device_ = device;
   rendering_ = rendering;
   const auto& ifn = device->vulkan_instance()->functions();
+  // MANTRA_DEPTH_FLOAT=1 skips D24 (what GPUs without it use), for depth
+  // artifacts on one driver (Turnip on Adreno 7xx).
+  const char* depth_float = std::getenv("MANTRA_DEPTH_FLOAT");
+  const bool skip_d24 = depth_float && *depth_float && *depth_float != '0';
+  if (skip_d24) MANTRA_INFO("MANTRA_DEPTH_FLOAT: 32-bit float depth");
   for (VkFormat candidate : {VK_FORMAT_D24_UNORM_S8_UINT, VK_FORMAT_D32_SFLOAT_S8_UINT}) {
+    if (skip_d24 && candidate == VK_FORMAT_D24_UNORM_S8_UINT) continue;
     VkFormatProperties props = {};
     ifn.vkGetPhysicalDeviceFormatProperties(device->physical_device(), candidate, &props);
     if (props.optimalTilingFeatures & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT) {

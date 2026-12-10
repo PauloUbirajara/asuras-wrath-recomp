@@ -142,7 +142,6 @@ class TextureCache {
     uint32_t rscale = 40;  // kScaleOne
     uint8_t decode = 0;     // how guest blocks become host texels
     uint8_t host_bpb = 0;   // bytes per host block
-    uint32_t dump_counter = 0;
     // Host channel holding each guest component (X, Y, Z, W), as
     // VkComponentSwizzle values; components past `component_count` repeat
     // the last one.

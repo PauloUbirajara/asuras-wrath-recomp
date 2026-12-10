@@ -222,6 +222,8 @@
     <string name="files_found_game">Cartella del gioco trovata: %1$s</string>
     <string name="files_scan_nothing">Nessun gioco, salvataggio o contenuto aggiuntivo trovato in questa cartella o accanto (%1$s).</string>
     <string name="files_scanning">Ricerca di gioco, salvataggi e contenuti aggiuntivi…</string>
+    <string name="files_scan">Cerca nelle cartelle vicine</string>
+    <string name="files_scan_nothing_inside">Nessun gioco, salvataggio o contenuto aggiuntivo trovato in questa cartella (%1$s).</string>
     <plurals name="summary_logs">
         <item quantity="one">%1$d log</item>
         <item quantity="other">%1$d log</item>
@@ -290,7 +292,7 @@
     <string name="button_prompts">Icone dei pulsanti</string>
     <string name="button_prompts_hint">I pulsanti mostrati nei menu, nell\'HUD, nei QTE e nei comandi touch.</string>
     <string name="turbo">Turbo</string>
-    <string name="turbo_hint">Tieni premuto un pulsante spuntato invece di premerlo a ripetizione (solo controller).</string>
+    <string name="turbo_hint">Tieni premuto un pulsante spuntato invece di premerlo a ripetizione.</string>
     <string name="section_graphics">Grafica</string>
     <string name="quality_off">Disattivata</string>
     <string name="quality_low">Bassa</string>
@@ -369,7 +371,7 @@
         <item quantity="one">%d controller configurato</item>
         <item quantity="other">%d controller configurati</item>
     </plurals>
-    <string name="setup_text">Per un controller che il gioco legge male (un grilletto muove la telecamera, uno stick non fa nulla). Tocca un comando qui sotto e premilo sul controller, oppure avvia la configurazione per farteli chiedere a turno. Ognuno attende 10 secondi e viene salvato subito; il gioco lo usa quando ci torni.</string>
+    <string name="setup_text">Se il gioco legge male il controller: tocca un comando e premilo, oppure usa Avvia configurazione.</string>
     <string name="setup_start">Avvia configurazione</string>
     <string name="setup_forget">Dimentica la configurazione</string>
     <string name="setup_skip">Salta</string>
@@ -603,4 +605,42 @@
     <string name="menu_back_hint">Premi due volte: il primo Indietro ne chiede solo un secondo, così un gesto involontario non mette in pausa il gioco.</string>
     <string name="menu_back_again">Premi di nuovo Indietro per il menu</string>
     <string name="setup_prompt_ps_button">Premi il tasto PS</string>
+    <!-- Controls: the dialog while listening for a control (ListenOverlay). -->
+    <string name="listen_step">Passo %1$d di %2$d</string>
+    <string name="listen_waiting">In attesa del controller… (%1$d s rimanenti)</string>
+    <string name="listen_waiting_short">In attesa del controller…</string>
+    <string name="listen_set">Impostato: %1$s</string>
+    <string name="listen_names">Xbox: %1$s    PlayStation: %2$s</string>
+    <string name="listen_xbox_button">Tasto Xbox</string>
+    <string name="listen_ps_button">Tasto PS</string>
+    <string name="remap_dialog_prompt">Premi il tasto del controller da usare come %1$s</string>
+    <string name="remap_dialog_menu">Premi insieme i tasti che apriranno il menu, poi rilasciali</string>
+    <!-- Debug run (the checkbox under Play) and its summary. -->
+    <string name="debug_run">Sessione di debug</string>
+    <string name="debug_run_time">%1$d min %2$02d s</string>
+    <string name="debug_run_failed">Il gioco si è chiuso con un errore dopo %1$s (vedi il log).</string>
+    <string name="debug_run_ok">Il gioco è rimasto in esecuzione per %1$s e si è chiuso.</string>
+    <string name="debug_run_logs">Log: %1$d (%2$s)</string>
+    <string name="debug_run_traces">Tracce di fotogramma acquisite: %1$d (%2$s)</string>
+    <string name="debug_run_summary">Riepilogo</string>
+    <string name="debug_run_finished">Sessione di debug terminata</string>
+    <string name="debug_run_make">Crea report</string>
+    <string name="debug_run_pick">Tocca un\'immagine per escluderla dal report o reinserirla.</string>
+    <string name="debug_run_picked">%1$d di %2$d tracce andranno nel report (scheda Tracce)</string>
+    <!-- Touch controls: the camera button (TouchControlsView, GameActivity.traceNextFrame). -->
+    <string name="touch_trace">Traccia</string>
+    <string name="trace_taken">Traccia del fotogramma successivo (Segnala un problema › Tracce)</string>
+    <!-- Game data › Shader cache: shaders the game met that the cache lacks (LauncherActivity.shadersSeenMissing). -->
+    <string name="shaders_add_missing">Aggiungi gli shader mancanti</string>
+    <plurals name="shaders_seen_missing">
+        <item quantity="one">Manca nella cache %d shader visto giocando: aggiungilo, o ciò che disegna resta nero.</item>
+        <item quantity="other">Mancano nella cache %d shader visti giocando: aggiungili, o ciò che disegnano resta nero.</item>
+    </plurals>
+    <string name="zoom_out">Più piccolo</string>
+    <string name="zoom_in">Più grande</string>
+    <string name="zoom_reset">Dimensione del launcher: tocca per 100%</string>
+    <string name="section_extras">Extra</string>
+    <string name="summary_controller">Tasto menu: %1$s</string>
+    <string name="summary_extras">%1$s · Turbo: %2$s</string>
+    <string name="turbo_off">no</string>
 </resources>

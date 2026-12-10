@@ -43,6 +43,7 @@ class ControllerSetup {
   void RecordRest();
   void Listen(int step, bool sequence);
   void Capture();
+  void DrawListenDialog(float scale);
   bool Released() const;
   void Set(int step, const std::string& input);
   std::string Mapping() const;
@@ -66,6 +67,8 @@ class ControllerSetup {
   std::string pending_button_;              // a trigger's button, kept briefly for an axis
   uint64_t pending_since_ = 0;
   std::string message_;
+  std::string last_set_;  // "A: Button 0", the latest answer (shown in the dialog)
+  uint64_t last_set_at_ = 0;
 };
 
 }  // namespace asura::ui

@@ -58,13 +58,14 @@ class ShaderBuildService : Service() {
                     File(intent.getStringExtra(EXTRA_OUT)!!),
                     intent.getBooleanExtra(EXTRA_FRESH, false),
                     intent.getBooleanExtra(EXTRA_UPDATE, false),
+                    intent.getBooleanExtra(EXTRA_REQUESTED_ONLY, false),
                 )
             }
         }
         return START_NOT_STICKY
     }
 
-    private fun start(game: File, out: File, fresh: Boolean, update: Boolean) {
+    private fun start(game: File, out: File, fresh: Boolean, update: Boolean, requestedOnly: Boolean) {
         this.out = out
         out.parentFile?.mkdirs()
         File(out.path + ".stop").delete()
@@ -81,6 +82,8 @@ class ShaderBuildService : Service() {
         if (fresh) args += "--fresh"
         // Keep the cache's shaders, translate only the new ones (added DLC).
         if (update) args += "--update"
+        // Only the shaders the game met while playing (the dumps); minutes, not hours.
+        if (requestedOnly) args += "--requested-only"
         // Installed downloadable content brings shaders of its own (the cache
         // is <Files>/cache/mantra_shaders.mshc).
         out.parentFile?.parentFile?.let { files ->
@@ -225,6 +228,7 @@ class ShaderBuildService : Service() {
         private const val EXTRA_OUT = "out"
         private const val EXTRA_FRESH = "fresh"
         private const val EXTRA_UPDATE = "update"
+        private const val EXTRA_REQUESTED_ONLY = "requested_only"
         private const val CHANNEL = "shaders"
         private const val NOTIFICATION_RUNNING = 1
         private const val NOTIFICATION_DONE = 2
@@ -238,13 +242,15 @@ class ShaderBuildService : Service() {
         /** Called on the main thread when the status changes. */
         var listener: ((Status) -> Unit)? = null
 
-        fun start(context: Context, game: File, out: File, fresh: Boolean, update: Boolean = false) {
+        fun start(context: Context, game: File, out: File, fresh: Boolean, update: Boolean = false,
+                  requestedOnly: Boolean = false) {
             context.startForegroundService(
                 Intent(context, ShaderBuildService::class.java).setAction(ACTION_START)
                     .putExtra(EXTRA_GAME, game.absolutePath)
                     .putExtra(EXTRA_OUT, out.absolutePath)
                     .putExtra(EXTRA_FRESH, fresh)
-                    .putExtra(EXTRA_UPDATE, update),
+                    .putExtra(EXTRA_UPDATE, update)
+                    .putExtra(EXTRA_REQUESTED_ONLY, requestedOnly),
             )
         }
 

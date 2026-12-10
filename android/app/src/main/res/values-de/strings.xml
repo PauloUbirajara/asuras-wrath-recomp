@@ -222,6 +222,8 @@
     <string name="files_found_game">Spielordner gefunden: %1$s</string>
     <string name="files_scan_nothing">Weder Spiel noch Spielstand oder Add-ons in diesem Ordner oder daneben gefunden (%1$s).</string>
     <string name="files_scanning">Suche nach Spiel, Spielständen und Add-ons…</string>
+    <string name="files_scan">Ordner in der Nähe durchsuchen</string>
+    <string name="files_scan_nothing_inside">Weder Spiel noch Spielstand oder Add-ons in diesem Ordner gefunden (%1$s).</string>
     <plurals name="summary_logs">
         <item quantity="one">%1$d Protokoll</item>
         <item quantity="other">%1$d Protokolle</item>
@@ -290,7 +292,7 @@
     <string name="button_prompts">Tastensymbole</string>
     <string name="button_prompts_hint">Die Tasten in Menüs, HUD, QTEs und bei der Touch-Steuerung.</string>
     <string name="turbo">Turbo</string>
-    <string name="turbo_hint">Eine angehakte Taste gedrückt halten, statt sie zu hämmern (nur Controller).</string>
+    <string name="turbo_hint">Eine angehakte Taste gedrückt halten, statt sie zu hämmern.</string>
     <string name="section_graphics">Grafik</string>
     <string name="quality_off">Aus</string>
     <string name="quality_low">Niedrig</string>
@@ -369,7 +371,7 @@
         <item quantity="one">%d Controller eingerichtet</item>
         <item quantity="other">%d Controller eingerichtet</item>
     </plurals>
-    <string name="setup_text">Für einen Controller, den das Spiel falsch liest (ein Trigger bewegt die Kamera, ein Stick tut nichts). Tippe unten auf eine Eingabe und drücke sie am Controller, oder starte die Einrichtung, um nacheinander gefragt zu werden. Jede wartet 10 Sekunden und wird sofort gespeichert; das Spiel nutzt sie, wenn du zurückkehrst.</string>
+    <string name="setup_text">Liest das Spiel deinen Controller falsch: tippe auf eine Eingabe und drücke sie, oder nutze Einrichtung starten.</string>
     <string name="setup_start">Einrichtung starten</string>
     <string name="setup_forget">Einrichtung vergessen</string>
     <string name="setup_skip">Überspringen</string>
@@ -602,4 +604,42 @@
     <string name="menu_back_hint">Zweimal drücken: das erste Zurück fragt nur nach einem zweiten, damit eine versehentliche Wischgeste das Spiel nicht pausiert.</string>
     <string name="menu_back_again">Noch einmal Zurück für das Menü</string>
     <string name="setup_prompt_ps_button">Drücke die PS-Taste</string>
+    <!-- Controls: the dialog while listening for a control (ListenOverlay). -->
+    <string name="listen_step">Schritt %1$d von %2$d</string>
+    <string name="listen_waiting">Warte auf den Controller … (noch %1$d s)</string>
+    <string name="listen_waiting_short">Warte auf den Controller …</string>
+    <string name="listen_set">Gesetzt: %1$s</string>
+    <string name="listen_names">Xbox: %1$s    PlayStation: %2$s</string>
+    <string name="listen_xbox_button">Xbox-Taste</string>
+    <string name="listen_ps_button">PS-Taste</string>
+    <string name="remap_dialog_prompt">Drücke die Controller-Taste für %1$s</string>
+    <string name="remap_dialog_menu">Drücke die Tasten, die das Menü öffnen sollen, gleichzeitig und lass dann los</string>
+    <!-- Debug run (the checkbox under Play) and its summary. -->
+    <string name="debug_run">Debug-Lauf</string>
+    <string name="debug_run_time">%1$d min %2$02d s</string>
+    <string name="debug_run_failed">Das Spiel wurde nach %1$s mit einem Fehler beendet (siehe Log).</string>
+    <string name="debug_run_ok">Das Spiel lief %1$s und wurde beendet.</string>
+    <string name="debug_run_logs">Logs: %1$d (%2$s)</string>
+    <string name="debug_run_traces">Aufgenommene Frame-Traces: %1$d (%2$s)</string>
+    <string name="debug_run_summary">Übersicht</string>
+    <string name="debug_run_finished">Debug-Lauf beendet</string>
+    <string name="debug_run_make">Bericht erstellen</string>
+    <string name="debug_run_pick">Tippe auf ein Bild, um es aus dem Bericht zu nehmen oder wieder aufzunehmen.</string>
+    <string name="debug_run_picked">%1$d von %2$d Traces kommen in den Bericht (Tab Traces)</string>
+    <!-- Touch controls: the camera button (TouchControlsView, GameActivity.traceNextFrame). -->
+    <string name="touch_trace">Trace</string>
+    <string name="trace_taken">Der nächste Frame wird aufgezeichnet (Problem melden › Traces)</string>
+    <!-- Game data › Shader cache: shaders the game met that the cache lacks (LauncherActivity.shadersSeenMissing). -->
+    <string name="shaders_add_missing">Fehlende Shader hinzufügen</string>
+    <plurals name="shaders_seen_missing">
+        <item quantity="one">%d beim Spielen gesehener Shader fehlt im Cache: füge ihn hinzu, sonst bleibt, was er zeichnet, schwarz.</item>
+        <item quantity="other">%d beim Spielen gesehene Shader fehlen im Cache: füge sie hinzu, sonst bleibt, was sie zeichnen, schwarz.</item>
+    </plurals>
+    <string name="zoom_out">Kleiner</string>
+    <string name="zoom_in">Größer</string>
+    <string name="zoom_reset">Größe des Launchers: Tippen für 100%</string>
+    <string name="section_extras">Extras</string>
+    <string name="summary_controller">Menütaste: %1$s</string>
+    <string name="summary_extras">%1$s · Turbo: %2$s</string>
+    <string name="turbo_off">aus</string>
 </resources>

@@ -1240,38 +1240,6 @@ bool TextureCache::LoadFromMemory(Texture& texture, uint64_t previously_used,
   std::memcpy(staging, untiled, staging_size);
   step(stats_.untile_ns);
 
-  // Debug: MANTRA_TEXTURE_DUMP_DIR gets level 0 of 8-bit textures (PGM)
-  // every 60th load of each address.
-  if (const char* dump_dir = std::getenv("MANTRA_TEXTURE_DUMP_DIR");
-      dump_dir && texture.format == VK_FORMAT_R8_UNORM && host_levels &&
-      (texture.dump_counter++ % 60) == 0) {
-    for (uint32_t h = 0; h < host_levels; ++h) {
-      const uint32_t lw = std::max(host_width >> h, 1u), lh = std::max(host_height >> h, 1u);
-      const std::string path = fmt::format("{}/tex_{:08X}_{:05}_m{}.pgm", dump_dir, base_address,
-                                           texture.dump_counter - 1, mip_min + h);
-      if (std::FILE* file = std::fopen(path.c_str(), "wb")) {
-        std::fprintf(file, "P5\n%u %u\n255\n", lw, lh);
-        std::fwrite(untiled + level_offsets[h], 1, size_t(lw) * lh, file);
-        std::fclose(file);
-      }
-    }
-  }
-  // Debug: and the raw level 0 blocks of BC1 textures, once per address.
-  if (const char* dump_dir = std::getenv("MANTRA_TEXTURE_DUMP_DIR");
-      dump_dir && host_levels &&
-      (texture.format == VK_FORMAT_BC1_RGBA_UNORM_BLOCK ||
-       texture.format == VK_FORMAT_BC1_RGBA_SRGB_BLOCK) &&
-      texture.dump_counter++ == 0) {
-    const std::string path =
-        fmt::format("{}/tex_{:08X}_{}x{}_{}.bc1", dump_dir, base_address, host_width, host_height,
-                    texture.format == VK_FORMAT_BC1_RGBA_SRGB_BLOCK ? "srgb" : "unorm");
-    if (std::FILE* file = std::fopen(path.c_str(), "wb")) {
-      std::fwrite(untiled + level_offsets[0], 1,
-                  size_t((host_width + 3) / 4) * ((host_height + 3) / 4) * 8, file);
-      std::fclose(file);
-    }
-  }
-
   // Not bound yet in this submission: nothing in it samples the old
   // contents, so the upload can go ahead of all its commands, leaving the
   // open render pass alone (on a tiler a pass break stores and reloads every
@@ -1587,13 +1555,7 @@ VkSampler TextureCache::GetSampler(const xenos::xe_gpu_texture_fetch_t& fetch) {
     info.maxAnisotropy = std::min(anisotropy, props.maxSamplerAnisotropy);
   }
   info.minLod = 0.0f;
-  // Debug: MANTRA_TEXTURE_BASE_ONLY=1 samples only the base level (mip A/B).
-  static const bool base_only = [] {
-    const char* v = std::getenv("MANTRA_TEXTURE_BASE_ONLY");
-    return v && *v && *v != '0';
-  }();
-  info.maxLod =
-      (base_only || fetch.mip_filter == TF::kBaseMap) ? 0.25f : VK_LOD_CLAMP_NONE;
+  info.maxLod = fetch.mip_filter == TF::kBaseMap ? 0.25f : VK_LOD_CLAMP_NONE;
   info.borderColor = fetch.border_color == xenos::BorderColor::k_ABGR_White
                          ? VK_BORDER_COLOR_FLOAT_OPAQUE_WHITE
                          : VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK;

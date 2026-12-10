@@ -1,6 +1,7 @@
 #include "buffer_cache.h"
 
 #include <cstdlib>
+#include <unistd.h>
 #include "mantra_log.h"
 #include "vk_image.h"
 
@@ -24,6 +25,21 @@ bool BufferCache::Initialize(const rex::ui::vulkan::VulkanDevice* device,
                              rex::memory::Memory* memory) {
   device_ = device;
   memory_ = memory;
+#if defined(__ANDROID__)
+  // Blocks are never freed once made: phones with little RAM get fewer (a
+  // full cache is dropped and refilled instead). Desktop scenes peak at 2-3.
+  {
+    const long pages = sysconf(_SC_PHYS_PAGES), page_size = sysconf(_SC_PAGE_SIZE);
+    const uint64_t ram = pages > 0 && page_size > 0 ? uint64_t(pages) * uint64_t(page_size) : 0;
+    max_blocks_ = !ram ? 4 : ram < (6ull << 30) ? 3 : ram < (10ull << 30) ? 4 : kMaxBlocks;
+  }
+#endif
+  if (const char* env = std::getenv("MANTRA_BUFFER_BLOCKS"); env && *env) {
+    max_blocks_ = std::clamp<uint32_t>(uint32_t(std::strtoul(env, nullptr, 10)), 2, kMaxBlocks);
+  }
+  if (max_blocks_ != kMaxBlocks) {
+    MANTRA_INFO("buffer cache: up to {} blocks of {} MB", max_blocks_, kBlockBytes >> 20);
+  }
   page_epochs_ = std::make_unique<std::atomic<uint32_t>[]>(kPageCount);
   for (uint32_t i = 0; i < kPageCount; ++i) {
     page_epochs_[i].store(0, std::memory_order_relaxed);
@@ -245,7 +261,7 @@ BufferCache::Block* BufferCache::AllocateSpace(VkDeviceSize size, uint64_t submi
   }
   // The current block is full: take a free one, create one, or drop
   // everything and wait for the retired blocks.
-  if (free_blocks_.empty() && blocks_.size() < kMaxBlocks) {
+  if (free_blocks_.empty() && blocks_.size() < max_blocks_) {
     Block block;
     if (CreateBlock(block)) {
       blocks_.push_back(block);

@@ -1587,13 +1587,7 @@ VkSampler TextureCache::GetSampler(const xenos::xe_gpu_texture_fetch_t& fetch) {
     info.maxAnisotropy = std::min(anisotropy, props.maxSamplerAnisotropy);
   }
   info.minLod = 0.0f;
-  // Debug: MANTRA_TEXTURE_BASE_ONLY=1 samples only the base level (mip A/B).
-  static const bool base_only = [] {
-    const char* v = std::getenv("MANTRA_TEXTURE_BASE_ONLY");
-    return v && *v && *v != '0';
-  }();
-  info.maxLod =
-      (base_only || fetch.mip_filter == TF::kBaseMap) ? 0.25f : VK_LOD_CLAMP_NONE;
+  info.maxLod = fetch.mip_filter == TF::kBaseMap ? 0.25f : VK_LOD_CLAMP_NONE;
   info.borderColor = fetch.border_color == xenos::BorderColor::k_ABGR_White
                          ? VK_BORDER_COLOR_FLOAT_OPAQUE_WHITE
                          : VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK;

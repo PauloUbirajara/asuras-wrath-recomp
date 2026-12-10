@@ -245,7 +245,6 @@ void Sink::Flush() {
 // 64 bytes per vertex, unchanged: unsigned 16-bit integers survive the float
 // round trip and k_16_16_16_16 packing. The interpreter took up to 210 ms of
 // a frame on phones; CopyDraw writes the same bytes directly.
-// MANTRA_MEMEXPORT_VERIFY=1 runs both and logs any byte that differs.
 constexpr uint64_t kCopyShaderHash = 0x896985CCFAF3C47Aull;
 
 // The eA of each of a vertex's two exports, nothing written.
@@ -349,14 +348,6 @@ bool CopyDraw(const rex::graphics::RegisterFile& regs, rex::memory::Memory& memo
   return true;
 }
 
-bool VerifyCopies() {
-  static const bool verify = [] {
-    const char* env = std::getenv("MANTRA_MEMEXPORT_VERIFY");
-    return env && *env && *env != '0';
-  }();
-  return verify;
-}
-
 }  // namespace
 
 bool RunMemExportDraw(const rex::graphics::RegisterFile& regs, rex::memory::Memory& memory,
@@ -393,15 +384,9 @@ bool RunMemExportDraw(const rex::graphics::RegisterFile& regs, rex::memory::Memo
     return std::min(max_index, std::max(min_index, (vertex_index + index_offset) & 0xFFFFFF));
   };
 
-  const bool verify = VerifyCopies();
-  std::unordered_map<uint32_t, uint64_t> expected;  // verify: address -> what CopyDraw wrote
   uint32_t lo = UINT32_MAX, hi = 0;
   const bool copied = CopyDraw(
       regs, memory, vs, index_count, vertex_at, [&](uint32_t address, uint32_t d0, uint32_t d1) {
-        if (verify) {
-          expected[address] = d0 | (uint64_t(d1) << 32);
-          return;
-        }
         auto* dest = memory.TranslatePhysical<uint32_t*>(address);
         if (!dest) return;
         dest[0] = d0;
@@ -411,7 +396,7 @@ bool RunMemExportDraw(const rex::graphics::RegisterFile& regs, rex::memory::Memo
         ++stats.elements;
         stats.bytes += 8;
       });
-  if (copied && !verify) {
+  if (copied) {
     if (hi > lo) written(context, lo, hi - lo);
     stats.vertices += index_count;
     ++stats.draws;
@@ -471,24 +456,6 @@ bool RunMemExportDraw(const rex::graphics::RegisterFile& regs, rex::memory::Memo
     run(0, index_count, stats, written, context);
   }
   ++stats.draws;
-  if (copied) {  // verify: what the interpreter wrote vs CopyDraw
-    static uint64_t checked = 0, mismatched = 0;
-    for (const auto& [address, value] : expected) {
-      const auto* dest = memory.TranslatePhysical<const uint32_t*>(address);
-      if (!dest) continue;
-      const uint64_t actual = dest[0] | (uint64_t(dest[1]) << 32);
-      ++checked;
-      if (actual != value && ++mismatched <= 20) {
-        MANTRA_WARN("memexport verify: {:08X} copy {:016X} interpreter {:016X}", address, value,
-                    actual);
-      }
-    }
-    if ((stats.draws & 1023) == 0) {
-      MANTRA_INFO("memexport verify: {} elements checked, {} differ", checked, mismatched);
-    }
-  } else if (verify && vs.ucode_data_hash() == kCopyShaderHash) {
-    MANTRA_WARN_ONCE("memexport verify: the copy shader ran without the copy path (constants)");
-  }
   return true;
 }
 

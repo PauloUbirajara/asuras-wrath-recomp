@@ -172,14 +172,13 @@ NativeCommandProcessor::SolidFillResult NativeCommandProcessor::TrySolidFillRect
   const bool write_stencil = depth_control.stencil_enable &&
                              depth_control.stencilzpass == xenos::StencilOp::kReplace &&
                              regs.Get<reg::RB_STENCILREFMASK>().stencilwritemask == 0xFF;
-  static const bool tint = std::getenv("MANTRA_DEBUG_FILL_TINT") != nullptr;
   // A fill of the open pass's own targets is cleared inside it
   // (vkCmdClearAttachments) instead of ending the pass.
   mantra::RenderTarget* deferred_depth = nullptr;
-  const bool in_pass = !tint && FillFitsOpenPass(edram_mode, color_mask, write_depth || write_stencil,
-                                                 rect, &deferred_depth);
+  const bool in_pass = FillFitsOpenPass(edram_mode, color_mask, write_depth || write_stencil,
+                                        rect, &deferred_depth);
   if (!in_pass && gpu_profiler_.mode && rendering_.active) {
-    gpu_profiler_.end_reason = tint ? "fill: tint" : fill_reject_;
+    gpu_profiler_.end_reason = fill_reject_;
   }
   VkCommandBuffer cmd = in_pass ? BeginCommands() : BeginNonDrawCommands();
   if (!cmd) {
@@ -216,16 +215,6 @@ NativeCommandProcessor::SolidFillResult NativeCommandProcessor::TrySolidFillRect
       float value[4];
       for (uint32_t c = 0; c < 4; ++c) {
         value[c] = color[c] * bias;
-      }
-      // MANTRA_DEBUG_FILL_TINT=1: paint each fill with a color derived from
-      // its target and rectangle, to make the fill -> resolve -> present
-      // chain visible (the game's own clears are mostly black).
-      if (tint) {
-        const uint64_t h = XXH3_64bits(&rect, sizeof(rect)) ^ color_info.color_base;
-        for (uint32_t c = 0; c < 3; ++c) {
-          value[c] = 0.25f + 0.75f * float((h >> (c * 8)) & 0xFF) / 255.0f;
-        }
-        value[3] = 1.0f;
       }
       if (color_info.color_format == xenos::ColorRenderTargetFormat::k_16_16 ||
           color_info.color_format == xenos::ColorRenderTargetFormat::k_16_16_16_16) {

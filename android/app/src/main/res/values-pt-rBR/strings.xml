@@ -644,4 +644,26 @@
     <string name="menu_back_hint">Apertar duas vezes: o primeiro Voltar só pede um segundo, para um deslize acidental não pausar o jogo.</string>
     <string name="menu_back_again">Aperte Voltar de novo para o menu</string>
     <string name="setup_prompt_ps_button">Aperte o botão PS</string>
+    <!-- Controls: the dialog while listening for a control (ListenOverlay). -->
+    <string name="listen_step">Passo %1$d de %2$d</string>
+    <string name="listen_waiting">Aguardando o controle… (faltam %1$d s)</string>
+    <string name="listen_waiting_short">Aguardando o controle…</string>
+    <string name="listen_set">Definido: %1$s</string>
+    <string name="listen_names">Xbox: %1$s    PlayStation: %2$s</string>
+    <string name="listen_xbox_button">Botão Xbox</string>
+    <string name="listen_ps_button">Botão PS</string>
+    <string name="remap_dialog_prompt">Pressione o botão do controle a usar como %1$s</string>
+    <string name="remap_dialog_menu">Pressione juntos os botões que vão abrir o menu e depois solte</string>
+    <!-- Debug run (the checkbox under Play) and its summary. -->
+    <string name="debug_run">Modo depuração</string>
+    <string name="debug_run_time">%1$d min %2$02d s</string>
+    <string name="debug_run_failed">O jogo fechou com um erro após %1$s (veja o log).</string>
+    <string name="debug_run_ok">O jogo rodou por %1$s e fechou.</string>
+    <string name="debug_run_logs">Logs: %1$d (%2$s)</string>
+    <string name="debug_run_traces">Traces de quadro capturados: %1$d (%2$s)</string>
+    <string name="debug_run_summary">Resumo</string>
+    <string name="debug_run_finished">Depuração concluída</string>
+    <string name="debug_run_make">Criar relatório .zip</string>
+    <string name="debug_run_pick">Toque numa imagem para tirá-la do relatório ou incluí-la de novo.</string>
+    <string name="debug_run_picked">%1$d de %2$d traces vão no relatório (aba Traces)</string>
 </resources>

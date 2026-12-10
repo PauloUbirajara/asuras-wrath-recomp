@@ -647,4 +647,26 @@
     <string name="menu_back_hint">Press twice: the first Back only asks for a second one, so a stray swipe doesn\'t pause the game.</string>
     <string name="menu_back_again">Press Back again for the menu</string>
     <string name="setup_prompt_ps_button">Press the PS button</string>
+    <!-- Controls: the dialog while listening for a control (ListenOverlay). -->
+    <string name="listen_step">Step %1$d of %2$d</string>
+    <string name="listen_waiting">Waiting for the controller… (%1$d s left)</string>
+    <string name="listen_waiting_short">Waiting for the controller…</string>
+    <string name="listen_set">Set %1$s</string>
+    <string name="listen_names">Xbox: %1$s    PlayStation: %2$s</string>
+    <string name="listen_xbox_button">Xbox button</string>
+    <string name="listen_ps_button">PS button</string>
+    <string name="remap_dialog_prompt">Press the controller button to use as %1$s</string>
+    <string name="remap_dialog_menu">Press the buttons that will open the menu, together, then let go</string>
+    <!-- Debug run (the checkbox under Play) and its summary. -->
+    <string name="debug_run">Debug run</string>
+    <string name="debug_run_time">%1$d min %2$02d s</string>
+    <string name="debug_run_failed">The game closed with an error after %1$s (see the log).</string>
+    <string name="debug_run_ok">The game ran for %1$s and closed.</string>
+    <string name="debug_run_logs">Logs: %1$d (%2$s)</string>
+    <string name="debug_run_traces">Frame traces taken: %1$d (%2$s)</string>
+    <string name="debug_run_summary">Summary</string>
+    <string name="debug_run_finished">Debug run finished</string>
+    <string name="debug_run_make">Make a report .zip</string>
+    <string name="debug_run_pick">Tap a picture to leave it out of the report, or put it back.</string>
+    <string name="debug_run_picked">%1$d of %2$d traces go in the report (Traces tab)</string>
 </resources>

@@ -605,4 +605,26 @@
     <string name="menu_back_hint">Pulsar dos veces: el primer Atrás solo pide un segundo, para que un gesto accidental no pause el juego.</string>
     <string name="menu_back_again">Pulsa Atrás otra vez para el menú</string>
     <string name="setup_prompt_ps_button">Pulsa el botón PS</string>
+    <!-- Controls: the dialog while listening for a control (ListenOverlay). -->
+    <string name="listen_step">Paso %1$d de %2$d</string>
+    <string name="listen_waiting">Esperando al mando… (quedan %1$d s)</string>
+    <string name="listen_waiting_short">Esperando al mando…</string>
+    <string name="listen_set">Asignado: %1$s</string>
+    <string name="listen_names">Xbox: %1$s    PlayStation: %2$s</string>
+    <string name="listen_xbox_button">Botón Xbox</string>
+    <string name="listen_ps_button">Botón PS</string>
+    <string name="remap_dialog_prompt">Pulsa el botón del mando que usarás como %1$s</string>
+    <string name="remap_dialog_menu">Pulsa a la vez los botones que abrirán el menú y suéltalos</string>
+    <!-- Debug run (the checkbox under Play) and its summary. -->
+    <string name="debug_run">Ejecución de depuración</string>
+    <string name="debug_run_time">%1$d min %2$02d s</string>
+    <string name="debug_run_failed">El juego se cerró con un error tras %1$s (ver el registro).</string>
+    <string name="debug_run_ok">El juego funcionó %1$s y se cerró.</string>
+    <string name="debug_run_logs">Registros: %1$d (%2$s)</string>
+    <string name="debug_run_traces">Trazas de fotograma tomadas: %1$d (%2$s)</string>
+    <string name="debug_run_summary">Resumen</string>
+    <string name="debug_run_finished">Ejecución de depuración terminada</string>
+    <string name="debug_run_make">Crear un informe .zip</string>
+    <string name="debug_run_pick">Toca una imagen para quitarla del informe o volver a incluirla.</string>
+    <string name="debug_run_picked">%1$d de %2$d trazas irán en el informe (pestaña Trazas)</string>
 </resources>

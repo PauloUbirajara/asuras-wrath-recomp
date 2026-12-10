@@ -85,9 +85,21 @@
         style="?android:attr/borderlessButtonStyle"
         android:layout_width="match_parent"
         android:layout_height="80dp"
-        android:layout_marginBottom="12dp"
+        android:layout_marginBottom="0dp"
         android:text="@string/play"
         android:textAllCaps="false"
         android:textColor="@color/sidebar_text"
         android:textSize="30sp" />
+    <!-- Debug run (LauncherActivity.startGame): detailed logs for this game,
+         and a summary with a report .zip when it ends. -->
+    <CheckBox
+        android:id="@+id/debug_run"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginBottom="8dp"
+        android:buttonTint="@color/accent"
+        android:text="@string/debug_run"
+        android:textColor="@color/sidebar_text"
+        android:textSize="15sp" />
 </LinearLayout>

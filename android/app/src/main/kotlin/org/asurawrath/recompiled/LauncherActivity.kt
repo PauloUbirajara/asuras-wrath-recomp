@@ -27,6 +27,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.CompoundButton
 import android.widget.ImageButton
 import android.widget.ImageView
@@ -271,6 +272,7 @@ open class LauncherActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        checkDebugRun()
         ShaderBuildService.listener = { status ->
             showShaderBuild(status)
             if (status.state != ShaderBuildService.State.RUNNING) {
@@ -392,6 +394,9 @@ open class LauncherActivity : AppCompatActivity() {
                 val d = drawer
                 when {
                     d != null && d.isDrawerOpen(GravityCompat.START) -> d.closeDrawer(GravityCompat.START)
+                    // Listening for a control (its dialog): Back stops it, staying on the page.
+                    ::setup.isInitialized && setup.isListening -> setup.pause()
+                    ::remap.isInitialized && remap.isListening -> remap.stop()
                     section != null -> showPage(page)
                     inGame && !overlay -> setOverlay(true)
                     inGame -> resume()
@@ -808,8 +813,17 @@ open class LauncherActivity : AppCompatActivity() {
             if (old.absoluteFile == path.absoluteFile) return
             config["data_folder"] = path.absolutePath
             save()
-            // Looking in and beside it is the player's choice (files_scan).
-            offerMove(old, path) { refreshFiles() }
+            // Looking in and beside it is the player's choice (files_scan): the
+            // Folders section shows that button, so that's where the player goes.
+            offerMove(old, path) {
+                refreshFiles()
+                if (!inGame) {
+                    if (page != Page.GAME || section != Section.FOLDERS) showPage(Page.GAME, Section.FOLDERS)
+                    findViewById<Button>(R.id.files_scan)?.let { scan ->
+                        scan.post { scan.requestFocus(); scan.parent.requestChildFocus(scan, scan) }
+                    }
+                }
+            }
             return
         } else {
             config["game_data"] = path.absolutePath
@@ -2129,13 +2143,35 @@ open class LauncherActivity : AppCompatActivity() {
                 if (save.header.isFile) entries += "save/${save.profile}/${save.header.name}" to save.header
             }
         }
-        val stamp = java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.ROOT).format(java.util.Date())
-        val zip = File(folders.files(config), "reports/asura_wrath_report_$stamp.zip")
         reportRunning = true
         reportZip = null
         findViewById<Button>(R.id.report_share).isVisible = false
         findViewById<Button>(R.id.report_make).isEnabled = false
         findViewById<TextView>(R.id.report_status).setText(R.string.report_writing)
+        writeReportZip(entries, notes) { zip, error, packed, allNotes ->
+            reportRunning = false
+            findViewById<Button>(R.id.report_make).isEnabled = true
+            val status = findViewById<TextView>(R.id.report_status)
+            if (zip != null) {
+                reportZip = zip
+                status.text = (listOf(getString(R.string.report_done, zip.absolutePath,
+                    Formatter.formatShortFileSize(this, zip.length()))) + packed + allNotes).joinToString("\n")
+                findViewById<Button>(R.id.report_share).isVisible = true
+            } else {
+                status.text = getString(R.string.report_failed, error)
+            }
+        }
+    }
+
+    /**
+     * Writes <Files>/reports/asura_wrath_report_<date>.zip on a thread
+     * (name in the zip -> File or text); `done` on the UI thread with the zip
+     * (null and the error if it failed), what went in and the notes.
+     */
+    private fun writeReportZip(entries: List<Pair<String, Any>>, notes: MutableList<String> = ArrayList(),
+                               done: (File?, String?, List<String>, List<String>) -> Unit) {
+        val stamp = java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.ROOT).format(java.util.Date())
+        val zip = File(folders.files(config), "reports/asura_wrath_report_$stamp.zip")
         val packed = ArrayList<String>()
         Thread {
             val error = try {
@@ -2164,19 +2200,8 @@ open class LauncherActivity : AppCompatActivity() {
                 zip.delete()
                 e.message ?: e.toString()
             }
-            runOnUiThread {
-                reportRunning = false
-                findViewById<Button>(R.id.report_make).isEnabled = true
-                val status = findViewById<TextView>(R.id.report_status)
-                if (error == null) {
-                    reportZip = zip
-                    status.text = (listOf(getString(R.string.report_done, zip.absolutePath,
-                        Formatter.formatShortFileSize(this, zip.length()))) + packed + notes).joinToString("\n")
-                    findViewById<Button>(R.id.report_share).isVisible = true
-                } else {
-                    status.text = getString(R.string.report_failed, error)
-                }
-            }
+            Log.i(AppFolders.TAG, "report: ${if (error == null) zip.absolutePath else "failed: $error"}")
+            runOnUiThread { done(if (error == null) zip else null, error, packed, notes) }
         }.start()
     }
 
@@ -2416,6 +2441,8 @@ open class LauncherActivity : AppCompatActivity() {
         ), if (config["button_prompts"] == "ps3") "PlayStation 3" else "Xbox 360")
     }
 
+    private val listenOverlay by lazy { ListenOverlay(this) }
+
     private fun setUpControls() {
         setups = SdlPad.Setups(File(folders.root, "controller_setup_android.txt"))
         pad.setups = setups
@@ -2423,8 +2450,9 @@ open class LauncherActivity : AppCompatActivity() {
             findViewById(R.id.setup_pad), findViewById(R.id.setup_start), findViewById(R.id.setup_forget),
             findViewById(R.id.setup_prompt), findViewById(R.id.setup_skip), findViewById(R.id.setup_stop),
             findViewById(R.id.setup_message), findViewById(R.id.setup_rows),
-        )) { pad.reloadSetup() }
-        remap = ButtonRemap(this, { config }, pad, findViewById(R.id.remap_prompt), findViewById(R.id.remap_rows)) {
+        ), listenOverlay) { pad.reloadSetup() }
+        remap = ButtonRemap(this, { config }, pad, findViewById(R.id.remap_prompt), findViewById(R.id.remap_rows),
+            listenOverlay) {
             config.save()
             refreshPad()
             remap.show()
@@ -3256,6 +3284,7 @@ open class LauncherActivity : AppCompatActivity() {
 
     private fun setUpInGame() {
         findViewById<View>(R.id.play).isVisible = false
+        findViewById<View>(R.id.debug_run).isVisible = false
         findViewById<View>(R.id.in_game_bar).isVisible = true
         findViewById<View>(R.id.quit).isVisible = true
         findViewById<Button>(R.id.resume).setOnClickListener { resume() }
@@ -3391,7 +3420,243 @@ open class LauncherActivity : AppCompatActivity() {
     }
 
     private fun startGame() {
+        if (findViewById<CheckBox>(R.id.debug_run)?.isChecked == true) startDebugRun()
         startActivity(Intent(this, GameActivity::class.java))
+    }
+
+    // --- Debug run ---------------------------------------------------------------
+    // The checkbox under Play: the game writes detailed logs, and when it ends
+    // (closed or crashed: its process is gone when the launcher comes back) a
+    // summary shows its log and the traces taken, with a report .zip. Kept in
+    // preferences: the launcher's process may be ended while the game runs.
+
+    private val debugPrefs get() = getSharedPreferences("debug_run", MODE_PRIVATE)
+
+    private fun startDebugRun() {
+        val detailed = config.bool("detailed_logs", false)
+        debugPrefs.edit()
+            .putBoolean("active", true)
+            .putLong("started", System.currentTimeMillis())
+            .putBoolean("detailed_before", detailed)
+            .putStringSet("traces_before", traceFiles().map { it.name }.toSet())
+            .apply()
+        if (!detailed) {
+            config["detailed_logs"] = "1"  // the game reads it from launcher.cfg
+            config.save()
+        }
+        Log.i(AppFolders.TAG, "debug run: started")
+    }
+
+    private fun gameProcessRunning(): Boolean {
+        val am = getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager
+        return am.runningAppProcesses.orEmpty().any { it.processName == "$packageName:game" }
+    }
+
+    /** Back in the launcher after a debug run's game ended: put Detailed logs back, show the summary. */
+    private fun checkDebugRun() {
+        if (inGame || !debugPrefs.getBoolean("active", false) || gameProcessRunning()) return
+        val prefs = debugPrefs
+        val started = prefs.getLong("started", 0L)
+        val before = prefs.getStringSet("traces_before", emptySet()).orEmpty()
+        prefs.edit().putBoolean("active", false).apply()
+        if (!prefs.getBoolean("detailed_before", false) && config.bool("detailed_logs", false)) {
+            config.remove("detailed_logs")
+            config.save()
+            refresh()
+        }
+        val logs = logFiles().filter { it.lastModified() >= started - 2000 }
+        val traces = traceFiles().filter { it.name !in before }.sortedBy { it.name }
+        val ended = (logs.map(File::lastModified) + traces.map(File::lastModified)).maxOrNull() ?: started
+        // The fault reporter's and the renderer's last words (a crash, a lost GPU).
+        val failed = logs.any { log ->
+            runCatching {
+                log.useLines { lines -> lines.any { "Unhandled fault" in it || "GPU device lost" in it } }
+            }.getOrDefault(false)
+        }
+        Log.i(AppFolders.TAG, "debug run: ended, ${logs.size} logs, ${traces.size} traces, failed $failed")
+        showDebugRunSummary(((ended - started) / 1000).coerceAtLeast(0), failed, logs, traces)
+    }
+
+    private fun showDebugRunSummary(seconds: Long, failed: Boolean, logs: List<File>, traces: List<File>) {
+        val dp = resources.displayMetrics.density
+        fun px(v: Int) = (v * dp).toInt()
+        // Most of the screen (the trace pictures want room); all of a small one.
+        val metrics = resources.displayMetrics
+        val small = metrics.widthPixels / dp < 800 || metrics.heightPixels / dp < 600
+        val dialogW = if (small) metrics.widthPixels else (metrics.widthPixels * 0.75f).toInt()
+        val dialogH = if (small) metrics.heightPixels else (metrics.heightPixels * 0.8f).toInt()
+        val pageHeight = (dialogH - px(220)).coerceAtLeast(px(140))
+        fun size(f: File) = Formatter.formatShortFileSize(this, f.length())
+        fun picture(t: File) = File(t.parentFile, t.nameWithoutExtension + ".png")
+        val played = getString(R.string.debug_run_time, seconds / 60, seconds % 60)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(px(24), px(8), px(24), 0)
+        }
+        val tabs = com.google.android.material.tabs.TabLayout(this)
+        box.addView(tabs)
+        val content = TextView(this).apply {
+            setTextAppearance(R.style.Text_Paper_Body)
+            setTextIsSelectable(true)
+            setPadding(0, px(12), 0, px(4))
+        }
+        val status = TextView(this).apply { setTextAppearance(R.style.Text_Paper_Hint) }
+        val textPage = android.widget.ScrollView(this).apply { addView(content) }
+        // Traces: their pictures in a grid; a tap leaves one out of the report
+        // (all go in at first) or puts it back.
+        val include = BooleanArray(traces.size) { true }
+        val galleryPage = android.widget.ScrollView(this).apply { isVisible = false }
+        val grid = android.widget.GridLayout(this).apply { columnCount = 3; setPadding(0, px(8), 0, 0) }
+        val galleryBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        galleryBox.addView(TextView(this).apply {
+            setTextAppearance(R.style.Text_Paper_Hint)
+            setText(R.string.debug_run_pick)
+        })
+        galleryBox.addView(grid)
+        galleryPage.addView(galleryBox)
+        var galleryBuilt = false
+        val pickedText = { getString(R.string.debug_run_picked, include.count { it }, traces.size) }
+        fun buildGallery() {
+            if (galleryBuilt) return
+            galleryBuilt = true
+            val columns = ((dialogW - px(48)) / px(200)).coerceIn(2, 5)
+            grid.columnCount = columns
+            val cellW = ((dialogW - px(64)) / columns - px(8)).coerceAtLeast(px(80))
+            for ((i, trace) in traces.withIndex()) {
+                val cell = android.widget.FrameLayout(this).apply { setPadding(px(3), px(3), px(3), px(3)) }
+                val image = ImageView(this).apply {
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    setBackgroundColor(ContextCompat.getColor(this@LauncherActivity, R.color.panel_text_dim))
+                }
+                // Decoded small (the pictures are the game's 1280x720 or more).
+                Thread {
+                    val bitmap = runCatching {
+                        android.graphics.BitmapFactory.decodeFile(picture(trace).absolutePath,
+                            android.graphics.BitmapFactory.Options().apply { inSampleSize = 4 })
+                    }.getOrNull()
+                    runOnUiThread { if (bitmap != null) image.setImageBitmap(bitmap) }
+                }.start()
+                cell.addView(image, android.widget.FrameLayout.LayoutParams(cellW, cellW * 9 / 16))
+                val check = CheckBox(this).apply {
+                    isChecked = true
+                    buttonTintList = android.content.res.ColorStateList.valueOf(
+                        ContextCompat.getColor(this@LauncherActivity, R.color.accent))
+                    setBackgroundColor(0x99000000.toInt())
+                    isClickable = false
+                }
+                cell.addView(check, android.widget.FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                fun mark() {
+                    check.isChecked = include[i]
+                    image.alpha = if (include[i]) 1f else 0.35f
+                    cell.setBackgroundColor(if (include[i]) ContextCompat.getColor(this, R.color.accent) else 0)
+                }
+                mark()
+                cell.setOnClickListener {
+                    include[i] = !include[i]
+                    mark()
+                }
+                grid.addView(cell, android.widget.GridLayout.LayoutParams().apply {
+                    setMargins(0, 0, px(8), px(8))
+                })
+            }
+        }
+        box.addView(textPage, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, pageHeight))
+        box.addView(galleryPage, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, pageHeight))
+        box.addView(status)
+        val pages = listOf(
+            getString(R.string.debug_run_summary) to {
+                listOf(
+                    getString(if (failed) R.string.debug_run_failed else R.string.debug_run_ok, played),
+                    "",
+                    getString(R.string.debug_run_logs, logs.size, Formatter.formatShortFileSize(this, logs.sumOf { it.length() })),
+                    getString(R.string.debug_run_traces, traces.size,
+                        Formatter.formatShortFileSize(this, traces.sumOf { it.length() + picture(it).length() })),
+                ).joinToString("\n") + if (traces.isEmpty()) "" else "\n" + pickedText()
+            },
+            getString(R.string.section_logs) to {
+                if (logs.isEmpty()) getString(R.string.logs_none)
+                else logs.joinToString("\n") { "${it.name} (${size(it)})" }
+            },
+            getString(R.string.section_traces) to {
+                if (traces.isEmpty()) getString(R.string.traces_none)
+                else traces.joinToString("\n") { "${it.nameWithoutExtension} (${Formatter.formatShortFileSize(this, it.length() + picture(it).length())})" }
+            },
+        )
+        for ((title, _) in pages) tabs.addTab(tabs.newTab().setText(title))
+        tabs.addOnTabSelectedListener(object : com.google.android.material.tabs.TabLayout.OnTabSelectedListener {
+            override fun onTabSelected(tab: com.google.android.material.tabs.TabLayout.Tab) {
+                content.text = pages[tab.position].second()
+                val gallery = tab.position == 2 && traces.isNotEmpty()
+                if (gallery) buildGallery()
+                galleryPage.isVisible = gallery
+                textPage.isVisible = !gallery
+            }
+            override fun onTabUnselected(tab: com.google.android.material.tabs.TabLayout.Tab) {}
+            override fun onTabReselected(tab: com.google.android.material.tabs.TabLayout.Tab) {}
+        })
+        content.text = pages[0].second()
+        if (failed) content.setTextColor(ContextCompat.getColor(this, R.color.bad))
+        tabs.addOnTabSelectedListener(object : com.google.android.material.tabs.TabLayout.OnTabSelectedListener {
+            override fun onTabSelected(tab: com.google.android.material.tabs.TabLayout.Tab) {
+                content.setTextColor(ContextCompat.getColor(this@LauncherActivity,
+                    if (failed && tab.position == 0) R.color.bad else R.color.panel_text))
+            }
+            override fun onTabUnselected(tab: com.google.android.material.tabs.TabLayout.Tab) {}
+            override fun onTabReselected(tab: com.google.android.material.tabs.TabLayout.Tab) {}
+        })
+        LauncherArt.applyFonts(box)
+        var zip: File? = null
+        val shown = dialog()
+            .setTitle(R.string.debug_run_finished)
+            .setView(box)
+            .setPositiveButton(R.string.debug_run_make, null)  // set below: keeps the dialog open
+            .setNegativeButton(R.string.close, null)
+            .setNeutralButton(R.string.open_folder, null)  // set below: Logs and Traces tabs
+            .show()
+        shown.window?.setLayout(dialogW, dialogH)
+        val folder = shown.getButton(android.content.DialogInterface.BUTTON_NEUTRAL)
+        folder.isVisible = false
+        folder.setOnClickListener { openFolder(if (tabs.selectedTabPosition == 2) traceDir() else logDir()) }
+        tabs.addOnTabSelectedListener(object : com.google.android.material.tabs.TabLayout.OnTabSelectedListener {
+            override fun onTabSelected(tab: com.google.android.material.tabs.TabLayout.Tab) {
+                folder.isVisible = tab.position == 1 || (tab.position == 2 && traces.isNotEmpty())
+            }
+            override fun onTabUnselected(tab: com.google.android.material.tabs.TabLayout.Tab) {}
+            override fun onTabReselected(tab: com.google.android.material.tabs.TabLayout.Tab) {}
+        })
+        val make = shown.getButton(android.content.DialogInterface.BUTTON_POSITIVE)
+        make.setOnClickListener {
+            val done = zip
+            if (done != null) {
+                shareFiles(listOf(done), done.name)
+                return@setOnClickListener
+            }
+            val entries = ArrayList<Pair<String, Any>>()
+            entries += "system.txt" to DeviceInfo.copyText(this)
+            if (folders.config.isFile) entries += "launcher.cfg" to folders.config
+            entries += "debug_run.txt" to "Debug run: $seconds s, ${if (failed) "closed with an error" else "closed"}, " +
+                "${logs.size} logs, ${traces.size} traces\n"
+            for (log in logs) entries += "logs/${log.name}" to log
+            for ((i, trace) in traces.withIndex()) {
+                if (!include[i]) continue
+                entries += "traces/${trace.name}" to trace
+                if (picture(trace).isFile) entries += "traces/${picture(trace).name}" to picture(trace)
+            }
+            make.isEnabled = false
+            status.setText(R.string.report_writing)
+            writeReportZip(entries) { written, error, _, _ ->
+                make.isEnabled = true
+                if (written != null) {
+                    zip = written
+                    status.text = getString(R.string.report_done, written.absolutePath,
+                        Formatter.formatShortFileSize(this, written.length()))
+                    make.setText(R.string.log_share)
+                } else {
+                    status.text = getString(R.string.report_failed, error)
+                }
+            }
+        }
     }
 
     private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()

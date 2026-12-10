@@ -605,4 +605,26 @@
     <string name="menu_back_hint">Appuyer deux fois : le premier Retour en demande juste un second, pour qu\'un geste involontaire ne mette pas le jeu en pause.</string>
     <string name="menu_back_again">Appuyez à nouveau sur Retour pour le menu</string>
     <string name="setup_prompt_ps_button">Appuyez sur le bouton PS</string>
+    <!-- Controls: the dialog while listening for a control (ListenOverlay). -->
+    <string name="listen_step">Étape %1$d sur %2$d</string>
+    <string name="listen_waiting">En attente de la manette… (%1$d s restantes)</string>
+    <string name="listen_waiting_short">En attente de la manette…</string>
+    <string name="listen_set">Défini : %1$s</string>
+    <string name="listen_names">Xbox : %1$s    PlayStation : %2$s</string>
+    <string name="listen_xbox_button">Bouton Xbox</string>
+    <string name="listen_ps_button">Bouton PS</string>
+    <string name="remap_dialog_prompt">Appuyez sur le bouton de la manette à utiliser pour %1$s</string>
+    <string name="remap_dialog_menu">Appuyez ensemble sur les boutons qui ouvriront le menu, puis relâchez</string>
+    <!-- Debug run (the checkbox under Play) and its summary. -->
+    <string name="debug_run">Session de débogage</string>
+    <string name="debug_run_time">%1$d min %2$02d s</string>
+    <string name="debug_run_failed">Le jeu s\'est fermé sur une erreur après %1$s (voir le journal).</string>
+    <string name="debug_run_ok">Le jeu a tourné %1$s puis s\'est fermé.</string>
+    <string name="debug_run_logs">Journaux : %1$d (%2$s)</string>
+    <string name="debug_run_traces">Traces d\'image prises : %1$d (%2$s)</string>
+    <string name="debug_run_summary">Résumé</string>
+    <string name="debug_run_finished">Session de débogage terminée</string>
+    <string name="debug_run_make">Créer un rapport .zip</string>
+    <string name="debug_run_pick">Touchez une image pour la retirer du rapport ou l\'y remettre.</string>
+    <string name="debug_run_picked">%1$d traces sur %2$d iront dans le rapport (onglet Traces)</string>
 </resources>

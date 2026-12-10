@@ -604,4 +604,26 @@
     <string name="menu_back_hint">Zweimal drücken: das erste Zurück fragt nur nach einem zweiten, damit eine versehentliche Wischgeste das Spiel nicht pausiert.</string>
     <string name="menu_back_again">Noch einmal Zurück für das Menü</string>
     <string name="setup_prompt_ps_button">Drücke die PS-Taste</string>
+    <!-- Controls: the dialog while listening for a control (ListenOverlay). -->
+    <string name="listen_step">Schritt %1$d von %2$d</string>
+    <string name="listen_waiting">Warte auf den Controller … (noch %1$d s)</string>
+    <string name="listen_waiting_short">Warte auf den Controller …</string>
+    <string name="listen_set">Gesetzt: %1$s</string>
+    <string name="listen_names">Xbox: %1$s    PlayStation: %2$s</string>
+    <string name="listen_xbox_button">Xbox-Taste</string>
+    <string name="listen_ps_button">PS-Taste</string>
+    <string name="remap_dialog_prompt">Drücke die Controller-Taste für %1$s</string>
+    <string name="remap_dialog_menu">Drücke die Tasten, die das Menü öffnen sollen, gleichzeitig und lass dann los</string>
+    <!-- Debug run (the checkbox under Play) and its summary. -->
+    <string name="debug_run">Debug-Lauf</string>
+    <string name="debug_run_time">%1$d min %2$02d s</string>
+    <string name="debug_run_failed">Das Spiel wurde nach %1$s mit einem Fehler beendet (siehe Log).</string>
+    <string name="debug_run_ok">Das Spiel lief %1$s und wurde beendet.</string>
+    <string name="debug_run_logs">Logs: %1$d (%2$s)</string>
+    <string name="debug_run_traces">Aufgenommene Frame-Traces: %1$d (%2$s)</string>
+    <string name="debug_run_summary">Übersicht</string>
+    <string name="debug_run_finished">Debug-Lauf beendet</string>
+    <string name="debug_run_make">Bericht als .zip erstellen</string>
+    <string name="debug_run_pick">Tippe auf ein Bild, um es aus dem Bericht zu nehmen oder wieder aufzunehmen.</string>
+    <string name="debug_run_picked">%1$d von %2$d Traces kommen in den Bericht (Tab Traces)</string>
 </resources>

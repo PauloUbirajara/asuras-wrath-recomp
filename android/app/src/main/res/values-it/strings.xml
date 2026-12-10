@@ -605,4 +605,26 @@
     <string name="menu_back_hint">Premi due volte: il primo Indietro ne chiede solo un secondo, così un gesto involontario non mette in pausa il gioco.</string>
     <string name="menu_back_again">Premi di nuovo Indietro per il menu</string>
     <string name="setup_prompt_ps_button">Premi il tasto PS</string>
+    <!-- Controls: the dialog while listening for a control (ListenOverlay). -->
+    <string name="listen_step">Passo %1$d di %2$d</string>
+    <string name="listen_waiting">In attesa del controller… (%1$d s rimanenti)</string>
+    <string name="listen_waiting_short">In attesa del controller…</string>
+    <string name="listen_set">Impostato: %1$s</string>
+    <string name="listen_names">Xbox: %1$s    PlayStation: %2$s</string>
+    <string name="listen_xbox_button">Tasto Xbox</string>
+    <string name="listen_ps_button">Tasto PS</string>
+    <string name="remap_dialog_prompt">Premi il tasto del controller da usare come %1$s</string>
+    <string name="remap_dialog_menu">Premi insieme i tasti che apriranno il menu, poi rilasciali</string>
+    <!-- Debug run (the checkbox under Play) and its summary. -->
+    <string name="debug_run">Sessione di debug</string>
+    <string name="debug_run_time">%1$d min %2$02d s</string>
+    <string name="debug_run_failed">Il gioco si è chiuso con un errore dopo %1$s (vedi il log).</string>
+    <string name="debug_run_ok">Il gioco è rimasto in esecuzione per %1$s e si è chiuso.</string>
+    <string name="debug_run_logs">Log: %1$d (%2$s)</string>
+    <string name="debug_run_traces">Tracce di fotogramma acquisite: %1$d (%2$s)</string>
+    <string name="debug_run_summary">Riepilogo</string>
+    <string name="debug_run_finished">Sessione di debug terminata</string>
+    <string name="debug_run_make">Crea un report .zip</string>
+    <string name="debug_run_pick">Tocca un\'immagine per escluderla dal report o reinserirla.</string>
+    <string name="debug_run_picked">%1$d di %2$d tracce andranno nel report (scheda Tracce)</string>
 </resources>

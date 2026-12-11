@@ -6820,8 +6820,8 @@ void LauncherDialog::DrawDebugRunSummary(float scale) {
   // Most of the window (the trace pictures want room); all of a small one.
   {
     const ImVec2 v = viewport->Size;
-    const bool small = v.x < 800 || v.y < 600;
-    ImGui::SetNextWindowSize(small ? v : ImVec2(std::floor(v.x * 0.72f), std::floor(v.y * 0.75f)));
+    const bool small_screen = v.x < 800 || v.y < 600;
+    ImGui::SetNextWindowSize(small_screen ? v : ImVec2(std::floor(v.x * 0.72f), std::floor(v.y * 0.75f)));
   }
   ImGui::PushFont(font_, 20.0f * scale);
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(28 * scale, 22 * scale));

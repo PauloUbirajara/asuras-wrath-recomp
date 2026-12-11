@@ -259,6 +259,19 @@
     <string name="files_scanning">Procurando o jogo, saves e DLCs…</string>
     <string name="files_scan">Procurar em pastas próximas</string>
     <string name="files_scan_nothing_inside">Nenhum jogo, save ou DLC encontrado nesta pasta (%1$s).</string>
+    <string name="files_old_title">Trazer os arquivos antigos?</string>
+    <string name="files_old_text">Encontrado em uma pasta de arquivos antiga (%1$s):\n\n%2$s\n\nEles são copiados para esta pasta de arquivos (%3$s). A pasta antiga fica como está. A pasta do jogo é usada onde está, sem cópia.</string>
+    <string name="files_old_saves">• Saves: %1$d (adicionados como slots)</string>
+    <string name="files_old_dlc">• DLCs instaladas: %1$s</string>
+    <string name="files_old_shaders">• Cache de shaders</string>
+    <string name="files_old_caches">• Outros caches (pipelines da GPU, ícones)</string>
+    <string name="files_old_copy">Copiar</string>
+    <string name="files_old_skip">Pular</string>
+    <string name="files_old_copying">Copiando os arquivos antigos…</string>
+    <string name="files_old_title_done">Arquivos antigos</string>
+    <string name="files_old_done">Copiado.</string>
+    <string name="files_old_failed">Não foi possível copiar tudo: %1$s</string>
+    <string name="files_old_later">Espere a tarefa em andamento terminar e procure de novo.</string>
 
     <!-- Achievements; Game data › Info and › Progress -->
     <string name="page_achievements">Conquistas</string>
@@ -577,7 +590,7 @@
     <string name="backup_export">Exportar backup</string>
     <string name="backup_import">Importar backup</string>
     <string name="backup_hint">Copia as configurações do launcher, os saves, o cache, os arquivos do jogo e os conteúdos adicionais para um .zip, para restaurá-los depois ou levá-los para outro celular ou computador. As configurações importadas mantêm as pastas e o driver de GPU deste aparelho.</string>
-    <string name="backup_exported">Configurações exportadas</string>
+    <string name="backup_import_put_back">Com as configurações importadas o launcher não abria, então as anteriores foram restauradas.</string>
     <string name="backup_imported">Configurações importadas</string>
     <string name="backup_part_settings">Configurações do launcher</string>
     <string name="backup_part_saves">Saves</string>

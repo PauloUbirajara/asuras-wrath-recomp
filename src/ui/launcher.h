@@ -138,6 +138,19 @@ struct LauncherSettings {
   std::string Serialize() const;  // the file's text (Save)
 };
 
+// Imported settings that stop the launcher from starting (a file from a newer
+// version, say) must not leave it unusable. An import keeps the settings it
+// replaces (<launcher.cfg>.before-import) and leaves <launcher.cfg>.import-check
+// ("1": running with them, not known to work yet). A few seconds of the
+// launcher running (after the import, or after a start) drop both
+// (StartedWithSettings). A start that still finds the check file puts the
+// previous settings back: the run before ended (crashed) too soon. Android's
+// LauncherActivity does the same with the same files.
+void KeepSettingsBeforeImport(const std::filesystem::path& settings);
+// At start, before the settings are read: true when the previous ones were put back.
+bool RestoreSettingsIfImportFailed(const std::filesystem::path& settings);
+void StartedWithSettings(const std::filesystem::path& settings);
+
 // Applies the settings to flags nothing else set (command line, environment,
 // config TOML). Call before the GPU plugin is set up (OnPreSetup).
 void ApplyLauncherDefaults(const LauncherSettings& settings);
@@ -224,6 +237,8 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   // `on_resume` (restart = the player chose Restart) runs on the UI thread
   // after the frame with the click; the launcher is detached by then and may
   // be destroyed by it.
+  // RestoreSettingsIfImportFailed put the previous settings back: says so.
+  void NoteSettingsPutBack();
   void SetInGame(std::function<bool(const LauncherSettings&)> needs_restart,
                  std::function<void(const LauncherSettings&, bool restart)> on_resume);
   // Where the game can't run as another process (Android): Play calls
@@ -476,6 +491,8 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   // Add-ons kept next to the launcher and not added yet: added on start.
   void AddDlcBesideLauncher();
   bool dlc_beside_checked_ = false;
+  bool started_checked_ = false;  // StartedWithSettings, a few seconds after
+  double started_at_ = 0;          // the start or an import (ImGui::GetTime())
   // What InstallDlc found already added, waiting for Extract again / Cancel.
   std::filesystem::path dlc_pending_;
   std::vector<std::string> dlc_pending_names_;
@@ -487,7 +504,7 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   // pick is applied on the next frame.
   enum class PickFor {
     kGame, kDiscImage, kFiles, kExtractTo, kShaderCache, kDlcPackage, kDlcFolder,
-    kSettingsExport, kSettingsImport, kSaveImport, kBackupExport
+    kSettingsImport, kSaveImport, kBackupExport
   };
   void Pick(PickFor what);
   void ApplyPicked();
@@ -621,7 +638,6 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   bool env_rows_loaded_ = false;
   char env_text_[8192] = {};          // the paste box
   std::string env_message_;           // after Add from text / Copy
-  void ExportSettings(std::filesystem::path path);
   void ImportSettings(const std::filesystem::path& path);
   std::string backup_message_;
   // What goes in a backup (all by default), and how large each part is now

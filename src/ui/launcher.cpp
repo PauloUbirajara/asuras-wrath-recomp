@@ -473,6 +473,59 @@ bool LauncherSettings::Load(const std::filesystem::path& path) {
   return true;
 }
 
+namespace {
+std::filesystem::path BeforeImportFile(const std::filesystem::path& settings) {
+  return std::filesystem::path(settings.string() + ".before-import");
+}
+std::filesystem::path ImportCheckFile(const std::filesystem::path& settings) {
+  return std::filesystem::path(settings.string() + ".import-check");
+}
+}  // namespace
+
+void KeepSettingsBeforeImport(const std::filesystem::path& settings) {
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  // An import over an import that hasn't been started with yet: the
+  // settings from before the first are the ones to go back to.
+  if (!fs::exists(ImportCheckFile(settings), ec)) {
+    if (fs::is_regular_file(settings, ec)) {
+      fs::copy_file(settings, BeforeImportFile(settings), fs::copy_options::overwrite_existing, ec);
+    } else {
+      fs::remove(BeforeImportFile(settings), ec);  // none before: going back removes it
+    }
+    if (ec) {
+      REXLOG_WARN("launcher: cannot keep {}: {}", settings.string(), ec.message());
+      return;
+    }
+  }
+  std::ofstream(ImportCheckFile(settings), std::ios::trunc) << "1\n";
+}
+
+bool RestoreSettingsIfImportFailed(const std::filesystem::path& settings) {
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  const fs::path check = ImportCheckFile(settings), before = BeforeImportFile(settings);
+  if (!fs::exists(check, ec)) return false;
+  if (fs::is_regular_file(before, ec)) {
+    fs::rename(before, settings, ec);
+    if (ec) fs::copy_file(before, settings, fs::copy_options::overwrite_existing, ec);
+  } else {
+    fs::remove(settings, ec);
+  }
+  fs::remove(before, ec);
+  fs::remove(check, ec);
+  REXLOG_WARN("launcher: the imported settings did not start; the previous ones are back ({})",
+              settings.string());
+  return true;
+}
+
+void StartedWithSettings(const std::filesystem::path& settings) {
+  std::error_code ec;
+  if (!std::filesystem::exists(ImportCheckFile(settings), ec)) return;
+  std::filesystem::remove(ImportCheckFile(settings), ec);
+  std::filesystem::remove(BeforeImportFile(settings), ec);
+}
+
 // launcher.cfg's texture_resolution= (and MANTRA_TEXTURE_RESOLUTION's) names.
 const char* TextureResolutionName(int value) {
   static constexpr const char* kNames[] = {"auto", "full", "half", "quarter", "eighth"};
@@ -1405,6 +1458,8 @@ void LauncherDialog::SetInGame(std::function<bool(const LauncherSettings&)> need
 }
 
 LauncherDialog::~LauncherDialog() {
+  // Closed, not crashed: the settings work (an import's guard, launcher.h).
+  StartedWithSettings(settings_path_);
   if (window_) {
     window_->RemoveInputListener(this);
     window_->RemoveListener(this);
@@ -2046,6 +2101,11 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
   LimitFrameRate(io);
   FeedGamepadNav(io);
   ApplyPicked();
+  // Got going with these settings (an import's guard, see launcher.h).
+  if (!started_checked_ && ImGui::GetTime() - started_at_ > 3.0) {
+    started_checked_ = true;
+    StartedWithSettings(settings_path_);
+  }
   if (!dlc_beside_checked_) {
     dlc_beside_checked_ = true;
     if (FreshInstall()) AddDlcBesideLauncher();  // first start only
@@ -4222,11 +4282,6 @@ void LauncherDialog::Pick(PickFor what) {
     case PickFor::kDlcFolder:
     case PickFor::kSettingsImport:
     case PickFor::kSaveImport: break;  // the dialog's own default
-    case PickFor::kSettingsExport:
-      if (const char* docs = SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS)) {
-        request->start = (std::filesystem::path(docs) / "asura_wrath_settings.cfg").string();
-      }
-      break;
     case PickFor::kBackupExport:
       if (const char* docs = SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS)) {
         request->start = (std::filesystem::path(docs) / "asura_wrath_backup.zip").string();
@@ -4234,7 +4289,7 @@ void LauncherDialog::Pick(PickFor what) {
       break;
   }
   std::error_code ec;
-  if (what != PickFor::kSettingsExport && what != PickFor::kBackupExport && !request->start.empty() &&
+  if (what != PickFor::kBackupExport && !request->start.empty() &&
       !std::filesystem::is_directory(request->start, ec)) {
     request->start = std::filesystem::path(request->start).parent_path().string();
   }
@@ -4253,9 +4308,6 @@ void LauncherDialog::Pick(PickFor what) {
     SDL_ShowOpenFileDialog(done, request, nullptr, kFilters, 1, start, false);
   } else if (what == PickFor::kDlcPackage) {
     SDL_ShowOpenFileDialog(done, request, nullptr, nullptr, 0, start, false);
-  } else if (what == PickFor::kSettingsExport) {
-    static const SDL_DialogFileFilter kFilters[] = {{"Launcher settings (.cfg)", "cfg"}};
-    SDL_ShowSaveFileDialog(done, request, nullptr, kFilters, 1, start);
   } else if (what == PickFor::kBackupExport) {
     static const SDL_DialogFileFilter kFilters[] = {{"Backup (.zip)", "zip"}};
     SDL_ShowSaveFileDialog(done, request, nullptr, kFilters, 1, start);
@@ -4302,7 +4354,6 @@ void LauncherDialog::ApplyPicked() {
                     (path / iso_path_.stem()).string().c_str());
       break;
     case PickFor::kShaderCache: ImportShaderCache(path); break;
-    case PickFor::kSettingsExport: ExportSettings(path); break;
     case PickFor::kBackupExport: StartBackupExport(path); break;
     case PickFor::kSettingsImport:
       if (IsZipFile(path)) {
@@ -4328,15 +4379,6 @@ void LauncherDialog::ApplyPicked() {
       }
       break;
   }
-}
-
-void LauncherDialog::ExportSettings(std::filesystem::path path) {
-  if (!path.has_extension()) path += ".cfg";
-  std::ofstream out(path, std::ios::binary | std::ios::trunc);
-  out << settings_.Serialize();
-  out.close();
-  backup_message_ = out ? T("Settings exported to ") + path.string()
-                        : T("Could not write ") + path.string();
 }
 
 void LauncherDialog::ImportSettings(const std::filesystem::path& path) {
@@ -4377,9 +4419,16 @@ void LauncherDialog::ImportSettings(const std::filesystem::path& path) {
   imported.fullscreen = settings_.fullscreen;
   imported.exclusive = settings_.exclusive;
   settings_ = imported;
+  KeepSettingsBeforeImport(settings_path_);
   SaveSettings();
+  started_checked_ = false;  // the launcher running a few seconds with them
+  started_at_ = ImGui::GetTime();
   SetLauncherLanguage(settings_.language);
   backup_message_ = T("Settings imported from ") + path.filename().string();
+}
+
+void LauncherDialog::NoteSettingsPutBack() {
+  message_ = T("The imported settings kept the launcher from starting, so the previous ones are back.");
 }
 
 void LauncherDialog::ImportShaderCache(const std::filesystem::path& path) {
@@ -4852,14 +4901,9 @@ void LauncherDialog::DrawBackup(float scale) {
   }
   ImGui::Spacing();
   ImGui::BeginDisabled(running || !any_export);
-  if (ImGui::Button(T("Export backup..."))) {
-    bool settings_only = backup_parts_.on[kBackupSettings];
-    for (int part = kBackupSettings + 1; part < kBackupParts; ++part) {
-      settings_only &= !backup_parts_.on[part];
-    }
-    // Only the settings: the .cfg file as before (Android reads it too).
-    Pick(settings_only ? PickFor::kSettingsExport : PickFor::kBackupExport);
-  }
+  // Always a .zip, the settings alone too (Import backup still takes a
+  // .cfg from an older version).
+  if (ImGui::Button(T("Export backup..."))) Pick(PickFor::kBackupExport);
   ImGui::EndDisabled();
   ImGui::SameLine();
   ImGui::BeginDisabled(running || game_.Running() || OverGame());

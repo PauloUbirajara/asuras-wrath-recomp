@@ -174,10 +174,6 @@ open class LauncherActivity : AppCompatActivity() {
     private val pickDriver = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(::installDriver)
     }
-    private val exportSettingsTo = registerForActivityResult(
-        ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
-        uri?.let(::exportSettings)
-    }
     private val importSettingsFrom = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(::importPicked)
     }
@@ -220,6 +216,8 @@ open class LauncherActivity : AppCompatActivity() {
         GameProgress.translations = folders::translation
         folders.prepare()
         drivers = GpuDrivers(this)
+        // Imported settings the last run didn't get going with: the previous ones back.
+        val putBack = ImportGuard.restoreIfFailed(folders.config)
         config = LauncherConfig.load(folders.config)
         // The launcher's language is the game's (Settings › System); set
         // again at each start (Android before 13 doesn't keep it).
@@ -235,6 +233,9 @@ open class LauncherActivity : AppCompatActivity() {
         setUpSettings()
         setUpAbout()
         setUpFiles()
+        if (putBack) toast(getString(R.string.backup_import_put_back))
+        // A few seconds up with these settings: an import's guard is done.
+        window.decorView.postDelayed({ if (!isDestroyed) ImportGuard.started(folders.config) }, 3000)
         // List or grid, shared with the desktop launcher (achievements_view).
         findViewById<ChipGroup>(R.id.achievements_view).apply {
             // Icons only; the name on a long press (tooltip).
@@ -868,6 +869,8 @@ open class LauncherActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        // Closed, not crashed (but not a recreate, which is a start of its own).
+        if (isFinishing) ImportGuard.started(folders.config)
         // Closed with the activity (not answered): asked again by the next one.
         filesDialog?.dismiss()
         filesDialog = null
@@ -952,7 +955,8 @@ open class LauncherActivity : AppCompatActivity() {
      * The Files folder (Scan nearby folders button): what the player keeps in it or below
      * (FilesScan, as the desktop's first start beside the launcher). The
      * game folder when none is set, a save when the folder has none of its
-     * own (added as a slot, in use), add-ons not added yet.
+     * own (added as a slot, in use), add-ons not added yet; an older Files
+     * folder's saves, installed add-ons and caches (OldFiles), on the player's yes.
      */
     private fun scanFiles(dir: File) {
         if (inGame) return
@@ -993,11 +997,10 @@ open class LauncherActivity : AppCompatActivity() {
                 runOnUiThread { lookingAt?.text = from.absolutePath }
             }
             if (cancelled.get()) return@Thread  // the dialog is gone and the buttons back on
-            val dlc = found.dlc.map { Uri.fromFile(it) }.filter {
-                Dlc.alreadyAdded(dir, dlcCandidates(it)).isEmpty()
-            }
-            val save = found.save?.let { runCatching { it.readBytes() }.getOrNull() }
-            val achievements = found.saveAchievements?.let { runCatching { it.readBytes() }.getOrNull() }
+            val plan = found.oldFiles?.let { old ->
+                runCatching { OldFiles.plan(old, dir) { shaderState(it).first == ShaderState.READY } }.getOrNull()
+            }?.takeIf { !it.empty }
+            val dlc = newDlc(found.dlc, dir)
             runOnUiThread {
                 if (cancelled.get()) return@runOnUiThread
                 shown.dismiss()
@@ -1010,15 +1013,95 @@ open class LauncherActivity : AppCompatActivity() {
                         toast(getString(R.string.files_found_game, game.absolutePath))
                     }
                 }
-                if (save != null) {
-                    val from = found.save.parentFile!!.parentFile!!.parentFile!!.parentFile!!.absolutePath
-                    Thread { addSave(save, achievements, from) }.start()
+                when {
+                    plan != null -> askOldFiles(plan, dir) { Thread { addDlcFound(newDlc(found.dlc, dir)) }.start() }
+                    dlc.isNotEmpty() -> addDlc(dlc)
+                    found.game == null -> toast(if (beside) getString(R.string.files_scan_nothing, where)
+                                                else getString(R.string.files_scan_nothing_inside, where))
                 }
-                if (dlc.isNotEmpty()) addDlc(dlc)
-                if (found.game == null && save == null && dlc.isEmpty()) {
-                    toast(if (beside) getString(R.string.files_scan_nothing, where)
-                          else getString(R.string.files_scan_nothing_inside, where))
+            }
+        }.start()
+    }
+
+    /** Add-on packages and zips found, not added yet. Not on the UI thread (they're read). */
+    private fun newDlc(found: List<File>, files: File): List<Uri> =
+        found.map { Uri.fromFile(it) }.filter { Dlc.alreadyAdded(files, dlcCandidates(it)).isEmpty() }
+
+    private fun addDlcFound(dlc: List<Uri>) = runOnUiThread {
+        if (!isFinishing && !isDestroyed && dlc.isNotEmpty()) addDlc(dlc)
+    }
+
+    /**
+     * An older Files folder found by the scan (OldFiles): says what it has
+     * that this one doesn't and copies it on Copy. [then] either way.
+     */
+    private fun askOldFiles(plan: OldFiles.Plan, files: File, then: () -> Unit) {
+        val lines = ArrayList<String>()
+        if (plan.saves.isNotEmpty()) lines += getString(R.string.files_old_saves, plan.saves.size)
+        if (plan.dlc.isNotEmpty()) lines += getString(R.string.files_old_dlc, plan.dlc.joinToString(", ") { it.name })
+        if (plan.shaders != null) lines += getString(R.string.files_old_shaders)
+        if (plan.caches.isNotEmpty()) lines += getString(R.string.files_old_caches)
+        var answered = false
+        dialog()
+            .setTitle(R.string.files_old_title)
+            .setMessage(getString(R.string.files_old_text, plan.from.absolutePath, lines.joinToString("\n"),
+                Formatter.formatShortFileSize(this, plan.bytes)))
+            .setPositiveButton(R.string.files_old_copy) { _, _ -> answered = true; copyOldFiles(plan, files, then) }
+            .setNegativeButton(R.string.files_old_skip) { _, _ -> answered = true; then() }
+            .setOnDismissListener { if (!answered) then() }
+            .show()
+    }
+
+    private fun copyOldFiles(plan: OldFiles.Plan, files: File, then: () -> Unit) {
+        if (busyWithFiles()) {
+            toast(getString(R.string.files_old_later))
+            then()
+            return
+        }
+        val stop = java.util.concurrent.atomic.AtomicBoolean(false)
+        val bar = com.google.android.material.progressindicator.LinearProgressIndicator(this).apply {
+            max = 1000
+            val pad = (24 * resources.displayMetrics.density).toInt()
+            setPadding(pad, pad / 2, pad, 0)
+        }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(bar) }
+        val shown = dialog()
+            .setTitle(R.string.files_old_copying)
+            .setView(box)
+            .setNegativeButton(R.string.cancel) { _, _ -> stop.set(true) }
+            .setCancelable(false)
+            .show()
+        Thread {
+            var last = 0L
+            val result = OldFiles.copy(plan, files, object : OldFiles.Progress {
+                override val cancelled get() = stop.get()
+                override fun done(bytes: Long, total: Long) {
+                    val now = System.currentTimeMillis()
+                    if (now - last < 250) return
+                    last = now
+                    val at = (bytes * 1000 / total).toInt().coerceIn(0, 1000)
+                    runOnUiThread { bar.setProgressCompat(at, true) }
                 }
+            })
+            runOnUiThread {
+                if (shown.isShowing) shown.dismiss()
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                val copied = ArrayList<String>()
+                if (result.saves > 0) copied += getString(R.string.files_old_saves, result.saves)
+                if (result.dlc > 0) copied += getString(R.string.files_old_dlc, result.dlc.toString())
+                if (result.shaders) copied += getString(R.string.files_old_shaders)
+                if (result.caches > 0) copied += getString(R.string.files_old_caches)
+                val text = if (result.errors.isEmpty()) getString(R.string.files_old_done)
+                           else getString(R.string.files_old_failed, result.errors.joinToString("; "))
+                dialog()
+                    .setTitle(R.string.files_old_title_done)
+                    .setMessage(if (copied.isEmpty()) text else text + "\n\n" + copied.joinToString("\n"))
+                    .setPositiveButton(android.R.string.ok, null)
+                    .setOnDismissListener { then() }
+                    .show()
+                refresh()
+                refreshSaves()
+                refreshDlc()
             }
         }.start()
     }
@@ -2847,8 +2930,7 @@ open class LauncherActivity : AppCompatActivity() {
         findViewById<Button>(R.id.backup_export).setOnClickListener {
             when {
                 BackupService.status.state == BackupService.State.RUNNING -> BackupService.stop(this)
-                // Only the settings: the .cfg file as before (the desktop reads it too).
-                backupParts == setOf(BackupService.Part.SETTINGS) -> exportSettingsTo.launch("asura_wrath_settings.cfg")
+                // Always a .zip, the settings alone too (Import still takes an older version's .cfg).
                 else -> exportBackupTo.launch("asura_wrath_backup.zip")
             }
         }
@@ -4091,19 +4173,6 @@ open class LauncherActivity : AppCompatActivity() {
         refresh()
     }
 
-    /** launcher.cfg as it is now, to a file the user picked. */
-    private fun exportSettings(uri: Uri) {
-        try {
-            config.save()
-            contentResolver.openOutputStream(uri, "wt")?.use { it.write(folders.config.readBytes()) }
-                ?: throw java.io.IOException("no stream")
-            toast(getString(R.string.backup_exported))
-        } catch (e: Exception) {
-            Log.e(AppFolders.TAG, "exporting the settings failed", e)
-            toast(getString(R.string.backup_failed))
-        }
-    }
-
     /**
      * A launcher.cfg from this or another device (desktop files are the same
      * format; keys one side doesn't know are ignored there). This device's
@@ -4142,6 +4211,7 @@ open class LauncherActivity : AppCompatActivity() {
             current.filter { key(it).isNotEmpty() && key(it) !in imported } +
             lines.drop(1).filter { key(it).isNotEmpty() && key(it) in imported }).toMutableList()
         try {
+            ImportGuard.keep(folders.config)
             folders.config.writeText(merged.joinToString("\n", postfix = "\n"))
         } catch (e: Exception) {
             Log.e(AppFolders.TAG, "writing the settings failed", e)

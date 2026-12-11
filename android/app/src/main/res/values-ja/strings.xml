@@ -224,6 +224,19 @@
     <string name="files_scanning">ゲーム、セーブ、追加コンテンツを探しています…</string>
     <string name="files_scan">近くのフォルダを探す</string>
     <string name="files_scan_nothing_inside">このフォルダ (%1$s) にゲーム、セーブ、追加コンテンツは見つかりませんでした。</string>
+    <string name="files_old_title">以前のファイルを取り込みますか?</string>
+    <string name="files_old_text">以前の保存先フォルダ (%1$s) で見つかりました:\n\n%2$s\n\nこの保存先フォルダ (%3$s) にコピーします。以前のフォルダはそのまま残ります。ゲームフォルダはコピーせず、その場所のまま使います。</string>
+    <string name="files_old_saves">• セーブ: %1$d 件 (セーブスロットとして追加)</string>
+    <string name="files_old_dlc">• インストール済みの追加コンテンツ: %1$s</string>
+    <string name="files_old_shaders">• シェーダーキャッシュ</string>
+    <string name="files_old_caches">• その他のキャッシュ (GPU パイプライン、アイコン)</string>
+    <string name="files_old_copy">コピー</string>
+    <string name="files_old_skip">スキップ</string>
+    <string name="files_old_copying">以前のファイルをコピー中…</string>
+    <string name="files_old_title_done">以前のファイル</string>
+    <string name="files_old_done">コピーしました。</string>
+    <string name="files_old_failed">一部をコピーできませんでした: %1$s</string>
+    <string name="files_old_later">実行中の処理が終わってから、もう一度探してください。</string>
     <plurals name="summary_logs">
         <item quantity="other">ログ %1$d 件</item>
     </plurals>
@@ -533,7 +546,7 @@
     <string name="backup_export">バックアップを書き出す</string>
     <string name="backup_import">バックアップを読み込む</string>
     <string name="backup_hint">ランチャーの設定、セーブ、キャッシュ、ゲームファイル、追加コンテンツを .zip にコピーし、後で復元したり別のスマートフォンやPCに移したりできます。読み込んだ設定でも、この端末のフォルダとGPUドライバはそのままです。</string>
-    <string name="backup_exported">設定を書き出しました</string>
+    <string name="backup_import_put_back">読み込んだ設定ではランチャーが起動しなかったため、以前の設定に戻しました。</string>
     <string name="backup_imported">設定を読み込みました</string>
     <string name="backup_part_settings">ランチャーの設定</string>
     <string name="backup_part_saves">セーブ</string>

@@ -486,6 +486,12 @@ class AsuraWrathApp : public rex::ReXApp {
     // launcher.cfg next to the launcher (it names the Files folder, so it
     // can't live in it).
     launcher_settings_path_ = asura::ui::LauncherSettings::Locate(paths.user_data_root);
+#ifndef __ANDROID__  // Android's launcher is LauncherActivity, which checks
+    // Only the launcher's starts count (not the game Play starts).
+    if (LauncherWanted()) {
+      settings_put_back_ = asura::ui::RestoreSettingsIfImportFailed(launcher_settings_path_);
+    }
+#endif
     std::error_code cfg_ec;
     const bool fresh_install = !std::filesystem::exists(launcher_settings_path_, cfg_ec);
     launcher_settings_.Load(launcher_settings_path_);
@@ -647,6 +653,10 @@ class AsuraWrathApp : public rex::ReXApp {
           context->CallInUIThreadDeferred(std::move(f));
         },
         [] { Restart(/*show_launcher=*/true); });
+    if (settings_put_back_) {
+      settings_put_back_ = false;
+      launcher_->NoteSettingsPutBack();
+    }
     // Settings' "Show an example" before the game runs (the SDK makes the
     // game's toast dialog once it starts).
     if (!toast_) {
@@ -1014,6 +1024,7 @@ class AsuraWrathApp : public rex::ReXApp {
   bool running_captured_ = false;
   std::string running_game_data_;
   uint32_t running_language_ = 0;
+  bool settings_put_back_ = false;  // RestoreSettingsIfImportFailed at start
   bool game_running_ = false;
   bool muted_in_background_ = false;  // audio_mute set by OnWindowFocusChanged  // past the launcher (bind_launcher works from then on)
   std::filesystem::path launcher_settings_path_;

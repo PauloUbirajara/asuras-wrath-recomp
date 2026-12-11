@@ -8,7 +8,8 @@ import java.io.RandomAccessFile
  * What a player keeps in the Files folder they pick, as the desktop's
  * ScanBesideLauncher and AddDlcBesideLauncher (src/ui/beside_launcher.cpp,
  * launcher.cpp): the extracted game (a folder with default.xex), a save
- * (this game's Files folder or Xenia's "content", same layout) and add-on
+ * (this game's Files folder or Xenia's "content", same layout: an older
+ * Files folder, whose saves, installed add-ons and caches OldFiles copies) and add-on
  * packages or their zips: inside the folder, then beside it (its parent and
  * the parent's other folders, so picking A/C finds A/B too), up to 3 levels
  * down from each. Inside the picked folder first, and it wins; beside it only
@@ -19,17 +20,28 @@ import java.io.RandomAccessFile
 object FilesScan {
     class Found(
         val game: File?,
-        /** A save in a folder below (the picked one has none of its own), with its achievements. */
-        val save: File?,
-        val saveAchievements: File?,
+        /** An older Files folder (or Xenia's "content"): its saves, installed add-ons and caches (OldFiles). */
+        val oldFiles: File?,
         val dlc: List<File>,
     )
 
     private const val SAVE = "43430817/00000001/SAVEDATA.DAT"
 
-    /** A save of this game in a Files folder (any profile), as HasSaveData. */
+    /**
+     * A save of this game in a Files folder (any profile), as HasSaveData:
+     * <profile>/43430817/00000001/SAVEDATA.DAT/SAVEDATA.DAT (the save is a
+     * content folder of its own), or that folder's name as a plain file.
+     */
     fun saveIn(files: File): File? =
-        files.listFiles { f -> f.isDirectory }?.map { File(it, SAVE) }?.firstOrNull { it.isFile }
+        files.listFiles { f -> f.isDirectory }?.map { File(it, SAVE) }?.firstNotNullOfOrNull { dat ->
+            File(dat, "SAVEDATA.DAT").takeIf { it.isFile } ?: dat.takeIf { it.isFile }
+        }
+
+    /** Something of this game's in a Files folder: a save, save slots, an installed add-on or the shader cache. */
+    fun hasFiles(files: File): Boolean = saveIn(files) != null ||
+        File(files, "save_slots/active").isFile ||
+        Dlc.scan(files).any { it.state == Dlc.State.INSTALLED } ||
+        File(files, OldFiles.SHADER_CACHE).isFile
 
     /** Folders that are never the player's: trees the game and launcher make themselves. */
     private fun skip(dir: File) = dir.name.startsWith(".") ||
@@ -56,13 +68,17 @@ object FilesScan {
         cancelled: () -> Boolean = { false }, looking: (File) -> Unit = {},
     ): Found {
         var game: File? = null
-        var saves: File? = null  // the folder holding <profile>/43430817/...
+        var oldFiles: File? = null
         val dlc = ArrayList<File>()
         var budget = 0  // per folder searched from: a huge folder (Download, a whole card) stops it
-        val ownSave = saveIn(root) != null
+        val here = runCatching { root.canonicalFile }.getOrDefault(root.absoluteFile)
         fun walk(dir: File, left: Int, except: File?) {
             if (game == null && File(dir, "default.xex").isFile) game = dir
-            if (!ownSave && saves == null && dir != root && saveIn(dir) != null) saves = dir
+            if (oldFiles == null && dir != root && hasFiles(dir) &&
+                runCatching { dir.canonicalFile }.getOrDefault(dir.absoluteFile) != here
+            ) {
+                oldFiles = dir
+            }
             val children = dir.listFiles()?.sortedBy { it.name } ?: return
             for (child in children) {
                 if (budget-- <= 0 || cancelled()) return
@@ -78,7 +94,7 @@ object FilesScan {
             budget = 5000
             walk(root, depth, null)
             // Beside it: the parent and its other folders (not the picked one again).
-            val missing = (game == null && !haveGame) || (saves == null && !ownSave)
+            val missing = (game == null && !haveGame) || oldFiles == null
             if (missing && !cancelled() && looksBeside(root)) {
                 root.absoluteFile.parentFile?.takeIf { it.canRead() }?.let {
                     looking(it)
@@ -87,10 +103,7 @@ object FilesScan {
                 }
             }
         }
-        val save = saves?.let(::saveIn)
-        // <profile>/43430817/00000001/SAVEDATA.DAT; the unlocks in <profile>/achievements.
-        val achievements = save?.parentFile?.parentFile?.parentFile?.let { File(it, "achievements/43430817.toml") }
-        return Found(game, save, achievements?.takeIf { it.isFile }, dlc)
+        return Found(game, oldFiles, dlc)
     }
 
     /** An add-on package of this game, or a zip with one in it. */

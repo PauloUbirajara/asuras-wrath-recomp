@@ -34,7 +34,7 @@ object Dlc {
     fun folder(files: File): File = File(files, "0000000000000000/%08X/%08X".format(TITLE_ID, MARKETPLACE))
     private fun headers(files: File): File =
         File(files, "0000000000000000/%08X/Headers/%08X".format(TITLE_ID, MARKETPLACE))
-    private fun header(files: File, pkg: String) = File(headers(files), "$pkg.header")
+    fun header(files: File, pkg: String) = File(headers(files), "$pkg.header")
 
     /** Marketplace package names: 42 hex digits. */
     fun isPackageName(name: String) = name.length == 42 && name.all { it in '0'..'9' || it in 'A'..'F' || it in 'a'..'f' }
@@ -198,7 +198,7 @@ object Dlc {
      * (UTF-16, 128 characters), file name (42 + padding), xuid 0, title id;
      * then the license mask (all bits: a bought add-on).
      */
-    private fun writeHeader(files: File, pkg: String, displayName: String) {
+    fun writeHeader(files: File, pkg: String, displayName: String) {
         val b = ByteBuffer.allocate(0x148 + 4).order(ByteOrder.BIG_ENDIAN)
         b.putInt(0, 1)
         b.putInt(4, MARKETPLACE)

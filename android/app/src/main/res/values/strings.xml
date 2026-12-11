@@ -266,6 +266,19 @@
     <string name="files_scanning">Looking for the game, saves and add-ons…</string>
     <string name="files_scan">Scan nearby folders</string>
     <string name="files_scan_nothing_inside">No game, save or add-ons found in this folder (%1$s).</string>
+    <string name="files_old_title">Bring over the older files?</string>
+    <string name="files_old_text">Found in an older Files folder (%1$s):\n\n%2$s\n\nThey are copied into this Files folder (%3$s). The older folder is left as it is. The game folder is used where it is, not copied.</string>
+    <string name="files_old_saves">• Saves: %1$d (added as save slots)</string>
+    <string name="files_old_dlc">• Installed add-ons: %1$s</string>
+    <string name="files_old_shaders">• Shader cache</string>
+    <string name="files_old_caches">• Other caches (GPU pipelines, icons)</string>
+    <string name="files_old_copy">Copy</string>
+    <string name="files_old_skip">Skip</string>
+    <string name="files_old_copying">Copying the older files…</string>
+    <string name="files_old_title_done">Older files</string>
+    <string name="files_old_done">Copied.</string>
+    <string name="files_old_failed">Not everything could be copied: %1$s</string>
+    <string name="files_old_later">Wait for the running task to finish, then scan again.</string>
 
     <!-- Achievements; Game data › Info and › Progress -->
     <string name="achievements_summary" translatable="false">%1$d / %2$d</string>
@@ -580,7 +593,7 @@
     <string name="backup_export">Export backup</string>
     <string name="backup_import">Import backup</string>
     <string name="backup_hint">Copies the launcher\'s settings, saves, cache, game files and add-ons to a .zip, to restore them later or move them to another phone or computer. Imported settings keep this device\'s folders and GPU driver.</string>
-    <string name="backup_exported">Settings exported</string>
+    <string name="backup_import_put_back">The imported settings kept the launcher from starting, so the previous ones are back.</string>
     <string name="backup_imported">Settings imported</string>
     <string name="backup_part_settings">Launcher settings</string>
     <string name="backup_part_saves">Saves</string>

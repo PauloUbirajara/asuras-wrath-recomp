@@ -173,6 +173,7 @@
     <string name="language">Idioma</string>
     <string name="language_hint">Os menus e legendas do jogo, as conquistas e este launcher.</string>
     <string name="language_credit_ptbr">Tradução de fãs por XEX Brasil e Brazilian Warriors (joao13traducoes.com).</string>
+    <string name="language_credit_ptbr_hand">Tradução própria do projeto, baseada no texto em inglês.</string>
     <string name="toasts">Avisos de conquistas</string>
     <string name="toasts_hint">Um aviso no jogo quando uma conquista é desbloqueada.</string>
 

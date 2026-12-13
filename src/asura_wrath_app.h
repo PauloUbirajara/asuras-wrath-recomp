@@ -41,6 +41,10 @@
 #include "platform/platform.h"
 #include "platform/gpu_driver.h"
 #include "platform/stop_thread.h"
+#ifdef __ANDROID__
+#include <rex/system/interfaces/graphics.h>
+#include "platform/android_surface.h"
+#endif
 
 #include <rex/input/input_system.h>
 
@@ -616,6 +620,14 @@ class AsuraWrathApp : public rex::ReXApp {
     });
 #ifdef __ANDROID__
     android_app_ = this;
+    // Home, Recents, another app: the swapchain lets go of the surface
+    // before Android destroys it, and comes back with the new one.
+    surface_lifecycle_ = std::make_unique<asura::platform::AndroidSurfaceLifecycle>(
+        app_context(), [this] { return window(); },
+        [this]() -> rex::ui::Presenter* {
+          auto* graphics = runtime() ? runtime()->graphics_system() : nullptr;
+          return graphics ? graphics->presenter() : nullptr;
+        });
     // Controls › Controller setup (the app's menu, ControllerSetup.kt).
     asura::input::ApplyAndroidControllerSetup(AndroidControllerSetupFile());
 #endif
@@ -1035,6 +1047,7 @@ class AsuraWrathApp : public rex::ReXApp {
   std::unique_ptr<asura::ui::FpsCounterDialog> fps_counter_;
 #ifdef __ANDROID__
   static inline AsuraWrathApp* android_app_ = nullptr;
+  std::unique_ptr<asura::platform::AndroidSurfaceLifecycle> surface_lifecycle_;
 #endif
 };
 

@@ -37,6 +37,7 @@ class AppFolders(private val context: Context) {
         when (language) {
             LANGUAGE_PT_BR -> File(root, "assets/translations/pt-BR")
             LANGUAGE_RU -> File(root, "assets/translations/ru")
+            LANGUAGE_PT_BR_HAND -> File(root, "assets/translations/pt-BR-hand")
             else -> null
         }
 
@@ -122,5 +123,7 @@ class AppFolders(private val context: Context) {
         const val LANGUAGE_PT_BR = 9
         /** launcher.cfg language= for Русский, void2012's translation of the PS3 release. */
         const val LANGUAGE_RU = 12
+        /** launcher.cfg language= for the project's own PT-BR translation (tools/make_ptbr_hand_pack.py). */
+        const val LANGUAGE_PT_BR_HAND = 13
     }
 }

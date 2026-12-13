@@ -415,7 +415,7 @@ open class LauncherActivity : AppCompatActivity() {
      * Opens the launcher again (the zoom is read when it starts), on the same
      * page, section and drawer. Not recreate(): that removes the window
      * first, which showed black for a moment; a new instance fades in over
-     * this one instead. Finished first, or singleTask would hand the intent
+     * this one instead. Finished first, or singleTop would hand the intent
      * back to this one.
      */
     private fun relaunch() {
@@ -439,6 +439,7 @@ open class LauncherActivity : AppCompatActivity() {
         3 to ("Deutsch" to "de"), 1 to ("English" to "en"), 5 to ("Español" to "es"),
         4 to ("Français" to "fr"), 6 to ("Italiano" to "it"),
         AppFolders.LANGUAGE_PT_BR to ("Português (Brasil) - joao13" to "pt-BR"),
+        AppFolders.LANGUAGE_PT_BR_HAND to ("Português (Brasil) - tradução própria" to "pt-BR"),
         AppFolders.LANGUAGE_RU to ("Русский - void2012" to "ru"),
         2 to ("日本語" to "ja"),
     )
@@ -2901,6 +2902,7 @@ open class LauncherActivity : AppCompatActivity() {
         val credit = when (config.int("language", 1)) {
             AppFolders.LANGUAGE_PT_BR -> R.string.language_credit_ptbr
             AppFolders.LANGUAGE_RU -> R.string.language_credit_ru
+            AppFolders.LANGUAGE_PT_BR_HAND -> R.string.language_credit_ptbr_hand
             else -> 0
         }
         findViewById<TextView>(R.id.language_credit).apply {
@@ -4225,6 +4227,17 @@ open class LauncherActivity : AppCompatActivity() {
     }
 
     companion object {
+        /**
+         * The app as its icon opens it (the task's root intent): the task
+         * comes back as it was, the running game included, or the launcher
+         * starts when there is none. For the services' notifications.
+         */
+        fun openIntent(context: Context): Intent =
+            Intent(context, LauncherActivity::class.java)
+                .setAction(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_LAUNCHER)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+
         // The start's reminder to choose a Files folder: until answered, once
         // per process (the activity can be created twice at start: language,
         // rotation; askForFiles).

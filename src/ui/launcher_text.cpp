@@ -365,6 +365,7 @@ constexpr Entry kEntries[] = {
     {"Stretch: fill the screen, distorted", "画面いっぱいに引き伸ばす（ゆがみあり）",
      "Strecken: ganzer Bildschirm, verzerrt", "Étirer : tout l'écran, déformé",
      "Estirar: toda la pantalla, deformado", "Allarga: tutto lo schermo, deformato"},
+    {"Not installed: assets/translations is missing next to the launcher.", "未インストール: ランチャーの隣に assets/translations がありません。", "Nicht installiert: assets/translations fehlt neben dem Launcher.", "Non installée : assets/translations est absent à côté du lanceur.", "No instalada: falta assets/translations junto al launcher.", "Non installata: manca assets/translations accanto al launcher."},
     {"Shaders", "シェーダー", "Shader", "Shaders", "Shaders", "Shader"},
     {"Shader cache", "シェーダーキャッシュ", "Shader-Cache", "Cache des shaders",
      "Caché de shaders", "Cache degli shader"},
@@ -1954,6 +1955,8 @@ constexpr std::pair<const char*, const char*> kPortugueseBrazil[] = {
      "Feito com o SDK ReXGlue e outros softwares de código aberto: veja o README para créditos e licenças."},
     {"Fan translation by XEX Brasil and Brazilian Warriors (joao13traducoes.com).",
      "Tradução de fãs por XEX Brasil e Brazilian Warriors (joao13traducoes.com)."},
+    {"The project's own translation, based on the English text.",
+     "Tradução própria do projeto, baseada no texto em inglês."},
     {"Not installed: assets/translations is missing next to the launcher.",
      "Não instalada: falta a pasta assets/translations junto ao launcher."},
     {"Report", "Relato"},
@@ -2649,7 +2652,7 @@ uint32_t LauncherLanguage() { return g_language; }
 
 const char* T(const char* english) {
   const uint32_t language = g_language;
-  if (language == 9 && english) {  // kLanguagePortugueseBrazil
+  if ((language == 9 || language == 13) && english) {  // kLanguagePortugueseBrazil(Hand)
     const auto& table = PortugueseTable();
     const auto it = table.find(english);
     return it == table.end() ? english : it->second;

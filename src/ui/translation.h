@@ -6,6 +6,10 @@
 //     XEX Brasil / Brazilian Warriors (joao13traducoes.com). It replaces the
 //     Spanish files, so the game runs in Spanish with those files in place of
 //     its own (asura::game::ApplyTranslation).
+//   - Português (Brasil) - tradução própria, language=13 (past the real
+//     XLanguages): the project's own PT-BR translation from the game's
+//     English text (out/translation, tools/make_ptbr_hand_pack.py), folder
+//     pt-BR-hand. Also over Spanish, as language 9.
 //   - Русский, language=12 (XLanguage 12 is Russian): void2012's Russian
 //     translation of the PS3 release (tools/make_ru_pack.py). It replaces the
 //     English files and draws Cyrillic with redrawn Latin-1 glyphs, so the
@@ -24,6 +28,11 @@ namespace asura::ui {
 
 inline constexpr uint32_t kLanguagePortugueseBrazil = 9;
 inline constexpr uint32_t kLanguageRussian = 12;
+inline constexpr uint32_t kLanguagePortugueseBrazilHand = 13;
+// Either Brazilian Portuguese translation (the launcher's own text is PT-BR for both).
+inline bool IsPortugueseBrazil(uint32_t language) {
+  return language == kLanguagePortugueseBrazil || language == kLanguagePortugueseBrazilHand;
+}
 
 // Whether `language` (launcher.cfg's language=) is one of the translations.
 bool IsTranslation(uint32_t language);

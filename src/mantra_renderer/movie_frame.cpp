@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstring>
+#include <iterator>
 
 #include <rex/graphics/format/ucode.h>
 #include <rex/graphics/pipeline/shader/interpreter.h>
@@ -31,6 +32,26 @@ std::atomic<float> g_window_aspect{16.0f / 9.0f};
 std::atomic<uint32_t> g_movie_size{0};  // width << 16 | height
 std::atomic<float> g_movie_bars{0.0f};
 std::atomic<int64_t> g_movie_time{0};  // steady clock, ns, when last set
+
+// The frames' textures (renderer thread): a paused movie's frame is still
+// drawn, though nothing is decoded; held while it is.
+// Counted in frames, not time: opening the pause menu stalls a while.
+uint32_t g_held[4] = {};
+uint32_t g_held_next = 0;
+uint32_t g_frame = 1;       // presented frames (FrameEnded)
+uint32_t g_held_frame = 0;  // when one was last drawn
+constexpr int64_t kStale = 250'000'000;
+constexpr uint32_t kHeldFrames = 4;
+
+int64_t Now() { return std::chrono::steady_clock::now().time_since_epoch().count(); }
+bool Decoding(int64_t now) { return now - g_movie_time.load(std::memory_order_relaxed) <= kStale; }
+bool Held() { return g_held_frame && g_frame - g_held_frame <= kHeldFrames; }
+
+// The bars of the movie decoding or paused on screen.
+float CurrentBars() {
+  const int64_t now = Now();
+  return Decoding(now) || Held() ? g_movie_bars.load(std::memory_order_relaxed) : 0.0f;
+}
 
 // The vertex shader's position output.
 class PositionSink : public ShaderInterpreter::ExportSink {
@@ -124,34 +145,48 @@ Aspect PresentAspect() { return Aspect(g_aspect.load(std::memory_order_relaxed))
 float WindowAspect() { return g_window_aspect.load(std::memory_order_relaxed); }
 bool MovieZoom() { return g_movie_zoom.load(std::memory_order_relaxed); }
 
-float MovieBars(uint32_t size) {
+bool MovieOnScreen() { return Decoding(Now()) || Held(); }
+
+bool IsMovieFrame(uint32_t size, uint32_t texture) {
+  if (!size || size != g_movie_size.load(std::memory_order_relaxed)) return false;
+  const int64_t now = Now();
+  bool held = false;
+  for (uint32_t t : g_held) held |= texture && t == texture;
+  if (Decoding(now)) {
+    if (texture && !held) g_held[g_held_next++ % std::size(g_held)] = texture;
+  } else if (!held || !Held()) {
+    return false;  // stopped (ended, or paused and gone from the screen)
+  }
+  if (texture) g_held_frame = g_frame;
+  return true;
+}
+
+float MovieBars(uint32_t size, uint32_t texture) {
   const float bars = g_movie_bars.load(std::memory_order_relaxed);
-  if (bars <= 0.0f || !size || size != g_movie_size.load(std::memory_order_relaxed)) return 0.0f;
-  // Not once it has stopped (paused, or ended).
-  const int64_t now = std::chrono::steady_clock::now().time_since_epoch().count();
-  if (now - g_movie_time.load(std::memory_order_relaxed) > 250'000'000) return 0.0f;
-  return bars;
+  return bars > 0.0f && IsMovieFrame(size, texture) ? bars : 0.0f;
 }
 
 namespace movie_frame {
 
+void FrameEnded() { ++g_frame; }
+
 bool Active() {
   // Widescreen places the 2D itself (its menus-and-movies option included).
   return MovieZoom() && PresentAspect() != Aspect::kWidescreen &&
-         MovieBars(g_movie_size.load(std::memory_order_relaxed)) > 0.0f;
+         CurrentBars() > 0.0f;
 }
 
 ViewTransform Place(const float bounds[4], float width, float height, bool textured,
-                    uint32_t texture_size) {
+                    uint32_t texture_size, uint32_t texture) {
   ViewTransform t;
-  const float bars = MovieBars(g_movie_size.load(std::memory_order_relaxed));
+  const float bars = CurrentBars();
   if (bars <= 0.0f || width <= 0.0f || height <= 0.0f) return t;
   const float w = bounds[2] - bounds[0], h = bounds[3] - bounds[1];
   const bool wide = w >= width * 0.9f, tall = h >= height * 0.9f;
   const bool at_top_bottom = bounds[1] <= height * 0.01f || bounds[3] >= height * 0.99f;
   // The movie's frame, or the bars the game draws over it (untextured,
   // across the width, against the top or bottom).
-  const bool frame = textured && wide && tall && MovieBars(texture_size) > 0.0f;
+  const bool frame = textured && wide && tall && MovieBars(texture_size, texture) > 0.0f;
   const bool drawn_bar = !textured && wide && !tall && at_top_bottom;
   if (!frame && !drawn_bar) return t;
   const float picture = 1.0f - 2.0f * bars;  // of the frame's height

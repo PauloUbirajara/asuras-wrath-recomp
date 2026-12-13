@@ -52,16 +52,25 @@ bool MovieZoom();
 
 // The playing movie's bars (a fraction of its height, top and bottom) when a
 // picture of `size` (width << 16 | height) is its frame; 0 otherwise.
-float MovieBars(uint32_t size);
+// texture: the picture's (its first texture's base): one shown while the movie
+// was decoding still is its frame once it pauses, as long as it stays on screen.
+float MovieBars(uint32_t size, uint32_t texture = 0);
+// Whether a picture of `size` (its first texture's base `texture`) is the
+// playing (or paused, still shown) movie's frame, bars or not.
+bool IsMovieFrame(uint32_t size, uint32_t texture);
+// Whether a movie is decoding, or its paused frame still shown.
+bool MovieOnScreen();
 
 namespace movie_frame {
+// A frame was presented (the presentation target resolved).
+void FrameEnded();
 // Whether a movie with bars to remove is playing (draws go through Place).
 bool Active();
 // The placement of a draw into the presentation target (`width` x `height`
 // guest pixels) with `bounds`; identity for all but the movie's frame and
 // the bars drawn over it. texture_size: its largest texture (width << 16 | height).
 ViewTransform Place(const float bounds[4], float width, float height, bool textured,
-                    uint32_t texture_size);
+                    uint32_t texture_size, uint32_t texture);
 }  // namespace movie_frame
 
 // The size a trace's picture of the `width` x `height` frame is written at:

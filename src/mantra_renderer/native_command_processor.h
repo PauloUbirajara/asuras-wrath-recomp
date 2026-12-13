@@ -4,6 +4,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <array>
 #include <cstdint>
 #include <cstring>
 #include <map>
@@ -24,6 +25,7 @@
 
 #include "../platform/stop_thread.h"
 #include "buffer_cache.h"
+#include "hud_layout.h"
 #include "memexport.h"
 #include "copy_pipelines.h"
 #include "draw_pipelines.h"
@@ -624,6 +626,9 @@ class NativeCommandProcessor : public CommandProcessor, private mantra::TextureC
   void LogCrumbs(uint32_t slot_index, const char* label);
   // Largest texture and texture count of the last PrepareTextures (crumbs).
   uint32_t draw_textures_ = 0, draw_max_texture_ = 0;
+  uint32_t draw_texture_base_ = 0;   // PrepareTextures: the first texture's guest address
+  bool draw_resolved_texture_ = false;  // PrepareTextures: one is a resolved surface (the 3D)
+  mantra::HudLayout hud_layout_;     // widescreen movie placement (hud_layout.h)
   // Set at the first VK_ERROR_DEVICE_LOST: nothing is recorded or submitted
   // after it (the device can't recover) and the player is told.
   bool device_lost_ = false;

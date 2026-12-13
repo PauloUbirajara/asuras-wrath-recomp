@@ -61,7 +61,9 @@ class Window;
 namespace asura::ui {
 
 // How the game's 16:9 image fills a screen of another shape (ultrawide).
-enum class AspectMode { kFit, kFill, kStretch };
+// Widescreen: the 3D view is widened to the window and the HUD laid out for
+// it (game/camera.h, mantra hud_layout.h).
+enum class AspectMode { kFit, kFill, kStretch, kWidescreen };
 
 struct LauncherSettings {
   int gpu = -1;  // vulkan_device, -1 = automatic
@@ -71,6 +73,10 @@ struct LauncherSettings {
   int monitor = 0;         // 1-based, 0 = the default one
   bool keyboard = false;  // mnk_mode
   AspectMode aspect = AspectMode::kFit;
+  // Widescreen: the HUD's area, its edge pieces kept at its edges (kHudAreas).
+  int hud_area = 2;  // 16:9
+  int fov = 100;           // field of view, percent of the game's (game::SetCameraFov)
+  int camera_shake = 100;  // camera shake, percent of the game's (game::SetCameraShake)
   int screen_padding = 0;  // Android: a black border around the picture, in dp (GameActivity)
   int window_width = 0, window_height = 0;  // windowed size, 0 = default (1280x720)
   uint32_t language = 1;                    // user_language (XLanguage), 1 = English
@@ -168,6 +174,9 @@ void ApplyWindowSettings(const LauncherSettings& settings);
 // change without a restart (keys, controller, pop-ups); the window ones go
 // through ApplyWindowSettings.
 void ApplyLiveSettings(const LauncherSettings& settings);
+// The game window's size (physical pixels), from the app while the game runs:
+// widescreen follows the window's shape. Any thread.
+void SetGameWindowSize(uint32_t width, uint32_t height);
 // Settings that only apply when the game starts over (GPU, present mode,
 // cropping).
 // Whether the shader cache works with the given settings.

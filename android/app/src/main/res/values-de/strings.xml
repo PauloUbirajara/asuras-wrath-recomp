@@ -655,4 +655,12 @@
     <string name="summary_controller">Menütaste: %1$s</string>
     <string name="summary_extras">%1$s · Turbo: %2$s</string>
     <string name="turbo_off">aus</string>
+    <!-- Wide screens › Widescreen, Field of view, Camera shake (launcher.cpp, launcher_text.cpp). -->
+    <string name="aspect_widescreen_short">Breitbild</string>
+    <string name="aspect_widescreen">Breitbild: das Spiel für die Bildschirmform gezeichnet</string>
+    <string name="widescreen_hint">Breitbild zeigt mehr an den Seiten (auf Bildschirmen schmaler als 16:9 mehr oben und unten). HUD, Menüs und vorgerenderte Videos bleiben 16:9, mit schwarzen Seiten. Folgt der Fensterform, wenn sie sich ändert.</string>
+    <string name="fov">Sichtfeld</string>
+    <string name="fov_hint" formatted="false">Wie viel die Kamera erfasst. 100% ist der Wert des Spiels; höher zeigt mehr um Asura herum (Zwischensequenzen eingeschlossen).</string>
+    <string name="camera_shake">Kamerawackeln</string>
+    <string name="camera_shake_hint" formatted="false">Wie stark Treffer, Explosionen und Beben die Kamera erschüttern. 100% ist der Wert des Spiels.</string>
 </resources>

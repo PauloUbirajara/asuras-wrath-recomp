@@ -16,6 +16,11 @@
 MANTRA_EXPORT void mantra_set_render_scale(double factor);
 inline constexpr const char* kMantraSetRenderScale = "mantra_set_render_scale";
 
+// Widescreen (hud_layout.h): scale_x / scale_y = the picture's narrowing
+// (16:9 / window aspect, or window aspect / 16:9 for taller windows; 1 = off).
+MANTRA_EXPORT void mantra_set_widescreen(double scale_x, double scale_y);
+inline constexpr const char* kMantraSetWidescreen = "mantra_set_widescreen";
+
 // The movie playing, called for each frame decoded: its size and the black
 // bars encoded in it, top and bottom, as a fraction of its height
 // (movie_frame.h).

@@ -2889,6 +2889,7 @@ open class LauncherActivity : AppCompatActivity() {
         return when (key) {
             "fill" -> if (wide) R.string.aspect_fit_width else R.string.aspect_fit_height
             "stretch" -> R.string.aspect_stretch_short
+            "widescreen" -> R.string.aspect_widescreen_short
             else -> if (wide) R.string.aspect_fit_height else R.string.aspect_fit_width
         }
     }
@@ -2985,6 +2986,21 @@ open class LauncherActivity : AppCompatActivity() {
             showScreenPadding(value.toInt())
             if (fromUser && !binding) {
                 config["screen_padding"] = value.toInt().toString()
+                save()
+            }
+        }
+        // Field of view and camera shake (game/camera.h): percent of the game's, in game too.
+        findViewById<Slider>(R.id.fov).addOnChangeListener { _, value, fromUser ->
+            showFov(value.toInt())
+            if (fromUser && !binding) {
+                config["fov"] = value.toInt().toString()
+                save()
+            }
+        }
+        findViewById<Slider>(R.id.camera_shake).addOnChangeListener { _, value, fromUser ->
+            showCameraShake(value.toInt())
+            if (fromUser && !binding) {
+                config["camera_shake"] = value.toInt().toString()
                 save()
             }
         }
@@ -3189,11 +3205,21 @@ open class LauncherActivity : AppCompatActivity() {
         "fit" to (R.id.aspect_fit to R.id.aspect_fit_info),
         "fill" to (R.id.aspect_fill to R.id.aspect_fill_info),
         "stretch" to (R.id.aspect_stretch to R.id.aspect_stretch_info),
+        "widescreen" to (R.id.aspect_widescreen to R.id.aspect_widescreen_info),
     )
 
     private fun toastPositionName(i: Int) = when (i) {
         0 -> R.string.toast_pos_0; 1 -> R.string.toast_pos_1; 2 -> R.string.toast_pos_2; 3 -> R.string.toast_pos_3
         4 -> R.string.toast_pos_4; 5 -> R.string.toast_pos_5; 6 -> R.string.toast_pos_6; else -> R.string.toast_pos_7
+    }
+
+    private fun showFov(percent: Int) {
+        findViewById<TextView>(R.id.fov_value).text = getString(R.string.percent_value, percent)
+    }
+
+    private fun showCameraShake(percent: Int) {
+        findViewById<TextView>(R.id.camera_shake_value).text =
+            if (percent == 0) getString(R.string.off) else getString(R.string.percent_value, percent)
     }
 
     private fun showToastSize(percent: Int) {
@@ -3366,6 +3392,14 @@ open class LauncherActivity : AppCompatActivity() {
             showScreenPadding(padding)
             val aspect = config["aspect"]?.takeIf { it in aspectRows } ?: "fit"
             for ((key, ids) in aspectRows) findViewById<RadioButton>(ids.first).isChecked = key == aspect
+            findViewById<View>(R.id.widescreen_options).isVisible = aspect == "widescreen"
+            // As launcher.cpp: 50-200 and 0-100, here in steps of 5.
+            val fov = (config.int("fov", 100).coerceIn(50, 200) + 2) / 5 * 5
+            findViewById<Slider>(R.id.fov).value = fov.toFloat()
+            showFov(fov)
+            val shake = (config.int("camera_shake", 100).coerceIn(0, 100) + 2) / 5 * 5
+            findViewById<Slider>(R.id.camera_shake).value = shake.toFloat()
+            showCameraShake(shake)
             for ((id, key) in switches) {
                 findViewById<MaterialSwitch>(id).isChecked = config.bool(key, switchDefaults.getValue(key))
             }

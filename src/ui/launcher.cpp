@@ -56,6 +56,8 @@
 #include "fps_counter.h"
 #include "../input/pad_remap.h"
 #include "../mantra_renderer/render_scale.h"
+#include "../game/camera.h"
+#include "../game/scaleform_layout.h"
 #include "../game/button_prompts.h"
 #include "../game/cutscene_bars.h"
 #include "../game/bink_native.h"
@@ -211,6 +213,7 @@ const char* AspectName(AspectMode mode) {
   switch (mode) {
     case AspectMode::kFill: return "fill";
     case AspectMode::kStretch: return "stretch";
+    case AspectMode::kWidescreen: return "widescreen";
     default: return "fit";
   }
 }
@@ -358,6 +361,14 @@ std::filesystem::path LauncherSettings::Locate(const std::filesystem::path& user
   return beside;
 }
 
+// hud_area= values: the HUD area's name and aspect (0 = the window's).
+static constexpr struct {
+  const char* name;
+  double aspect;
+} kHudAreas[] = {{"auto", 0.0},           {"4:3", 4.0 / 3.0},  {"16:9", 16.0 / 9.0},
+                 {"16:10", 16.0 / 10.0}, {"21:9", 64.0 / 27.0}, {"32:9", 32.0 / 9.0}};
+
+
 bool LauncherSettings::Load(const std::filesystem::path& path) {
   std::ifstream in(path);
   if (!in) return false;
@@ -378,9 +389,17 @@ bool LauncherSettings::Load(const std::filesystem::path& path) {
     else if (key == "keyboard") keyboard = on;
     else if (key == "screen_padding") screen_padding = std::clamp(std::atoi(value.c_str()), 0, 64);
     else if (key == "aspect")
-      aspect = value == "fill" ? AspectMode::kFill
-               : value == "stretch" ? AspectMode::kStretch
-                                    : AspectMode::kFit;
+      aspect = value == "fill"         ? AspectMode::kFill
+               : value == "stretch"    ? AspectMode::kStretch
+               : value == "widescreen" ? AspectMode::kWidescreen
+                                       : AspectMode::kFit;
+    else if (key == "hud_area") {
+      for (int i = 0; i < int(std::size(kHudAreas)); ++i) {
+        if (value == kHudAreas[i].name) hud_area = i;
+      }
+    }
+    else if (key == "fov") fov = std::clamp(std::atoi(value.c_str()), 50, 200);
+    else if (key == "camera_shake") camera_shake = std::clamp(std::atoi(value.c_str()), 0, 100);
     else if (key == "window") std::sscanf(value.c_str(), "%dx%d", &window_width, &window_height);
     else if (key == "game_data") game_data = value;
     else if (key == "data_folder") data_folder = value;
@@ -547,7 +566,10 @@ std::string LauncherSettings::Serialize() const {
   out << "# Asura's Wrath Recompiled launcher settings\n"
       << "gpu=" << gpu << "\nvsync=" << vsync << "\nfullscreen=" << fullscreen << "\nexclusive=" << exclusive
       << "\nmonitor=" << monitor
-      << "\nkeyboard=" << keyboard << "\naspect=" << AspectName(aspect) << "\nscreen_padding=" << screen_padding << "\nwindow="
+      << "\nkeyboard=" << keyboard << "\naspect=" << AspectName(aspect)
+      << "\nhud_area=" << kHudAreas[std::clamp(hud_area, 0, int(std::size(kHudAreas)) - 1)].name
+      << "\nfov=" << fov
+      << "\ncamera_shake=" << camera_shake << "\nscreen_padding=" << screen_padding << "\nwindow="
       << window_width << "x" << window_height << "\nlanguage=" << language
       << "\ngame_data=" << game_data << "\ndata_folder=" << data_folder << "\ngpu_driver=" << gpu_driver << "\ndeadzone_left=" << deadzone_left
       << "\ndeadzone_right=" << deadzone_right << "\nvibration=" << vibration
@@ -648,9 +670,63 @@ void UpdatePresentation() {
 }
 
 void ApplyPresentation(const LauncherSettings& s) {
-  g_present_aspect = s.aspect == AspectMode::kFill ? 1 : s.aspect == AspectMode::kStretch ? 2 : 0;
+  g_present_aspect = s.aspect == AspectMode::kFill         ? 1
+                     : s.aspect == AspectMode::kStretch    ? 2
+                     : s.aspect == AspectMode::kWidescreen ? 3
+                                                           : 0;
   g_movie_zoom = s.no_letterbox;
   UpdatePresentation();
+}
+}  // namespace
+
+// Widescreen, field of view, camera shake: the settings and the game
+// window's size (SetGameWindowSize, with the presentation's), combined into the camera's projection
+// scale (game/camera.h), Scaleform's layout (game/scaleform_layout.h) and
+// mantra's movie placement (hud_layout.h).
+namespace {
+std::atomic<bool> g_widescreen{false};
+std::atomic<double> g_hud_area{16.0 / 9.0};
+
+void UpdateWidescreen() {
+  const uint32_t w = g_window_width.load(), h = g_window_height.load();
+  const double aspect = g_widescreen.load() && w && h ? double(w) / double(h) : 0.0;
+  game::SetWidescreenAspect(aspect);
+  double scale_x = 1.0, scale_y = 1.0;
+  if (aspect > 0.0) {
+    constexpr double kGame = 16.0 / 9.0;
+    if (aspect > kGame) scale_x = kGame / aspect;
+    else scale_y = aspect / kGame;
+  }
+  // Through the loaded plugin, as RequestRenderScale.
+  // Looked up until found: the settings are first applied before the GPU
+  // plugin is loaded; the window watcher calls again once it is.
+  // Scaleform draws its movies undistorted on the stretched picture itself.
+  game::SetScaleformLayout(aspect > 0.0 ? aspect / (16.0 / 9.0) : 1.0, g_hud_area.load());
+  using SetWidescreen = void (*)(double, double);
+  static std::atomic<SetWidescreen> set{nullptr};
+  if (!set.load()) {
+#if defined(_WIN32)
+    HMODULE module = GetModuleHandleA("rexgpu-mantra.dll");
+    if (module) set = reinterpret_cast<SetWidescreen>(GetProcAddress(module, kMantraSetWidescreen));
+#else
+    void* module = dlopen("librexgpu-mantra.so", RTLD_NOW | RTLD_NOLOAD);
+    if (module) set = reinterpret_cast<SetWidescreen>(dlsym(module, kMantraSetWidescreen));
+#endif
+  }
+  if (SetWidescreen f = set.load()) f(scale_x, scale_y);
+}
+
+void ApplyCameraSettings(const LauncherSettings& s) {
+  game::SetCameraFov(s.fov);
+  game::SetCameraShake(s.camera_shake);
+  g_widescreen = s.aspect == AspectMode::kWidescreen;
+  g_hud_area = kHudAreas[std::clamp(s.hud_area, 0, int(std::size(kHudAreas)) - 1)].aspect;
+  UpdateWidescreen();
+}
+
+// The presenter stretches the picture over the window.
+bool StretchesPicture(AspectMode mode) {
+  return mode == AspectMode::kStretch || mode == AspectMode::kWidescreen;
 }
 }  // namespace
 
@@ -697,7 +773,8 @@ void ApplyLauncherDefaults(const LauncherSettings& s) {
   }
   // Fit: 16:9 with black bars. Stretch: fill, distorted. Fill: let the
   // presenter crop the top and bottom (or sides) as far as needed.
-  SetIfUnset("present_letterbox", s.aspect == AspectMode::kStretch ? "false" : "true");
+  // Widescreen: stretched like Stretch, with the picture made for it.
+  SetIfUnset("present_letterbox", StretchesPicture(s.aspect) ? "false" : "true");
   const bool crop = s.aspect == AspectMode::kFill;
   SetIfUnset("present_allow_overscan_cutoff", crop ? "true" : "false");
   if (crop) {
@@ -724,6 +801,7 @@ void ApplyLauncherDefaults(const LauncherSettings& s) {
   input::SetMenuButtons(s.menu_button);
   input::SetTraceButtons(s.trace_button);
   game::SetFrameRateCap(s.fps_cap);
+  ApplyCameraSettings(s);
   game::SetCutsceneBarsRemoved(s.no_letterbox);
   game::SetNativeBink(s.native_video);
   ApplyPresentation(s);
@@ -870,7 +948,10 @@ void SetGameWindowSize(uint32_t width, uint32_t height) {
   changed |= g_window_height.exchange(height) != height;
   // Now and then anyway: mantra loads after the settings are first applied.
   static std::atomic<uint32_t> calls{0};
-  if (changed || (++calls & 7) == 0) UpdatePresentation();
+  if (changed || (++calls & 7) == 0) {
+    UpdatePresentation();
+    UpdateWidescreen();
+  }
 }
 
 void ApplyWindowSettings(const LauncherSettings& s) {
@@ -878,7 +959,7 @@ void ApplyWindowSettings(const LauncherSettings& s) {
     SetLive("window_width", std::to_string(s.window_width));
     SetLive("window_height", std::to_string(s.window_height));
   }
-  SetLive("present_letterbox", s.aspect == AspectMode::kStretch ? "false" : "true");
+  SetLive("present_letterbox", StretchesPicture(s.aspect) ? "false" : "true");
   SetLive("fullscreen_exclusive", s.exclusive ? "true" : "false");
   SetLive("fullscreen", s.fullscreen ? "true" : "false");
 }
@@ -895,6 +976,7 @@ void ApplyLiveSettings(const LauncherSettings& s) {
   input::SetTraceButtons(s.trace_button);
   game::SetFrameRateCap(s.fps_cap);
   ApplyPresentation(s);  // movies' own bars follow no_letterbox at once
+  ApplyCameraSettings(s);
   // no_letterbox and native_video apply at start only (ApplyStartup): NeedsRestart.
   if (!RenderScaleFromEnvironment()) RequestRenderScale(RenderScale(s));
   SetToastOptions(ToastOptionsFrom(s));
@@ -5515,7 +5597,8 @@ void LauncherDialog::DrawSettings(float scale) {
                        : T("Fit height: fills the screen, cropping the sides")) + " *";
   const char* aspect_labels[] = {wide ? T("Fit height: the whole picture, with black bars on the sides")
                                       : T("Fit width: the whole picture, with black bars at the top and bottom"),
-                                 fill.c_str(), T("Stretch: fill the screen, distorted")};
+                                 fill.c_str(), T("Stretch: fill the screen, distorted"),
+                                 T("Widescreen: the game drawn for the screen's shape")};
   int aspect = int(settings_.aspect);
   ImGui::BeginDisabled(SetElsewhere("present_letterbox"));
   if (ImGui::Combo("##aspect", &aspect, aspect_labels, IM_ARRAYSIZE(aspect_labels))) {
@@ -5526,6 +5609,21 @@ void LauncherDialog::DrawSettings(float scale) {
   LockedNote("present_letterbox");
   hint(T("On screens that aren't 16:9 (ultrawide, 16:10, 4:3), how the game's 16:9 picture "
          "fills the rest."));
+  if (settings_.aspect == AspectMode::kWidescreen) {
+    hint(T("Widescreen shows more on the sides (more at the top and bottom on screens narrower "
+           "than 16:9). The HUD and menus are drawn undistorted, spread over the HUD area; "
+           "pre-rendered movies stay 16:9, with black sides. Follows the window's shape as it "
+           "changes."));
+    label(T("HUD area"));
+    ImGui::SetNextItemWidth(FieldWidth(label_w, 360 * scale));
+    const char* area_labels[] = {T("The whole window"), "4:3", "16:9", "16:10", "21:9", "32:9"};
+    if (ImGui::Combo("##hud_area", &settings_.hud_area, area_labels, IM_ARRAYSIZE(area_labels))) {
+      changed = true;
+    }
+    hint(T("How wide the HUD spreads: gauges, tips and prompts near a side keep their distance "
+           "from that side of the area. 16:9: as on a 16:9 screen. Reticles and markers always "
+           "follow the picture."));
+  }
 
   restart_legend();
   if (ResetButton("display")) {
@@ -5538,6 +5636,7 @@ void LauncherDialog::DrawSettings(float scale) {
     settings_.window_width = defaults.window_width;
     settings_.window_height = defaults.window_height;
     settings_.aspect = defaults.aspect;
+    settings_.hud_area = defaults.hud_area;
     settings_.render_scale = defaults.render_scale;
     settings_.texture_resolution = defaults.texture_resolution;
     changed = true;
@@ -5677,6 +5776,19 @@ void LauncherDialog::DrawSettings(float scale) {
   hint(T("In-game cutscenes fill the whole screen, showing what the bars covered. The "
          "pre-rendered movies keep theirs."));
 
+  label(T("Field of view"));
+  ImGui::SetNextItemWidth(FieldWidth(label_w, 260 * scale));
+  changed |= ImGui::SliderInt("##fov", &settings_.fov, 50, 200, "%d%%", ImGuiSliderFlags_AlwaysClamp);
+  hint(T("How much the camera takes in. 100% is the game's; higher shows more around Asura "
+         "(cutscenes included)."));
+
+  label(T("Camera shake"));
+  ImGui::SetNextItemWidth(FieldWidth(label_w, 260 * scale));
+  changed |= ImGui::SliderInt("##camera_shake", &settings_.camera_shake, 0, 100,
+                              settings_.camera_shake ? "%d%%" : T("Off"),
+                              ImGuiSliderFlags_AlwaysClamp);
+  hint(T("How strongly hits, explosions and rumbles shake the camera. 100% is the game's."));
+
   restart_label(T("HUD"));
   changed |= ImGui::Checkbox(T("Sharp HUD at low render scale"), &settings_.native_hud);
   hint(T("Draws the HUD at full resolution when the render scale is below 100%. Off: harder to "
@@ -5714,6 +5826,8 @@ void LauncherDialog::DrawSettings(float scale) {
     settings_.msaa = defaults.msaa;
     settings_.hide_cursor = defaults.hide_cursor;
     settings_.mute_background = defaults.mute_background;
+    settings_.fov = defaults.fov;
+    settings_.camera_shake = defaults.camera_shake;
     changed = true;
   }
   ImGui::EndChild();  // ##tab_body

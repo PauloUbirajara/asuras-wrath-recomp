@@ -1627,6 +1627,8 @@ bool NativeCommandProcessor::Resolve() {
       if (last_frontbuffer_.address &&
           (last_frontbuffer_.address & (kGuestPhysicalMemorySize - 1)) == dest_address) {
         render_targets_.SetPresentation(rt->key);
+        hud_layout_.EndFrame();
+        mantra::movie_frame::FrameEnded();
       }
       VkDescriptorPool descriptor_pool = ReserveDescriptorSet();
       cmd = BeginNonDrawCommands();  // may have been submitted to free descriptors

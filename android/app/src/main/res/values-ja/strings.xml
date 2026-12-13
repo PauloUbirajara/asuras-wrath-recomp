@@ -647,4 +647,12 @@
     <string name="summary_controller">メニューボタン：%1$s</string>
     <string name="summary_extras">%1$s · 連射：%2$s</string>
     <string name="turbo_off">なし</string>
+    <!-- Wide screens › Widescreen, Field of view, Camera shake (launcher.cpp, launcher_text.cpp). -->
+    <string name="aspect_widescreen_short">ワイドスクリーン</string>
+    <string name="aspect_widescreen">ワイドスクリーン: 画面の形に合わせてゲームを描画</string>
+    <string name="widescreen_hint">ワイドスクリーンでは左右がより広く見えます（16:9より縦長の画面では上下が広がります）。HUD、メニュー、プリレンダームービーは16:9のままで、左右は黒になります。ウィンドウの形が変わると追従します。</string>
+    <string name="fov">視野</string>
+    <string name="fov_hint" formatted="false">カメラに映る範囲です。100%がゲーム本来の値で、上げるとアスラの周りがより広く見えます（カットシーンを含む）。</string>
+    <string name="camera_shake">カメラの揺れ</string>
+    <string name="camera_shake_hint" formatted="false">攻撃や爆発、振動でカメラがどれだけ揺れるか。100%がゲーム本来の値です。</string>
 </resources>

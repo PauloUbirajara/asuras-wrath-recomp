@@ -50,7 +50,14 @@ class ScriptInputDriver : public rex::input::InputDriver {
         event.left_y = int(32767 * std::strtod(event.action.c_str() + 4, nullptr) / 100);
         event.seconds = 3;
       }
-      if (!event.buttons && !event.trigger && !event.stick && !event.left_y &&
+      // LSLEFT<n> / LSRIGHT<n>: left stick n% left / right for 3 s (a reticle).
+      if (event.action.rfind("LSLEFT", 0) == 0 || event.action.rfind("LSRIGHT", 0) == 0) {
+        const bool left = event.action[2] == 'L';
+        const double percent = std::strtod(event.action.c_str() + (left ? 6 : 7), nullptr);
+        event.left_x = int(32767 * (percent ? percent : 100) / 100) * (left ? -1 : 1);
+        event.seconds = 3;
+      }
+      if (!event.buttons && !event.trigger && !event.stick && !event.left_y && !event.left_x &&
           event.action != "TRACE") {
         REXLOG_WARN("ASURA_INPUT_SCRIPT: unknown action '{}'", event.action);
         continue;
@@ -80,7 +87,7 @@ class ScriptInputDriver : public rex::input::InputDriver {
         std::chrono::duration<double>(std::chrono::steady_clock::now() - start_).count();
     uint16_t buttons = 0;
     uint8_t lt = 0, rt = 0;
-    int16_t rx = 0, ly = 0;
+    int16_t rx = 0, ly = 0, lx = 0;
     for (Event& e : events_) {
       if (now < e.time) continue;
       if (e.action == "TRACE") {
@@ -95,6 +102,7 @@ class ScriptInputDriver : public rex::input::InputDriver {
       }
       if (now < e.time + (e.seconds ? e.seconds : kPressSeconds)) {
         if (e.left_y) ly = int16_t(e.left_y);
+        if (e.left_x) lx = int16_t(e.left_x);
         buttons |= e.buttons;
         if (e.trigger == 1) lt = 0xFF;
         if (e.trigger == 2) rt = 0xFF;
@@ -106,7 +114,7 @@ class ScriptInputDriver : public rex::input::InputDriver {
       // A new packet number whenever the state changes.
       const uint64_t state =
           buttons | uint64_t(lt) << 16 | uint64_t(rt) << 24 | uint64_t(uint16_t(rx)) << 32 |
-          uint64_t(uint16_t(ly)) << 48;
+          uint64_t(uint16_t(ly)) << 48 ^ uint64_t(uint16_t(lx)) << 40;
       if (state != last_state_) {
         last_state_ = state;
         ++packet_;
@@ -117,6 +125,7 @@ class ScriptInputDriver : public rex::input::InputDriver {
       out->gamepad.right_trigger = rt;
       out->gamepad.thumb_rx = rx;
       out->gamepad.thumb_ly = ly;
+      out->gamepad.thumb_lx = lx;
     }
     return X_ERROR_SUCCESS;
   }
@@ -151,6 +160,7 @@ class ScriptInputDriver : public rex::input::InputDriver {
     int trigger = 0;
     int stick = 0;
     int left_y = 0;
+    int left_x = 0;
     double seconds = 0;
     bool done = false;
   };

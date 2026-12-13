@@ -443,6 +443,8 @@ void NativeCommandProcessor::PrepareTextures(const MantraShader* vs, const Mantr
   std::memset(&out, 0, sizeof(out));
   draw_textures_ = 0;
   draw_max_texture_ = 0;
+  draw_texture_base_ = 0;
+  draw_resolved_texture_ = false;
   uint32_t mask = 0;
   if (vs && vs->cache_entry) mask |= vs->cache_entry->texture_slot_mask;
   if (ps && ps->cache_entry) mask |= ps->cache_entry->texture_slot_mask;
@@ -457,7 +459,8 @@ void NativeCommandProcessor::PrepareTextures(const MantraShader* vs, const Mantr
       continue;
     }
     const mantra::TextureCache::Binding binding = texture_cache_.Get(fetch, *this);
-    ++draw_textures_;
+    if (!draw_textures_++) draw_texture_base_ = fetch.base_address;
+    draw_resolved_texture_ |= binding.from_resolve;
     if (uint64_t(binding.width) * binding.height >
         uint64_t(draw_max_texture_ >> 16) * (draw_max_texture_ & 0xFFFF)) {
       draw_max_texture_ = (std::min(binding.width, 0xFFFFu) << 16) | std::min(binding.height, 0xFFFFu);
@@ -1944,17 +1947,30 @@ NativeCommandProcessor::DrawResult NativeCommandProcessor::DrawGuest(
     return DrawResult::kFailed;
   }
 
-  // A movie's own black bars removed (movie_frame.h): its frame drawn into
-  // the presentation target, and the bars drawn over it, placed again
-  // through the viewport.
+  // 2D drawn into the presentation target, placed again through the
+  // viewport: with widescreen, for the wider screen (hud_layout.h); else a
+  // movie's frame whose own black bars are removed, and the bars drawn over
+  // it (movie_frame.h). Not 3D (depth tested) nor depth-only passes.
   mantra::ViewTransform place;
+  bool side_clear = false;  // widescreen placement ran: its side clear may be due
+  // Stencil-only draws are included: Scaleform's masks (what clips a gauge's
+  // fill, a menu's flames) must move with what they clip.
+  const bool hud_draws = color_mask || depth_control.stencil_enable;
+  // (By the guest's registers: decided before the draw's targets are bound.)
+  const bool into_presentation =
+      (!color_mask || (color_mask & 0xF)) &&
+      render_targets_.IsPresentationAt(
+          regs.Get<reg::RB_COLOR_INFO>(reg::RB_COLOR_INFO::rt_register_indices[0]).color_base,
+          regs.Get<reg::RB_SURFACE_INFO>().surface_pitch);
+  // 3D is depth tested; 2D may have depth on with "always" and no writes.
   const bool depth_tested =
       depth_control.z_enable &&
       (depth_control.z_write_enable || depth_control.zfunc != xenos::CompareFunction::kAlways);
-  if (mantra::movie_frame::Active() && (color_mask & 0xF) && !depth_tested &&
-      render_targets_.IsPresentationAt(
-          regs.Get<reg::RB_COLOR_INFO>(reg::RB_COLOR_INFO::rt_register_indices[0]).color_base,
-          regs.Get<reg::RB_SURFACE_INFO>().surface_pitch)) {
+  const bool widescreen = mantra::HudLayout::Active();
+  const bool placed =
+      widescreen ? mantra::HudLayout::MoviePlaying() && hud_draws
+                 : mantra::movie_frame::Active() && (color_mask & 0xF);
+  if (placed && !depth_tested && into_presentation) {
     mantra::MemExportIndices indices;
     if (index_buffer_info) {
       indices.guest_base = index_buffer_info->guest_base;
@@ -1964,18 +1980,26 @@ NativeCommandProcessor::DrawResult NativeCommandProcessor::DrawGuest(
     }
     const float vp_offset[2] = {float(viewport.xy_offset[0]), float(viewport.xy_offset[1])};
     const float vp_extent[2] = {float(viewport.xy_extent[0]), float(viewport.xy_extent[1])};
+    float bounds[4] = {};
     const float width = float(regs.Get<reg::RB_SURFACE_INFO>().surface_pitch);
     const float height = width * (720.0f / 1280.0f);
-    float bounds[4] = {};
     if (mantra::DrawBounds(regs, *memory_, *vs, index_count,
                            index_buffer_info ? &indices : nullptr, viewport.ndc_scale,
                            viewport.ndc_offset, vp_offset, vp_extent, bounds)) {
-      place = mantra::movie_frame::Place(bounds, width, height, draw_textures_ != 0,
-                                         draw_max_texture_);
+      if (widescreen) {
+        side_clear = true;
+        place = hud_layout_.Place(bounds, width, height, draw_textures_ != 0,
+                                  draw_resolved_texture_, draw_max_texture_, draw_texture_base_);
+      } else {
+        place = mantra::movie_frame::Place(bounds, width, height, draw_textures_ != 0,
+                                           draw_max_texture_, draw_texture_base_);
+      }
     }
-    if (trace_current_draw_ && !place.Identity()) {
-      MANTRA_FRAME_TRACE("  movie x*{}+{} y*{}+{} bounds {},{} - {},{}", place.sx, place.ox,
-                         place.sy, place.oy, bounds[0], bounds[1], bounds[2], bounds[3]);
+    if (trace_current_draw_ && (widescreen || !place.Identity())) {
+      MANTRA_FRAME_TRACE("  {} x*{}+{} y*{}+{} bounds {},{} - {},{}{}",
+                         widescreen ? "hud" : "movie", place.sx, place.ox, place.sy, place.oy,
+                         bounds[0], bounds[1], bounds[2], bounds[3],
+                         draw_textures_ ? " textured" : "");
     }
   }
 
@@ -2046,39 +2070,74 @@ NativeCommandProcessor::DrawResult NativeCommandProcessor::DrawGuest(
   dfn.vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
   shader_interface_.Bind(cmd, offsets, texture_set);
 
-  // Viewport and scissor (inside the render area).
+  // Viewport and scissor (inside the render area), for a placement.
   const float render_scale = float(rendering_.rscale) / float(mantra::kScaleOne);
-  VkViewport vk_viewport;
-  vk_viewport.x = (float(viewport.xy_offset[0]) * place.sx + place.ox) * render_scale;
-  vk_viewport.y = (float(viewport.xy_offset[1]) * place.sy + place.oy) * render_scale;
-  vk_viewport.width = float(viewport.xy_extent[0]) * place.sx * render_scale;
-  vk_viewport.height = float(viewport.xy_extent[1]) * place.sy * render_scale;
-  vk_viewport.minDepth = viewport.z_min;
-  vk_viewport.maxDepth = viewport.z_max;
-  dfn.vkCmdSetViewport(cmd, 0, 1, &vk_viewport);
-  draw_util::Scissor scissor;
-  draw_util::GetScissor(regs, scissor);
-  if (!place.Identity()) {  // the scissor moves with the draw
-    const float sx0 = float(scissor.offset[0]) * place.sx + place.ox;
-    const float sy0 = float(scissor.offset[1]) * place.sy + place.oy;
-    const float sx1 = float(scissor.offset[0] + scissor.extent[0]) * place.sx + place.ox;
-    const float sy1 = float(scissor.offset[1] + scissor.extent[1]) * place.sy + place.oy;
-    scissor.offset[0] = uint32_t(std::max(0.0f, std::floor(sx0)));
-    scissor.offset[1] = uint32_t(std::max(0.0f, std::floor(sy0)));
-    scissor.extent[0] = uint32_t(std::max(0.0f, std::ceil(sx1) - float(scissor.offset[0])));
-    scissor.extent[1] = uint32_t(std::max(0.0f, std::ceil(sy1) - float(scissor.offset[1])));
-  }
-  const uint32_t x0 = std::min(scissor.offset[0], render_area.extent.width);
-  const uint32_t y0 = std::min(scissor.offset[1], render_area.extent.height);
-  const uint32_t x1 = std::min(scissor.offset[0] + scissor.extent[0], render_area.extent.width);
-  const uint32_t y1 = std::min(scissor.offset[1] + scissor.extent[1], render_area.extent.height);
-  if (x1 <= x0 || y1 <= y0) {
+  draw_util::Scissor guest_scissor;
+  draw_util::GetScissor(regs, guest_scissor);
+  uint32_t x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+  VkRect2D vk_scissor{};
+  auto set_viewport = [&](const mantra::ViewTransform& t) {
+    VkViewport vk_viewport;
+    vk_viewport.x = (float(viewport.xy_offset[0]) * t.sx + t.ox) * render_scale;
+    vk_viewport.y = (float(viewport.xy_offset[1]) * t.sy + t.oy) * render_scale;
+    vk_viewport.width = float(viewport.xy_extent[0]) * t.sx * render_scale;
+    vk_viewport.height = float(viewport.xy_extent[1]) * t.sy * render_scale;
+    vk_viewport.minDepth = viewport.z_min;
+    vk_viewport.maxDepth = viewport.z_max;
+    dfn.vkCmdSetViewport(cmd, 0, 1, &vk_viewport);
+    draw_util::Scissor scissor = guest_scissor;
+    if (!t.Identity()) {
+      // The scissor moves with the draw (masks clip what they clipped).
+      const float sx0 = float(scissor.offset[0]) * t.sx + t.ox;
+      const float sy0 = float(scissor.offset[1]) * t.sy + t.oy;
+      const float sx1 = float(scissor.offset[0] + scissor.extent[0]) * t.sx + t.ox;
+      const float sy1 = float(scissor.offset[1] + scissor.extent[1]) * t.sy + t.oy;
+      scissor.offset[0] = uint32_t(std::max(0.0f, std::floor(sx0)));
+      scissor.offset[1] = uint32_t(std::max(0.0f, std::floor(sy0)));
+      scissor.extent[0] = uint32_t(std::max(0.0f, std::ceil(sx1) - float(scissor.offset[0])));
+      scissor.extent[1] = uint32_t(std::max(0.0f, std::ceil(sy1) - float(scissor.offset[1])));
+    }
+    x0 = std::min(scissor.offset[0], render_area.extent.width);
+    y0 = std::min(scissor.offset[1], render_area.extent.height);
+    x1 = std::min(scissor.offset[0] + scissor.extent[0], render_area.extent.width);
+    y1 = std::min(scissor.offset[1] + scissor.extent[1], render_area.extent.height);
+    if (x1 <= x0 || y1 <= y0) return false;
+    vk_scissor =
+        mantra::HostRect({{int32_t(x0), int32_t(y0)}, {x1 - x0, y1 - y0}}, rendering_.rscale);
+    dfn.vkCmdSetScissor(cmd, 0, 1, &vk_scissor);
+    return true;
+  };
+  if (!set_viewport(place)) {
     ++guest_draw_stats_.skipped_viewport;
     return DrawResult::kSkipped;
   }
-  const VkRect2D vk_scissor =
-      mantra::HostRect({{int32_t(x0), int32_t(y0)}, {x1 - x0, y1 - y0}}, rendering_.rscale);
-  dfn.vkCmdSetScissor(cmd, 0, 1, &vk_scissor);
+  // Widescreen: a movie's frame, centred: its sides black (hud_layout.h).
+  if (float band[4]; side_clear && hud_layout_.TakeSideClear(band)) {
+    const float w = float(render_area.extent.width), h = float(render_area.extent.height);
+    const float x0 = std::clamp(band[0], 0.0f, w), x1 = std::clamp(band[2], 0.0f, w);
+    const float y0 = std::clamp(band[1], 0.0f, h), y1 = std::clamp(band[3], 0.0f, h);
+    VkClearRect rects[4];
+    uint32_t count = 0;
+    auto add = [&](float l, float t, float r, float b) {
+      const uint32_t il = uint32_t(std::floor(l)), it = uint32_t(std::floor(t));
+      const uint32_t ir = uint32_t(std::ceil(r)), ib = uint32_t(std::ceil(b));
+      if (ir <= il || ib <= it) return;
+      rects[count] = {};
+      rects[count].rect = mantra::HostRect({{int32_t(il), int32_t(it)}, {ir - il, ib - it}},
+                                           rendering_.rscale);
+      rects[count].layerCount = 1;
+      ++count;
+    };
+    add(0.0f, 0.0f, x0, h);
+    add(x1, 0.0f, w, h);
+    add(x0, 0.0f, x1, y0);
+    add(x0, y1, x1, h);
+    VkClearAttachment clear = {};
+    clear.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    clear.colorAttachment = 0;
+    clear.clearValue.color = {{0.0f, 0.0f, 0.0f, 1.0f}};
+    if (count) dfn.vkCmdClearAttachments(cmd, 1, &clear, count, rects);
+  }
   // Rows this draw can write (scissor, and the viewport plus a guard row for
   // wide points and lines), for the 7e3 <-> 32bpp conversions.
   {

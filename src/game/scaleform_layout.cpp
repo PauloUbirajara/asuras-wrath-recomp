@@ -269,6 +269,8 @@ struct Frame {
   uint32_t frame;
   bool hud, log;
   bool markers;  // the Huds movie: its markers on the 3D known by depth
+  bool qte;      // the Synchronic movie (button prompts)
+  bool dying;    // the Dying movie
 };
 
 // The Huds movie's elements the game puts on the 3D (BCGFxUI_Hud.UpdateMarker,
@@ -298,6 +300,32 @@ void Track(uint8_t* base, const Frame& f, uint32_t ch, float ox, float oy, Moved
   StoreF(base, ch + 88, ty + dy * kTwips);
 }
 
+// Overlays drawn over the whole stage, stretched to the window's edges:
+// Huds mcInst_Damage (164: blood strips along the 4 edges, on a hit), Dying's
+// dark red tint (1) and Synchronic mcInst_Main's mcInst_Timing (1 in it: the
+// white gradient flashed as a prompt's time runs).
+bool Overlay(const Frame& f, int level, uint32_t depth) {
+  return (f.markers && level == 0 && depth == 164) || (f.dying && level == 0 && depth == 1) ||
+         (f.qte && level == 1 && depth == 1);
+}
+
+// Scales an element (at ox,oy on the stage: its parent's origin) about the
+// stage's centre by the whole screen over the stage.
+void Stretch(uint8_t* base, const Frame& f, uint32_t ch, float ox, float oy, Moved* moved,
+             int capacity, int& count) {
+  if (count >= capacity || (f.follow_x == 1.0f && f.follow_y == 1.0f)) return;
+  moved[count++] = Keep(base, ch);
+  const float s[2] = {f.follow_x, f.follow_y};
+  const float c[2] = {kStageW * 0.5f - ox, kStageH * 0.5f - oy};  // in the parent
+  for (int row = 0; row < 2; ++row) {
+    const uint32_t m = ch + 68 + row * 12;  // x row: a, b, tx; y row: c, d, ty
+    StoreF(base, m, LoadF(base, m) * s[row]);
+    StoreF(base, m + 4, LoadF(base, m + 4) * s[row]);
+    const float t = LoadF(base, m + 8) / kTwips;
+    StoreF(base, m + 8, (c[row] + (t - c[row]) * s[row]) * kTwips);
+  }
+}
+
 // The children of `sprite` (at ox,oy on the stage), each tracked.
 void TrackChildren(uint8_t* base, const Frame& f, uint32_t sprite, float ox, float oy,
                    Moved* moved, int capacity, int& count) {
@@ -322,6 +350,14 @@ void LayoutList(PPCContext& ctx, uint8_t* base, const Frame& f, uint32_t sprite,
     const uint32_t ch = Load32(base, list + i * 4);
     if (!Readable(ch, 204) || Load32(base, ch + 32) != sprite) continue;
     const float tx = LoadF(base, ch + 76), ty = LoadF(base, ch + 88);
+    if (Overlay(f, level, Load32(base, ch + 20))) {
+      if (f.log) {
+        REXLOG_INFO("GFx: {:>{}}depth {} {:08X} at {:.0f},{:.0f}: overlay, stretched", "",
+                    level * 2 + 2, Load32(base, ch + 20), ch, tx / kTwips + ox, ty / kTwips + oy);
+      }
+      Stretch(base, f, ch, ox, oy, moved, capacity, count);
+      continue;
+    }
     if (f.markers && level == 0) {
       const uint32_t depth = Load32(base, ch + 20);
       if (TrackedDepth(depth)) {
@@ -381,7 +417,7 @@ void LayoutList(PPCContext& ctx, uint8_t* base, const Frame& f, uint32_t sprite,
       // A HUD container across the screen, unscaled: its pieces one by one.
       const bool plain = LoadF(base, ch + 68) == 1.0f && LoadF(base, ch + 72) == 0.0f &&
                          LoadF(base, ch + 80) == 0.0f && LoadF(base, ch + 84) == 1.0f;
-      if (f.hud && plain && level < 2) {
+      if ((f.hud || f.qte) && plain && level < 2) {
         LayoutList(ctx, base, f, ch, ox + tx / kTwips, oy + ty / kTwips, level + 1, moved,
                    capacity, count);
       }
@@ -459,6 +495,8 @@ int Layout(PPCContext& ctx, uint8_t* base, uint32_t root, Moved* moved, int capa
     f.frame = ++movie.frame;
     f.hud = movie.hud;
     f.markers = movie.name == "Huds";
+    f.qte = movie.name == "Synchronic";
+    f.dying = movie.name == "Dying";
     *black |= movie.black;
     f.log = LogEnabled() && f.frame % 300 == 1;
     if (f.log) {

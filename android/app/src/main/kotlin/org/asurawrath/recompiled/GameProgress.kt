@@ -144,7 +144,7 @@ object GameProgress {
 
     private fun languageCode(language: Int) = when (language) {
         2 -> "JPN"; 3 -> "DEU"; 4 -> "FRA"; 5 -> "ESN"; 6 -> "ITA"
-        AppFolders.LANGUAGE_PT_BR -> "ESN"  // the Spanish files, translated
+        AppFolders.LANGUAGE_PT_BR, AppFolders.LANGUAGE_PT_BR_HAND -> "ESN"  // the Spanish files, translated
         AppFolders.LANGUAGE_RU -> "INT"  // the English files, translated
         else -> "INT"
     }

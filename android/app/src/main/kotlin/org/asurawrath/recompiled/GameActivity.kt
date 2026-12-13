@@ -8,7 +8,9 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import android.widget.Toast
 import java.io.File
+import android.view.SurfaceHolder
 import org.libsdl.app.SDLActivity
+import org.libsdl.app.SDLSurface
 
 /**
  * The game: SDL's activity running libasura_wrath.so (the same code as the
@@ -156,6 +158,10 @@ class GameActivity : SDLActivity() {
         }
     }
 
+    // SDL's surface, which waits for the game to let go of it before Android
+    // destroys it (GameSurface).
+    override fun createSDLSurface(context: android.content.Context): SDLSurface = GameSurface(context)
+
     // SDL is linked into librexruntime.so (its JNI_OnLoad registers SDL's
     // natives); the last library is the one whose SDL_main runs.
     override fun getLibraries(): Array<String> =
@@ -180,6 +186,13 @@ class GameActivity : SDLActivity() {
         var startConfig: LauncherConfig? = null
             private set
 
+        /**
+         * platform/android_surface.h: until the game has stopped presenting to
+         * the surface and destroyed its swapchain (at most timeoutMs); true
+         * at once without a game.
+         */
+        @JvmStatic external fun nativeWaitSurfaceReleased(timeoutMs: Int): Boolean
+
         /** asura_wrath_app.h: the menu closed (reload launcher.cfg and the controller setup). */
         @JvmStatic external fun nativeMenuClosed()
 
@@ -188,6 +201,30 @@ class GameActivity : SDLActivity() {
 
         /** pad_remap.cpp: the game's own menu is open (the touch controls hide). */
         @JvmStatic external fun nativeTouchSuspended(): Boolean
+    }
+}
+
+/**
+ * SDL's surface for the game. Leaving the app (Home, Recents, another app)
+ * destroys it: SDL tells the game asynchronously (nativePause), so the game
+ * could still be presenting to it after Android took it away, and the
+ * picture stayed black on return. Here surfaceDestroyed first pauses SDL as
+ * SDLSurface does, then waits for the game to drop its swapchain
+ * (platform/android_surface.h), then lets SDL release the surface.
+ */
+class GameSurface(context: android.content.Context) : SDLSurface(context) {
+    override fun surfaceDestroyed(holder: SurfaceHolder) {
+        SDLActivity.mNextNativeState = SDLActivity.NativeState.PAUSED
+        SDLActivity.handleNativeState()
+        try {
+            GameActivity.nativeWaitSurfaceReleased(SURFACE_RELEASE_WAIT_MS)
+        } catch (e: UnsatisfiedLinkError) {
+        }
+        super.surfaceDestroyed(holder)
+    }
+
+    private companion object {
+        const val SURFACE_RELEASE_WAIT_MS = 1000
     }
 }
 

@@ -756,6 +756,7 @@ TextureCache::Binding TextureCache::Get(const xenos::xe_gpu_texture_fetch_t& fet
       ++stats_.resolve_mismatches;
     }
   }
+  binding.from_resolve = from_resolve;
   // Debug: MANTRA_TEXTURE_HASH_CHECK rehashes the guest data every 16th bind
   // and reloads (logging the address) when it changed without the page
   // watch noticing, e.g. data written by host-side file I/O.

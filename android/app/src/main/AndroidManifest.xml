@@ -45,12 +45,16 @@
              build: CPU sampling only, no debugger, no data access. Android 10+. -->
         <profileable android:shell="true" />
 
-        <!-- The launcher: settings, folders, Play. No native code. -->
+        <!-- The launcher: settings, folders, Play. No native code. The root of
+             the app's task, with the game (GameActivity) over it: singleTop,
+             not singleTask, which would clear the game off the task (and end
+             it) when the app's icon is tapped while it runs, instead of
+             bringing the task back as it was. -->
         <activity
             android:name=".LauncherActivity"
             android:label="@string/app_name"
             android:exported="true"
-            android:launchMode="singleTask"
+            android:launchMode="singleTop"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

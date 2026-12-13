@@ -675,4 +675,21 @@
     <string name="summary_controller">Кнопка меню: %1$s</string>
     <string name="summary_extras">%1$s · Турбо: %2$s</string>
     <string name="turbo_off">выкл.</string>
+    <!-- Wide screens › Widescreen, Field of view, Camera shake (launcher.cpp, launcher_text.cpp). -->
+    <string name="aspect_widescreen_short">Широкий экран</string>
+    <string name="aspect_widescreen">Широкий экран: игра рисуется под форму экрана</string>
+    <string name="widescreen_hint">Широкий экран показывает больше по бокам (на экранах уже 16:9 — больше сверху и снизу). HUD и меню рисуются без искажений и распределяются по области HUD; заранее отрендеренные ролики остаются 16:9, а их края задаются в «Края роликов». Следует за формой окна, когда она меняется.</string>
+    <string name="hud_area">Область HUD</string>
+    <string name="hud_area_window">Всё окно</string>
+    <string name="hud_area_hint">Насколько широко раскидывается HUD: шкалы, подсказки и кнопки у края сохраняют расстояние до этого края области. 16:9: как на экране 16:9. Прицелы и метки всегда следуют за картинкой.</string>
+    <string name="movie_sides">Края роликов</string>
+    <string name="movie_sides_black">Чёрные: вся картинка</string>
+    <string name="movie_sides_fill">Заполнить: увеличить, обрезав сверху и снизу</string>
+    <string name="movie_sides_fill_tall">Заполнить: увеличить, обрезав по бокам</string>
+    <string name="movie_sides_blur">Размытие: картинка, размытая</string>
+    <string name="movie_sides_hint">Заранее отрендеренные ролики — 16:9: чем заполняется остальная часть экрана вокруг них.</string>
+    <string name="fov">Поле зрения</string>
+    <string name="fov_hint" formatted="false">Сколько охватывает камера. 100% — как в игре; больше — шире обзор вокруг Асуры (включая катсцены).</string>
+    <string name="camera_shake">Тряска камеры</string>
+    <string name="camera_shake_hint" formatted="false">Насколько сильно удары, взрывы и толчки трясут камеру. 100% — как в игре.</string>
 </resources>

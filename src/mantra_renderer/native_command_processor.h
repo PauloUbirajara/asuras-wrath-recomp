@@ -4,6 +4,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <array>
 #include <cstdint>
 #include <cstring>
 #include <map>
@@ -24,6 +25,7 @@
 
 #include "../platform/stop_thread.h"
 #include "buffer_cache.h"
+#include "hud_layout.h"
 #include "memexport.h"
 #include "copy_pipelines.h"
 #include "draw_pipelines.h"
@@ -624,6 +626,28 @@ class NativeCommandProcessor : public CommandProcessor, private mantra::TextureC
   void LogCrumbs(uint32_t slot_index, const char* label);
   // Largest texture and texture count of the last PrepareTextures (crumbs).
   uint32_t draw_textures_ = 0, draw_max_texture_ = 0;
+  uint32_t draw_texture_base_ = 0;   // PrepareTextures: the first texture's guest address
+  bool draw_resolved_texture_ = false;  // PrepareTextures: one is a resolved surface (the 3D)
+  mantra::HudLayout hud_layout_;     // widescreen movie placement (hud_layout.h)
+  // A widescreen movie's blurred sides (hud_layout.h): right after its frame
+  // is drawn, before the captions over it, the target is copied
+  // (scene_snapshot_) and its sides drawn from that copy, blurred
+  // (SnapshotScene). The frame's target, as the registers set it then:
+  struct MovieTarget {
+    uint32_t base = 0, pitch = 0;
+    xenos::MsaaSamples msaa = xenos::MsaaSamples::k1X;
+    xenos::ColorRenderTargetFormat format = {};
+  } movie_target_;
+  struct SideImage {  // an image with its view
+    mantra::TrackedImage image;
+    VkImageView view = VK_NULL_HANDLE;
+  };
+  SideImage scene_snapshot_;
+  void SnapshotScene();
+  // (Re)creates `side` as a single-sampled `format` image; false if it can't.
+  bool EnsureSideImage(SideImage& side, VkFormat format, uint32_t width, uint32_t height,
+                       uint32_t rscale);
+  void DestroySideImage(SideImage& side);
   // Set at the first VK_ERROR_DEVICE_LOST: nothing is recorded or submitted
   // after it (the device can't recover) and the player is told.
   bool device_lost_ = false;

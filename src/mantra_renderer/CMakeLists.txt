@@ -70,6 +70,8 @@ add_library(rexgpu-mantra SHARED
     texture_cache.cpp
     texture_decode_bc.cpp
     memexport.cpp
+    movie_frame.cpp
+    hud_layout.cpp
     ${ASURA_PLATFORM_SOURCES}  # the cache folder
     ${MANTRA_SHADER_INCS}
     ${MANTRA_BASE_SOURCES}

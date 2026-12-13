@@ -23,6 +23,7 @@ struct Translation {
 constexpr Translation kTranslations[] = {
     {kLanguagePortugueseBrazil, 5, "pt-BR"},  // over Spanish
     {kLanguageRussian, 1, "ru"},              // over English
+    {kLanguagePortugueseBrazilHand, 5, "pt-BR-hand"},  // over Spanish
 };
 const Translation* Find(uint32_t language) {
   for (const auto& t : kTranslations) {
@@ -45,6 +46,8 @@ const char* TranslationCredit(uint32_t language) {
       return "Fan translation by XEX Brasil and Brazilian Warriors (joao13traducoes.com).";
     case kLanguageRussian:
       return "Fan translation by void2012 (of the PS3 release).";
+    case kLanguagePortugueseBrazilHand:
+      return "The project's own translation, based on the English text.";
     default:
       return "";
   }

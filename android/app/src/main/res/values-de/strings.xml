@@ -655,4 +655,21 @@
     <string name="summary_controller">Menütaste: %1$s</string>
     <string name="summary_extras">%1$s · Turbo: %2$s</string>
     <string name="turbo_off">aus</string>
+    <!-- Wide screens › Widescreen, Field of view, Camera shake (launcher.cpp, launcher_text.cpp). -->
+    <string name="aspect_widescreen_short">Breitbild</string>
+    <string name="aspect_widescreen">Breitbild: das Spiel für die Bildschirmform gezeichnet</string>
+    <string name="widescreen_hint">Breitbild zeigt mehr an den Seiten (auf Bildschirmen schmaler als 16:9 mehr oben und unten). HUD und Menüs werden unverzerrt über den HUD-Bereich verteilt; vorgerenderte Videos bleiben 16:9, ihre Ränder wie unter „Videoränder“ eingestellt. Folgt der Fensterform, wenn sie sich ändert.</string>
+    <string name="hud_area">HUD-Bereich</string>
+    <string name="hud_area_window">Das ganze Fenster</string>
+    <string name="hud_area_hint">Wie weit sich das HUD ausbreitet: Anzeigen, Tipps und Hinweise nahe einer Seite halten ihren Abstand zu dieser Seite des Bereichs. 16:9: wie auf einem 16:9-Bildschirm. Fadenkreuze und Markierungen folgen immer dem Bild.</string>
+    <string name="movie_sides">Videoränder</string>
+    <string name="movie_sides_black">Schwarz: das ganze Bild</string>
+    <string name="movie_sides_fill">Füllen: vergrößert, oben und unten beschnitten</string>
+    <string name="movie_sides_fill_tall">Füllen: vergrößert, an den Seiten beschnitten</string>
+    <string name="movie_sides_blur">Unscharf: das Bild, weichgezeichnet</string>
+    <string name="movie_sides_hint">Vorgerenderte Videos sind 16:9: womit der Rest des Bildschirms gefüllt wird.</string>
+    <string name="fov">Sichtfeld</string>
+    <string name="fov_hint" formatted="false">Wie viel die Kamera erfasst. 100% ist der Wert des Spiels; höher zeigt mehr um Asura herum (Zwischensequenzen eingeschlossen).</string>
+    <string name="camera_shake">Kamerawackeln</string>
+    <string name="camera_shake_hint" formatted="false">Wie stark Treffer, Explosionen und Beben die Kamera erschüttern. 100% ist der Wert des Spiels.</string>
 </resources>

@@ -173,6 +173,7 @@
     <string name="language">Idioma</string>
     <string name="language_hint">Os menus e legendas do jogo, as conquistas e este launcher.</string>
     <string name="language_credit_ptbr">Tradução de fãs por XEX Brasil e Brazilian Warriors (joao13traducoes.com).</string>
+    <string name="language_credit_ptbr_hand">Tradução própria do projeto, baseada no texto em inglês.</string>
     <string name="toasts">Avisos de conquistas</string>
     <string name="toasts_hint">Um aviso no jogo quando uma conquista é desbloqueada.</string>
 
@@ -695,4 +696,21 @@
     <string name="summary_controller">Botão do menu: %1$s</string>
     <string name="summary_extras">%1$s · Turbo: %2$s</string>
     <string name="turbo_off">desligado</string>
+    <!-- Wide screens › Widescreen, Field of view, Camera shake (launcher.cpp, launcher_text.cpp). -->
+    <string name="aspect_widescreen_short">Widescreen</string>
+    <string name="aspect_widescreen">Widescreen: o jogo desenhado no formato da tela</string>
+    <string name="widescreen_hint">O widescreen mostra mais nas laterais (mais em cima e embaixo em telas mais estreitas que 16:9). O HUD e os menus são desenhados sem distorção, espalhados pela área do HUD; os vídeos pré-renderizados continuam em 16:9, com as bordas definidas em \"Bordas dos vídeos\". Acompanha o formato da janela quando ele muda.</string>
+    <string name="hud_area">Área do HUD</string>
+    <string name="hud_area_window">A janela inteira</string>
+    <string name="hud_area_hint">Até onde o HUD se espalha: medidores, dicas e comandos perto de um lado mantêm a distância desse lado da área. 16:9: como numa tela 16:9. Miras e marcadores sempre acompanham a imagem.</string>
+    <string name="movie_sides">Bordas dos vídeos</string>
+    <string name="movie_sides_black">Preto: a imagem inteira</string>
+    <string name="movie_sides_fill">Preencher: ampliada, cortando em cima e embaixo</string>
+    <string name="movie_sides_fill_tall">Preencher: ampliada, cortando as laterais</string>
+    <string name="movie_sides_blur">Desfocado: a imagem, desfocada</string>
+    <string name="movie_sides_hint">Os vídeos pré-renderizados são 16:9: o que preenche o resto da tela ao redor.</string>
+    <string name="fov">Campo de visão</string>
+    <string name="fov_hint" formatted="false">Quanto a câmera abrange. 100% é o valor do jogo; mais alto mostra mais ao redor de Asura (cenas incluídas).</string>
+    <string name="camera_shake">Tremor da câmera</string>
+    <string name="camera_shake_hint" formatted="false">O quanto golpes, explosões e tremores sacodem a câmera. 100% é o valor do jogo.</string>
 </resources>

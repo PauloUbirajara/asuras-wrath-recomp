@@ -211,13 +211,15 @@ The launcher opens first:
 | **Game data** | Game folder or `.iso`, *Files folder*, shader cache (build, import, add the missing shaders), DLC, saves |
 | **Controls** | Button test, remapping, deadzones, vibration, keyboard/mouse, controller setup; Extras: button prompts (Xbox / PlayStation) and Turbo |
 | **Achievements** | Unlocked / locked |
-| **Settings** | Language (incl. PT-BR and Russian fan translations), display, graphics, frame rate, skip intro |
+| **Settings** | Language (incl. PT-BR and Russian translations), display (widescreen), graphics, frame rate, skip intro |
 | **Report an issue** | Logs, frame traces, and one `.zip` for a bug report |
 | **About** | Version and system details |
 
 **Play** starts the game; **Esc** in game opens the launcher over it. Keys (rebindable): F3 trace a frame, F7 achievements, `` ` `` console. The − 100% + under the logo sizes the launcher.
 
 To report a bug: if the picture looks wrong, trace that moment (F3, or Back › Trace / the Trace touch button on Android), then *Report an issue > Create report* and attach the `.zip` to your issue with what you did and what went wrong. Or tick **Debug run** under Play: the game runs with detailed logs, and when it closes the launcher shows its traces and a **Create report** button.
+
+*Settings > Display* defaults to **Widescreen**: the game is drawn for the window's shape, with the HUD, QTE prompts and menus undistorted and spread to the sides (DLC episodes included), and pre-rendered movies, eyecatches, the pause menu and full-screen cut-ins shown with blurred sides (*Movie sides*: Black, Fill, Stretch or Blurred). The *Fit* options keep the original 16:9 picture.
 
 *Settings > Graphics* changes the game's own Unreal Engine settings (next start): Low / Medium / High (= Xbox 360) / Ultra where the game has more, and effects that can be turned off.
 
@@ -237,6 +239,7 @@ Touch controls hide while a controller is connected; *Controls › Touch control
 - Powered by **ReXGlue** (https://github.com/rexglue/rexglue-sdk), an open-source static recompilation framework for Xbox 360 software.
 - Shader translation by **XenosRecomp** (https://github.com/hedge-dev/XenosRecomp), © hedge-dev and contributors, MIT License (`thirdparty/XenosRecomp/LICENSE.md`): `mantra_shadergen` uses it to turn the game's Xenos shaders into the shader cache.
 - Brazilian Portuguese translation (*Settings > System > Language > Português (Brasil) - joao13*) by **XEX Brasil** and **Brazilian Warriors** (Xujozer, Angel Forgotten, Sergio-F), revised by JMC360, published at https://joao13traducoes.com/2021/07/x360-asura-wrath-xex-brasil-e-brazilian-warriors/. It ships in `assets/translations/pt-BR` (`CREDITS.txt` there), with the few lines it left in Spanish or untranslated completed; `tools/make_ptbr_pack.py` rebuilds it from the downloaded patch. Its translated images (title menu, Game Over, end screens) are included; the launcher gives the game a table of contents (`Xbox360TOC.txt`) with their new sizes, as the patch does.
+- Brazilian Portuguese translation of this project (*Settings > System > Language > Português (Brasil) - tradução própria*, work in progress), made from the game's English text (base game, Part IV, Lost Episodes 1 and 2, achievements). Names, people's credits and pictures with text stay as in the game. It ships in `assets/translations/pt-BR-hand` (`CREDITS.txt` there); `tools/make_ptbr_hand_pack.py` builds it.
 - Russian translation (*Settings > System > Language > Русский - void2012*) by **void2012**, a fan translation of the PS3 release from Russian forums. It ships in `assets/translations/ru` (`CREDITS.txt` there): its text and its redrawn fonts (the patch draws Cyrillic in place of Latin-1 letters), converted to the Xbox 360's files by `tools/make_ru_pack.py` from the translated PS3 game's `COOKEDPS3` folder, with "True Episode 18" translated as well. The menus' pictures stay in English, as in the patch. The Episode 19-22 DLC's subtitles are not translated: the patch left them in English, and they come with the DLC.
 - Some Android GPU driver workarounds inspired by **Zandatsu** (https://github.com/dfdx047/Zandatsu) by dfdx047.
 - UI touch controls made possible by using **kenney.nl** Xbox and PlayStation gamepad assets (https://kenney.nl/assets/input-prompts)

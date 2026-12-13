@@ -9,6 +9,8 @@
 layout(set = 0, binding = 0) uniform texture2DMS src_texture;
 #else
 layout(set = 0, binding = 0) uniform texture2D src_texture;
+// mode 3: what the sides blur (the picture before its HUD, or the source).
+layout(set = 0, binding = 1) uniform texture2D blur_texture;
 #endif
 
 layout(push_constant) uniform PushConstants {
@@ -24,6 +26,12 @@ layout(push_constant) uniform PushConstants {
   // Source pixels per destination pixel; bilinear when linear != 0.
   float src_ratio;
   uint linear;
+  // mode 3: outside band (x0, y0, x1, y1 in source pixels), the band's
+  // picture blurred, darkened and enlarged to cover: sampled at
+  // centre + (p - centre) * band_scale.
+  // Scalars, not a vec4: laid out as the C++ struct (no 16-byte alignment).
+  float band_x0, band_y0, band_x1, band_y1;
+  float band_scale;
 } pc;
 
 // Xenos 7e3: 3-bit exponent (bias 3), 7-bit mantissa, [0, 31.875].
@@ -49,10 +57,71 @@ vec4 Bits7e3(vec4 value) {
 
 layout(location = 0) out vec4 out_color;
 
+#ifndef MULTISAMPLE
+// One texel position of blur_texture, filtered bilinearly (kept inside [lo, hi]).
+vec4 Bilinear(vec2 p, ivec2 lo, ivec2 hi) {
+  p -= 0.5;
+  ivec2 i0 = ivec2(floor(p));
+  vec2 f = p - vec2(i0);
+  ivec2 a = clamp(i0, lo, hi), b = clamp(i0 + 1, lo, hi);
+  return mix(mix(texelFetch(blur_texture, a, 0), texelFetch(blur_texture, ivec2(b.x, a.y), 0), f.x),
+             mix(texelFetch(blur_texture, ivec2(a.x, b.y), 0), texelFetch(blur_texture, b, 0), f.x),
+             f.y);
+}
+
+// The sides of a widescreen menu or movie: its picture, blurred. Cheap: 4x4
+// bilinear taps spread wide, the grid turned per pixel (interleaved gradient
+// noise) so it reads as one smooth blur, without blocks.
+vec4 BlurredSide(vec2 src_pos) {
+  vec4 band = vec4(pc.band_x0, pc.band_y0, pc.band_x1, pc.band_y1);
+  vec2 centre = (band.xy + band.zw) * 0.5;
+  vec2 p = centre + (src_pos - centre) * pc.band_scale;
+  ivec2 lo = ivec2(ceil(band.xy)) + 1, hi = ivec2(floor(band.zw)) - 2;
+  float step = (band.w - band.y) * 0.03;  // taps over ~10% of the height
+  float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  float angle = noise * 6.2831853;
+  mat2 turn = mat2(cos(angle), sin(angle), -sin(angle), cos(angle)) * step;
+  vec4 sum = vec4(0.0);
+  float weights = 0.0;
+  for (int j = 0; j < 4; ++j) {
+    for (int i = 0; i < 4; ++i) {
+      vec2 o = vec2(i, j) - 1.5;
+      float w = exp(-dot(o, o) / 3.0);
+      sum += Bilinear(p + turn * o, lo, hi) * w;
+      weights += w;
+    }
+  }
+  return sum / weights;
+}
+#endif
+
 void main() {
   // Source position (render scales may differ between the two images).
   vec2 src_pos = gl_FragCoord.xy * pc.src_ratio + vec2(pc.src_offset);
   ivec2 coord = ivec2(floor(src_pos));
+#ifndef MULTISAMPLE
+  // The picture's outermost columns / rows are only partly drawn (its edge
+  // falls inside a pixel): blurred over too, so no dark line shows there.
+  const float kEdge = 1.5;
+  bool side_x = pc.band_x0 > 0.0 && (src_pos.x < pc.band_x0 + kEdge || src_pos.x >= pc.band_x1 - kEdge);
+  bool side_y = pc.band_y0 > 0.0 && (src_pos.y < pc.band_y0 + kEdge || src_pos.y >= pc.band_y1 - kEdge);
+  if (pc.mode == 3u && (side_x || side_y)) {
+    vec4 value = BlurredSide(src_pos);
+    value.rgb *= 0.8;  // a little darker: the picture stands out
+    // What the game drew out there (a menu band widened to the window's
+    // width, a gauge at the edge) stays on top; the black it left is filled.
+    // (sample_mask 0: drawn under the HUD, where what's out there is the
+    // last frame's sides: blurred over.)
+    if (pc.sample_mask != 0u) {
+      vec4 drawn = texelFetch(src_texture, coord, 0);
+      value = mix(value, drawn, smoothstep(0.0, 0.04, max(drawn.r, max(drawn.g, drawn.b))));
+    }
+    value *= pc.scale;
+    float bc[6] = float[6](value.r, value.g, value.b, value.a, 0.0, 1.0);
+    out_color = vec4(bc[pc.swizzle.x], bc[pc.swizzle.y], bc[pc.swizzle.z], bc[pc.swizzle.w]);
+    return;
+  }
+#endif
 #ifndef MULTISAMPLE
   if (pc.linear != 0u) {
     ivec2 last = textureSize(src_texture, 0) - 1;

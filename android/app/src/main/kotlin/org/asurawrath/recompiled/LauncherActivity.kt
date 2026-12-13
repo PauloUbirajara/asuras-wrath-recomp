@@ -415,7 +415,7 @@ open class LauncherActivity : AppCompatActivity() {
      * Opens the launcher again (the zoom is read when it starts), on the same
      * page, section and drawer. Not recreate(): that removes the window
      * first, which showed black for a moment; a new instance fades in over
-     * this one instead. Finished first, or singleTask would hand the intent
+     * this one instead. Finished first, or singleTop would hand the intent
      * back to this one.
      */
     private fun relaunch() {
@@ -439,6 +439,7 @@ open class LauncherActivity : AppCompatActivity() {
         3 to ("Deutsch" to "de"), 1 to ("English" to "en"), 5 to ("Español" to "es"),
         4 to ("Français" to "fr"), 6 to ("Italiano" to "it"),
         AppFolders.LANGUAGE_PT_BR to ("Português (Brasil) - joao13" to "pt-BR"),
+        AppFolders.LANGUAGE_PT_BR_HAND to ("Português (Brasil) - tradução própria" to "pt-BR"),
         AppFolders.LANGUAGE_RU to ("Русский - void2012" to "ru"),
         2 to ("日本語" to "ja"),
     )
@@ -665,7 +666,7 @@ open class LauncherActivity : AppCompatActivity() {
         }
         Section.SYSTEM -> languageName()
         Section.DISPLAY -> getString(R.string.summary_display, config.int("render_scale", 100),
-            getString(aspectName(config["aspect"] ?: "fit")))
+            getString(aspectName(config["aspect"] ?: "widescreen")))
         Section.GRAPHICS -> graphicsSummary()
         Section.GPU -> currentDriverLabel()
         Section.BACKUP -> getString(R.string.summary_backup)
@@ -2888,6 +2889,7 @@ open class LauncherActivity : AppCompatActivity() {
         return when (key) {
             "fill" -> if (wide) R.string.aspect_fit_width else R.string.aspect_fit_height
             "stretch" -> R.string.aspect_stretch_short
+            "widescreen" -> R.string.aspect_widescreen_short
             else -> if (wide) R.string.aspect_fit_height else R.string.aspect_fit_width
         }
     }
@@ -2901,6 +2903,7 @@ open class LauncherActivity : AppCompatActivity() {
         val credit = when (config.int("language", 1)) {
             AppFolders.LANGUAGE_PT_BR -> R.string.language_credit_ptbr
             AppFolders.LANGUAGE_RU -> R.string.language_credit_ru
+            AppFolders.LANGUAGE_PT_BR_HAND -> R.string.language_credit_ptbr_hand
             else -> 0
         }
         findViewById<TextView>(R.id.language_credit).apply {
@@ -2983,6 +2986,21 @@ open class LauncherActivity : AppCompatActivity() {
             showScreenPadding(value.toInt())
             if (fromUser && !binding) {
                 config["screen_padding"] = value.toInt().toString()
+                save()
+            }
+        }
+        // Field of view and camera shake (game/camera.h): percent of the game's, in game too.
+        findViewById<Slider>(R.id.fov).addOnChangeListener { _, value, fromUser ->
+            showFov(value.toInt())
+            if (fromUser && !binding) {
+                config["fov"] = value.toInt().toString()
+                save()
+            }
+        }
+        findViewById<Slider>(R.id.camera_shake).addOnChangeListener { _, value, fromUser ->
+            showCameraShake(value.toInt())
+            if (fromUser && !binding) {
+                config["camera_shake"] = value.toInt().toString()
                 save()
             }
         }
@@ -3187,11 +3205,21 @@ open class LauncherActivity : AppCompatActivity() {
         "fit" to (R.id.aspect_fit to R.id.aspect_fit_info),
         "fill" to (R.id.aspect_fill to R.id.aspect_fill_info),
         "stretch" to (R.id.aspect_stretch to R.id.aspect_stretch_info),
+        "widescreen" to (R.id.aspect_widescreen to R.id.aspect_widescreen_info),
     )
 
     private fun toastPositionName(i: Int) = when (i) {
         0 -> R.string.toast_pos_0; 1 -> R.string.toast_pos_1; 2 -> R.string.toast_pos_2; 3 -> R.string.toast_pos_3
         4 -> R.string.toast_pos_4; 5 -> R.string.toast_pos_5; 6 -> R.string.toast_pos_6; else -> R.string.toast_pos_7
+    }
+
+    private fun showFov(percent: Int) {
+        findViewById<TextView>(R.id.fov_value).text = getString(R.string.percent_value, percent)
+    }
+
+    private fun showCameraShake(percent: Int) {
+        findViewById<TextView>(R.id.camera_shake_value).text =
+            if (percent == 0) getString(R.string.off) else getString(R.string.percent_value, percent)
     }
 
     private fun showToastSize(percent: Int) {
@@ -3362,8 +3390,40 @@ open class LauncherActivity : AppCompatActivity() {
             findViewById<TextView>(R.id.toast_example_hint).isVisible = !inGame
             findViewById<Slider>(R.id.screen_padding).value = padding.toFloat()
             showScreenPadding(padding)
-            val aspect = config["aspect"]?.takeIf { it in aspectRows } ?: "fit"
+            val aspect = config["aspect"]?.takeIf { it in aspectRows } ?: "widescreen"
             for ((key, ids) in aspectRows) findViewById<RadioButton>(ids.first).isChecked = key == aspect
+            findViewById<View>(R.id.widescreen_options).isVisible = aspect == "widescreen"
+            // As launcher.cpp kHudAreas; 16:9 when unset.
+            val hudAreas = listOf("auto", "4:3", "16:9", "16:10", "21:9", "32:9")
+            fun hudAreaName(key: String) = if (key == "auto") getString(R.string.hud_area_window) else key
+            val hudArea = config["hud_area"]?.takeIf { it in hudAreas } ?: "16:9"
+            showDropdown(R.id.hud_area_select, hudAreas.map { key ->
+                hudAreaName(key) to {
+                    config["hud_area"] = key
+                    save()
+                }
+            }, hudAreaName(hudArea))
+            // As launcher.cpp kMovieSides; black when unset.
+            val movieSides = listOf(
+                "black" to R.string.movie_sides_black,
+                "fill" to (if (screenIsWide()) R.string.movie_sides_fill else R.string.movie_sides_fill_tall),
+                "stretch" to R.string.aspect_stretch,
+                "blur" to R.string.movie_sides_blur,
+            )
+            val sides = config["movie_sides"]?.takeIf { s -> movieSides.any { it.first == s } } ?: "blur"
+            showDropdown(R.id.movie_sides_select, movieSides.map { (key, name) ->
+                getString(name) to {
+                    config["movie_sides"] = key
+                    save()
+                }
+            }, getString(movieSides.first { it.first == sides }.second))
+            // As launcher.cpp: 50-200 and 0-100, here in steps of 5.
+            val fov = (config.int("fov", 100).coerceIn(50, 200) + 2) / 5 * 5
+            findViewById<Slider>(R.id.fov).value = fov.toFloat()
+            showFov(fov)
+            val shake = (config.int("camera_shake", 100).coerceIn(0, 100) + 2) / 5 * 5
+            findViewById<Slider>(R.id.camera_shake).value = shake.toFloat()
+            showCameraShake(shake)
             for ((id, key) in switches) {
                 findViewById<MaterialSwitch>(id).isChecked = config.bool(key, switchDefaults.getValue(key))
             }
@@ -4225,6 +4285,17 @@ open class LauncherActivity : AppCompatActivity() {
     }
 
     companion object {
+        /**
+         * The app as its icon opens it (the task's root intent): the task
+         * comes back as it was, the running game included, or the launcher
+         * starts when there is none. For the services' notifications.
+         */
+        fun openIntent(context: Context): Intent =
+            Intent(context, LauncherActivity::class.java)
+                .setAction(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_LAUNCHER)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+
         // The start's reminder to choose a Files folder: until answered, once
         // per process (the activity can be created twice at start: language,
         // rotation; askForFiles).

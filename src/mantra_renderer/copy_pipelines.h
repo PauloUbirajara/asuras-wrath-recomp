@@ -22,15 +22,22 @@ struct CopyPushConstants {
   float scale = 1.0f;
   // Per output component: 0-3 = source component, 4 = 0.0, 5 = 1.0.
   uint32_t swizzle[4] = {0, 1, 2, 3};
-  // 0 = copy, 1 = float -> 7e3 bits (10:10:10:2 unorm), 2 = the reverse.
+  // 0 = copy, 1 = float -> 7e3 bits (10:10:10:2 unorm), 2 = the reverse,
+  // 3 = copy with blurred sides (band below; what was drawn out there is
+  // kept, unless sample_mask is 0).
   uint32_t mode = 0;
   // Source pixels per destination pixel (render scales differ), and whether
   // to filter bilinearly (else the nearest texel).
   float src_ratio = 1.0f;
   uint32_t linear = 0;
-  uint32_t padding = 0;
+  // mode 3 (present): outside this source rectangle (x0, y0, x1, y1: the
+  // 16:9 picture of a widescreen menu or movie), a blurred, darkened copy of
+  // it sampled at centre + (p - centre) *
+  // band_scale.
+  float band[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+  float band_scale = 1.0f;
 };
-static_assert(sizeof(CopyPushConstants) == 48);
+static_assert(sizeof(CopyPushConstants) == 64);
 
 struct CopyRect {
   int32_t x = 0, y = 0;
@@ -51,11 +58,14 @@ class CopyPipelines {
   // the destination is `rscale` / kScaleOne larger (RenderScaleUnits()), the source
   // `src_rscale` / kScaleOne (0: the same). Between different scales, `linear`
   // filters bilinearly (single-sampled sources only), else nearest.
+  // `blur_view` (mode 3, single-sampled, the source's size and scale): what
+  // the sides blur instead of the source (the picture before its HUD).
   bool Record(VkCommandBuffer cmd, VkDescriptorPool descriptor_pool, VkImageView src_view,
               bool src_multisampled, VkImageView dst_view, VkFormat dst_format,
               uint32_t dst_width, uint32_t dst_height, const CopyRect& rect,
               const CopyPushConstants& constants, uint32_t rscale = RenderScaleUnits(),
-              uint32_t src_rscale = 0, bool linear = false);
+              uint32_t src_rscale = 0, bool linear = false,
+              VkImageView blur_view = VK_NULL_HANDLE);
 
  private:
   VkPipeline GetPipeline(VkFormat dst_format, bool src_multisampled);

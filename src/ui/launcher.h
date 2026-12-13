@@ -61,7 +61,9 @@ class Window;
 namespace asura::ui {
 
 // How the game's 16:9 image fills a screen of another shape (ultrawide).
-enum class AspectMode { kFit, kFill, kStretch };
+// Widescreen: the 3D view is widened to the window and the HUD laid out for
+// it (game/camera.h, mantra hud_layout.h).
+enum class AspectMode { kFit, kFill, kStretch, kWidescreen };
 
 struct LauncherSettings {
   int gpu = -1;  // vulkan_device, -1 = automatic
@@ -70,7 +72,13 @@ struct LauncherSettings {
   bool exclusive = false;  // fullscreen switches the display mode (window size) instead of borderless
   int monitor = 0;         // 1-based, 0 = the default one
   bool keyboard = false;  // mnk_mode
-  AspectMode aspect = AspectMode::kFit;
+  AspectMode aspect = AspectMode::kWidescreen;
+  // Widescreen: the HUD's area, its edge pieces kept at its edges (kHudAreas).
+  int hud_area = 2;  // 16:9
+  // Widescreen: around a movie's 16:9 frame (kMovieSides, mantra_set_movie_sides).
+  int movie_sides = 3;  // blur
+  int fov = 100;           // field of view, percent of the game's (game::SetCameraFov)
+  int camera_shake = 100;  // camera shake, percent of the game's (game::SetCameraShake)
   int screen_padding = 0;  // Android: a black border around the picture, in dp (GameActivity)
   int window_width = 0, window_height = 0;  // windowed size, 0 = default (1280x720)
   uint32_t language = 1;                    // user_language (XLanguage), 1 = English
@@ -159,12 +167,18 @@ std::array<uint8_t, 16> PadMapFrom(const LauncherSettings& settings);
 // Opens the window (not fullscreen) for the launcher, unless the fullscreen
 // flag was set elsewhere. Call after ApplyLauncherDefaults.
 void UseWindowForLauncher();
+// The game window's size in pixels, as it changes (AsuraWrathApp's window
+// watcher): for how mantra shows the frame (stretched, movies' bars).
+void SetGameWindowSize(uint32_t width, uint32_t height);
 // After Play: applies the window settings (size, fullscreen, aspect) live.
 void ApplyWindowSettings(const LauncherSettings& settings);
 // While the game runs (the launcher opened with Esc): the settings that can
 // change without a restart (keys, controller, pop-ups); the window ones go
 // through ApplyWindowSettings.
 void ApplyLiveSettings(const LauncherSettings& settings);
+// The game window's size (physical pixels), from the app while the game runs:
+// widescreen follows the window's shape. Any thread.
+void SetGameWindowSize(uint32_t width, uint32_t height);
 // Settings that only apply when the game starts over (GPU, present mode,
 // cropping).
 // Whether the shader cache works with the given settings.

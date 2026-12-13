@@ -923,8 +923,14 @@ uint32_t CachedAchievementLanguage() {
   std::ifstream in(AchievementCacheDir() / "language");
   uint32_t language = 0;
   std::error_code ec;
-  if (!(in >> language) || !fs::is_regular_file(AchievementCacheDir() / "achievements.tsv", ec)) {
+  const fs::path cached = AchievementCacheDir() / "achievements.tsv";
+  if (!(in >> language) || !fs::is_regular_file(cached, ec)) {
     return 0;
+  }
+  // A translation's list changed since (a newer pack): extract again.
+  if (const fs::path dir = TranslationDir(language); !dir.empty()) {
+    const auto translated = fs::last_write_time(dir / "achievements.tsv", ec);
+    if (!ec && translated > fs::last_write_time(cached, ec) && !ec) return 0;
   }
   return language;
 }

@@ -18,6 +18,7 @@
 // Debug: ASURA_GFX_LOG=1 logs each movie's viewport and, now and then, its
 // top-level elements as laid out.
 #include "scaleform_layout.h"
+#include "cutscene_bars.h"
 
 #include <algorithm>
 #include <atomic>
@@ -245,8 +246,14 @@ Movie& FindMovie(uint8_t* base, uint32_t root, uint32_t sprite) {
 // Where each element moved for this draw, to put back after it.
 struct Moved {
   uint32_t ch;
-  float tx, ty;
+  float m[6];  // its matrix: sx, shx, tx, shy, sy, ty (+68..+88)
 };
+
+Moved Keep(uint8_t* base, uint32_t ch) {
+  Moved k{ch, {}};
+  for (int i = 0; i < 6; ++i) k.m[i] = LoadF(base, ch + 68 + i * 4);
+  return k;
+}
 
 const char* const kKinds[] = {"middle", "left", "right", "top", "bottom", "follows 3D", "spans"};
 
@@ -324,10 +331,31 @@ void LayoutList(PPCContext& ctx, uint8_t* base, const Frame& f, uint32_t sprite,
       continue;
     }
     if ((dx == 0.0f && dy == 0.0f) || count >= capacity) continue;
-    moved[count++] = {ch, tx, ty};
+    moved[count++] = Keep(base, ch);
     StoreF(base, ch + 76, tx + dx * kTwips);
     StoreF(base, ch + 88, ty + dy * kTwips);
   }
+}
+
+// An eyecatch's art (all 38 pictures: 1280x720 with 56 px black bars baked
+// in, top and bottom): with no_letterbox, zoomed about the stage's centre
+// until its 608 rows fill the height, as far as the window's width allows.
+void Zoom(uint8_t* base, const Frame& f, uint32_t sprite, Moved* moved, int capacity, int& count) {
+  const float zoom = std::min(kStageH / 608.0f, f.follow_x);
+  if (zoom <= 1.0f) return;
+  const uint32_t list = Load32(base, sprite + 196), n = Load32(base, sprite + 200);
+  if (!n || n > 1024 || !Readable(list, n * 4)) return;
+  const float cx = kStageW * 0.5f * kTwips, cy = kStageH * 0.5f * kTwips;
+  for (uint32_t i = 0; i < n && count < capacity; ++i) {
+    const uint32_t ch = Load32(base, list + i * 4);
+    if (!Readable(ch, 204) || Load32(base, ch + 32) != sprite) continue;
+    const Moved k = Keep(base, ch);
+    moved[count++] = k;
+    for (int j : {0, 1, 3, 4}) StoreF(base, ch + 68 + j * 4, k.m[j] * zoom);
+    StoreF(base, ch + 76, cx + (k.m[2] - cx) * zoom);
+    StoreF(base, ch + 88, cy + (k.m[5] - cy) * zoom);
+  }
+  if (f.log) REXLOG_INFO("GFx:   zoomed {:.3f} (bars baked in the art)", zoom);
 }
 
 // Moves the elements of the movie `root` for its draw; fills `moved` (up to
@@ -366,7 +394,11 @@ int Layout(PPCContext& ctx, uint8_t* base, uint32_t root, Moved* moved, int capa
                   movie.name, root, f.frame, f.extra_x, f.extra_y, f.area_x, f.area_y,
                   f.hud ? ", HUD" : "");
     }
-    LayoutList(ctx, base, f, sprite, 0.0f, 0.0f, 0, moved, capacity, count);
+    if (movie.black && CutsceneBarsRemoved()) {
+      Zoom(base, f, sprite, moved, capacity, count);
+    } else {
+      LayoutList(ctx, base, f, sprite, 0.0f, 0.0f, 0, moved, capacity, count);
+    }
   }
   return count;
 }
@@ -441,7 +473,6 @@ extern "C" REX_FUNC(sub_82A7BD88) {
   __imp__sub_82A7BD88(ctx, base);
   if (black) Store32(base, root + 2336, background);
   for (int i = 0; i < count; ++i) {
-    StoreF(base, moved[i].ch + 76, moved[i].tx);
-    StoreF(base, moved[i].ch + 88, moved[i].ty);
+    for (int j = 0; j < 6; ++j) StoreF(base, moved[i].ch + 68 + j * 4, moved[i].m[j]);
   }
 }

@@ -659,7 +659,10 @@
     <!-- Wide screens › Widescreen, Field of view, Camera shake (launcher.cpp, launcher_text.cpp). -->
     <string name="aspect_widescreen_short">Panorámico</string>
     <string name="aspect_widescreen">Panorámico: el juego dibujado para la forma de la pantalla</string>
-    <string name="widescreen_hint">Panorámico muestra más por los lados (más por arriba y por abajo en pantallas más estrechas que 16:9). El HUD, los menús y los vídeos pregrabados siguen en 16:9, con los lados en negro. Sigue la forma de la ventana cuando cambia.</string>
+    <string name="widescreen_hint">Panorámico muestra más por los lados (más por arriba y por abajo en pantallas más estrechas que 16:9). El HUD y los menús se dibujan sin deformar, repartidos por el área del HUD; los vídeos pregrabados siguen en 16:9, con los lados en negro. Sigue la forma de la ventana cuando cambia.</string>
+    <string name="hud_area">Área del HUD</string>
+    <string name="hud_area_window">Toda la ventana</string>
+    <string name="hud_area_hint">Hasta dónde se extiende el HUD: indicadores, consejos y avisos cerca de un lado mantienen su distancia a ese lado del área. 16:9: como en una pantalla 16:9. Las retículas y marcadores siempre siguen la imagen.</string>
     <string name="fov">Campo de visión</string>
     <string name="fov_hint" formatted="false">Cuánto abarca la cámara. 100% es el valor del juego; más alto muestra más alrededor de Asura (escenas incluidas).</string>
     <string name="camera_shake">Temblor de cámara</string>

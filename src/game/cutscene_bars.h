@@ -29,5 +29,6 @@ void StartCutsceneBars(rex::Runtime* runtime);
 
 // launcher.cfg no_letterbox; any time (ApplyLiveSettings).
 void SetCutsceneBarsRemoved(bool removed);
+bool CutsceneBarsRemoved();
 
 }  // namespace asura::game

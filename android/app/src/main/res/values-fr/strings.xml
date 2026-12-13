@@ -659,7 +659,10 @@
     <!-- Wide screens › Widescreen, Field of view, Camera shake (launcher.cpp, launcher_text.cpp). -->
     <string name="aspect_widescreen_short">Écran large</string>
     <string name="aspect_widescreen">Écran large : le jeu dessiné pour la forme de l\'écran</string>
-    <string name="widescreen_hint">L\'écran large montre davantage sur les côtés (davantage en haut et en bas sur les écrans plus étroits que 16:9). Le HUD, les menus et les vidéos précalculées restent en 16:9, avec des côtés noirs. Suit la forme de la fenêtre quand elle change.</string>
+    <string name="widescreen_hint">L\'écran large montre davantage sur les côtés (davantage en haut et en bas sur les écrans plus étroits que 16:9). Le HUD et les menus s\'affichent sans déformation, répartis sur la zone du HUD ; les vidéos précalculées restent en 16:9, avec des côtés noirs. Suit la forme de la fenêtre quand elle change.</string>
+    <string name="hud_area">Zone du HUD</string>
+    <string name="hud_area_window">Toute la fenêtre</string>
+    <string name="hud_area_hint">Jusqu\'où s\'étend le HUD : jauges, conseils et invites près d\'un bord gardent leur distance à ce bord de la zone. 16:9 : comme sur un écran 16:9. Les réticules et marqueurs suivent toujours l\'image.</string>
     <string name="fov">Champ de vision</string>
     <string name="fov_hint" formatted="false">Ce que la caméra englobe. 100% est la valeur du jeu ; plus haut montre davantage autour d\'Asura (cinématiques comprises).</string>
     <string name="camera_shake">Tremblement de la caméra</string>

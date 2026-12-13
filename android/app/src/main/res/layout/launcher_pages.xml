@@ -870,6 +870,26 @@
                     android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
                     android:text="@string/widescreen_hint" />
+                <!-- HUD area (launcher.cfg hud_area): how wide the HUD spreads (scaleform_layout.h). -->
+                <TextView style="@style/Text.Paper.Heading"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="@string/hud_area" />
+                <com.google.android.material.textfield.TextInputLayout
+                    style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    app:boxStrokeColor="@color/panel_text"
+                    app:boxCornerRadiusTopStart="0dp" app:boxCornerRadiusTopEnd="0dp"
+                    app:boxCornerRadiusBottomStart="0dp" app:boxCornerRadiusBottomEnd="0dp">
+                    <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                        android:id="@+id/hud_area_select"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:inputType="none" android:textColor="@color/panel_text" />
+                </com.google.android.material.textfield.TextInputLayout>
+                <TextView style="@style/Text.Paper.Hint"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="@string/hud_area_hint" />
             </LinearLayout>
         </LinearLayout>
         <!-- Screen padding: a black border around the picture (GameActivity). -->

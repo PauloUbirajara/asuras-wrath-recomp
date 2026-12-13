@@ -102,6 +102,8 @@ void SetCutsceneBarsRemoved(bool removed) {
   }
 }
 
+bool CutsceneBarsRemoved() { return g_removed.load(std::memory_order_relaxed); }
+
 void StartCutsceneBars(rex::Runtime* runtime) {
   if (g_original || !runtime || !runtime->memory()) return;
   auto* dispatcher = runtime->function_dispatcher();

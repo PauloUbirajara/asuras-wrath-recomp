@@ -3393,6 +3393,16 @@ open class LauncherActivity : AppCompatActivity() {
             val aspect = config["aspect"]?.takeIf { it in aspectRows } ?: "fit"
             for ((key, ids) in aspectRows) findViewById<RadioButton>(ids.first).isChecked = key == aspect
             findViewById<View>(R.id.widescreen_options).isVisible = aspect == "widescreen"
+            // As launcher.cpp kHudAreas; 16:9 when unset.
+            val hudAreas = listOf("auto", "4:3", "16:9", "16:10", "21:9", "32:9")
+            fun hudAreaName(key: String) = if (key == "auto") getString(R.string.hud_area_window) else key
+            val hudArea = config["hud_area"]?.takeIf { it in hudAreas } ?: "16:9"
+            showDropdown(R.id.hud_area_select, hudAreas.map { key ->
+                hudAreaName(key) to {
+                    config["hud_area"] = key
+                    save()
+                }
+            }, hudAreaName(hudArea))
             // As launcher.cpp: 50-200 and 0-100, here in steps of 5.
             val fov = (config.int("fov", 100).coerceIn(50, 200) + 2) / 5 * 5
             findViewById<Slider>(R.id.fov).value = fov.toFloat()

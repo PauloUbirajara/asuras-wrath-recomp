@@ -72,11 +72,19 @@ HudLayout::Transform HudLayout::Place(const float bounds[4], float width, float 
     band_[1] = std::max(0.0f, t.oy);
     band_[2] = std::min(width, width - t.ox);
     band_[3] = std::min(height, height - t.oy);
+    blur_scale_ = std::min(1.0f, std::min(t.sx, t.sy));
+    if (bars > 0.0f && sides != 2) {
+      // Its own bars still in the window (the zoom stops at its width: a
+      // window taller than 16:9): left out of the picture, the sides' blur
+      // drawn over them, as an eyecatch's.
+      const float top = bounds[1] * t.sy + t.oy, frame_h = h * t.sy;
+      band_[1] = std::max(band_[1], top + frame_h * bars);
+      band_[3] = std::min(band_[3], top + frame_h * (1.0f - bars));
+      blur_scale_ = std::min({1.0f, (band_[2] - band_[0]) / width, (band_[3] - band_[1]) / height});
+    }
     // Uncovered sides: black first; blurred over once the frame is drawn.
     side_clear_ = band_[0] > 0.5f || band_[1] > 0.5f;
     snapshot_due_ = side_clear_ && sides == 3;
-    // The blur's picture: the frame enlarged until it covers the window.
-    blur_scale_ = std::min(1.0f, std::min(t.sx, t.sy));
     return t;
   }
   // A framed picture (an eyecatch's art, the results' background; Scaleform
@@ -109,8 +117,11 @@ HudLayout::Transform HudLayout::Place(const float bounds[4], float width, float 
   }
   // A dark overlay over the whole picture (untextured, the stage's size: an
   // eyecatch's, a dialog's over the title movie): over the sides as well.
-  if ((eyecatch_blurred_ || frame_placed_) && !textured && h >= height * 0.9f && band_[0] > 0.5f &&
-      w >= (band_[2] - band_[0]) * 0.95f && w < width * 0.99f) {
+  // Sides left and right (a wide window), or above and below (a tall one).
+  const bool covers_band = w >= (band_[2] - band_[0]) * 0.95f && h >= (band_[3] - band_[1]) * 0.95f;
+  const bool short_x = band_[0] > 0.5f && w < width * 0.99f && h >= height * 0.9f;
+  const bool short_y = band_[1] > 0.5f && h < height * 0.99f && w >= width * 0.9f;
+  if ((eyecatch_blurred_ || frame_placed_) && !textured && covers_band && (short_x || short_y)) {
     t.sx = width / w;
     t.ox = -bounds[0] * t.sx;
     if (h < height) {

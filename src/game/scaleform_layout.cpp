@@ -271,6 +271,7 @@ struct Frame {
   bool markers;  // the Huds movie: its markers on the 3D known by depth
   bool qte;      // the Synchronic movie (button prompts)
   bool dying;    // the Dying movie
+  bool prompts;  // the Buttons movie (QTE prompts)
 };
 
 // The Huds movie's elements the game puts on the 3D (BCGFxUI_Hud.UpdateMarker,
@@ -283,6 +284,12 @@ bool TrackedDepth(uint32_t depth) {
   return depth == 1 || depth == 37 || depth == 129 || depth == 149;
 }
 constexpr uint32_t kLockonDepth = 35;
+
+// The Buttons movie's prompts (BCGFxMovieButton: each an mc_ButtonBase
+// attached in mcInst_Main, depth 1, its _x/_y set by SetPos to its target
+// projected on the 1280x720 canvas every frame, or once to a 200/640/1080 x
+// 200/360/520 grid) are tracked one by one, like the lock-on marks.
+constexpr uint32_t kPromptsDepth = 1;
 
 // An element whose origin is a projected point (at tx,ty in its parent, at
 // ox,oy on the stage): its origin moved to where that point is on the wide
@@ -356,6 +363,10 @@ void LayoutList(PPCContext& ctx, uint8_t* base, const Frame& f, uint32_t sprite,
                     level * 2 + 2, Load32(base, ch + 20), ch, tx / kTwips + ox, ty / kTwips + oy);
       }
       Stretch(base, f, ch, ox, oy, moved, capacity, count);
+      continue;
+    }
+    if (f.prompts && level == 0 && Load32(base, ch + 20) == kPromptsDepth) {
+      TrackChildren(base, f, ch, ox + tx / kTwips, oy + ty / kTwips, moved, capacity, count);
       continue;
     }
     if (f.markers && level == 0) {
@@ -497,6 +508,7 @@ int Layout(PPCContext& ctx, uint8_t* base, uint32_t root, Moved* moved, int capa
     f.markers = movie.name == "Huds";
     f.qte = movie.name == "Synchronic";
     f.dying = movie.name == "Dying";
+    f.prompts = movie.name == "Buttons";
     *black |= movie.black;
     f.log = LogEnabled() && f.frame % 300 == 1;
     if (f.log) {

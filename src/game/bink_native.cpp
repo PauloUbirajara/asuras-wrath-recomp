@@ -367,8 +367,8 @@ int BlackRows(const uint8_t* base, Plane y, uint32_t w, uint32_t h) {
 // those letterboxed have 58 rows of black top and bottom (a 1280x604
 // picture); none of the others has any. Known from the first frame, where
 // measuring has to wait for a bright one (most start fading in from black).
-constexpr uint32_t kLetterboxed[] = {95, 290, 450, 545, 660, 690, 1240, 4250};
-constexpr uint32_t kPlain[] = {90,   91,   151,  598,  795,  860,  901,  1238, 2133, 2344,
+constexpr uint32_t kLetterboxed[] = {95, 290, 450, 545, 660, 690, 1240, 2344, 4250};
+constexpr uint32_t kPlain[] = {90,   91,   151,  598,  795,  860,  901,  1238, 2133,
                                2348, 3088, 3776, 4606, 5584, 7226, 9547, 9737, 9901};
 constexpr uint32_t kLetterboxRows = 58;  // of 720
 

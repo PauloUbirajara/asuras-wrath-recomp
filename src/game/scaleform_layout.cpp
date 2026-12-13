@@ -313,8 +313,9 @@ constexpr uint32_t kLockonDepth = 35;
 // 200/360/520 grid) are tracked one by one, like the lock-on marks.
 constexpr uint32_t kPromptsDepth = 1;
 
-// A prompt put on GetButtonIconPos's grid (a place on the 16:9 screen, not a
-// point in the 3D): left where it is.
+// A prompt put on GetButtonIconPos's grid (a place on the screen, not a point
+// in the 3D: the Part IV fights' stick prompts, one per side): spread with
+// the HUD area, each as far toward its side as on the 16:9 screen.
 bool OnPromptGrid(float x, float y) {
   const auto near = [](float v, float a, float b, float c) {
     return std::abs(v - a) < 0.5f || std::abs(v - b) < 0.5f || std::abs(v - c) < 0.5f;
@@ -375,6 +376,10 @@ void TrackChildren(uint8_t* base, const Frame& f, uint32_t sprite, float ox, flo
     if (!Readable(ch, 204) || Load32(base, ch + 32) != sprite) continue;
     if (f.prompts && OnPromptGrid(LoadF(base, ch + 76) / kTwips + ox,
                                   LoadF(base, ch + 88) / kTwips + oy)) {
+      Frame area = f;
+      area.follow_x = (kStageW + 2.0f * f.area_x) / kStageW;
+      area.follow_y = (kStageH + 2.0f * f.area_y) / kStageH;
+      Track(base, area, ch, ox, oy, moved, capacity, count);
       continue;
     }
     Track(base, f, ch, ox, oy, moved, capacity, count);

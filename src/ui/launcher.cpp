@@ -8,6 +8,7 @@
 #include <cstdarg>
 
 #include <algorithm>
+#include <atomic>
 #include <bit>
 #include <chrono>
 #include <cmath>
@@ -620,6 +621,39 @@ bool TextureResolutionFromEnvironment() {
   return from_environment;
 }
 
+namespace {
+// How the window shows the game's 16:9 frame, for mantra (movie_frame.h):
+// the aspect mode, movies' own black bars removed with the cutscene bars, and
+// the window's shape (SetGameWindowSize).
+std::atomic<int> g_present_aspect{0};  // mantra_set_presentation's aspect
+std::atomic<bool> g_movie_zoom{false};
+std::atomic<uint32_t> g_window_width{0}, g_window_height{0};
+
+void UpdatePresentation() {
+  using SetPresentation = void (*)(int, int, double);
+  static std::atomic<SetPresentation> set{nullptr};
+  if (!set.load()) {
+#if defined(_WIN32)
+    HMODULE module = GetModuleHandleA("rexgpu-mantra.dll");
+    if (module) set = reinterpret_cast<SetPresentation>(GetProcAddress(module, kMantraSetPresentation));
+#else
+    void* module = dlopen("librexgpu-mantra.so", RTLD_NOW | RTLD_NOLOAD);
+    if (module) set = reinterpret_cast<SetPresentation>(dlsym(module, kMantraSetPresentation));
+#endif
+  }
+  const uint32_t w = g_window_width.load(), h = g_window_height.load();
+  if (SetPresentation f = set.load()) {
+    f(g_present_aspect.load(), g_movie_zoom.load() ? 1 : 0, w && h ? double(w) / double(h) : 0.0);
+  }
+}
+
+void ApplyPresentation(const LauncherSettings& s) {
+  g_present_aspect = s.aspect == AspectMode::kFill ? 1 : s.aspect == AspectMode::kStretch ? 2 : 0;
+  g_movie_zoom = s.no_letterbox;
+  UpdatePresentation();
+}
+}  // namespace
+
 
 ToastOptions ToastOptionsFrom(const LauncherSettings& s) {
   ToastOptions o;
@@ -692,6 +726,7 @@ void ApplyLauncherDefaults(const LauncherSettings& s) {
   game::SetFrameRateCap(s.fps_cap);
   game::SetCutsceneBarsRemoved(s.no_letterbox);
   game::SetNativeBink(s.native_video);
+  ApplyPresentation(s);
   // The game presents every second guest vblank, so above 30 fps the
   // (emulated) display needs twice the cap. The SDK reads the rate once when
   // the GPU starts, so it is the most any cap needs (240 Hz = 120 presents a
@@ -830,6 +865,14 @@ input::PadMap PadMapFrom(const LauncherSettings& s) {
 
 void UseWindowForLauncher() { SetIfUnset("fullscreen", "false"); }
 
+void SetGameWindowSize(uint32_t width, uint32_t height) {
+  bool changed = g_window_width.exchange(width) != width;
+  changed |= g_window_height.exchange(height) != height;
+  // Now and then anyway: mantra loads after the settings are first applied.
+  static std::atomic<uint32_t> calls{0};
+  if (changed || (++calls & 7) == 0) UpdatePresentation();
+}
+
 void ApplyWindowSettings(const LauncherSettings& s) {
   if (s.window_width > 0 && s.window_height > 0) {
     SetLive("window_width", std::to_string(s.window_width));
@@ -851,6 +894,7 @@ void ApplyLiveSettings(const LauncherSettings& s) {
   input::SetMenuButtons(s.menu_button);
   input::SetTraceButtons(s.trace_button);
   game::SetFrameRateCap(s.fps_cap);
+  ApplyPresentation(s);  // movies' own bars follow no_letterbox at once
   // no_letterbox and native_video apply at start only (ApplyStartup): NeedsRestart.
   if (!RenderScaleFromEnvironment()) RequestRenderScale(RenderScale(s));
   SetToastOptions(ToastOptionsFrom(s));

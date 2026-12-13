@@ -3,6 +3,8 @@
 // shared library the SDK loads at runtime, so the launcher calls this through
 // the loaded library (RequestRenderScale in src/ui/launcher.cpp).
 
+#include <cstdint>
+
 #if defined(_WIN32)
 #define MANTRA_EXPORT extern "C" __declspec(dllexport)
 #else
@@ -13,3 +15,15 @@
 // 0.05..4. Takes effect at the next frame.
 MANTRA_EXPORT void mantra_set_render_scale(double factor);
 inline constexpr const char* kMantraSetRenderScale = "mantra_set_render_scale";
+
+// The movie playing, called for each frame decoded: its size and the black
+// bars encoded in it, top and bottom, as a fraction of its height
+// (movie_frame.h).
+MANTRA_EXPORT void mantra_set_movie(int width, int height, double bars);
+inline constexpr const char* kMantraSetMovie = "mantra_set_movie";
+
+// How the window shows the 16:9 frame (movie_frame.h): aspect 0 fit, 1 fill,
+// 2 stretch, 3 widescreen; movie_zoom: movies' own black bars removed (with
+// the cutscene bars); window_aspect: its width / height.
+MANTRA_EXPORT void mantra_set_presentation(int aspect, int movie_zoom, double window_aspect);
+inline constexpr const char* kMantraSetPresentation = "mantra_set_presentation";

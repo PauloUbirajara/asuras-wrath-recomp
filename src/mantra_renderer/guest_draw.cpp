@@ -9,6 +9,7 @@
 //   - gamma render targets store the shader output unconverted.
 #include "mantra_log.h"
 #include "native_command_processor.h"
+#include "movie_frame.h"
 
 #include <algorithm>
 #include <bit>
@@ -1943,6 +1944,41 @@ NativeCommandProcessor::DrawResult NativeCommandProcessor::DrawGuest(
     return DrawResult::kFailed;
   }
 
+  // A movie's own black bars removed (movie_frame.h): its frame drawn into
+  // the presentation target, and the bars drawn over it, placed again
+  // through the viewport.
+  mantra::ViewTransform place;
+  const bool depth_tested =
+      depth_control.z_enable &&
+      (depth_control.z_write_enable || depth_control.zfunc != xenos::CompareFunction::kAlways);
+  if (mantra::movie_frame::Active() && (color_mask & 0xF) && !depth_tested &&
+      render_targets_.IsPresentationAt(
+          regs.Get<reg::RB_COLOR_INFO>(reg::RB_COLOR_INFO::rt_register_indices[0]).color_base,
+          regs.Get<reg::RB_SURFACE_INFO>().surface_pitch)) {
+    mantra::MemExportIndices indices;
+    if (index_buffer_info) {
+      indices.guest_base = index_buffer_info->guest_base;
+      indices.count = index_buffer_info->count;
+      indices.is_32bit = index_buffer_info->format == xenos::IndexFormat::kInt32;
+      indices.endianness = index_buffer_info->endianness;
+    }
+    const float vp_offset[2] = {float(viewport.xy_offset[0]), float(viewport.xy_offset[1])};
+    const float vp_extent[2] = {float(viewport.xy_extent[0]), float(viewport.xy_extent[1])};
+    const float width = float(regs.Get<reg::RB_SURFACE_INFO>().surface_pitch);
+    const float height = width * (720.0f / 1280.0f);
+    float bounds[4] = {};
+    if (mantra::DrawBounds(regs, *memory_, *vs, index_count,
+                           index_buffer_info ? &indices : nullptr, viewport.ndc_scale,
+                           viewport.ndc_offset, vp_offset, vp_extent, bounds)) {
+      place = mantra::movie_frame::Place(bounds, width, height, draw_textures_ != 0,
+                                         draw_max_texture_);
+    }
+    if (trace_current_draw_ && !place.Identity()) {
+      MANTRA_FRAME_TRACE("  movie x*{}+{} y*{}+{} bounds {},{} - {},{}", place.sx, place.ox,
+                         place.sy, place.oy, bounds[0], bounds[1], bounds[2], bounds[3]);
+    }
+  }
+
   VkCommandBuffer cmd = BeginCommands();
   VkRect2D render_area;
   bool have_target;
@@ -2013,15 +2049,25 @@ NativeCommandProcessor::DrawResult NativeCommandProcessor::DrawGuest(
   // Viewport and scissor (inside the render area).
   const float render_scale = float(rendering_.rscale) / float(mantra::kScaleOne);
   VkViewport vk_viewport;
-  vk_viewport.x = float(viewport.xy_offset[0]) * render_scale;
-  vk_viewport.y = float(viewport.xy_offset[1]) * render_scale;
-  vk_viewport.width = float(viewport.xy_extent[0]) * render_scale;
-  vk_viewport.height = float(viewport.xy_extent[1]) * render_scale;
+  vk_viewport.x = (float(viewport.xy_offset[0]) * place.sx + place.ox) * render_scale;
+  vk_viewport.y = (float(viewport.xy_offset[1]) * place.sy + place.oy) * render_scale;
+  vk_viewport.width = float(viewport.xy_extent[0]) * place.sx * render_scale;
+  vk_viewport.height = float(viewport.xy_extent[1]) * place.sy * render_scale;
   vk_viewport.minDepth = viewport.z_min;
   vk_viewport.maxDepth = viewport.z_max;
   dfn.vkCmdSetViewport(cmd, 0, 1, &vk_viewport);
   draw_util::Scissor scissor;
   draw_util::GetScissor(regs, scissor);
+  if (!place.Identity()) {  // the scissor moves with the draw
+    const float sx0 = float(scissor.offset[0]) * place.sx + place.ox;
+    const float sy0 = float(scissor.offset[1]) * place.sy + place.oy;
+    const float sx1 = float(scissor.offset[0] + scissor.extent[0]) * place.sx + place.ox;
+    const float sy1 = float(scissor.offset[1] + scissor.extent[1]) * place.sy + place.oy;
+    scissor.offset[0] = uint32_t(std::max(0.0f, std::floor(sx0)));
+    scissor.offset[1] = uint32_t(std::max(0.0f, std::floor(sy0)));
+    scissor.extent[0] = uint32_t(std::max(0.0f, std::ceil(sx1) - float(scissor.offset[0])));
+    scissor.extent[1] = uint32_t(std::max(0.0f, std::ceil(sy1) - float(scissor.offset[1])));
+  }
   const uint32_t x0 = std::min(scissor.offset[0], render_area.extent.width);
   const uint32_t y0 = std::min(scissor.offset[1], render_area.extent.height);
   const uint32_t x1 = std::min(scissor.offset[0] + scissor.extent[0], render_area.extent.width);

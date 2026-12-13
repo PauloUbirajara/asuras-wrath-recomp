@@ -259,6 +259,18 @@ class RenderTargetPool {
   uint64_t use_serial_ = 0;
   uint64_t deferred_clears_ = 0, flushed_clears_ = 0;
   std::unordered_set<uint64_t> presentation_keys_;
+ public:
+  // The game presents from this target (SetPresentation saw it resolved there).
+  bool IsPresentation(const RtKey& key) const { return presentation_keys_.contains(key.Hash()); }
+  // The same by the guest's base (tiles) and pitch, for draws with no color
+  // target bound (stencil-only masks drawn over the presented picture).
+  bool IsPresentationAt(uint32_t base_tiles, uint32_t pitch_px) const {
+    for (uint64_t hash : presentation_keys_) {
+      if ((hash & 0xFFF) == base_tiles && ((hash >> 12) & 0xFFFF) == pitch_px) return true;
+    }
+    return false;
+  }
+ private:
   std::unordered_map<uint64_t, std::unique_ptr<RenderTarget>> depth_twins_;  // native scale
   std::unordered_map<uint64_t, std::unique_ptr<RenderTarget>> work_twins_;   // render scale
   std::unordered_set<uint64_t> on_work_twin_;  // keys whose accesses go to the work twin

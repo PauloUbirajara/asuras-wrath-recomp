@@ -3,6 +3,7 @@
 
 #include <array>
 #include "memexport.h"
+#include "movie_frame.h"
 #include "mantra_log.h"
 #include "shader_key.h"
 #include "../platform/platform.h"
@@ -2580,7 +2581,35 @@ void NativeCommandProcessor::CaptureImage(mantra::TrackedImage& image, VkFormat 
           }
         }
         if (file) std::fclose(file);
-        if (png && !WritePng(path, width, height, pixels)) {
+        // Shown as the window shows it (its 16:9 frame widened or heightened
+        // to the window's shape when stretched), not squeezed into the frame.
+        uint32_t out_w = width, out_h = height;
+        if (png) {
+          mantra::PresentedSize(width, height, &out_w, &out_h);
+          if (out_w != width || out_h != height) {
+            std::vector<uint8_t> out(size_t(out_w) * out_h * 3);
+            for (uint32_t y = 0; y < out_h; ++y) {
+              const float fy = std::clamp((y + 0.5f) * height / out_h - 0.5f, 0.0f, height - 1.0f);
+              const uint32_t y0 = uint32_t(fy), y1 = std::min(y0 + 1, height - 1);
+              const float wy = fy - y0;
+              for (uint32_t x = 0; x < out_w; ++x) {
+                const float fx = std::clamp((x + 0.5f) * width / out_w - 0.5f, 0.0f, width - 1.0f);
+                const uint32_t x0 = uint32_t(fx), x1 = std::min(x0 + 1, width - 1);
+                const float wx = fx - x0;
+                for (uint32_t i = 0; i < 3; ++i) {
+                  auto at = [&](uint32_t px, uint32_t py) {
+                    return float(pixels[(size_t(py) * width + px) * 3 + i]);
+                  };
+                  const float v = (at(x0, y0) * (1 - wx) + at(x1, y0) * wx) * (1 - wy) +
+                                  (at(x0, y1) * (1 - wx) + at(x1, y1) * wx) * wy;
+                  out[(size_t(y) * out_w + x) * 3 + i] = uint8_t(v + 0.5f);
+                }
+              }
+            }
+            pixels.swap(out);
+          }
+        }
+        if (png && !WritePng(path, out_w, out_h, pixels)) {
           MANTRA_WARN("could not write {}", path.string());
         }
         const double n = double(width) * height;

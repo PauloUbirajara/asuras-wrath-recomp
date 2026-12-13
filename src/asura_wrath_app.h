@@ -443,11 +443,13 @@ class AsuraWrathApp : public rex::ReXApp {
     asura::game::StartFrameRateHook(runtime());
     DumpAchievementIcons();
     StartTraceWatcher();
+    StartWindowWatcher();
   }
   void OnShutdown() override {
     asura::game::StopFrameRateHook();
     fps_counter_.reset();
     trace_watcher_ = {};  // stops and joins
+    window_watcher_ = {};
     notice_.reset();
   }
   static bool InstallDlcFrom(const std::filesystem::path& files, const std::filesystem::path& from) {
@@ -966,6 +968,22 @@ class AsuraWrathApp : public rex::ReXApp {
   ImFont* title_font_ = nullptr;  // TitleFont, the launcher's titles
   asura::ui::GameToastDialog* toast_ = nullptr;  // owned by the SDK
   std::unique_ptr<asura::ui::GameToastDialog> launcher_toast_;  // examples before the game runs
+
+  // The window's size, as it changes (fullscreen, resizes, monitors), for how
+  // mantra shows the frame (stretched, movies' own bars).
+  void StartWindowWatcher() {
+    if (!window() || window_watcher_.joinable()) return;
+    window_watcher_ = asura::StopThread([this](asura::StopToken stop) {
+      while (!stop.stop_requested()) {
+        if (rex::ui::Window* w = window()) {
+          const uint32_t width = w->GetActualPhysicalWidth(), height = w->GetActualPhysicalHeight();
+          if (width && height) asura::ui::SetGameWindowSize(width, height);
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(250));
+      }
+    });
+  }
+  asura::StopThread window_watcher_;
 
   // "Frame N traced" at the top of the screen when mantra finishes a trace
   // (F3 or Report an issue > Traces): <trigger>.done is rewritten with its number.

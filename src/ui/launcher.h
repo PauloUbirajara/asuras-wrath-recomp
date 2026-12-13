@@ -159,6 +159,9 @@ std::array<uint8_t, 16> PadMapFrom(const LauncherSettings& settings);
 // Opens the window (not fullscreen) for the launcher, unless the fullscreen
 // flag was set elsewhere. Call after ApplyLauncherDefaults.
 void UseWindowForLauncher();
+// The game window's size in pixels, as it changes (AsuraWrathApp's window
+// watcher): for how mantra shows the frame (stretched, movies' bars).
+void SetGameWindowSize(uint32_t width, uint32_t height);
 // After Play: applies the window settings (size, fullscreen, aspect) live.
 void ApplyWindowSettings(const LauncherSettings& settings);
 // While the game runs (the launcher opened with Esc): the settings that can

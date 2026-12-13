@@ -381,6 +381,36 @@ void TrackChildren(uint8_t* base, const Frame& f, uint32_t sprite, float ox, flo
   }
 }
 
+// The mission banner (Advertise's mcInst_Mission): its pass mark (depth 6,
+// at rest 119.65 left of the text's origin) sits on a long text's start (a
+// translation's). The text moves right to begin past the mark's ring.
+void ClearMissionCheck(PPCContext& ctx, uint8_t* base, uint32_t mission, Moved* moved,
+                       int capacity, int& count) {
+  constexpr uint32_t kTextDepth = 3, kCheckDepth = 6;
+  constexpr float kCheckFromText = 119.65f, kRing = 30.0f;
+  if (!Readable(mission, 204)) return;
+  const uint32_t list = Load32(base, mission + 196), n = Load32(base, mission + 200);
+  if (!n || n > 64 || !Readable(list, n * 4)) return;
+  uint32_t text = 0;
+  bool check = false;
+  for (uint32_t i = 0; i < n; ++i) {
+    const uint32_t ch = Load32(base, list + i * 4);
+    if (!Readable(ch, 204) || Load32(base, ch + 32) != mission) continue;
+    const uint32_t depth = Load32(base, ch + 20);
+    if (depth == kTextDepth) text = ch;
+    if (depth == kCheckDepth) check = true;
+  }
+  if (!text || !check || count >= capacity) return;
+  float b[4];
+  if (!Bounds(ctx, base, text, b)) return;
+  const float tx = LoadF(base, text + 76);
+  const float left = (b[0] - tx) / kTwips;  // the text's start from its origin
+  const float shift = kRing - kCheckFromText - left;
+  if (shift <= 0.0f || shift > 200.0f) return;
+  moved[count++] = Keep(base, text);
+  StoreF(base, text + 76, tx + shift * kTwips);
+}
+
 // Lays out the elements of `sprite`'s display list, whose space is the
 // stage's moved by (ox, oy); fills `moved` with what to put back.
 void LayoutList(PPCContext& ctx, uint8_t* base, const Frame& f, uint32_t sprite, float ox,
@@ -434,6 +464,7 @@ void LayoutList(PPCContext& ctx, uint8_t* base, const Frame& f, uint32_t sprite,
       moved[count++] = Keep(base, ch);
       StoreF(base, ch + 76, tx - f.area_x * kTwips);
       StoreF(base, ch + 88, ty - f.area_y * kTwips);
+      ClearMissionCheck(ctx, base, ch, moved, capacity, count);
       continue;
     }
     const bool moves = f.hud && seen.moved && f.frame - seen.moved < kMovingFrames;

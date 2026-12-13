@@ -154,12 +154,13 @@ bool HudLayout::NoteCard(const float bounds[4], float width, float height) {
   if (width <= 0.0f || height <= 0.0f || (sx >= 0.995f && sy >= 0.995f)) return false;
   const float w = bounds[2] - bounds[0], h = bounds[3] - bounds[1];
   const float cx = (bounds[0] + bounds[2]) * 0.5f, cy = (bounds[1] + bounds[3]) * 0.5f;
-  // Centred, as wide and as tall as the 16:9 view (a little more: its edges
-  // just off it); the whole target is no card (nothing beside it).
+  // Centred, about as wide as the 16:9 view and at least as tall (in game a
+  // card is a little bigger, tilted, slowly zooming: 1.05-1.08 of the view);
+  // the whole target is no card (nothing beside it).
   const bool centred =
-      std::abs(cx - width * 0.5f) < width * 0.02f && std::abs(cy - height * 0.5f) < height * 0.02f;
-  const bool fits = w >= width * sx * 0.97f && w <= width * sx * 1.05f &&
-                    h >= height * sy * 0.97f && h <= height * sy * 1.05f;
+      std::abs(cx - width * 0.5f) < width * 0.04f && std::abs(cy - height * 0.5f) < height * 0.06f;
+  const bool fits = w >= width * sx * 0.95f && w <= std::min(width * sx * 1.3f, width * 0.98f) &&
+                    h >= height * sy * 0.95f;
   if (!centred || !fits) return false;
   card_band_[0] = std::max(0.0f, width * 0.5f * (1.0f - sx));
   card_band_[1] = std::max(0.0f, height * 0.5f * (1.0f - sy));

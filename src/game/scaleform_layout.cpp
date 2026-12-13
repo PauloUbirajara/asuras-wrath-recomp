@@ -307,10 +307,10 @@ constexpr uint32_t kPromptsDepth = 1;
 // in the 3D: the Part IV fights' stick prompts, one per side): spread with
 // the HUD area, each as far toward its side as on the 16:9 screen.
 bool OnPromptGrid(float x, float y) {
-  const auto near = [](float v, float a, float b, float c) {
+  const auto at_any = [](float v, float a, float b, float c) {
     return std::abs(v - a) < 0.5f || std::abs(v - b) < 0.5f || std::abs(v - c) < 0.5f;
   };
-  return near(x, 200.0f, 640.0f, 1080.0f) && near(y, 200.0f, 360.0f, 520.0f);
+  return at_any(x, 200.0f, 640.0f, 1080.0f) && at_any(y, 200.0f, 360.0f, 520.0f);
 }
 
 // An element whose origin is a projected point (at tx,ty in its parent, at

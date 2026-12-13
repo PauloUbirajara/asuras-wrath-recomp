@@ -91,7 +91,7 @@ float ShownFovAngle(float degrees) {
 // Runs `original` with the controller's FOVAngle widened to ShownFovAngle,
 // then puts it back (unless the call set a new one).
 template <typename F>
-void WithWideFov(uint8_t* base, F&& original, const char* name) {
+void WithWideFov(uint8_t* base, F&& original) {
   const uint32_t controller = g_controller.load(std::memory_order_relaxed);
   if (!controller) {
     original();
@@ -102,11 +102,6 @@ void WithWideFov(uint8_t* base, F&& original, const char* name) {
   if (shown == angle) {
     original();
     return;
-  }
-  static std::atomic<uint32_t> noted{0};
-  const uint32_t bit = uint32_t(std::hash<const char*>{}(name)) & 31;
-  if (!(noted.fetch_or(1u << bit) & (1u << bit))) {
-    REXLOG_INFO("Widescreen: FOV {:.1f} read as {:.1f} by {}", angle, shown, name);
   }
   StoreFloat(base, controller + kFovAngle, shown);
   original();
@@ -121,7 +116,7 @@ void WithWideFov(uint8_t* base, F&& original, const char* name) {
 #define ASURA_WIDE_FOV_READER(addr)                                                     \
   extern "C" void __imp__##addr(PPCContext& ctx, uint8_t* base);                       \
   extern "C" REX_FUNC(addr) {                                                          \
-    asura::game::WithWideFov(base, [&] { __imp__##addr(ctx, base); }, #addr);          \
+    asura::game::WithWideFov(base, [&] { __imp__##addr(ctx, base); });                 \
   }
 // The functions reading FOVAngle besides the view setup (found by its loads).
 ASURA_WIDE_FOV_READER(sub_8284C928)

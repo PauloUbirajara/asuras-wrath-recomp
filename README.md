@@ -219,7 +219,7 @@ The launcher opens first:
 
 To report a bug: if the picture looks wrong, trace that moment (F3, or Back › Trace / the Trace touch button on Android), then *Report an issue > Create report* and attach the `.zip` to your issue with what you did and what went wrong. Or tick **Debug run** under Play: the game runs with detailed logs, and when it closes the launcher shows its traces and a **Create report** button.
 
-*Settings > Display* defaults to **Widescreen**: the game is drawn for the window's shape, with the HUD and menus undistorted, and pre-rendered movies, eyecatches and the pause menu shown with blurred sides (*Movie sides*: Black, Fill, Stretch or Blurred). The *Fit* options keep the original 16:9 picture.
+*Settings > Display* defaults to **Widescreen**: the game is drawn for the window's shape, with the HUD, QTE prompts and menus undistorted and spread to the sides (DLC episodes included), and pre-rendered movies, eyecatches, the pause menu and full-screen cut-ins shown with blurred sides (*Movie sides*: Black, Fill, Stretch or Blurred). The *Fit* options keep the original 16:9 picture.
 
 *Settings > Graphics* changes the game's own Unreal Engine settings (next start): Low / Medium / High (= Xbox 360) / Ultra where the game has more, and effects that can be turned off.
 

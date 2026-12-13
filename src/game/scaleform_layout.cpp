@@ -145,16 +145,6 @@ void AdjustViewport(uint8_t* base, uint32_t root, uint32_t vp) {
   // movie is given: its pixels are as stretched as the rest.
   const bool presented = Load32(base, vp) == 1280 && Load32(base, vp + 4) == 720;
   if (!presented) return;
-  const uint32_t left = Load32(base, vp + 8), top = Load32(base, vp + 12);
-  const uint32_t width = Load32(base, vp + 16), height = Load32(base, vp + 20);
-  if (width != 1280 || height != 720 || left || top) {
-    static std::atomic<uint64_t> logged{0};
-    const uint64_t key = uint64_t(left) << 48 ^ uint64_t(top) << 32 ^ width << 16 ^ height;
-    if (logged.exchange(key) != key) {
-      REXLOG_INFO("Scaleform: a movie's viewport {}x{} at {},{} on the 1280x720 buffer", width,
-                  height, left, top);
-    }
-  }
   const uint32_t mode = Load32(base, root + 136);
   if (aspect != 1.0f) {
     StoreF(base, vp + 44, aspect);

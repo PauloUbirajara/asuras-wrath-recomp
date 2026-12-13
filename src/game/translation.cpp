@@ -68,7 +68,7 @@ bool BuildEnglishFrames(const fs::path& source, const fs::path& folder) {
   if (ec) return false;
   const auto time = fs::last_write_time(source, ec).time_since_epoch().count();
   const std::string name = rex::path_to_utf8(source.filename());
-  const std::string stamp = std::to_string(size) + " " + std::to_string(time);
+  const std::string stamp = std::to_string(size) + " " + std::to_string(static_cast<long long>(time));
   const fs::path stamp_path = folder / "stamps" / (name + ".txt");
   {
     std::ifstream in(stamp_path, std::ios::binary);

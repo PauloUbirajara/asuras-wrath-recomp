@@ -107,9 +107,9 @@ HudLayout::Transform HudLayout::Place(const float bounds[4], float width, float 
     eyecatch_blurred_ = true;  // once a frame: its logo and captions come after
     return t;
   }
-  // A dark overlay over the whole picture (untextured, the stage's size):
-  // over the blurred sides as well.
-  if (eyecatch_blurred_ && !textured && h >= height * 0.9f && band_[0] > 0.5f &&
+  // A dark overlay over the whole picture (untextured, the stage's size: an
+  // eyecatch's, a dialog's over the title movie): over the sides as well.
+  if ((eyecatch_blurred_ || frame_placed_) && !textured && h >= height * 0.9f && band_[0] > 0.5f &&
       w >= (band_[2] - band_[0]) * 0.95f && w < width * 0.99f) {
     t.sx = width / w;
     t.ox = -bounds[0] * t.sx;

@@ -92,8 +92,10 @@ HudLayout::Transform HudLayout::Place(const float bounds[4], float width, float 
   // sides blurred from it, the bars baked in its top and bottom left out.
   // Drawn again at once in the same place (an eyecatch: the next one under
   // the one shown), the snapshot waits for the last of them.
-  const bool picture =
-      EyecatchBlurred() && textured && !resolved && h >= height * 0.9f && w < width * 0.99f;
+  // Sides left and right (a wide window), or above and below (a tall one).
+  const bool picture = EyecatchBlurred() && textured && !resolved &&
+                       ((h >= height * 0.9f && w < width * 0.99f) ||
+                        (w >= width * 0.9f && h < height * 0.99f));
   if (picture && picture_pending_) {
     bool same = true;
     for (int i = 0; i < 4; ++i) same &= std::abs(bounds[i] - picture_bounds_[i]) < 2.0f;
@@ -110,7 +112,7 @@ HudLayout::Transform HudLayout::Place(const float bounds[4], float width, float 
     band_[2] = std::min(width, bounds[2]);
     band_[3] = std::min(height, cy + half);
     blur_scale_ = std::min({1.0f, (band_[2] - band_[0]) / width, (band_[3] - band_[1]) / height});
-    snapshot_due_ = picture_pending_ = drew_picture_ = band_[0] > 0.5f;
+    snapshot_due_ = picture_pending_ = drew_picture_ = band_[0] > 0.5f || band_[1] > 0.5f;
     std::copy_n(bounds, 4, picture_bounds_);
     eyecatch_blurred_ = true;  // once a frame: its logo and captions come after
     return t;

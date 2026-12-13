@@ -650,7 +650,7 @@
     <!-- Wide screens › Widescreen, Field of view, Camera shake (launcher.cpp, launcher_text.cpp). -->
     <string name="aspect_widescreen_short">ワイドスクリーン</string>
     <string name="aspect_widescreen">ワイドスクリーン: 画面の形に合わせてゲームを描画</string>
-    <string name="widescreen_hint">ワイドスクリーンでは左右がより広く見えます（16:9より縦長の画面では上下が広がります）。HUDとメニューは歪まずにHUDエリアに広がり、プリレンダームービーは16:9のままで左右は黒になります。ウィンドウの形が変わると追従します。</string>
+    <string name="widescreen_hint">ワイドスクリーンでは左右がより広く見えます（16:9より縦長の画面では上下が広がります）。HUDとメニューは歪まずにHUDエリアに広がり、プリレンダームービーは16:9のままで、周囲は「ムービーの周囲」の設定で表示されます。ウィンドウの形が変わると追従します。</string>
     <string name="hud_area">HUDエリア</string>
     <string name="hud_area_window">ウィンドウ全体</string>
     <string name="hud_area_hint">HUDの広がり：端近くのゲージ、ヒント、操作表示は、エリアのその端から同じ距離を保ちます。16:9：16:9の画面と同じ。照準とマーカーは常に映像に追従します。</string>

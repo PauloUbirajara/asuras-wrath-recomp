@@ -144,13 +144,6 @@ extern "C" REX_FUNC(sub_825B36B0) {
 extern "C" void __imp__sub_825B7730(PPCContext& ctx, uint8_t* base);
 extern "C" REX_FUNC(sub_825B7730) {
   const uint32_t matrix = ctx.r3.u32;
-  // DEBUG(projection): who builds one outside the view setup.
-  if (!asura::game::t_in_view && std::getenv("ASURA_DEBUG_PROJ")) {
-    static std::atomic<int> logged{0};
-    if (logged++ < 40)
-      REXLOG_INFO("proj sub_825B7730 outside view: lr {:08X} f1 {} f2 {} f3 {} f4 {}",
-                  uint32_t(ctx.lr), ctx.f1.f64, ctx.f2.f64, ctx.f3.f64, ctx.f4.f64);
-  }
   __imp__sub_825B7730(ctx, base);
   if (asura::game::t_in_view) asura::game::AdjustProjection(base, matrix);
 }
@@ -160,13 +153,6 @@ extern "C" REX_FUNC(sub_825B7730) {
 extern "C" void __imp__sub_825B7830(PPCContext& ctx, uint8_t* base);
 extern "C" REX_FUNC(sub_825B7830) {
   const uint32_t matrix = ctx.r3.u32;
-  // DEBUG(projection): who builds one outside the view setup.
-  if (!asura::game::t_in_view && std::getenv("ASURA_DEBUG_PROJ")) {
-    static std::atomic<int> logged{0};
-    if (logged++ < 40)
-      REXLOG_INFO("proj sub_825B7830 outside view: lr {:08X} f1 {} f2 {} f3 {} f4 {}",
-                  uint32_t(ctx.lr), ctx.f1.f64, ctx.f2.f64, ctx.f3.f64, ctx.f4.f64);
-  }
   __imp__sub_825B7830(ctx, base);
   if (asura::game::t_in_view) asura::game::AdjustProjection(base, matrix);
 }

@@ -5632,8 +5632,8 @@ void LauncherDialog::DrawSettings(float scale) {
   if (settings_.aspect == AspectMode::kWidescreen) {
     hint(T("Widescreen shows more on the sides (more at the top and bottom on screens narrower "
            "than 16:9). The HUD and menus are drawn undistorted, spread over the HUD area; "
-           "pre-rendered movies stay 16:9, with black sides. Follows the window's shape as it "
-           "changes."));
+           "pre-rendered movies stay 16:9, their sides set by Movie sides. Follows the window's "
+           "shape as it changes."));
     label(T("HUD area"));
     ImGui::SetNextItemWidth(FieldWidth(label_w, 360 * scale));
     const char* area_labels[] = {T("The whole window"), "4:3", "16:9", "16:10", "21:9", "32:9"};

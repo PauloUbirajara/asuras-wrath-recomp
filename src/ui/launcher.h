@@ -72,11 +72,11 @@ struct LauncherSettings {
   bool exclusive = false;  // fullscreen switches the display mode (window size) instead of borderless
   int monitor = 0;         // 1-based, 0 = the default one
   bool keyboard = false;  // mnk_mode
-  AspectMode aspect = AspectMode::kFit;
+  AspectMode aspect = AspectMode::kWidescreen;
   // Widescreen: the HUD's area, its edge pieces kept at its edges (kHudAreas).
   int hud_area = 2;  // 16:9
   // Widescreen: around a movie's 16:9 frame (kMovieSides, mantra_set_movie_sides).
-  int movie_sides = 0;  // black
+  int movie_sides = 3;  // blur
   int fov = 100;           // field of view, percent of the game's (game::SetCameraFov)
   int camera_shake = 100;  // camera shake, percent of the game's (game::SetCameraShake)
   int screen_padding = 0;  // Android: a black border around the picture, in dp (GameActivity)

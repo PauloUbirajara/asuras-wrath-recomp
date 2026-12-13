@@ -444,7 +444,6 @@ class AsuraWrathApp : public rex::ReXApp {
     asura::game::StartFrameRateHook(runtime());
     asura::game::SetScaleformMemory(runtime()->memory());
     DumpAchievementIcons();
-    DumpImage();
     StartTraceWatcher();
     StartWindowWatcher();
   }
@@ -942,17 +941,6 @@ class AsuraWrathApp : public rex::ReXApp {
   // Debug: ASURA_DUMP_ACHIEVEMENTS=<dir> writes the title's achievement icons
   // (XDBF images, PNG) as <id>.png, the title icon as title.png, and an
   // achievements.tsv (id, image, gamerscore, name, description).
-  // Debug: ASURA_DUMP_IMAGE=<file> writes the loaded game image (0x82000000,
-  // as in guest memory, big-endian) for finding code and data by hand.
-  void DumpImage() {
-    const char* path = std::getenv("ASURA_DUMP_IMAGE");
-    if (!path || !*path || !runtime() || !runtime()->memory()) return;
-    constexpr uint32_t kBase = 0x82000000u, kSize = 0x1390000u;
-    std::ofstream(path, std::ios::binary)
-        .write(reinterpret_cast<const char*>(runtime()->memory()->TranslateVirtual(kBase)),
-               std::streamsize(kSize));
-    REXLOG_INFO("ASURA_DUMP_IMAGE: wrote {:08X}+{:X} to {}", kBase, kSize, path);
-  }
   void DumpAchievementIcons() {
     const char* dir = std::getenv("ASURA_DUMP_ACHIEVEMENTS");
     if (!dir || !*dir || !runtime() || !runtime()->kernel_state()) return;

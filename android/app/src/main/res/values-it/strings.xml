@@ -659,7 +659,7 @@
     <!-- Wide screens › Widescreen, Field of view, Camera shake (launcher.cpp, launcher_text.cpp). -->
     <string name="aspect_widescreen_short">Panoramico</string>
     <string name="aspect_widescreen">Panoramico: il gioco disegnato per la forma dello schermo</string>
-    <string name="widescreen_hint">Panoramico mostra di più ai lati (di più sopra e sotto sugli schermi più stretti di 16:9). L\'HUD e i menu sono disegnati senza distorsioni, distribuiti sull\'area dell\'HUD; i filmati pre-renderizzati restano in 16:9, con i lati neri. Segue la forma della finestra quando cambia.</string>
+    <string name="widescreen_hint">Panoramico mostra di più ai lati (di più sopra e sotto sugli schermi più stretti di 16:9). L\'HUD e i menu sono disegnati senza distorsioni, distribuiti sull\'area dell\'HUD; i filmati pre-renderizzati restano in 16:9, con i bordi impostati in «Bordi dei filmati». Segue la forma della finestra quando cambia.</string>
     <string name="hud_area">Area dell\'HUD</string>
     <string name="hud_area_window">Tutta la finestra</string>
     <string name="hud_area_hint">Quanto si estende l\'HUD: indicatori, suggerimenti e comandi vicino a un lato mantengono la distanza da quel lato dell\'area. 16:9: come su uno schermo 16:9. Mirini e indicatori seguono sempre l\'immagine.</string>

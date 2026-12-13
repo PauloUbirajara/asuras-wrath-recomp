@@ -27,10 +27,10 @@ What it writes:
   - Pictures in English instead of Spanish (the game runs in Spanish): the
     save-warning and attention videos (the English .bik under the _ESN name),
     and in GameOverMenu_SF / TeachXenon_SF the Spanish export of GAME OVER
-    and of the two tutorial pages points at the English one in the same
-    package (both are there, the same size). Those packages are written
-    uncompressed (xxx_unpack), as larger files: the launcher fixes the TOC
-    (FixGameToc). The BURST button keeps the Spanish "FURIA". The title logo,
+    and of the two tutorial pages gets the English one's data, copied into
+    its own place (both are in the package, the same size). Those packages
+    are written uncompressed (xxx_unpack, the summary marked so), as larger files: the launcher
+    fixes the TOC (FixGameToc). The BURST button keeps the Spanish "FURIA". The title logo,
     END, "to be continued" and the battle banners are English in every language.
 
 It checks each translated cell against the English one: the same <...> and
@@ -215,9 +215,38 @@ ENGLISH_TEXTURES = {
 }
 
 
+def uncompressed_summary(file, body):
+    """Marks the unpacked `body` of the compressed package `file` as stored
+    uncompressed, as the launcher's own unpacked copies (package_unpack.cpp):
+    xxx_unpack keeps the summary as it is, still flagged compressed with its
+    chunk table, which the game then reads the file by (and fails, "I/O
+    failure"). The table's bytes become the summary's rest, so every offset
+    stays the same."""
+    be = lambda d, at: struct.unpack_from(">I", d, at)[0]
+    if be(file, 0) != 0x9E2A83C1 or be(file, 4) & 0xFFFF != 841:
+        sys.exit("not a v841 package")
+    p = 12
+    folder = struct.unpack_from(">i", file, p)[0]
+    p += 4 + (-folder * 2 if folder < 0 else folder)
+    flags_at = p
+    p += 4 + 6 * 4 + 4 + 3 * 4 + 4 + 16
+    p += 4 + be(file, p) * 12 + 4 + 4 + 4
+    chunks_at, rest = p, p + 4
+    chunks = be(file, chunks_at)
+    if not 0 < chunks < 4096 or be(body, chunks_at) != chunks:
+        sys.exit("unexpected package summary")
+    table = chunks * 16
+    body_offset = be(file, rest)  # the first chunk's uncompressed offset
+    if body_offset < rest or body_offset + table > len(file) or body_offset > len(body):
+        sys.exit("unexpected package summary")
+    body[rest:body_offset] = file[rest + table:body_offset + table]
+    struct.pack_into(">I", body, flags_at, be(body, flags_at) & ~0x02000000)  # PKG_StoreCompressed
+    struct.pack_into(">II", body, chunks_at - 4, 0, 0)  # compression flags, chunk count
+
+
 def english_textures(unpack, cooked, out):
     """Writes each ENGLISH_TEXTURES package uncompressed with its Spanish
-    exports' data (SerialSize, SerialOffset) pointing at the English ones."""
+    exports holding a copy of the English ones' data."""
     import asset_extract  # tools/asset_extract.py
     dest_dir = os.path.join(out, "BCGame", "CookedXbox360")
     os.makedirs(dest_dir, exist_ok=True)
@@ -228,35 +257,33 @@ def english_textures(unpack, cooked, out):
             path = os.path.join(tmp, package + ".upk")
             pkg = asset_extract.Package(path)
             data = bytearray(pkg.data)
-            # Where each export's SerialSize sits in the export table.
-            # (magic, version, header size, folder FString, flags, name count/offset, export count/offset)
-            (folder_len,) = struct.unpack_from(">i", data, 12)
-            if folder_len <= 0:
-                sys.exit(f"{package}: unexpected package folder name")
-            (export_offset,) = struct.unpack_from(">i", data, 16 + folder_len + 4 + 8 + 4)
-            pos, where = export_offset, []
-            for _ in pkg.exports:
-                where.append(pos + 4 * 6 + 8)
-                (net,) = struct.unpack_from(">i", data, pos + 4 * 6 + 8 + 12)
-                pos += 4 * 6 + 8 + 12 + 4 + 4 * net + 20
-            by_path = {pkg.full_path(e): i for i, e in enumerate(pkg.exports)}
+            by_path = {pkg.full_path(e): e for e in pkg.exports}
             for name in names:
                 es, en = by_path.get(name.format("ESN")), by_path.get(name.format("Int"))
                 if es is None or en is None:
                     sys.exit(f"{package}: no {name.format('ESN')} / {name.format('Int')}")
-                size, at = struct.unpack_from(">ii", data, where[es])
-                if (size, at) != (pkg.exports[es]["size"], pkg.exports[es]["offset"]):
-                    sys.exit(f"{package}: the export table isn't as expected")
-                e = pkg.exports[en]
-                struct.pack_into(">ii", data, where[es], e["size"], e["offset"])
+                if es["size"] != en["size"]:
+                    sys.exit(f"{package}: {name} differs in size between ESN and Int")
+                # The English data copied into the Spanish export's own place:
+                # the export table and the file's order stay as they are (the
+                # game's seek-free loader reads the exports in order; two
+                # exports sharing one place stop it, "I/O failure"). Its
+                # inline bulk data records where it sits in the file (the
+                # position right after that field): moved with it.
+                at, src, size = es["offset"], en["offset"], en["size"]
+                fields = [r for r in range(size - 3)
+                          if struct.unpack_from(">I", data, src + r)[0] == src + r + 4]
+                mine = [r for r in range(size - 3)
+                        if struct.unpack_from(">I", data, at + r)[0] == at + r + 4]
+                if not fields or fields != mine:
+                    sys.exit(f"{package}: {name}'s bulk data isn't as expected")
+                data[at:at + size] = data[src:src + size]
+                for r in fields:
+                    struct.pack_into(">I", data, at + r, at + r + 4)
+            if len(data) != len(pkg.data):
+                sys.exit(f"{package}: size changed")
+            uncompressed_summary(open(os.path.join(cooked, package + ".xxx"), "rb").read(), data)
             open(os.path.join(dest_dir, package + ".xxx"), "wb").write(bytes(data))
-            check_pkg = asset_extract.Package(os.path.join(dest_dir, package + ".xxx"))
-            for name in names:
-                a = next(x for x in check_pkg.exports if check_pkg.full_path(x) == name.format("ESN"))
-                b = next(x for x in check_pkg.exports if check_pkg.full_path(x) == name.format("Int"))
-                if (a["offset"], a["size"]) != (b["offset"], b["size"]):
-                    sys.exit(f"{package}: changing {name.format('ESN')} failed")
-
 
 def main():
     args = sys.argv[1:]

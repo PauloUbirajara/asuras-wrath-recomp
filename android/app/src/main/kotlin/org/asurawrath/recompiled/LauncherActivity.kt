@@ -666,7 +666,7 @@ open class LauncherActivity : AppCompatActivity() {
         }
         Section.SYSTEM -> languageName()
         Section.DISPLAY -> getString(R.string.summary_display, config.int("render_scale", 100),
-            getString(aspectName(config["aspect"] ?: "fit")))
+            getString(aspectName(config["aspect"] ?: "widescreen")))
         Section.GRAPHICS -> graphicsSummary()
         Section.GPU -> currentDriverLabel()
         Section.BACKUP -> getString(R.string.summary_backup)
@@ -3390,7 +3390,7 @@ open class LauncherActivity : AppCompatActivity() {
             findViewById<TextView>(R.id.toast_example_hint).isVisible = !inGame
             findViewById<Slider>(R.id.screen_padding).value = padding.toFloat()
             showScreenPadding(padding)
-            val aspect = config["aspect"]?.takeIf { it in aspectRows } ?: "fit"
+            val aspect = config["aspect"]?.takeIf { it in aspectRows } ?: "widescreen"
             for ((key, ids) in aspectRows) findViewById<RadioButton>(ids.first).isChecked = key == aspect
             findViewById<View>(R.id.widescreen_options).isVisible = aspect == "widescreen"
             // As launcher.cpp kHudAreas; 16:9 when unset.
@@ -3410,7 +3410,7 @@ open class LauncherActivity : AppCompatActivity() {
                 "stretch" to R.string.aspect_stretch,
                 "blur" to R.string.movie_sides_blur,
             )
-            val sides = config["movie_sides"]?.takeIf { s -> movieSides.any { it.first == s } } ?: "black"
+            val sides = config["movie_sides"]?.takeIf { s -> movieSides.any { it.first == s } } ?: "blur"
             showDropdown(R.id.movie_sides_select, movieSides.map { (key, name) ->
                 getString(name) to {
                     config["movie_sides"] = key

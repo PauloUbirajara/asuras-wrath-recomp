@@ -703,7 +703,7 @@
     <!-- Wide screens › Widescreen, Field of view, Camera shake (launcher.cpp, launcher_text.cpp). -->
     <string name="aspect_widescreen_short">Widescreen</string>
     <string name="aspect_widescreen">Widescreen: the game drawn for the screen\'s shape</string>
-    <string name="widescreen_hint">Widescreen shows more on the sides (more at the top and bottom on screens narrower than 16:9). The HUD and menus are drawn undistorted, spread over the HUD area; pre-rendered movies stay 16:9, with black sides. Follows the window\'s shape as it changes.</string>
+    <string name="widescreen_hint">Widescreen shows more on the sides (more at the top and bottom on screens narrower than 16:9). The HUD and menus are drawn undistorted, spread over the HUD area; pre-rendered movies stay 16:9, their sides set by Movie sides. Follows the window\'s shape as it changes.</string>
     <string name="hud_area">HUD area</string>
     <string name="hud_area_window">The whole window</string>
     <string name="hud_area_hint">How wide the HUD spreads: gauges, tips and prompts near a side keep their distance from that side of the area. 16:9: as on a 16:9 screen. Reticles and markers always follow the picture.</string>

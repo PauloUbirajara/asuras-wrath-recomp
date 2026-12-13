@@ -1,6 +1,6 @@
 // Widescreen Scaleform (scaleform_layout.h).
 //
-// Scaleform GFx 3.x, linked into the game (found in the image, ASURA_DUMP_IMAGE):
+// Scaleform GFx 3.x, linked into the game (found in the image):
 //   GFxMovieRoot (vtable 0x82028C10): +36 its levels ({level, root sprite},
 //     8 bytes each), +40 their count; +64 its GViewport (52 bytes: buffer
 //     width, height, left, top, width, height, scissor x4, scale +40, a
@@ -14,9 +14,6 @@
 //   GFxSprite: +196 its display list (+0 GFxCharacter**, +4 count).
 //
 // The game gives every movie a 1280x720 viewport, exact fit.
-//
-// Debug: ASURA_GFX_LOG=1 logs each movie's viewport and, now and then, its
-// top-level elements as laid out.
 #include "scaleform_layout.h"
 #include "cutscene_bars.h"
 
@@ -83,14 +80,6 @@ void StoreF(uint8_t* base, uint32_t address, float value) {
   Store32(base, address, v);
 }
 
-bool LogEnabled() {
-  static const bool on = [] {
-    const char* v = std::getenv("ASURA_GFX_LOG");
-    return v && *v && *v != '0';
-  }();
-  return on;
-}
-
 // A guest C string of printable text at `address`, or "".
 std::string GuestText(uint8_t* base, uint32_t address) {
   std::string s;
@@ -105,7 +94,7 @@ std::string GuestText(uint8_t* base, uint32_t address) {
 }
 
 // The movie's name ("MovieView \"Huds\"": the renderer's label), searched
-// within a few pointers of its root sprite (the path varies), for the log.
+// within a few pointers of its root sprite (the path varies).
 std::string MovieName(uint8_t* base, uint32_t object, int levels) {
   if (!Readable(object, 256)) return {};
   for (uint32_t off = 0; off < 256; off += 4) {
@@ -244,7 +233,8 @@ Movie& FindMovie(uint8_t* base, uint32_t root, uint32_t sprite) {
   m.hud = HudMovie(m.name);
   m.black = m.name == "EyeCatch";
   // A picture across the stage under its text: its sides blurred from it.
-  m.framed = m.black || m.name == "Result" || m.name == "ToBeContinued";
+  m.framed = m.black || m.name == "Result" || m.name == "ToBeContinued" ||
+             m.name == "PauseMenu";
   return m;
 }
 
@@ -260,18 +250,24 @@ Moved Keep(uint8_t* base, uint32_t ch) {
   return k;
 }
 
-const char* const kKinds[] = {"middle", "left", "right", "top", "bottom", "follows 3D", "spans"};
+// Kinds of element: 0 middle, 1 left, 2 right, 3 top, 4 bottom, 5 follows the
+// 3D, 6 spans the screen.
 
 struct Frame {
   float extra_x, extra_y;    // the stage shown beyond each side (stage pixels)
   float area_x, area_y;      // ...within the HUD area
   float follow_x, follow_y;  // the whole screen over the stage, for what follows the 3D
   uint32_t frame;
-  bool hud, log;
+  bool hud;
   bool markers;  // the Huds movie: its markers on the 3D known by depth
   bool qte;      // the Synchronic movie (button prompts)
   bool dying;    // the Dying movie
   bool prompts;  // the Buttons movie (QTE prompts)
+  // The Ryu / Akuma fights' gauges (Gauge_99, DLC): one container at the
+  // stage's centre, holding a top bar and a bottom row, each a player's half
+  // and the enemy's.
+  bool versus;
+  bool banners;  // the Advertise movie (the mission banner, tips)
 };
 
 // The Huds movie's elements the game puts on the 3D (BCGFxUI_Hud.UpdateMarker,
@@ -358,10 +354,6 @@ void LayoutList(PPCContext& ctx, uint8_t* base, const Frame& f, uint32_t sprite,
     if (!Readable(ch, 204) || Load32(base, ch + 32) != sprite) continue;
     const float tx = LoadF(base, ch + 76), ty = LoadF(base, ch + 88);
     if (Overlay(f, level, Load32(base, ch + 20))) {
-      if (f.log) {
-        REXLOG_INFO("GFx: {:>{}}depth {} {:08X} at {:.0f},{:.0f}: overlay, stretched", "",
-                    level * 2 + 2, Load32(base, ch + 20), ch, tx / kTwips + ox, ty / kTwips + oy);
-      }
       Stretch(base, f, ch, ox, oy, moved, capacity, count);
       continue;
     }
@@ -392,8 +384,21 @@ void LayoutList(PPCContext& ctx, uint8_t* base, const Frame& f, uint32_t sprite,
     const float w = b[2] - b[0], h = b[3] - b[1];
     float dx = 0.0f, dy = 0.0f;
     int kind = 0;
+    // The mission banner (Advertise's mcInst_Left and mcInst_Mission: its
+    // text, and a strip that slides in under it): anchored at the stage's
+    // left edge, below the top. Placed by that anchor, not by its bounds
+    // (they change as it slides and with the text), all of it the same way.
+    const float at_x = ox + tx / kTwips, at_y = oy + ty / kTwips;
+    if (f.banners && level == 1 && std::abs(at_x) < kStageW * 0.05f &&
+        at_y > kStageH * 0.1f && at_y < kStageH * 0.5f) {
+      if (count >= capacity) continue;
+      moved[count++] = Keep(base, ch);
+      StoreF(base, ch + 76, tx - f.area_x * kTwips);
+      StoreF(base, ch + 88, ty - f.area_y * kTwips);
+      continue;
+    }
     const bool moves = f.hud && seen.moved && f.frame - seen.moved < kMovingFrames;
-    if (w >= kStageW * 0.9f || h >= kStageH * 0.9f) {
+    if (w >= kStageW * 0.9f || h >= kStageH * 0.9f || (f.versus && level < 2)) {
       kind = 6;  // a background, a panel across the screen, a container
     } else if (moves) {
       kind = 5;
@@ -404,7 +409,12 @@ void LayoutList(PPCContext& ctx, uint8_t* base, const Frame& f, uint32_t sprite,
       // and leans to it: a text field wider than its text (the tips: left
       // aligned, as wide as the screen's middle).
       const float cx = (b[0] + b[2]) * 0.5f;
-      if ((b[0] <= kStageW * kEdgeZone && b[2] <= kStageW * 0.5f) ||
+      if (f.versus) {
+        // A side's pieces (portrait, health, name, wins, its mission's
+        // label, gauges) go with it; the timer and K.O. stay in the middle.
+        if (cx < kStageW * 0.45f) kind = 1, dx = -f.area_x;
+        if (cx > kStageW * 0.55f) kind = 2, dx = f.area_x;
+      } else if ((b[0] <= kStageW * kEdgeZone && b[2] <= kStageW * 0.5f) ||
           (f.hud && b[0] <= kStageW * kEdgeZone && cx < kStageW * 0.45f)) {
         kind = 1, dx = -f.area_x;
       } else if ((b[2] >= kStageW * (1.0f - kEdgeZone) && b[0] >= kStageW * 0.5f) ||
@@ -419,16 +429,11 @@ void LayoutList(PPCContext& ctx, uint8_t* base, const Frame& f, uint32_t sprite,
         if (!kind) kind = 4;
       }
     }
-    if (f.log) {
-      REXLOG_INFO("GFx: {:>{}}depth {} {:08X} at {:.0f},{:.0f} bounds {:.0f},{:.0f}-{:.0f},{:.0f}: {} {:+.0f},{:+.0f}",
-                  "", level * 2 + 2, Load32(base, ch + 20), ch, tx / kTwips + ox, ty / kTwips + oy,
-                  b[0], b[1], b[2], b[3], kKinds[kind], dx, dy);
-    }
     if (kind == 6) {
       // A HUD container across the screen, unscaled: its pieces one by one.
       const bool plain = LoadF(base, ch + 68) == 1.0f && LoadF(base, ch + 72) == 0.0f &&
                          LoadF(base, ch + 80) == 0.0f && LoadF(base, ch + 84) == 1.0f;
-      if ((f.hud || f.qte) && plain && level < 2) {
+      if ((f.hud || f.qte || f.versus) && plain && level < 2) {
         LayoutList(ctx, base, f, ch, ox + tx / kTwips, oy + ty / kTwips, level + 1, moved,
                    capacity, count);
       }
@@ -473,7 +478,6 @@ void Zoom(uint8_t* base, const Frame& f, uint32_t sprite, Moved* moved, int capa
     StoreF(base, ch + 76, cx + (k.m[2] - cx) * zoom_x);
     StoreF(base, ch + 88, cy + (k.m[5] - cy) * zoom_y);
   }
-  if (f.log) REXLOG_INFO("GFx:   zoomed {:.3f}x{:.3f} (bars baked in the art)", zoom_x, zoom_y);
 }
 
 // Moves the elements of the movie `root` for its draw; fills `moved` (up to
@@ -509,13 +513,9 @@ int Layout(PPCContext& ctx, uint8_t* base, uint32_t root, Moved* moved, int capa
     f.qte = movie.name == "Synchronic";
     f.dying = movie.name == "Dying";
     f.prompts = movie.name == "Buttons";
+    f.versus = movie.name == "Gauge_99";
+    f.banners = movie.name == "Advertise";
     *black |= movie.black;
-    f.log = LogEnabled() && f.frame % 300 == 1;
-    if (f.log) {
-      REXLOG_INFO("GFx: layout {} ({:08X}) frame {}, extra {:.0f}x{:.0f} area {:.0f}x{:.0f}{}",
-                  movie.name, root, f.frame, f.extra_x, f.extra_y, f.area_x, f.area_y,
-                  f.hud ? ", HUD" : "");
-    }
     if (movie.framed) {
       if (auto show = g_show_framed.load(std::memory_order_relaxed)) {
         show(movie.black ? 56.0 / 720.0 : 0.0);  // an eyecatch's bars
@@ -557,26 +557,6 @@ extern "C" REX_FUNC(sub_82A81BD0) {
   const uint32_t root = ctx.r3.u32, vp = ctx.r4.u32;
   asura::game::AdjustViewport(base, root, vp);
   __imp__sub_82A81BD0(ctx, base);
-  if (!asura::game::LogEnabled()) return;
-  using asura::game::Load32;
-  using asura::game::LoadF;
-  static uint64_t last[64] = {};
-  const uint64_t key = uint64_t(root) << 32 ^ Load32(base, vp + 16) << 16 ^ Load32(base, vp + 20) ^
-                       uint64_t(Load32(base, root + 136)) << 60 ^
-                       uint64_t(Load32(base, vp + 44)) << 8;
-  for (uint64_t k : last) {
-    if (k == key) return;
-  }
-  static int next = 0;
-  last[next++ % 64] = key;
-  REXLOG_INFO(
-      "GFx: viewport root {:08X} buffer {}x{} at {},{} size {}x{} scale {} aspect {} flags {:X} "
-      "mode {} align {} visible {:.0f},{:.0f}-{:.0f},{:.0f}",
-      root, Load32(base, vp), Load32(base, vp + 4), Load32(base, vp + 8), Load32(base, vp + 12),
-      Load32(base, vp + 16), Load32(base, vp + 20), LoadF(base, vp + 40), LoadF(base, vp + 44),
-      Load32(base, vp + 48), Load32(base, root + 136), Load32(base, root + 140),
-      LoadF(base, root + 144) / 20, LoadF(base, root + 148) / 20, LoadF(base, root + 152) / 20,
-      LoadF(base, root + 156) / 20);
 }
 
 // GFxMovieRoot::Display(root r3).

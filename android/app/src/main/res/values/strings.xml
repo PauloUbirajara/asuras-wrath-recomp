@@ -176,6 +176,7 @@
     <string name="language_hint">The game\'s menus and subtitles, the achievements and this launcher.</string>
     <!-- Not translated: it only shows for Português (Brasil) (values-pt-rBR has it in Portuguese). -->
     <string name="language_credit_ptbr" translatable="false">Fan translation by XEX Brasil and Brazilian Warriors (joao13traducoes.com).</string>
+    <string name="language_credit_ptbr_hand" translatable="false">The project\'s own translation, based on the English text.</string>
     <string name="language_credit_ru" translatable="false">Fan translation by void2012 (of the PS3 release).</string>
     <string name="toasts">Achievement pop-ups</string>
     <string name="toasts_hint">A pop-up in game when an achievement unlocks.</string>
@@ -699,4 +700,21 @@
     <string name="summary_controller">Menu button: %1$s</string>
     <string name="summary_extras">%1$s · Turbo: %2$s</string>
     <string name="turbo_off">off</string>
+    <!-- Wide screens › Widescreen, Field of view, Camera shake (launcher.cpp, launcher_text.cpp). -->
+    <string name="aspect_widescreen_short">Widescreen</string>
+    <string name="aspect_widescreen">Widescreen: the game drawn for the screen\'s shape</string>
+    <string name="widescreen_hint">Widescreen shows more on the sides (more at the top and bottom on screens narrower than 16:9). The HUD and menus are drawn undistorted, spread over the HUD area; pre-rendered movies stay 16:9, their sides set by Movie sides. Follows the window\'s shape as it changes.</string>
+    <string name="hud_area">HUD area</string>
+    <string name="hud_area_window">The whole window</string>
+    <string name="hud_area_hint">How wide the HUD spreads: gauges, tips and prompts near a side keep their distance from that side of the area. 16:9: as on a 16:9 screen. Reticles and markers always follow the picture.</string>
+    <string name="movie_sides">Movie sides</string>
+    <string name="movie_sides_black">Black: the whole picture</string>
+    <string name="movie_sides_fill">Fill: enlarged, cropping the top and bottom</string>
+    <string name="movie_sides_fill_tall">Fill: enlarged, cropping the sides</string>
+    <string name="movie_sides_blur">Blurred: the picture, blurred</string>
+    <string name="movie_sides_hint">Pre-rendered movies are 16:9: what fills the rest of the screen around them.</string>
+    <string name="fov">Field of view</string>
+    <string name="fov_hint" formatted="false">How much the camera takes in. 100% is the game\'s; higher shows more around Asura (cutscenes included).</string>
+    <string name="camera_shake">Camera shake</string>
+    <string name="camera_shake_hint" formatted="false">How strongly hits, explosions and rumbles shake the camera. 100% is the game\'s.</string>
 </resources>

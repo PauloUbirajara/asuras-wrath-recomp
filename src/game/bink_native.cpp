@@ -40,9 +40,16 @@
 #include <cstring>
 #include <memory>
 #include <mutex>
+#include <string>
 #include <string_view>
 #include <unordered_map>
 #include <vector>
+
+#if defined(_WIN32)
+#include <windows.h>
+#else
+#include <dlfcn.h>
+#endif
 
 #include <rex/logging.h>
 #include <rex/ppc/context.h>
@@ -174,6 +181,7 @@ struct Decoder {
 };
 
 std::atomic<uint64_t> g_decode_ns{0};  // debug timing (ASURA_BINK=compare)
+std::atomic<uint32_t> g_movie_frames{0};  // the movie decoding (HBINK Frames)
 std::mutex g_decoders_mutex;
 std::unordered_map<uint32_t, std::unique_ptr<Decoder>> g_decoders;
 
@@ -325,11 +333,107 @@ void Probe(const PPCContext& ctx, const uint8_t* base) {
 
 void SetNativeBink(bool on) { g_native = on; }
 
+// --- Black bars encoded in the movie ----------------------------------------
+//
+// Letterboxed movies and eyecatches carry their black bars in the frames.
+// They're measured here (on the luma plane just decoded) and passed to the
+// renderer, which in widescreen zooms the movie until they're gone.
+
+// Rows of black at the top and bottom of a luma plane; -1 for a dark frame.
+int BlackRows(const uint8_t* base, Plane y, uint32_t w, uint32_t h) {
+  constexpr uint8_t kBlack = 40;
+  auto black = [&](uint32_t row) {
+    const uint8_t* line = base + y.buffer + uint64_t(row) * y.pitch;
+    for (uint32_t x = 0; x < w; x += 8) {
+      if (line[x] > kBlack) return false;
+    }
+    return true;
+  };
+  // A dim frame (fading in or out) shows bars wider than they are.
+  constexpr uint8_t kBright = 96;
+  const uint8_t* middle = base + y.buffer + uint64_t(h / 2) * y.pitch;
+  uint8_t brightest = 0;
+  for (uint32_t x = 0; x < w; x += 8) brightest = std::max(brightest, middle[x]);
+  if (brightest < kBright) return -1;
+  uint32_t top = 0, bottom = 0;
+  while (top < h / 2 && black(top)) ++top;
+  if (top == h / 2) return -1;
+  while (bottom < h / 2 && black(h - 1 - bottom)) ++bottom;
+  // Symmetric: a dark sky or floor is not a bar.
+  return int(std::min(top, bottom));
+}
+
+// The game's movies, measured beforehand (all 1280x720), by frame count:
+// those letterboxed have 58 rows of black top and bottom (a 1280x604
+// picture); none of the others has any. Known from the first frame, where
+// measuring has to wait for a bright one (most start fading in from black).
+constexpr uint32_t kLetterboxed[] = {95, 290, 450, 545, 660, 690, 1240, 2344, 4250};
+constexpr uint32_t kPlain[] = {90,   91,   151,  598,  795,  860,  901,  1238, 2133,
+                               2348, 3088, 3776, 4606, 5584, 7226, 9547, 9737, 9901};
+constexpr uint32_t kLetterboxRows = 58;  // of 720
+
+void MeasureBars(uint8_t* base, uint32_t buffers, uint32_t frame) {
+  const uint32_t w = Load32(base, buffers + 4), h = Load32(base, buffers + 8);
+  const Plane y = PlaneOf(base, buffers, frame, 0);
+  if (!y.buffer || !w || !h || w > 4096 || h > 4096 || y.pitch < w) return;
+  // Per movie, the least seen (a dark scene widens them for a moment).
+  const uint32_t frames = g_movie_frames.load(std::memory_order_relaxed);
+  static uint32_t movie = 0, movie_w = 0, movie_h = 0, movie_frames = 0;
+  static int least = -1;
+  static bool known = false;  // from the table
+  if (buffers != movie || w != movie_w || h != movie_h || frames != movie_frames) {
+    movie = buffers, movie_w = w, movie_h = h, movie_frames = frames;
+    least = -1;
+    if (w == 1280 && h == 720) {
+      for (uint32_t n : kLetterboxed) least = n == frames ? int(kLetterboxRows) : least;
+      for (uint32_t n : kPlain) least = n == frames ? 0 : least;
+    }
+    known = least >= 0;
+  }
+  // Another movie (a mod's): measured. A picture on black (a logo) is not
+  // letterboxed: only bars up to 15% of the height count.
+  int rows = known ? least : BlackRows(base, y, w, h);
+  if (rows > int(h * 15 / 100)) rows = -1;
+  if (rows < 0) return;  // dark: nothing to learn
+  least = least < 0 ? rows : std::min(least, rows);
+  // Small ones (an edge of a few rows) are left alone.
+  const double bars = least >= int(h / 40) ? double(least) / double(h) : 0.0;
+
+  using SetMovie = void (*)(int, int, double);
+  static SetMovie set = nullptr;
+  if (!set) {
+#if defined(_WIN32)
+    HMODULE module = GetModuleHandleA("rexgpu-mantra.dll");
+    if (module) set = reinterpret_cast<SetMovie>(GetProcAddress(module, "mantra_set_movie"));
+#else
+    void* module = dlopen("librexgpu-mantra.so", RTLD_NOW | RTLD_NOLOAD);
+    if (module) set = reinterpret_cast<SetMovie>(dlsym(module, "mantra_set_movie"));
+#endif
+    if (!set) return;
+  }
+  static double logged = -1.0;
+  if (bars != logged) {
+    logged = bars;
+    REXLOG_INFO("Bink: {}x{} movie, black bars {:.1f}% of its height each", w, h, bars * 100.0);
+  }
+  set(int(w), int(h), bars);
+}
+
 }  // namespace asura::game
 
 extern "C" void __imp__sub_82E4A110(PPCContext& ctx, uint8_t* base);
 extern "C" REX_FUNC(sub_82E4A110) {
   using namespace asura::game;
+  // The frame being decoded into (as DecodeNative picks it), for MeasureBars.
+  const uint32_t buffers = ctx.r3.u32;
+  const uint32_t shown = Load32(base, buffers + 20);
+  const uint32_t target =
+      shown <= 1 && PlaneOf(base, buffers, shown ^ 1, 0).buffer ? shown ^ 1 : (shown & 1);
+  struct Measure {
+    uint8_t* base;
+    uint32_t buffers, frame;
+    ~Measure() { MeasureBars(base, buffers, frame); }
+  } measure{base, buffers, target};
   switch (CurrentMode()) {
     case Mode::kGame:
       return __imp__sub_82E4A110(ctx, base);
@@ -386,4 +490,13 @@ extern "C" REX_FUNC(sub_82E4A110) {
     return __imp__sub_82E4A110(ctx, base);
   }
   ctx.r3.u64 = percent;  // how much of the frame changed
+}
+
+
+// The movie about to decode a frame (BinkDoFrame's handle): its frame count,
+// for MeasureBars.
+extern "C" void __imp__sub_82E433C8(PPCContext& ctx, uint8_t* base);
+extern "C" REX_FUNC(sub_82E433C8) {
+  asura::game::g_movie_frames = asura::game::Load32(base, ctx.r3.u32 + 8);
+  __imp__sub_82E433C8(ctx, base);
 }

@@ -183,7 +183,7 @@ class ShaderBuildService : Service() {
 
     private fun notification(s: Status, ongoing: Boolean): Notification {
         val open = PendingIntent.getActivity(
-            this, 0, Intent(this, LauncherActivity::class.java),
+            this, 0, LauncherActivity.openIntent(this),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val b = Notification.Builder(this, CHANNEL)

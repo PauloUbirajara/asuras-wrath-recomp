@@ -656,4 +656,21 @@
     <string name="summary_controller">Bouton du menu : %1$s</string>
     <string name="summary_extras">%1$s · Turbo : %2$s</string>
     <string name="turbo_off">non</string>
+    <!-- Wide screens › Widescreen, Field of view, Camera shake (launcher.cpp, launcher_text.cpp). -->
+    <string name="aspect_widescreen_short">Écran large</string>
+    <string name="aspect_widescreen">Écran large : le jeu dessiné pour la forme de l\'écran</string>
+    <string name="widescreen_hint">L\'écran large montre davantage sur les côtés (davantage en haut et en bas sur les écrans plus étroits que 16:9). Le HUD et les menus s\'affichent sans déformation, répartis sur la zone du HUD ; les vidéos précalculées restent en 16:9, leurs bords réglés par « Bords des vidéos ». Suit la forme de la fenêtre quand elle change.</string>
+    <string name="hud_area">Zone du HUD</string>
+    <string name="hud_area_window">Toute la fenêtre</string>
+    <string name="hud_area_hint">Jusqu\'où s\'étend le HUD : jauges, conseils et invites près d\'un bord gardent leur distance à ce bord de la zone. 16:9 : comme sur un écran 16:9. Les réticules et marqueurs suivent toujours l\'image.</string>
+    <string name="movie_sides">Bords des vidéos</string>
+    <string name="movie_sides_black">Noir : l\'image entière</string>
+    <string name="movie_sides_fill">Remplir : agrandie, rognée en haut et en bas</string>
+    <string name="movie_sides_fill_tall">Remplir : agrandie, rognée sur les côtés</string>
+    <string name="movie_sides_blur">Flou : l\'image, floutée</string>
+    <string name="movie_sides_hint">Les vidéos précalculées sont en 16:9 : ce qui remplit le reste de l\'écran autour.</string>
+    <string name="fov">Champ de vision</string>
+    <string name="fov_hint" formatted="false">Ce que la caméra englobe. 100% est la valeur du jeu ; plus haut montre davantage autour d\'Asura (cinématiques comprises).</string>
+    <string name="camera_shake">Tremblement de la caméra</string>
+    <string name="camera_shake_hint" formatted="false">Force avec laquelle les coups, explosions et grondements secouent la caméra. 100% est la valeur du jeu.</string>
 </resources>

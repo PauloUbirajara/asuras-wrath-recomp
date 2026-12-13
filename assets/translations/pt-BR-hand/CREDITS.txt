@@ -1,0 +1,7 @@
+Asura's Wrath - Tradução PT-BR própria do Asura's Wrath Recompiled
+
+Baseada no texto em inglês do jogo (jogo base, Parte IV, Episódios Perdidos 1 e 2
+e conquistas).
+Nomes, créditos de pessoas e as imagens com texto ficam como no jogo.
+
+Built by tools/make_ptbr_hand_pack.py from out/translation (see its README).

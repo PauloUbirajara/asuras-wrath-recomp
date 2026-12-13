@@ -847,10 +847,70 @@
                         android:background="?android:attr/selectableItemBackgroundBorderless"
                         android:contentDescription="@string/aspect_stretch" />
                 </LinearLayout>
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:gravity="center_vertical" android:orientation="horizontal">
+                    <RadioButton android:id="@+id/aspect_widescreen" style="@style/Widget.Paper.Radio"
+                        android:layout_width="0dp" android:layout_weight="1"
+                        android:text="@string/aspect_widescreen_short" />
+                    <ImageView android:id="@+id/aspect_widescreen_info"
+                        android:layout_width="44dp" android:layout_height="44dp" android:padding="10dp"
+                        android:src="@drawable/ic_info"
+                        android:background="?android:attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/aspect_widescreen" />
+                </LinearLayout>
             </LinearLayout>
             <TextView style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:text="@string/aspect_hint" />
+            <!-- Widescreen's note (shown when it is chosen). -->
+            <LinearLayout android:id="@+id/widescreen_options"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical">
+                <TextView style="@style/Text.Paper.Hint"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="@string/widescreen_hint" />
+                <!-- HUD area (launcher.cfg hud_area): how wide the HUD spreads (scaleform_layout.h). -->
+                <TextView style="@style/Text.Paper.Heading"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="@string/hud_area" />
+                <com.google.android.material.textfield.TextInputLayout
+                    style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    app:boxStrokeColor="@color/panel_text"
+                    app:boxCornerRadiusTopStart="0dp" app:boxCornerRadiusTopEnd="0dp"
+                    app:boxCornerRadiusBottomStart="0dp" app:boxCornerRadiusBottomEnd="0dp">
+                    <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                        android:id="@+id/hud_area_select"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:inputType="none" android:textColor="@color/panel_text" />
+                </com.google.android.material.textfield.TextInputLayout>
+                <TextView style="@style/Text.Paper.Hint"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="@string/hud_area_hint" />
+                <!-- Movie sides (launcher.cfg movie_sides): around a movie's 16:9 frame. -->
+                <TextView style="@style/Text.Paper.Heading"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="@string/movie_sides" />
+                <com.google.android.material.textfield.TextInputLayout
+                    style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    app:boxStrokeColor="@color/panel_text"
+                    app:boxCornerRadiusTopStart="0dp" app:boxCornerRadiusTopEnd="0dp"
+                    app:boxCornerRadiusBottomStart="0dp" app:boxCornerRadiusBottomEnd="0dp">
+                    <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                        android:id="@+id/movie_sides_select"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:inputType="none" android:textColor="@color/panel_text" />
+                </com.google.android.material.textfield.TextInputLayout>
+                <TextView style="@style/Text.Paper.Hint"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="@string/movie_sides_hint" />
+            </LinearLayout>
         </LinearLayout>
         <!-- Screen padding: a black border around the picture (GameActivity). -->
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -1155,6 +1215,40 @@
             <TextView style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:text="@string/no_letterbox_hint" />
+        </LinearLayout>
+        <!-- fov= (game/camera.h), in game too. -->
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <TextView style="@style/Text.Paper.Heading"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/fov" />
+            <TextView android:id="@+id/fov_value" style="@style/Text.Paper.Hint"
+                android:layout_width="wrap_content" android:layout_height="wrap_content" />
+            <com.google.android.material.slider.Slider
+                android:id="@+id/fov"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:valueFrom="50" android:valueTo="200" android:stepSize="5"
+                app:labelBehavior="gone" app:tickVisible="false" />
+            <TextView style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/fov_hint" />
+        </LinearLayout>
+        <!-- camera_shake= (game/camera.h), in game too. -->
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <TextView style="@style/Text.Paper.Heading"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/camera_shake" />
+            <TextView android:id="@+id/camera_shake_value" style="@style/Text.Paper.Hint"
+                android:layout_width="wrap_content" android:layout_height="wrap_content" />
+            <com.google.android.material.slider.Slider
+                android:id="@+id/camera_shake"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:valueFrom="0" android:valueTo="100" android:stepSize="5"
+                app:labelBehavior="gone" app:tickVisible="false" />
+            <TextView style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/camera_shake_hint" />
         </LinearLayout>
         <!-- HUD at full resolution below 1x render scale (native_hud=, MANTRA_NATIVE_HUD). -->
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"

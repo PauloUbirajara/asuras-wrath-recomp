@@ -72,6 +72,8 @@ set(ASURAWRATH_SOURCES
     src/game/bink_native.cpp
     src/game/spin_wait.cpp
     src/game/cutscene_bars.cpp
+    src/game/scaleform_layout.cpp
+    src/game/camera.cpp
     src/game/translation.cpp
     src/platform/gpu_driver.cpp
     src/input/controller_mappings.cpp

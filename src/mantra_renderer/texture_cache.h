@@ -69,6 +69,7 @@ class TextureCache {
     // fixed-point resolves are stored / 32 and read back in range.
     int32_t exp_bias = 0;
     uint32_t width = 0, height = 0;  // guest texels (diagnostics)
+    bool from_resolve = false;       // a resolved surface (a render target's picture)
   };
 
   struct Stats {

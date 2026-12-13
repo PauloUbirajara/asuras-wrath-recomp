@@ -268,7 +268,48 @@ struct Frame {
   float follow_x, follow_y;  // the whole screen over the stage, for what follows the 3D
   uint32_t frame;
   bool hud, log;
+  bool markers;  // the Huds movie: its markers on the 3D known by depth
 };
+
+// The Huds movie's elements the game puts on the 3D (BCGFxUI_Hud.UpdateMarker,
+// UpdateTimeGauge, UpdateBurstTarget: a point projected on the 1280x720
+// canvas, already across the whole wide view, set as the element's origin),
+// by depth: mcInst_TargetMarker, mcInst_AimMarker, mcInst_OverheatGauge,
+// mcInst_BurstTarget. mcInst_LockonMarker (35) stays at 0,0: its lock-on
+// marks (attached, one per target) are placed in it.
+bool TrackedDepth(uint32_t depth) {
+  return depth == 1 || depth == 37 || depth == 129 || depth == 149;
+}
+constexpr uint32_t kLockonDepth = 35;
+
+// An element whose origin is a projected point (at tx,ty in its parent, at
+// ox,oy on the stage): its origin moved to where that point is on the wide
+// screen, whatever it draws around it (animated rings, counters).
+void Track(uint8_t* base, const Frame& f, uint32_t ch, float ox, float oy, Moved* moved,
+           int capacity, int& count) {
+  if (count >= capacity) return;
+  const float tx = LoadF(base, ch + 76), ty = LoadF(base, ch + 88);
+  const float x = tx / kTwips + ox, y = ty / kTwips + oy;
+  const float dx = (x - kStageW * 0.5f) * (f.follow_x - 1.0f);
+  const float dy = (y - kStageH * 0.5f) * (f.follow_y - 1.0f);
+  if (dx == 0.0f && dy == 0.0f) return;
+  moved[count++] = Keep(base, ch);
+  StoreF(base, ch + 76, tx + dx * kTwips);
+  StoreF(base, ch + 88, ty + dy * kTwips);
+}
+
+// The children of `sprite` (at ox,oy on the stage), each tracked.
+void TrackChildren(uint8_t* base, const Frame& f, uint32_t sprite, float ox, float oy,
+                   Moved* moved, int capacity, int& count) {
+  if (!Readable(sprite, 204)) return;
+  const uint32_t list = Load32(base, sprite + 196), n = Load32(base, sprite + 200);
+  if (!n || n > 1024 || !Readable(list, n * 4)) return;
+  for (uint32_t i = 0; i < n; ++i) {
+    const uint32_t ch = Load32(base, list + i * 4);
+    if (!Readable(ch, 204) || Load32(base, ch + 32) != sprite) continue;
+    Track(base, f, ch, ox, oy, moved, capacity, count);
+  }
+}
 
 // Lays out the elements of `sprite`'s display list, whose space is the
 // stage's moved by (ox, oy); fills `moved` with what to put back.
@@ -281,6 +322,17 @@ void LayoutList(PPCContext& ctx, uint8_t* base, const Frame& f, uint32_t sprite,
     const uint32_t ch = Load32(base, list + i * 4);
     if (!Readable(ch, 204) || Load32(base, ch + 32) != sprite) continue;
     const float tx = LoadF(base, ch + 76), ty = LoadF(base, ch + 88);
+    if (f.markers && level == 0) {
+      const uint32_t depth = Load32(base, ch + 20);
+      if (TrackedDepth(depth)) {
+        Track(base, f, ch, ox, oy, moved, capacity, count);
+        continue;
+      }
+      if (depth == kLockonDepth) {
+        TrackChildren(base, f, ch, ox + tx / kTwips, oy + ty / kTwips, moved, capacity, count);
+        continue;
+      }
+    }
     bool fresh;
     Seen& seen = Find(ch, &fresh);
     if (!fresh && (seen.tx != tx || seen.ty != ty)) seen.moved = f.frame;
@@ -406,6 +458,7 @@ int Layout(PPCContext& ctx, uint8_t* base, uint32_t root, Moved* moved, int capa
     Movie& movie = FindMovie(base, root, sprite);
     f.frame = ++movie.frame;
     f.hud = movie.hud;
+    f.markers = movie.name == "Huds";
     *black |= movie.black;
     f.log = LogEnabled() && f.frame % 300 == 1;
     if (f.log) {

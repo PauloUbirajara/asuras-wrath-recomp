@@ -49,7 +49,7 @@ std::atomic<rex::memory::Memory*> g_memory{nullptr};
 std::atomic<float> g_pixel_aspect{1.0f};
 std::atomic<float> g_area{16.0f / 9.0f};
 std::atomic<int> g_eyecatch_sides{0};  // SetEyecatchSides
-std::atomic<void (*)()> g_show_eyecatch{nullptr};
+std::atomic<void (*)(double)> g_show_framed{nullptr};
 
 bool Readable(uint32_t address, uint32_t size) {
   rex::memory::Memory* memory = g_memory.load(std::memory_order_relaxed);
@@ -221,6 +221,7 @@ struct Movie {
   bool hud = false;
   // Drawn on black, its whole visible stage (an eyecatch's art: the 3D
   // behind it is no part of it).
+  bool framed = false;  // its sides blurred (mantra_show_framed)
   bool black = false;
 };
 
@@ -242,6 +243,8 @@ Movie& FindMovie(uint8_t* base, uint32_t root, uint32_t sprite) {
   m.name.erase(std::remove(m.name.begin(), m.name.end(), '"'), m.name.end());
   m.hud = HudMovie(m.name);
   m.black = m.name == "EyeCatch";
+  // A picture across the stage under its text: its sides blurred from it.
+  m.framed = m.black || m.name == "Result" || m.name == "ToBeContinued";
   return m;
 }
 
@@ -410,8 +413,12 @@ int Layout(PPCContext& ctx, uint8_t* base, uint32_t root, Moved* moved, int capa
                   movie.name, root, f.frame, f.extra_x, f.extra_y, f.area_x, f.area_y,
                   f.hud ? ", HUD" : "");
     }
+    if (movie.framed) {
+      if (auto show = g_show_framed.load(std::memory_order_relaxed)) {
+        show(movie.black ? 56.0 / 720.0 : 0.0);  // an eyecatch's bars
+      }
+    }
     if (movie.black) {
-      if (auto show = g_show_eyecatch.load(std::memory_order_relaxed)) show();
       Zoom(base, f, sprite, moved, capacity, count);
     } else {
       LayoutList(ctx, base, f, sprite, 0.0f, 0.0f, 0, moved, capacity, count);
@@ -424,9 +431,9 @@ int Layout(PPCContext& ctx, uint8_t* base, uint32_t root, Moved* moved, int capa
 
 void SetScaleformMemory(rex::memory::Memory* memory) { g_memory = memory; }
 
-void SetEyecatchSides(int sides, void (*show)()) {
+void SetEyecatchSides(int sides, void (*show)(double bars)) {
   g_eyecatch_sides = std::clamp(sides, 0, 3);
-  g_show_eyecatch = show;
+  g_show_framed = show;
 }
 
 void SetScaleformLayout(double pixel_aspect, double hud_area) {

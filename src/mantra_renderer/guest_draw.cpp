@@ -1953,7 +1953,8 @@ NativeCommandProcessor::DrawResult NativeCommandProcessor::DrawGuest(
   // it (movie_frame.h). Not 3D (depth tested) nor depth-only passes.
   // A widescreen movie's frame drawn just before: its sides blurred now,
   // before anything goes over it (hud_layout.h).
-  if (hud_layout_.SnapshotDue()) SnapshotScene();
+  hud_layout_.BeginDraw();
+  if (!hud_layout_.PicturePending() && hud_layout_.SnapshotDue()) SnapshotScene();
   mantra::ViewTransform place;
   bool side_clear = false;  // widescreen placement ran: its side clear may be due
   // Stencil-only draws are included: Scaleform's masks (what clips a gauge's
@@ -1994,6 +1995,7 @@ NativeCommandProcessor::DrawResult NativeCommandProcessor::DrawGuest(
         side_clear = true;
         place = hud_layout_.Place(bounds, width, height, draw_textures_ != 0,
                                   draw_resolved_texture_, draw_max_texture_, draw_texture_base_);
+        if (hud_layout_.PictureSnapshotNow()) SnapshotScene();
         if (hud_layout_.SnapshotDue()) {  // a movie frame with blurred sides: its target
           const auto color_info =
               regs.Get<reg::RB_COLOR_INFO>(reg::RB_COLOR_INFO::rt_register_indices[0]);

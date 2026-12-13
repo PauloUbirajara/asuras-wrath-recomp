@@ -715,8 +715,8 @@ void UpdateWidescreen() {
   using SetMovieSides = void (*)(int);
   static std::atomic<SetWidescreen> set{nullptr};
   static std::atomic<SetMovieSides> set_sides{nullptr};
-  static std::atomic<void (*)()> show_eyecatch{nullptr};
-  if (!set.load() || !set_sides.load() || !show_eyecatch.load()) {
+  static std::atomic<void (*)(double)> show_framed{nullptr};
+  if (!set.load() || !set_sides.load() || !show_framed.load()) {
 #if defined(_WIN32)
     HMODULE module = GetModuleHandleA("rexgpu-mantra.dll");
     auto find = [&](const char* name) { return module ? (void*)GetProcAddress(module, name) : nullptr; };
@@ -726,10 +726,11 @@ void UpdateWidescreen() {
 #endif
     set = reinterpret_cast<SetWidescreen>(find(kMantraSetWidescreen));
     set_sides = reinterpret_cast<SetMovieSides>(find(kMantraSetMovieSides));
-    show_eyecatch = reinterpret_cast<void (*)()>(find(kMantraShowEyecatch));
+    show_framed = reinterpret_cast<void (*)(double)>(find(kMantraShowFramed));
   }
-  // Eyecatches (Scaleform) fill the sides the same way.
-  game::SetEyecatchSides(g_movie_sides.load(), show_eyecatch.load());
+  // Eyecatches, the results and "to be continued" (Scaleform) fill the
+  // sides the same way.
+  game::SetEyecatchSides(g_movie_sides.load(), show_framed.load());
   if (SetMovieSides f = set_sides.load()) f(g_movie_sides.load());
   if (SetWidescreen f = set.load()) f(scale_x, scale_y);
 }

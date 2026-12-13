@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 
 #include "mantra_log.h"
 
@@ -10,7 +11,8 @@ namespace {
 
 std::atomic<float> g_scale_x{1.0f}, g_scale_y{1.0f};
 std::atomic<int> g_movie_sides{0};  // mantra_set_movie_sides
-std::atomic<int> g_eyecatch_frames{0};  // frames an eyecatch is still taken as shown
+std::atomic<int> g_eyecatch_frames{0};  // frames a framed picture is still taken as shown
+std::atomic<float> g_eyecatch_bars{0.0f};
 
 }  // namespace
 
@@ -28,7 +30,7 @@ bool HudLayout::EyecatchBlurred() {
 
 void HudLayout::EndFrame() {
   frame_placed_ = snapshot_due_ = false;
-  eyecatch_blurred_ = false;
+  eyecatch_blurred_ = picture_pending_ = false;
   int frames = g_eyecatch_frames.load(std::memory_order_relaxed);
   while (frames > 0 && !g_eyecatch_frames.compare_exchange_weak(frames, frames - 1)) {
   }
@@ -77,19 +79,44 @@ HudLayout::Transform HudLayout::Place(const float bounds[4], float width, float 
     blur_scale_ = std::min(1.0f, std::min(t.sx, t.sy));
     return t;
   }
-  // An eyecatch's art (Scaleform placed it, scaleform_layout.cpp): its
+  // A framed picture (an eyecatch's art, the results' background; Scaleform
+  // placed it, scaleform_layout.cpp): the first one drawn this frame, its
   // sides blurred from it, the bars baked in its top and bottom left out.
-  if (EyecatchBlurred() && !eyecatch_blurred_ && textured && !resolved &&
-      texture_size == (1280u << 16 | 720u) && h >= height * 0.9f && w < width * 0.99f) {
-    constexpr float kArt = 608.0f / 720.0f;
-    const float cy = (bounds[1] + bounds[3]) * 0.5f, half = h * 0.5f * kArt;
+  // Drawn again at once in the same place (an eyecatch: the next one under
+  // the one shown), the snapshot waits for the last of them.
+  const bool picture =
+      EyecatchBlurred() && textured && !resolved && h >= height * 0.9f && w < width * 0.99f;
+  if (picture && picture_pending_) {
+    bool same = true;
+    for (int i = 0; i < 4; ++i) same &= std::abs(bounds[i] - picture_bounds_[i]) < 2.0f;
+    if (same) {
+      drew_picture_ = true;
+      return t;
+    }
+  }
+  if (picture && !eyecatch_blurred_) {
+    const float art = 1.0f - 2.0f * g_eyecatch_bars.load(std::memory_order_relaxed);
+    const float cy = (bounds[1] + bounds[3]) * 0.5f, half = h * 0.5f * art;
     band_[0] = std::max(0.0f, bounds[0]);
     band_[1] = std::max(0.0f, cy - half);
     band_[2] = std::min(width, bounds[2]);
     band_[3] = std::min(height, cy + half);
     blur_scale_ = std::min({1.0f, (band_[2] - band_[0]) / width, (band_[3] - band_[1]) / height});
-    snapshot_due_ = band_[0] > 0.5f;
+    snapshot_due_ = picture_pending_ = drew_picture_ = band_[0] > 0.5f;
+    std::copy_n(bounds, 4, picture_bounds_);
     eyecatch_blurred_ = true;  // once a frame: its logo and captions come after
+    return t;
+  }
+  // A dark overlay over the whole picture (untextured, the stage's size):
+  // over the blurred sides as well.
+  if (eyecatch_blurred_ && !textured && h >= height * 0.9f && band_[0] > 0.5f &&
+      w >= (band_[2] - band_[0]) * 0.95f && w < width * 0.99f) {
+    t.sx = width / w;
+    t.ox = -bounds[0] * t.sx;
+    if (h < height) {
+      t.sy = height / h;
+      t.oy = -bounds[1] * t.sy;
+    }
     return t;
   }
   // The bars the game draws over the movie (untextured, across the width,
@@ -108,7 +135,10 @@ bool HudLayout::TakeSideClear(float band[4]) {
 
 }  // namespace mantra
 
-void mantra_show_eyecatch() { mantra::g_eyecatch_frames.store(3, std::memory_order_relaxed); }
+void mantra_show_framed(double bars) {
+  mantra::g_eyecatch_bars.store(float(std::clamp(bars, 0.0, 0.4)), std::memory_order_relaxed);
+  mantra::g_eyecatch_frames.store(3, std::memory_order_relaxed);
+}
 
 void mantra_set_movie_sides(int sides) {
   sides = std::clamp(sides, 0, 3);

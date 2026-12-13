@@ -27,7 +27,8 @@ void SetScaleformMemory(rex::memory::Memory* memory);
 void SetScaleformLayout(double pixel_aspect, double hud_area);
 // What fills the window around an eyecatch's art, as a movie's (launcher.cfg
 // movie_sides: 0 black, 1 fill, 2 stretch, 3 blurred), and what tells the
-// GPU plugin one is on screen (mantra_show_eyecatch: called each frame it
-// is drawn, for blurred sides).
-void SetEyecatchSides(int sides, void (*show)());
+// GPU plugin a framed picture is on screen (mantra_show_framed: an eyecatch,
+// the results, "to be continued"; called each frame one is drawn with the
+// black bars baked in its picture, for blurred sides).
+void SetEyecatchSides(int sides, void (*show)(double bars));
 }  // namespace asura::game

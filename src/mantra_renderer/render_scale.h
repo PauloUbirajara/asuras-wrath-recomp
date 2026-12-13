@@ -27,11 +27,13 @@ inline constexpr const char* kMantraSetWidescreen = "mantra_set_widescreen";
 MANTRA_EXPORT void mantra_set_movie_sides(int sides);
 inline constexpr const char* kMantraSetMovieSides = "mantra_set_movie_sides";
 
-// An eyecatch (a Scaleform movie of one 1280x720 picture with 56 px black
-// bars baked in) is on screen: called each frame it is drawn. Its art draw
-// then gets blurred sides, as a movie's (hud_layout.h).
-MANTRA_EXPORT void mantra_show_eyecatch();
-inline constexpr const char* kMantraShowEyecatch = "mantra_show_eyecatch";
+// A Scaleform movie with a picture across its stage (an eyecatch, the
+// results, "to be continued") is on screen: called each frame it is drawn;
+// bars: the black bars baked in the picture, top and bottom, as a fraction
+// of its height. Its picture's draw then gets blurred sides, as a movie's
+// (hud_layout.h).
+MANTRA_EXPORT void mantra_show_framed(double bars);
+inline constexpr const char* kMantraShowFramed = "mantra_show_framed";
 
 // The movie playing, called for each frame decoded: its size and the black
 // bars encoded in it, top and bottom, as a fraction of its height

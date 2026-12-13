@@ -55,6 +55,17 @@ class HudLayout {
     return due;
   }
   void SetSnapshotDue() { snapshot_due_ = true; }
+  // A framed picture's snapshot waits while the same picture is drawn again
+  // (an eyecatch draws the next one under the one shown): the draw about to
+  // be placed is not to take it before Place says what it is.
+  void BeginDraw() { drew_picture_ = false; }
+  bool PicturePending() const { return picture_pending_; }
+  // After Place: the pending picture's snapshot is due before this draw.
+  bool PictureSnapshotNow() {
+    if (!picture_pending_ || drew_picture_) return false;
+    picture_pending_ = false;
+    return SnapshotDue();
+  }
   bool MovieFramePlaced() const { return frame_placed_; }
   // The frame's rectangle (guest pixels) and how much the sides' blur
   // enlarges it (the window over the frame), for SnapshotScene.
@@ -73,6 +84,9 @@ class HudLayout {
   float band_[4] = {};
   bool snapshot_due_ = false;
   bool eyecatch_blurred_ = false;  // this frame: an eyecatch's art was placed
+  bool picture_pending_ = false;  // its snapshot waits for a different draw
+  bool drew_picture_ = false;  // the draw being placed is that picture again
+  float picture_bounds_[4] = {};
   float blur_scale_ = 1.0f;
 };
 

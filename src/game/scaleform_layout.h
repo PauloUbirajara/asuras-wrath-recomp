@@ -25,4 +25,9 @@ void SetScaleformMemory(rex::memory::Memory* memory);
 // aspect over 16:9 when the picture is stretched over it; 1 = off).
 // hud_area: the HUD area's aspect (width / height); 0 = the window's.
 void SetScaleformLayout(double pixel_aspect, double hud_area);
+// What fills the window around an eyecatch's art, as a movie's (launcher.cfg
+// movie_sides: 0 black, 1 fill, 2 stretch, 3 blurred), and what tells the
+// GPU plugin one is on screen (mantra_show_eyecatch: called each frame it
+// is drawn, for blurred sides).
+void SetEyecatchSides(int sides, void (*show)());
 }  // namespace asura::game

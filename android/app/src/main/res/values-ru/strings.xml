@@ -682,6 +682,12 @@
     <string name="hud_area">Область HUD</string>
     <string name="hud_area_window">Всё окно</string>
     <string name="hud_area_hint">Насколько широко раскидывается HUD: шкалы, подсказки и кнопки у края сохраняют расстояние до этого края области. 16:9: как на экране 16:9. Прицелы и метки всегда следуют за картинкой.</string>
+    <string name="movie_sides">Края роликов</string>
+    <string name="movie_sides_black">Чёрные: вся картинка</string>
+    <string name="movie_sides_fill">Заполнить: увеличить, обрезав сверху и снизу</string>
+    <string name="movie_sides_fill_tall">Заполнить: увеличить, обрезав по бокам</string>
+    <string name="movie_sides_blur">Размытие: картинка, размытая</string>
+    <string name="movie_sides_hint">Заранее отрендеренные ролики — 16:9: чем заполняется остальная часть экрана вокруг них.</string>
     <string name="fov">Поле зрения</string>
     <string name="fov_hint" formatted="false">Сколько охватывает камера. 100% — как в игре; больше — шире обзор вокруг Асуры (включая катсцены).</string>
     <string name="camera_shake">Тряска камеры</string>

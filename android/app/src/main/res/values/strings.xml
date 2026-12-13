@@ -707,6 +707,12 @@
     <string name="hud_area">HUD area</string>
     <string name="hud_area_window">The whole window</string>
     <string name="hud_area_hint">How wide the HUD spreads: gauges, tips and prompts near a side keep their distance from that side of the area. 16:9: as on a 16:9 screen. Reticles and markers always follow the picture.</string>
+    <string name="movie_sides">Movie sides</string>
+    <string name="movie_sides_black">Black: the whole picture</string>
+    <string name="movie_sides_fill">Fill: enlarged, cropping the top and bottom</string>
+    <string name="movie_sides_fill_tall">Fill: enlarged, cropping the sides</string>
+    <string name="movie_sides_blur">Blurred: the picture, blurred</string>
+    <string name="movie_sides_hint">Pre-rendered movies are 16:9: what fills the rest of the screen around them.</string>
     <string name="fov">Field of view</string>
     <string name="fov_hint" formatted="false">How much the camera takes in. 100% is the game\'s; higher shows more around Asura (cutscenes included).</string>
     <string name="camera_shake">Camera shake</string>

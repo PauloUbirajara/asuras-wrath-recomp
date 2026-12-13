@@ -48,6 +48,8 @@ constexpr uint32_t kMovingFrames = 45;
 std::atomic<rex::memory::Memory*> g_memory{nullptr};
 std::atomic<float> g_pixel_aspect{1.0f};
 std::atomic<float> g_area{16.0f / 9.0f};
+std::atomic<int> g_eyecatch_sides{0};  // SetEyecatchSides
+std::atomic<void (*)()> g_show_eyecatch{nullptr};
 
 bool Readable(uint32_t address, uint32_t size) {
   rex::memory::Memory* memory = g_memory.load(std::memory_order_relaxed);
@@ -338,11 +340,24 @@ void LayoutList(PPCContext& ctx, uint8_t* base, const Frame& f, uint32_t sprite,
 }
 
 // An eyecatch's art (all 38 pictures: 1280x720 with 56 px black bars baked
-// in, top and bottom): with no_letterbox, zoomed about the stage's centre
-// until its 608 rows fill the height, as far as the window's width allows.
+// in, top and bottom), scaled about the stage's centre. Black or blurred
+// sides (blurred by the GPU plugin): with no_letterbox, until its 608 rows
+// fill the height, as far as the window's width allows. Fill: until the 608
+// rows cover the window, cropped. Stretch: over the window.
 void Zoom(uint8_t* base, const Frame& f, uint32_t sprite, Moved* moved, int capacity, int& count) {
-  const float zoom = std::min(kStageH / 608.0f, f.follow_x);
-  if (zoom <= 1.0f) return;
+  constexpr float kArtH = 608.0f;
+  const int sides = g_eyecatch_sides.load(std::memory_order_relaxed);
+  const float shown_w = f.follow_x, shown_h = f.follow_y * kStageH / kArtH;  // over the art
+  float zoom_x = 1.0f, zoom_y = 1.0f;
+  if (sides == 1) {
+    zoom_x = zoom_y = std::max(shown_w, shown_h);
+  } else if (sides == 2) {
+    zoom_x = shown_w;
+    zoom_y = shown_h;
+  } else if (CutsceneBarsRemoved()) {
+    zoom_x = zoom_y = std::min(kStageH / kArtH, f.follow_x);
+  }
+  if (zoom_x <= 1.0f && zoom_y <= 1.0f) return;
   const uint32_t list = Load32(base, sprite + 196), n = Load32(base, sprite + 200);
   if (!n || n > 1024 || !Readable(list, n * 4)) return;
   const float cx = kStageW * 0.5f * kTwips, cy = kStageH * 0.5f * kTwips;
@@ -351,11 +366,12 @@ void Zoom(uint8_t* base, const Frame& f, uint32_t sprite, Moved* moved, int capa
     if (!Readable(ch, 204) || Load32(base, ch + 32) != sprite) continue;
     const Moved k = Keep(base, ch);
     moved[count++] = k;
-    for (int j : {0, 1, 3, 4}) StoreF(base, ch + 68 + j * 4, k.m[j] * zoom);
-    StoreF(base, ch + 76, cx + (k.m[2] - cx) * zoom);
-    StoreF(base, ch + 88, cy + (k.m[5] - cy) * zoom);
+    for (int j : {0, 1}) StoreF(base, ch + 68 + j * 4, k.m[j] * zoom_x);
+    for (int j : {3, 4}) StoreF(base, ch + 68 + j * 4, k.m[j] * zoom_y);
+    StoreF(base, ch + 76, cx + (k.m[2] - cx) * zoom_x);
+    StoreF(base, ch + 88, cy + (k.m[5] - cy) * zoom_y);
   }
-  if (f.log) REXLOG_INFO("GFx:   zoomed {:.3f} (bars baked in the art)", zoom);
+  if (f.log) REXLOG_INFO("GFx:   zoomed {:.3f}x{:.3f} (bars baked in the art)", zoom_x, zoom_y);
 }
 
 // Moves the elements of the movie `root` for its draw; fills `moved` (up to
@@ -394,7 +410,8 @@ int Layout(PPCContext& ctx, uint8_t* base, uint32_t root, Moved* moved, int capa
                   movie.name, root, f.frame, f.extra_x, f.extra_y, f.area_x, f.area_y,
                   f.hud ? ", HUD" : "");
     }
-    if (movie.black && CutsceneBarsRemoved()) {
+    if (movie.black) {
+      if (auto show = g_show_eyecatch.load(std::memory_order_relaxed)) show();
       Zoom(base, f, sprite, moved, capacity, count);
     } else {
       LayoutList(ctx, base, f, sprite, 0.0f, 0.0f, 0, moved, capacity, count);
@@ -406,6 +423,11 @@ int Layout(PPCContext& ctx, uint8_t* base, uint32_t root, Moved* moved, int capa
 }  // namespace
 
 void SetScaleformMemory(rex::memory::Memory* memory) { g_memory = memory; }
+
+void SetEyecatchSides(int sides, void (*show)()) {
+  g_eyecatch_sides = std::clamp(sides, 0, 3);
+  g_show_eyecatch = show;
+}
 
 void SetScaleformLayout(double pixel_aspect, double hud_area) {
   const float aspect = pixel_aspect > 0.1 && pixel_aspect < 10.0 ? float(pixel_aspect) : 1.0f;

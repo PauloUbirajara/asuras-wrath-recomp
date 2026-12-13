@@ -1177,6 +1177,108 @@ void NativeCommandProcessor::DestroySwapResources() {
     staging_memory_ = VK_NULL_HANDLE;
   }
   staging_buffer_size_ = 0;
+  DestroySideImage(scene_snapshot_);
+}
+
+bool NativeCommandProcessor::EnsureSideImage(SideImage& side, VkFormat format, uint32_t width,
+                                             uint32_t height, uint32_t rscale) {
+  if (side.view && side.image.format == format && side.image.width == width &&
+      side.image.height == height && side.image.rscale == rscale) {
+    return true;
+  }
+  if (side.image.image) {  // still used by recorded work: let it finish
+    const uint64_t submission = submission_current_;
+    SubmitCommands();
+    AwaitSubmission(submission);
+  }
+  DestroySideImage(side);
+  if (!mantra::CreateTrackedImage(vulkan_device_, format, VK_IMAGE_ASPECT_COLOR_BIT, width,
+                                  height, VK_SAMPLE_COUNT_1_BIT,
+                                  VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                                  nullptr, 0, side.image, rscale)) {
+    return false;
+  }
+  side.view =
+      mantra::CreateImageView(vulkan_device_, side.image.image, format, VK_IMAGE_ASPECT_COLOR_BIT);
+  if (!side.view) {
+    DestroySideImage(side);
+    return false;
+  }
+  return true;
+}
+
+void NativeCommandProcessor::DestroySideImage(SideImage& side) {
+  if (side.view) {
+    vulkan_device_->functions().vkDestroyImageView(vulkan_device_->device(), side.view, nullptr);
+    side.view = VK_NULL_HANDLE;
+  }
+  if (side.image.image) mantra::DestroyTrackedImage(vulkan_device_, side.image);
+  side.image = {};
+}
+
+void NativeCommandProcessor::SnapshotScene() {
+  const MovieTarget& m = movie_target_;
+  const VkFormat format = mantra::RenderTargetPool::HostColorFormat(m.format);
+  if (format == VK_FORMAT_UNDEFINED || mantra::RenderTargetPool::IsFloat7e3(m.format)) return;
+  mantra::RenderTarget* rt =
+      render_targets_.FindColor(m.base & (xenos::kEdramTileCount - 1), m.pitch, m.msaa,
+                                mantra::RenderTargetPool::HostColorClass(m.format));
+  // Multisampled: the sides stay black.
+  if (!rt || rt->image.samples != VK_SAMPLE_COUNT_1_BIT || render_targets_.CounterpartIsNewer(*rt)) {
+    MANTRA_WARN_ONCE("movie sides: no blur (target {:08X} pitch {} msaa {} found {} samples {})",
+                     m.base, m.pitch, uint32_t(m.msaa), rt != nullptr,
+                     rt ? uint32_t(rt->image.samples) : 0u);
+    return;
+  }
+  EndRendering();
+  if (!EnsureSideImage(scene_snapshot_, format, rt->image.width, rt->image.height,
+                       rt->image.rscale)) {
+    return;
+  }
+  VkDescriptorPool descriptor_pool = ReserveDescriptorSet();
+  VkCommandBuffer cmd = BeginNonDrawCommands();
+  if (!descriptor_pool || !cmd) return;
+  render_targets_.FlushClears(cmd, *rt);
+  const VkImageView rt_view = render_targets_.GetView(*rt, format);
+  if (!rt_view) return;
+  mantra::TransitionImage(vulkan_device_, cmd, rt->image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                          VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
+  mantra::TransitionImage(vulkan_device_, cmd, scene_snapshot_.image,
+                          VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, mantra::kColorAttachmentStage,
+                          mantra::kColorAttachmentAccess, /*discard=*/true);
+  mantra::CopyPushConstants constants;
+  constants.sample_mask = 1;
+  mantra::CopyRect rect;
+  rect.width = rt->image.width;
+  rect.height = rt->image.height;
+  if (!copy_pipelines_.Record(cmd, descriptor_pool, rt_view, false, scene_snapshot_.view, format,
+                              rect.width, rect.height, rect, constants, rt->image.rscale)) {
+    return;
+  }
+  // The sides, blurred from the copy, drawn into the target: the captions
+  // and anything else the game draws next go over them.
+  float band[4], band_scale;
+  hud_layout_.BlurBand(band, &band_scale);
+  descriptor_pool = ReserveDescriptorSet();
+  cmd = BeginNonDrawCommands();
+  if (!descriptor_pool || !cmd) return;
+  mantra::TransitionImage(vulkan_device_, cmd, scene_snapshot_.image,
+                          VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                          VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
+  mantra::TransitionImage(vulkan_device_, cmd, rt->image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                          mantra::kColorAttachmentStage, mantra::kColorAttachmentAccess);
+  mantra::CopyPushConstants sides;
+  sides.mode = 3;
+  sides.sample_mask = 0;  // the sides all blurred (what's there is black)
+  for (int i = 0; i < 4; ++i) {
+    sides.band[i] = band[i] * float(rt->image.rscale) / float(mantra::kScaleOne);
+  }
+  sides.band_scale = band_scale;
+  rect.height = std::min<uint32_t>(
+      rect.height,
+      uint32_t(std::ceil((band[3] + band[1]) * float(rt->image.rscale) / float(mantra::kScaleOne))));
+  copy_pipelines_.Record(cmd, descriptor_pool, scene_snapshot_.view, false, rt_view, format,
+                         rt->image.width, rt->image.height, rect, sides, rt->image.rscale);
 }
 
 bool NativeCommandProcessor::EnsureStagingBuffer(VkDeviceSize size) {
@@ -1445,6 +1547,10 @@ bool NativeCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, uint32_t 
 
 bool NativeCommandProcessor::IssueCopy() {
   ScopedNs timer{frame_timing_.copy_ns};
+  // A widescreen movie's frame drawn just before: its sides blurred before
+  // it is copied out (the title's movie is drawn, resolved, then shown from
+  // that copy).
+  if (hud_layout_.SnapshotDue()) SnapshotScene();
   if (!Resolve()) {
     ++draw_stats_.resolves_failed;
   }
@@ -1627,6 +1733,11 @@ bool NativeCommandProcessor::Resolve() {
       if (last_frontbuffer_.address &&
           (last_frontbuffer_.address & (kGuestPhysicalMemorySize - 1)) == dest_address) {
         render_targets_.SetPresentation(rt->key);
+        // A movie frame with blurred sides and nothing drawn after it.
+        if (hud_layout_.SnapshotDue()) {
+          SnapshotScene();
+          cmd = VK_NULL_HANDLE;
+        }
         hud_layout_.EndFrame();
         mantra::movie_frame::FrameEnded();
       }

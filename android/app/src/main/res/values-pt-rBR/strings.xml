@@ -703,6 +703,12 @@
     <string name="hud_area">Área do HUD</string>
     <string name="hud_area_window">A janela inteira</string>
     <string name="hud_area_hint">Até onde o HUD se espalha: medidores, dicas e comandos perto de um lado mantêm a distância desse lado da área. 16:9: como numa tela 16:9. Miras e marcadores sempre acompanham a imagem.</string>
+    <string name="movie_sides">Bordas dos vídeos</string>
+    <string name="movie_sides_black">Preto: a imagem inteira</string>
+    <string name="movie_sides_fill">Preencher: ampliada, cortando em cima e embaixo</string>
+    <string name="movie_sides_fill_tall">Preencher: ampliada, cortando as laterais</string>
+    <string name="movie_sides_blur">Desfocado: a imagem, desfocada</string>
+    <string name="movie_sides_hint">Os vídeos pré-renderizados são 16:9: o que preenche o resto da tela ao redor.</string>
     <string name="fov">Campo de visão</string>
     <string name="fov_hint" formatted="false">Quanto a câmera abrange. 100% é o valor do jogo; mais alto mostra mais ao redor de Asura (cenas incluídas).</string>
     <string name="camera_shake">Tremor da câmera</string>

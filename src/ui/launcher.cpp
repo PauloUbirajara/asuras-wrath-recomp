@@ -368,6 +368,8 @@ static constexpr struct {
 } kHudAreas[] = {{"auto", 0.0},           {"4:3", 4.0 / 3.0},  {"16:9", 16.0 / 9.0},
                  {"16:10", 16.0 / 10.0}, {"21:9", 64.0 / 27.0}, {"32:9", 32.0 / 9.0}};
 
+// movie_sides= values, in mantra_set_movie_sides's order.
+static constexpr const char* kMovieSides[] = {"black", "fill", "stretch", "blur"};
 
 bool LauncherSettings::Load(const std::filesystem::path& path) {
   std::ifstream in(path);
@@ -393,6 +395,11 @@ bool LauncherSettings::Load(const std::filesystem::path& path) {
                : value == "stretch"    ? AspectMode::kStretch
                : value == "widescreen" ? AspectMode::kWidescreen
                                        : AspectMode::kFit;
+    else if (key == "movie_sides") {
+      for (int i = 0; i < int(std::size(kMovieSides)); ++i) {
+        if (value == kMovieSides[i]) movie_sides = i;
+      }
+    }
     else if (key == "hud_area") {
       for (int i = 0; i < int(std::size(kHudAreas)); ++i) {
         if (value == kHudAreas[i].name) hud_area = i;
@@ -568,6 +575,7 @@ std::string LauncherSettings::Serialize() const {
       << "\nmonitor=" << monitor
       << "\nkeyboard=" << keyboard << "\naspect=" << AspectName(aspect)
       << "\nhud_area=" << kHudAreas[std::clamp(hud_area, 0, int(std::size(kHudAreas)) - 1)].name
+      << "\nmovie_sides=" << kMovieSides[std::clamp(movie_sides, 0, int(std::size(kMovieSides)) - 1)]
       << "\nfov=" << fov
       << "\ncamera_shake=" << camera_shake << "\nscreen_padding=" << screen_padding << "\nwindow="
       << window_width << "x" << window_height << "\nlanguage=" << language
@@ -686,6 +694,7 @@ void ApplyPresentation(const LauncherSettings& s) {
 namespace {
 std::atomic<bool> g_widescreen{false};
 std::atomic<double> g_hud_area{16.0 / 9.0};
+std::atomic<int> g_movie_sides{0};
 
 void UpdateWidescreen() {
   const uint32_t w = g_window_width.load(), h = g_window_height.load();
@@ -703,16 +712,25 @@ void UpdateWidescreen() {
   // Scaleform draws its movies undistorted on the stretched picture itself.
   game::SetScaleformLayout(aspect > 0.0 ? aspect / (16.0 / 9.0) : 1.0, g_hud_area.load());
   using SetWidescreen = void (*)(double, double);
+  using SetMovieSides = void (*)(int);
   static std::atomic<SetWidescreen> set{nullptr};
-  if (!set.load()) {
+  static std::atomic<SetMovieSides> set_sides{nullptr};
+  static std::atomic<void (*)()> show_eyecatch{nullptr};
+  if (!set.load() || !set_sides.load() || !show_eyecatch.load()) {
 #if defined(_WIN32)
     HMODULE module = GetModuleHandleA("rexgpu-mantra.dll");
-    if (module) set = reinterpret_cast<SetWidescreen>(GetProcAddress(module, kMantraSetWidescreen));
+    auto find = [&](const char* name) { return module ? (void*)GetProcAddress(module, name) : nullptr; };
 #else
     void* module = dlopen("librexgpu-mantra.so", RTLD_NOW | RTLD_NOLOAD);
-    if (module) set = reinterpret_cast<SetWidescreen>(dlsym(module, kMantraSetWidescreen));
+    auto find = [&](const char* name) { return module ? dlsym(module, name) : nullptr; };
 #endif
+    set = reinterpret_cast<SetWidescreen>(find(kMantraSetWidescreen));
+    set_sides = reinterpret_cast<SetMovieSides>(find(kMantraSetMovieSides));
+    show_eyecatch = reinterpret_cast<void (*)()>(find(kMantraShowEyecatch));
   }
+  // Eyecatches (Scaleform) fill the sides the same way.
+  game::SetEyecatchSides(g_movie_sides.load(), show_eyecatch.load());
+  if (SetMovieSides f = set_sides.load()) f(g_movie_sides.load());
   if (SetWidescreen f = set.load()) f(scale_x, scale_y);
 }
 
@@ -721,6 +739,7 @@ void ApplyCameraSettings(const LauncherSettings& s) {
   game::SetCameraShake(s.camera_shake);
   g_widescreen = s.aspect == AspectMode::kWidescreen;
   g_hud_area = kHudAreas[std::clamp(s.hud_area, 0, int(std::size(kHudAreas)) - 1)].aspect;
+  g_movie_sides = std::clamp(s.movie_sides, 0, int(std::size(kMovieSides)) - 1);
   UpdateWidescreen();
 }
 
@@ -5623,6 +5642,16 @@ void LauncherDialog::DrawSettings(float scale) {
     hint(T("How wide the HUD spreads: gauges, tips and prompts near a side keep their distance "
            "from that side of the area. 16:9: as on a 16:9 screen. Reticles and markers always "
            "follow the picture."));
+    label(T("Movie sides"));
+    ImGui::SetNextItemWidth(FieldWidth(label_w, 360 * scale));
+    const char* side_labels[] = {
+        T("Black: the whole picture"),
+        wide ? T("Fill: enlarged, cropping the top and bottom") : T("Fill: enlarged, cropping the sides"),
+        T("Stretch: fill the screen, distorted"), T("Blurred: the picture, blurred")};
+    if (ImGui::Combo("##movie_sides", &settings_.movie_sides, side_labels, IM_ARRAYSIZE(side_labels))) {
+      changed = true;
+    }
+    hint(T("Pre-rendered movies are 16:9: what fills the rest of the screen around them."));
   }
 
   restart_legend();
@@ -5637,6 +5666,7 @@ void LauncherDialog::DrawSettings(float scale) {
     settings_.window_height = defaults.window_height;
     settings_.aspect = defaults.aspect;
     settings_.hud_area = defaults.hud_area;
+    settings_.movie_sides = defaults.movie_sides;
     settings_.render_scale = defaults.render_scale;
     settings_.texture_resolution = defaults.texture_resolution;
     changed = true;

@@ -654,6 +654,12 @@
     <string name="hud_area">HUDエリア</string>
     <string name="hud_area_window">ウィンドウ全体</string>
     <string name="hud_area_hint">HUDの広がり：端近くのゲージ、ヒント、操作表示は、エリアのその端から同じ距離を保ちます。16:9：16:9の画面と同じ。照準とマーカーは常に映像に追従します。</string>
+    <string name="movie_sides">ムービーの周囲</string>
+    <string name="movie_sides_black">黒：映像全体</string>
+    <string name="movie_sides_fill">フィル：拡大して上下をカット</string>
+    <string name="movie_sides_fill_tall">フィル：拡大して左右をカット</string>
+    <string name="movie_sides_blur">ぼかし：映像をぼかして表示</string>
+    <string name="movie_sides_hint">プリレンダームービーは16:9です。画面の残りを何で埋めるか。</string>
     <string name="fov">視野</string>
     <string name="fov_hint" formatted="false">カメラに映る範囲です。100%がゲーム本来の値で、上げるとアスラの周りがより広く見えます（カットシーンを含む）。</string>
     <string name="camera_shake">カメラの揺れ</string>

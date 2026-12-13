@@ -9,8 +9,13 @@
 // a movie's frame is placed again through its viewport, centred and
 // undistorted, its sides black; its own black bars zoomed away (with
 // movie_zoom, movie_frame.h) as far as the window allows; the bars the game
-// draws over it go with it. Fades and the cutscene bars stretch with the
+// draws over it go with it. Or, by mantra_set_movie_sides: enlarged to fill
+// the window (cropped), stretched over it, or centred with its sides filled
+// by the frame itself, blurred: right after the frame is drawn, before the
+// captions over it, the target is copied and the sides drawn from the copy
+// (NativeCommandProcessor::SnapshotScene). Fades and the cutscene bars stretch with the
 // picture.
+#include <algorithm>
 #include <cstdint>
 
 #include "movie_frame.h"
@@ -26,6 +31,8 @@ class HudLayout {
   static bool Active();
   // ...and a movie is on screen (draws go through Place).
   static bool MoviePlaying();
+  // ...or an eyecatch, with blurred sides (mantra_show_eyecatch).
+  static bool EyecatchBlurred();
 
   using Transform = ViewTransform;
 
@@ -40,14 +47,33 @@ class HudLayout {
   // rectangle outside `band` (guest pixels) is to be cleared to black first.
   bool TakeSideClear(float band[4]);
 
+  // A movie's frame was just placed with blurred sides: true once (the next
+  // draw, or the frame's end, takes the snapshot).
+  bool SnapshotDue() {
+    const bool due = snapshot_due_;
+    snapshot_due_ = false;
+    return due;
+  }
+  void SetSnapshotDue() { snapshot_due_ = true; }
+  bool MovieFramePlaced() const { return frame_placed_; }
+  // The frame's rectangle (guest pixels) and how much the sides' blur
+  // enlarges it (the window over the frame), for SnapshotScene.
+  void BlurBand(float band[4], float* scale) const {
+    std::copy_n(band_, 4, band);
+    *scale = blur_scale_;
+  }
+
   // The frame ended (the presentation target was resolved).
-  void EndFrame() { frame_placed_ = false; }
+  void EndFrame();
 
  private:
   bool frame_placed_ = false;  // this frame: a movie's frame was placed
   Transform frame_t_;
   bool side_clear_ = false;
   float band_[4] = {};
+  bool snapshot_due_ = false;
+  bool eyecatch_blurred_ = false;  // this frame: an eyecatch's art was placed
+  float blur_scale_ = 1.0f;
 };
 
 }  // namespace mantra

@@ -40,15 +40,19 @@ bool CopyPipelines::Initialize(const rex::ui::vulkan::VulkanDevice* device,
     return false;
   }
 
-  VkDescriptorSetLayoutBinding binding = {};
-  binding.binding = 0;
-  binding.descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
-  binding.descriptorCount = 1;
-  binding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+  // 0: the source; 1: what mode 3 blurs (the source, or the picture before
+  // its HUD was drawn).
+  VkDescriptorSetLayoutBinding bindings[2] = {};
+  for (uint32_t i = 0; i < 2; ++i) {
+    bindings[i].binding = i;
+    bindings[i].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
+    bindings[i].descriptorCount = 1;
+    bindings[i].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+  }
   VkDescriptorSetLayoutCreateInfo set_info = {
       VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
-  set_info.bindingCount = 1;
-  set_info.pBindings = &binding;
+  set_info.bindingCount = 2;
+  set_info.pBindings = bindings;
   if (dfn.vkCreateDescriptorSetLayout(vk_device, &set_info, nullptr, &set_layout_) !=
       VK_SUCCESS) {
     MANTRA_ERROR("failed to create the copy descriptor set layout");
@@ -174,7 +178,8 @@ bool CopyPipelines::Record(VkCommandBuffer cmd, VkDescriptorPool descriptor_pool
                            VkImageView src_view, bool src_multisampled, VkImageView dst_view,
                            VkFormat dst_format, uint32_t dst_width, uint32_t dst_height,
                            const CopyRect& guest_rect, const CopyPushConstants& guest_constants,
-                           uint32_t rscale, uint32_t src_rscale, bool linear) {
+                           uint32_t rscale, uint32_t src_rscale, bool linear,
+                           VkImageView blur_view) {
   if (!src_rscale) src_rscale = rscale;
   const VkRect2D host = HostRect(
       {{guest_rect.x, guest_rect.y}, {guest_rect.width, guest_rect.height}}, rscale);
@@ -206,16 +211,20 @@ bool CopyPipelines::Record(VkCommandBuffer cmd, VkDescriptorPool descriptor_pool
     MANTRA_WARN_ONCE("copy descriptor pool exhausted, dropping copies this frame");
     return false;
   }
-  VkDescriptorImageInfo image_info = {};
-  image_info.imageView = src_view;
-  image_info.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-  VkWriteDescriptorSet write = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
-  write.dstSet = set;
-  write.dstBinding = 0;
-  write.descriptorCount = 1;
-  write.descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
-  write.pImageInfo = &image_info;
-  dfn.vkUpdateDescriptorSets(vk_device, 1, &write, 0, nullptr);
+  VkDescriptorImageInfo image_info[2] = {};
+  image_info[0].imageView = src_view;
+  image_info[1].imageView = blur_view ? blur_view : src_view;
+  VkWriteDescriptorSet writes[2] = {};
+  for (uint32_t i = 0; i < 2; ++i) {
+    image_info[i].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+    writes[i].dstSet = set;
+    writes[i].dstBinding = i;
+    writes[i].descriptorCount = 1;
+    writes[i].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
+    writes[i].pImageInfo = &image_info[i];
+  }
+  dfn.vkUpdateDescriptorSets(vk_device, 2, writes, 0, nullptr);
 
   PassBegin pass;
   pass.formats.color_count = 1;

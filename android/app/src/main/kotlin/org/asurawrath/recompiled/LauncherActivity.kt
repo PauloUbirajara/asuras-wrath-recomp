@@ -3403,6 +3403,20 @@ open class LauncherActivity : AppCompatActivity() {
                     save()
                 }
             }, hudAreaName(hudArea))
+            // As launcher.cpp kMovieSides; black when unset.
+            val movieSides = listOf(
+                "black" to R.string.movie_sides_black,
+                "fill" to (if (screenIsWide()) R.string.movie_sides_fill else R.string.movie_sides_fill_tall),
+                "stretch" to R.string.aspect_stretch,
+                "blur" to R.string.movie_sides_blur,
+            )
+            val sides = config["movie_sides"]?.takeIf { s -> movieSides.any { it.first == s } } ?: "black"
+            showDropdown(R.id.movie_sides_select, movieSides.map { (key, name) ->
+                getString(name) to {
+                    config["movie_sides"] = key
+                    save()
+                }
+            }, getString(movieSides.first { it.first == sides }.second))
             // As launcher.cpp: 50-200 and 0-100, here in steps of 5.
             val fov = (config.int("fov", 100).coerceIn(50, 200) + 2) / 5 * 5
             findViewById<Slider>(R.id.fov).value = fov.toFloat()

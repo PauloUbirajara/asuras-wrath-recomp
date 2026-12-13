@@ -1951,6 +1951,9 @@ NativeCommandProcessor::DrawResult NativeCommandProcessor::DrawGuest(
   // viewport: with widescreen, for the wider screen (hud_layout.h); else a
   // movie's frame whose own black bars are removed, and the bars drawn over
   // it (movie_frame.h). Not 3D (depth tested) nor depth-only passes.
+  // A widescreen movie's frame drawn just before: its sides blurred now,
+  // before anything goes over it (hud_layout.h).
+  if (hud_layout_.SnapshotDue()) SnapshotScene();
   mantra::ViewTransform place;
   bool side_clear = false;  // widescreen placement ran: its side clear may be due
   // Stencil-only draws are included: Scaleform's masks (what clips a gauge's
@@ -1968,7 +1971,8 @@ NativeCommandProcessor::DrawResult NativeCommandProcessor::DrawGuest(
       (depth_control.z_write_enable || depth_control.zfunc != xenos::CompareFunction::kAlways);
   const bool widescreen = mantra::HudLayout::Active();
   const bool placed =
-      widescreen ? mantra::HudLayout::MoviePlaying() && hud_draws
+      widescreen ? (mantra::HudLayout::MoviePlaying() || mantra::HudLayout::EyecatchBlurred()) &&
+                       hud_draws
                  : mantra::movie_frame::Active() && (color_mask & 0xF);
   if (placed && !depth_tested && into_presentation) {
     mantra::MemExportIndices indices;
@@ -1990,6 +1994,14 @@ NativeCommandProcessor::DrawResult NativeCommandProcessor::DrawGuest(
         side_clear = true;
         place = hud_layout_.Place(bounds, width, height, draw_textures_ != 0,
                                   draw_resolved_texture_, draw_max_texture_, draw_texture_base_);
+        if (hud_layout_.SnapshotDue()) {  // a movie frame with blurred sides: its target
+          const auto color_info =
+              regs.Get<reg::RB_COLOR_INFO>(reg::RB_COLOR_INFO::rt_register_indices[0]);
+          const auto surface_info = regs.Get<reg::RB_SURFACE_INFO>();
+          movie_target_ = {color_info.color_base, surface_info.surface_pitch,
+                           surface_info.msaa_samples, color_info.color_format};
+          hud_layout_.SetSnapshotDue();
+        }
       } else {
         place = mantra::movie_frame::Place(bounds, width, height, draw_textures_ != 0,
                                            draw_max_texture_, draw_texture_base_);

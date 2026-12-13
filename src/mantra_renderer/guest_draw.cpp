@@ -2017,6 +2017,48 @@ NativeCommandProcessor::DrawResult NativeCommandProcessor::DrawGuest(
     }
   }
 
+  // With widescreen: a card the game draws in the 3D over the whole 16:9
+  // view (a cut-in, a "to be continued"; a 3x3 grid of quads, 16:9 picture),
+  // and later the scene put into the presented target: its sides blurred
+  // from it, as a movie's (hud_layout.h NoteCard).
+  if (widescreen && !placed && (color_mask & 0xF) && draw_textures_) {
+    const float tw = float(draw_max_texture_ >> 16), th = float(draw_max_texture_ & 0xFFFF);
+    const bool picture_16_9 = tw >= 320.0f && std::abs(tw * 9.0f - th * 16.0f) <= tw * 0.2f;
+    const float width = float(regs.Get<reg::RB_SURFACE_INFO>().surface_pitch);
+    const float height = width * (720.0f / 1280.0f);
+    if (picture_16_9 && index_count == 54 && depth_tested) {
+      mantra::MemExportIndices indices;
+      if (index_buffer_info) {
+        indices.guest_base = index_buffer_info->guest_base;
+        indices.count = index_buffer_info->count;
+        indices.is_32bit = index_buffer_info->format == xenos::IndexFormat::kInt32;
+        indices.endianness = index_buffer_info->endianness;
+      }
+      const float vp_offset[2] = {float(viewport.xy_offset[0]), float(viewport.xy_offset[1])};
+      const float vp_extent[2] = {float(viewport.xy_extent[0]), float(viewport.xy_extent[1])};
+      float bounds[4] = {};
+      if (mantra::DrawBounds(regs, *memory_, *vs, index_count,
+                             index_buffer_info ? &indices : nullptr, viewport.ndc_scale,
+                             viewport.ndc_offset, vp_offset, vp_extent, bounds) &&
+          hud_layout_.NoteCard(bounds, width, height) && trace_current_draw_) {
+        MANTRA_FRAME_TRACE("  card bounds {},{} - {},{}", bounds[0], bounds[1], bounds[2],
+                           bounds[3]);
+      }
+    } else if (picture_16_9 && into_presentation && !depth_tested &&
+               tw * th >= width * height * 0.5f) {
+      const auto color_info =
+          regs.Get<reg::RB_COLOR_INFO>(reg::RB_COLOR_INFO::rt_register_indices[0]);
+      const bool rgba8 = color_info.color_format == xenos::ColorRenderTargetFormat::k_8_8_8_8 ||
+                         color_info.color_format == xenos::ColorRenderTargetFormat::k_8_8_8_8_GAMMA;
+      if (rgba8 && hud_layout_.ArmCard()) {
+        const auto surface_info = regs.Get<reg::RB_SURFACE_INFO>();
+        movie_target_ = {color_info.color_base, surface_info.surface_pitch,
+                         surface_info.msaa_samples, color_info.color_format};
+        if (trace_current_draw_) MANTRA_FRAME_TRACE("  card: sides blurred after this draw");
+      }
+    }
+  }
+
   VkCommandBuffer cmd = BeginCommands();
   VkRect2D render_area;
   bool have_target;
@@ -2110,6 +2152,19 @@ NativeCommandProcessor::DrawResult NativeCommandProcessor::DrawGuest(
       scissor.offset[1] = uint32_t(std::max(0.0f, std::floor(sy0)));
       scissor.extent[0] = uint32_t(std::max(0.0f, std::ceil(sx1) - float(scissor.offset[0])));
       scissor.extent[1] = uint32_t(std::max(0.0f, std::ceil(sy1) - float(scissor.offset[1])));
+    }
+    if (float band[4]; side_clear && hud_layout_.ClipBand(band)) {
+      const uint32_t bx0 = uint32_t(std::max(0.0f, std::floor(band[0])));
+      const uint32_t by0 = uint32_t(std::max(0.0f, std::floor(band[1])));
+      const uint32_t bx1 = uint32_t(std::max(0.0f, std::ceil(band[2])));
+      const uint32_t by1 = uint32_t(std::max(0.0f, std::ceil(band[3])));
+      const uint32_t l = std::max(scissor.offset[0], bx0), t = std::max(scissor.offset[1], by0);
+      const uint32_t r = std::min(scissor.offset[0] + scissor.extent[0], bx1);
+      const uint32_t b = std::min(scissor.offset[1] + scissor.extent[1], by1);
+      scissor.offset[0] = l;
+      scissor.offset[1] = t;
+      scissor.extent[0] = r > l ? r - l : 0;
+      scissor.extent[1] = b > t ? b - t : 0;
     }
     x0 = std::min(scissor.offset[0], render_area.extent.width);
     y0 = std::min(scissor.offset[1], render_area.extent.height);

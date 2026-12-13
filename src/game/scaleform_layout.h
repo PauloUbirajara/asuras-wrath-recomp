@@ -29,6 +29,7 @@ void SetScaleformLayout(double pixel_aspect, double hud_area);
 // movie_sides: 0 black, 1 fill, 2 stretch, 3 blurred), and what tells the
 // GPU plugin a framed picture is on screen (mantra_show_framed: an eyecatch,
 // the results, "to be continued"; called each frame one is drawn with the
-// black bars baked in its picture, for blurred sides).
+// black bars baked in its picture, or -1 to cut off what is drawn beyond the
+// picture, for blurred sides).
 void SetEyecatchSides(int sides, void (*show)(double bars));
 }  // namespace asura::game

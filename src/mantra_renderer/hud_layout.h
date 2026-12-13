@@ -74,6 +74,22 @@ class HudLayout {
     *scale = blur_scale_;
   }
 
+  // A framed picture whose movie is clipped (mantra_show_framed(-1)) was
+  // placed this frame: what is drawn after it stays inside `band` (guest
+  // pixels), off the blurred sides.
+  bool ClipBand(float band[4]) const;
+
+  // A picture the game draws in the 3D over the whole 16:9 view (a cut-in's
+  // panels, the Lost Episodes' "to be continued": a textured card in front
+  // of the camera), the widened view showing the world beside it: a draw
+  // whose bounds (guest pixels of a `width` x `height` target) are the 16:9
+  // band. True if it is one; the frame's picture then gets blurred sides.
+  bool NoteCard(const float bounds[4], float width, float height);
+  // A card was drawn this frame and the scene is now composited into the
+  // presented target: its sides are to be blurred from it once this draw is
+  // done, before the HUD over it (SnapshotDue).
+  bool ArmCard();
+
   // The frame ended (the presentation target was resolved).
   void EndFrame();
 
@@ -88,6 +104,9 @@ class HudLayout {
   bool drew_picture_ = false;  // the draw being placed is that picture again
   float picture_bounds_[4] = {};
   float blur_scale_ = 1.0f;
+  bool card_seen_ = false;  // this frame: a card filling the 16:9 band
+  float card_band_[4] = {};
+  float card_size_[2] = {};
 };
 
 }  // namespace mantra

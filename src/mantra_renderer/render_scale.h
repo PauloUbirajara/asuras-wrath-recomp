@@ -30,8 +30,9 @@ inline constexpr const char* kMantraSetMovieSides = "mantra_set_movie_sides";
 // A Scaleform movie with a picture across its stage (an eyecatch, the
 // results, "to be continued") is on screen: called each frame it is drawn;
 // bars: the black bars baked in the picture, top and bottom, as a fraction
-// of its height. Its picture's draw then gets blurred sides, as a movie's
-// (hud_layout.h).
+// of its height; -1: none, and what the movie draws beyond its picture is
+// cut off (the sides stay blurred). Its picture's draw then gets blurred
+// sides, as a movie's (hud_layout.h).
 MANTRA_EXPORT void mantra_show_framed(double bars);
 inline constexpr const char* kMantraShowFramed = "mantra_show_framed";
 

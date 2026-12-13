@@ -13,6 +13,7 @@ std::atomic<float> g_scale_x{1.0f}, g_scale_y{1.0f};
 std::atomic<int> g_movie_sides{0};  // mantra_set_movie_sides
 std::atomic<int> g_eyecatch_frames{0};  // frames a framed picture is still taken as shown
 std::atomic<float> g_eyecatch_bars{0.0f};
+std::atomic<int> g_clip_frames{0};  // frames a framed picture is still taken as clipped
 
 }  // namespace
 
@@ -30,10 +31,18 @@ bool HudLayout::EyecatchBlurred() {
 
 void HudLayout::EndFrame() {
   frame_placed_ = snapshot_due_ = false;
-  eyecatch_blurred_ = picture_pending_ = false;
-  int frames = g_eyecatch_frames.load(std::memory_order_relaxed);
-  while (frames > 0 && !g_eyecatch_frames.compare_exchange_weak(frames, frames - 1)) {
+  eyecatch_blurred_ = picture_pending_ = card_seen_ = false;
+  for (std::atomic<int>* counter : {&g_eyecatch_frames, &g_clip_frames}) {
+    int frames = counter->load(std::memory_order_relaxed);
+    while (frames > 0 && !counter->compare_exchange_weak(frames, frames - 1)) {
+    }
   }
+}
+
+bool HudLayout::ClipBand(float band[4]) const {
+  if (!eyecatch_blurred_ || g_clip_frames.load(std::memory_order_relaxed) <= 0) return false;
+  std::copy_n(band_, 4, band);
+  return true;
 }
 
 HudLayout::Transform HudLayout::Place(const float bounds[4], float width, float height,
@@ -139,6 +148,42 @@ HudLayout::Transform HudLayout::Place(const float bounds[4], float width, float 
   return t;
 }
 
+bool HudLayout::NoteCard(const float bounds[4], float width, float height) {
+  const float sx = g_scale_x.load(std::memory_order_relaxed);
+  const float sy = g_scale_y.load(std::memory_order_relaxed);
+  if (width <= 0.0f || height <= 0.0f || (sx >= 0.995f && sy >= 0.995f)) return false;
+  const float w = bounds[2] - bounds[0], h = bounds[3] - bounds[1];
+  const float cx = (bounds[0] + bounds[2]) * 0.5f, cy = (bounds[1] + bounds[3]) * 0.5f;
+  // Centred, as wide and as tall as the 16:9 view (a little more: its edges
+  // just off it); the whole target is no card (nothing beside it).
+  const bool centred =
+      std::abs(cx - width * 0.5f) < width * 0.02f && std::abs(cy - height * 0.5f) < height * 0.02f;
+  const bool fits = w >= width * sx * 0.97f && w <= width * sx * 1.05f &&
+                    h >= height * sy * 0.97f && h <= height * sy * 1.05f;
+  if (!centred || !fits) return false;
+  card_band_[0] = std::max(0.0f, width * 0.5f * (1.0f - sx));
+  card_band_[1] = std::max(0.0f, height * 0.5f * (1.0f - sy));
+  card_band_[2] = std::min(width, width * 0.5f * (1.0f + sx));
+  card_band_[3] = std::min(height, height * 0.5f * (1.0f + sy));
+  card_size_[0] = width;
+  card_size_[1] = height;
+  if (!card_seen_) {
+    static std::atomic<bool> logged{false};
+    if (!logged.exchange(true)) MANTRA_INFO("widescreen: a full-view card in the 3D, sides blurred");
+  }
+  card_seen_ = true;
+  return true;
+}
+
+bool HudLayout::ArmCard() {
+  if (!card_seen_) return false;
+  std::copy_n(card_band_, 4, band_);
+  blur_scale_ = std::min({1.0f, (band_[2] - band_[0]) / card_size_[0],
+                          (band_[3] - band_[1]) / card_size_[1]});
+  snapshot_due_ = true;
+  return true;
+}
+
 bool HudLayout::TakeSideClear(float band[4]) {
   if (!side_clear_) return false;
   side_clear_ = false;
@@ -151,6 +196,7 @@ bool HudLayout::TakeSideClear(float band[4]) {
 void mantra_show_framed(double bars) {
   mantra::g_eyecatch_bars.store(float(std::clamp(bars, 0.0, 0.4)), std::memory_order_relaxed);
   mantra::g_eyecatch_frames.store(3, std::memory_order_relaxed);
+  mantra::g_clip_frames.store(bars < 0.0 ? 3 : 0, std::memory_order_relaxed);
 }
 
 void mantra_set_movie_sides(int sides) {

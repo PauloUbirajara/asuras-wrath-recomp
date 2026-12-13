@@ -141,9 +141,20 @@ void MarkChanged(uint32_t root, bool changed) {
 // the stage undistorted on stretched guest pixels.
 void AdjustViewport(uint8_t* base, uint32_t root, uint32_t vp) {
   const float aspect = g_pixel_aspect.load(std::memory_order_relaxed);
-  const bool full = Load32(base, vp) == 1280 && Load32(base, vp + 4) == 720 &&
-                    Load32(base, vp + 16) == 1280 && Load32(base, vp + 20) == 720;
-  if (!full) return;
+  // On the 1280x720 buffer (the presentation), whatever part of it the
+  // movie is given: its pixels are as stretched as the rest.
+  const bool presented = Load32(base, vp) == 1280 && Load32(base, vp + 4) == 720;
+  if (!presented) return;
+  const uint32_t left = Load32(base, vp + 8), top = Load32(base, vp + 12);
+  const uint32_t width = Load32(base, vp + 16), height = Load32(base, vp + 20);
+  if (width != 1280 || height != 720 || left || top) {
+    static std::atomic<uint64_t> logged{0};
+    const uint64_t key = uint64_t(left) << 48 ^ uint64_t(top) << 32 ^ width << 16 ^ height;
+    if (logged.exchange(key) != key) {
+      REXLOG_INFO("Scaleform: a movie's viewport {}x{} at {},{} on the 1280x720 buffer", width,
+                  height, left, top);
+    }
+  }
   const uint32_t mode = Load32(base, root + 136);
   if (aspect != 1.0f) {
     StoreF(base, vp + 44, aspect);
@@ -202,6 +213,7 @@ Seen& Find(uint32_t ch, bool* fresh) {
 // Per movie: its frames drawn, for telling what moves.
 struct Movie {
   uint32_t root = 0;
+  uint32_t sprite = 0;  // its first level's (a root's address is reused by later movies)
   uint32_t frame = 0;
   std::string name;
   // The HUD over the 3D: what moves in it follows the 3D (lock-on marks,
@@ -211,30 +223,40 @@ struct Movie {
   // Drawn on black, its whole visible stage (an eyecatch's art: the 3D
   // behind it is no part of it).
   bool framed = false;  // its sides blurred (mantra_show_framed)
+  bool clipped = false;  // ...and what it draws beyond its picture hidden
   bool black = false;
 };
 
-// Movies (by name) of the HUD over the 3D.
+// Movies (by name) of the HUD over the 3D. Message: the Lost Episodes'
+// fight banners and hit counters (Huds_St.Message, BattleHudSt).
 bool HudMovie(const std::string& name) {
-  return name.rfind("Huds", 0) == 0 || name == "Advertise";
+  return name.rfind("Huds", 0) == 0 || name == "Advertise" || name == "Message";
 }
 Movie g_movies[64];
 uint32_t g_movie_next = 0;
 
-Movie& FindMovie(uint8_t* base, uint32_t root, uint32_t sprite) {
+Movie& FindMovie(uint8_t* base, uint32_t root, uint32_t sprite, bool first_level) {
+  Movie* found = nullptr;
   for (Movie& m : g_movies) {
-    if (m.root == root) return m;
+    if (m.root == root) found = &m;
   }
-  Movie& m = g_movies[g_movie_next++ % std::size(g_movies)];
+  // A movie freed and another made at the same address (the pause menu,
+  // GAME OVER after a fight's own movies): known by its first level's sprite.
+  if (found && (!first_level || found->sprite == sprite)) return *found;
+  Movie& m = found ? *found : g_movies[g_movie_next++ % std::size(g_movies)];
   m = {};
   m.root = root;
+  m.sprite = sprite;
   m.name = MovieName(base, sprite, 4);
   m.name.erase(std::remove(m.name.begin(), m.name.end(), '"'), m.name.end());
   m.hud = HudMovie(m.name);
   m.black = m.name == "EyeCatch";
   // A picture across the stage under its text: its sides blurred from it.
-  m.framed = m.black || m.name == "Result" || m.name == "ToBeContinued" ||
-             m.name == "PauseMenu";
+  // The Lost Episodes' versus screen (TalkDemo): its fighters slide in from
+  // beyond the stage, over the blurred sides: kept to the picture.
+  m.clipped = m.name == "TalkDemo";
+  m.framed = m.black || m.clipped || m.name == "Result" || m.name == "ToBeContinued" ||
+             m.name == "PauseMenu" || m.name == "GameOverMenu";
   return m;
 }
 
@@ -268,6 +290,10 @@ struct Frame {
   // and the enemy's.
   bool versus;
   bool banners;  // the Advertise movie (the mission banner, tips)
+  // The Lost Episodes' Message movie: mcInst_Main at the stage's centre holds
+  // the banners (in the middle) and each side's hit counter
+  // (mcInst_CountPlayer / CountEnemy, at its origin, drawn near a side).
+  bool message;
 };
 
 // The Huds movie's elements the game puts on the 3D (BCGFxUI_Hud.UpdateMarker,
@@ -286,6 +312,15 @@ constexpr uint32_t kLockonDepth = 35;
 // projected on the 1280x720 canvas every frame, or once to a 200/640/1080 x
 // 200/360/520 grid) are tracked one by one, like the lock-on marks.
 constexpr uint32_t kPromptsDepth = 1;
+
+// A prompt put on GetButtonIconPos's grid (a place on the 16:9 screen, not a
+// point in the 3D): left where it is.
+bool OnPromptGrid(float x, float y) {
+  const auto near = [](float v, float a, float b, float c) {
+    return std::abs(v - a) < 0.5f || std::abs(v - b) < 0.5f || std::abs(v - c) < 0.5f;
+  };
+  return near(x, 200.0f, 640.0f, 1080.0f) && near(y, 200.0f, 360.0f, 520.0f);
+}
 
 // An element whose origin is a projected point (at tx,ty in its parent, at
 // ox,oy on the stage): its origin moved to where that point is on the wide
@@ -338,6 +373,10 @@ void TrackChildren(uint8_t* base, const Frame& f, uint32_t sprite, float ox, flo
   for (uint32_t i = 0; i < n; ++i) {
     const uint32_t ch = Load32(base, list + i * 4);
     if (!Readable(ch, 204) || Load32(base, ch + 32) != sprite) continue;
+    if (f.prompts && OnPromptGrid(LoadF(base, ch + 76) / kTwips + ox,
+                                  LoadF(base, ch + 88) / kTwips + oy)) {
+      continue;
+    }
     Track(base, f, ch, ox, oy, moved, capacity, count);
   }
 }
@@ -398,7 +437,8 @@ void LayoutList(PPCContext& ctx, uint8_t* base, const Frame& f, uint32_t sprite,
       continue;
     }
     const bool moves = f.hud && seen.moved && f.frame - seen.moved < kMovingFrames;
-    if (w >= kStageW * 0.9f || h >= kStageH * 0.9f || (f.versus && level < 2)) {
+    if (w >= kStageW * 0.9f || h >= kStageH * 0.9f || (f.versus && level < 2) ||
+        (f.message && level == 0)) {
       kind = 6;  // a background, a panel across the screen, a container
     } else if (moves) {
       kind = 5;
@@ -506,7 +546,7 @@ int Layout(PPCContext& ctx, uint8_t* base, uint32_t root, Moved* moved, int capa
   for (uint32_t l = 0; l < level_count; ++l) {
     const uint32_t sprite = Load32(base, levels + l * 8 + 4);
     if (!Readable(sprite, 204)) continue;
-    Movie& movie = FindMovie(base, root, sprite);
+    Movie& movie = FindMovie(base, root, sprite, l == 0);
     f.frame = ++movie.frame;
     f.hud = movie.hud;
     f.markers = movie.name == "Huds";
@@ -515,10 +555,12 @@ int Layout(PPCContext& ctx, uint8_t* base, uint32_t root, Moved* moved, int capa
     f.prompts = movie.name == "Buttons";
     f.versus = movie.name == "Gauge_99";
     f.banners = movie.name == "Advertise";
+    f.message = movie.name == "Message";
     *black |= movie.black;
     if (movie.framed) {
       if (auto show = g_show_framed.load(std::memory_order_relaxed)) {
-        show(movie.black ? 56.0 / 720.0 : 0.0);  // an eyecatch's bars
+        // An eyecatch's bars; -1: none, and nothing drawn beyond the picture.
+        show(movie.black ? 56.0 / 720.0 : movie.clipped ? -1.0 : 0.0);
       }
     }
     if (movie.black) {

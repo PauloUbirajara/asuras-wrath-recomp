@@ -31,7 +31,9 @@ What it writes:
     its own place (both are in the package, the same size). Those packages
     are written uncompressed (xxx_unpack, the summary marked so), as larger files: the launcher
     fixes the TOC (FixGameToc). The BURST button keeps the Spanish "FURIA". The title logo,
-    END, "to be continued" and the battle banners are English in every language.
+    END and "to be continued" are English in every language.
+  - english_frames.txt: the packages whose banners the launcher switches to
+    English itself (ENGLISH_FRAMES), from the player's own copies.
 
 It checks each translated cell against the English one: the same <...> and
 `~ / % codes, the same number of lines where the notes ask for it, and only
@@ -215,6 +217,16 @@ ENGLISH_TEXTURES = {
 }
 
 
+# Packages whose Flash movie picks its pictures by the game's language (a
+# sprite's frames labelled INT, JPN, ..., ESN; gotoAndStop(gameLanguage)):
+# listed in english_frames.txt, the launcher builds copies of the player's own
+# with the labels INT and ESN swapped (src/game/translation.cpp), so the
+# Spanish run shows the English frame: the battle banners (Now!/Ahora...,
+# Fight Your Rival!/¡Lucha con tu rival!) and the Lost Episodes'
+# MISSION CLEARED!/¡MISIÓN CUMPLIDA! (DLCCOLLABO01/02 Huds_St_SF).
+ENGLISH_FRAMES = ["HudsSt_SF.xxx", "Huds_St_SF.xxx"]
+
+
 def uncompressed_summary(file, body):
     """Marks the unpacked `body` of the compressed package `file` as stored
     uncompressed, as the launcher's own unpacked copies (package_unpack.cpp):
@@ -229,6 +241,8 @@ def uncompressed_summary(file, body):
     folder = struct.unpack_from(">i", file, p)[0]
     p += 4 + (-folder * 2 if folder < 0 else folder)
     flags_at = p
+    if not be(file, flags_at) & 0x02000000:
+        return  # stored uncompressed already: unpacked as it is
     p += 4 + 6 * 4 + 4 + 3 * 4 + 4 + 16
     p += 4 + be(file, p) * 12 + 4 + 4 + 4
     chunks_at, rest = p, p + 4
@@ -333,6 +347,7 @@ def main():
     for name, english in MOVIES.items():
         shutil.copyfile(os.path.join(movies, english), os.path.join(out, "BCGame", "Movies", name))
     english_textures(unpack, cooked, out)
+    open(os.path.join(out, "english_frames.txt"), "w", newline="\n").write("".join(n + "\n" for n in ENGLISH_FRAMES))
     dlc = build_dlc(dlc_root, cells, used, out) if dlc_root != "-" else []
     unused = sorted(set(cells) - used)
     if dlc_root == "-":

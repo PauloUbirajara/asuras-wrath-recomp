@@ -379,6 +379,7 @@ bool LauncherSettings::Load(const std::filesystem::path& path) {
   bool native_render = false, have_scale = false, have_toast_position = false;
   int render_height = 720;
   while (std::getline(in, line)) {
+    if (!line.empty() && line.back() == '\r') line.pop_back();  // a file edited on Windows
     const size_t eq = line.find('=');
     if (eq == std::string::npos || line[0] == '#') continue;
     const std::string key = line.substr(0, eq), value = line.substr(eq + 1);
@@ -968,6 +969,7 @@ void SetGameWindowSize(uint32_t width, uint32_t height) {
   changed |= g_window_height.exchange(height) != height;
   // Now and then anyway: mantra loads after the settings are first applied.
   static std::atomic<uint32_t> calls{0};
+  if (changed) REXLOG_INFO("Game window: {}x{}", width, height);
   if (changed || (++calls & 7) == 0) {
     UpdatePresentation();
     UpdateWidescreen();

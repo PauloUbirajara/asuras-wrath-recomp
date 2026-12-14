@@ -1277,6 +1277,14 @@ void NativeCommandProcessor::SnapshotScene() {
   rect.height = std::min<uint32_t>(
       rect.height,
       uint32_t(std::ceil((band[3] + band[1]) * float(rt->image.rscale) / float(mantra::kScaleOne))));
+  if (hud_layout_.BarsKept()) {
+    // A movie's own bars, across the window: only its picture rows blurred
+    // (CopyRect: guest pixels, as band).
+    const int32_t top = int32_t(std::floor(band[1]));
+    const int32_t bottom = int32_t(std::ceil(band[3]));
+    rect.y = std::max(0, top);
+    rect.height = uint32_t(std::max(0, bottom - rect.y));
+  }
   copy_pipelines_.Record(cmd, descriptor_pool, scene_snapshot_.view, false, rt_view, format,
                          rt->image.width, rt->image.height, rect, sides, rt->image.rscale);
 }

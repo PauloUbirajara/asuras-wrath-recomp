@@ -1972,7 +1972,8 @@ NativeCommandProcessor::DrawResult NativeCommandProcessor::DrawGuest(
       (depth_control.z_write_enable || depth_control.zfunc != xenos::CompareFunction::kAlways);
   const bool widescreen = mantra::HudLayout::Active();
   const bool placed =
-      widescreen ? (mantra::HudLayout::MoviePlaying() || mantra::HudLayout::EyecatchBlurred()) &&
+      widescreen ? (mantra::HudLayout::MoviePlaying() || mantra::HudLayout::EyecatchBlurred() ||
+                     mantra::HudLayout::BackdropShown()) &&
                        hud_draws
                  : mantra::movie_frame::Active() && (color_mask & 0xF);
   if (placed && !depth_tested && into_presentation) {

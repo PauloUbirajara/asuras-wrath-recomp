@@ -48,6 +48,7 @@
 
 #include <rex/input/input_system.h>
 
+#include "debug/compact_log_sink.h"
 #include "debug/fault_report.h"
 #include "debug/script_input.h"
 #include "game/frame_rate.h"
@@ -115,7 +116,42 @@ class AsuraWrathApp : public rex::ReXApp {
     if (!log_files_) {
       config.app_name.clear();
       config.log_to_console = true;
+      return;
     }
+    // The file through our sink (debug/compact_log_sink.h: repeated debug
+    // messages folded): the SDK's own file sink is left out (no app name, the
+    // --log_file flag taken here), our sink writes the same file.
+    const char* full = std::getenv("ASURA_FULL_LOG");
+    if (full && *full == '1') return;
+    std::filesystem::path file;
+    if (rex::cvar::HasNonDefaultValue("log_file")) {
+      file = std::filesystem::absolute(std::string(REXCVAR_GET(log_file)));
+      for (auto& entry : rex::cvar::GetRegistry()) {
+        if (entry.name == "log_file" && entry.setter) entry.setter("");
+      }
+    } else {
+      // As the SDK numbers them: <app>_NNN.log, one past the highest
+      // (<app>_NNN.game.log counts).
+      std::error_code ec;
+      std::filesystem::create_directories(config.log_dir, ec);
+      int highest = 0;
+      for (const auto& entry : std::filesystem::directory_iterator(config.log_dir, ec)) {
+        if (entry.path().extension() != ".log") continue;
+        const std::string stem = entry.path().stem().string();
+        if (stem.rfind(log_name_prefix_, 0) != 0) continue;
+        const std::string digits = stem.substr(log_name_prefix_.size(),
+                                               stem.find('.') == std::string::npos
+                                                   ? std::string::npos
+                                                   : stem.find('.') - log_name_prefix_.size());
+        if (digits.empty() || digits.find_first_not_of("0123456789") != std::string::npos) continue;
+        highest = std::max(highest, std::atoi(digits.c_str()));
+      }
+      file = config.log_dir / fmt::format("{}{:03d}.log", log_name_prefix_, highest + 1);
+    }
+    config.extra_sinks.push_back(asura::debug::MakeCompactFileSink(file, config.file_pattern));
+    config.app_name.clear();
+    config.log_file.clear();
+    compact_log_file_ = file;
   }
   // This process's log: the given --log_file, else the numbered file the SDK
   // just created (the newest <app>_NNN.log). For Graphics > Logs and the name
@@ -154,6 +190,8 @@ class AsuraWrathApp : public rex::ReXApp {
     std::filesystem::path file;
     if (!log_files_) {
       // No file: Play passes none, and the game skips its own as well.
+    } else if (!compact_log_file_.empty()) {
+      file = compact_log_file_;
     } else if (rex::cvar::HasNonDefaultValue("log_file")) {
       file = std::filesystem::absolute(std::string(REXCVAR_GET(log_file)));
     } else {
@@ -974,7 +1012,11 @@ class AsuraWrathApp : public rex::ReXApp {
   // The window's size, as it changes (fullscreen, resizes, monitors), for how
   // mantra shows the frame (stretched, movies' own bars).
   void StartWindowWatcher() {
-    if (!window() || window_watcher_.joinable()) return;
+    if (window_watcher_.joinable()) return;
+    if (!window()) {
+      REXLOG_WARN("Window watcher: no window yet; widescreen and movie placement won't follow it");
+      return;
+    }
     window_watcher_ = asura::StopThread([this](asura::StopToken stop) {
       while (!stop.stop_requested()) {
         if (rex::ui::Window* w = window()) {
@@ -1062,6 +1104,7 @@ class AsuraWrathApp : public rex::ReXApp {
   std::filesystem::path launcher_settings_path_;
   std::filesystem::path log_dir_;
   std::string log_name_prefix_;
+  std::filesystem::path compact_log_file_;  // the log file, written by our sink
   bool log_files_ = true;  // Report an issue > Logs > Write log files (or an explicit --log_file)
   std::unique_ptr<asura::ui::LauncherDialog> launcher_;
   std::unique_ptr<asura::ui::FpsCounterDialog> fps_counter_;

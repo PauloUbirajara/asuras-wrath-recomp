@@ -62,6 +62,7 @@ endif()
 set(ASURAWRATH_SOURCES
     src/main.cpp
     src/debug/fault_report.cpp
+    src/debug/compact_log_sink.cpp
     src/game/frame_rate.cpp
     src/game/script_frame_scale.cpp
     src/game/skip_intro.cpp

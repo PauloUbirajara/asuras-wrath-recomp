@@ -1,4 +1,5 @@
 #include "copy_pipelines.h"
+#include "draw_pipelines.h"
 
 #include <cmath>
 #include "mantra_log.h"
@@ -163,8 +164,13 @@ VkPipeline CopyPipelines::GetPipeline(VkFormat dst_format, bool src_multisampled
   info.layout = pipeline_layout_;
 
   VkPipeline pipeline = VK_NULL_HANDLE;
-  if (device_->functions().vkCreateGraphicsPipelines(device_->device(), VK_NULL_HANDLE, 1, &info,
-                                                     nullptr, &pipeline) != VK_SUCCESS) {
+  VkResult result;
+  {
+    const auto serial = LockPipelineCreation();
+    result = device_->functions().vkCreateGraphicsPipelines(device_->device(), VK_NULL_HANDLE, 1,
+                                                            &info, nullptr, &pipeline);
+  }
+  if (result != VK_SUCCESS) {
     MANTRA_ERROR("failed to create a copy pipeline for format {}{}", int32_t(dst_format),
                  src_multisampled ? " (multisampled source)" : "");
     pipeline = VK_NULL_HANDLE;

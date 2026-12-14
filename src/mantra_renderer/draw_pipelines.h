@@ -78,6 +78,11 @@ struct PipelineKey {
   }
 };
 
+// Held around every vkCreateGraphicsPipelines (draw and copy pipelines):
+// owns a lock only when the driver needs pipelines built one at a time (see
+// DrawPipelines::Initialize).
+std::unique_lock<std::mutex> LockPipelineCreation();
+
 class DrawPipelines {
  public:
   bool Initialize(const rex::ui::vulkan::VulkanDevice* device, VkPipelineLayout layout,

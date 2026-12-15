@@ -2167,6 +2167,12 @@ void NativeCommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontb
     mantra::EndTraceFile();
     MANTRA_INFO("trace: frame {} written to {}", trace_swap_, trace_file_.string());
     trace_file_.clear();
+    // MANTRA_TRACE_FRAMES=<n>: a trigger traces n frames in a row (motion
+    // from one frame to the next).
+    if (trace_more_ > 0) {
+      --trace_more_;
+      trace_swap_ = swap_stats_.swaps + 1;
+    }
   }
   if (trace_swap_ && swap_stats_.swaps + 1 == trace_swap_ && trace_file_.empty()) {
     trace_file_ = mantra::BeginTraceFile(trace_swap_);
@@ -2195,6 +2201,9 @@ void NativeCommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontb
     if (std::filesystem::remove(trace_trigger, ec)) {
       trace_swap_ = swap_stats_.swaps + 2;
       trace_from_trigger_ = true;
+      if (const char* frames = std::getenv("MANTRA_TRACE_FRAMES"); frames && *frames) {
+        trace_more_ = std::max(0, std::atoi(frames) - 1);
+      }
       MANTRA_INFO("trace: triggered at swap {}, tracing swap {}", swap_stats_.swaps, trace_swap_);
       // Debug: MANTRA_DUMP_PHYSICAL=<file> also writes all 512 MB of guest
       // physical memory, for offline searches.

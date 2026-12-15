@@ -181,6 +181,8 @@
     <string name="skip_intro_hint">Va directement à l\'écran titre, sans l\'avis de sauvegarde automatique.</string>
     <string name="no_letterbox">Retirer les bandes noires des cinématiques</string>
     <string name="no_letterbox_hint">Les cinématiques en temps réel remplissent tout l\'écran et montrent ce que les bandes cachaient. Les vidéos précalculées gardent les leurs. Prend effet au prochain lancement du jeu.</string>
+    <string name="smooth_cutscenes">Caméra des cinématiques fluide au-delà de 30 i/s</string>
+    <string name="smooth_cutscenes_hint">Les cinématiques du jeu sont enregistrées à 30 i/s : au-delà, leur caméra saccade. Ceci la lisse entre les images enregistrées et garde les changements de plan nets. Prend effet au prochain lancement du jeu.</string>
     <string name="native_hud">HUD net en faible échelle de rendu</string>
     <string name="native_hud_hint">Affiche le HUD en pleine résolution quand l\'échelle de rendu est sous 100 %. Désactivé : moins lisible, un peu plus rapide. Prend effet au prochain lancement du jeu.</string>
     <string name="msaa">Lisser les contours (MSAA)</string>

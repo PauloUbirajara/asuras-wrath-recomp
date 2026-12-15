@@ -211,6 +211,8 @@
     <string name="skip_intro_hint">Vai direto para a tela de título, sem o aviso de salvamento automático.</string>
     <string name="no_letterbox">Remover as barras pretas das cenas</string>
     <string name="no_letterbox_hint">As cenas em tempo real preenchem a tela inteira e mostram o que as barras cobriam. Os vídeos pré-renderizados mantêm as suas. Vale no próximo início do jogo.</string>
+    <string name="smooth_cutscenes">Suavizar a câmera das cenas acima de 30 fps</string>
+    <string name="smooth_cutscenes_hint">As cenas do jogo são gravadas a 30 fps: acima disso, a câmera treme. Isto a suaviza entre os quadros gravados e mantém os cortes de câmera nítidos. Vale no próximo início do jogo.</string>
     <string name="native_hud">HUD nítido com escala de renderização baixa</string>
     <string name="native_hud_hint">Desenha o HUD em resolução total quando a escala de renderização está abaixo de 100%. Desativado: mais difícil de ler, um pouco mais rápido. Vale no próximo início do jogo.</string>
     <string name="msaa">Suavizar bordas (MSAA)</string>

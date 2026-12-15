@@ -211,15 +211,17 @@ The launcher opens first:
 | **Game data** | Game folder or `.iso`, *Files folder*, shader cache (build, import, add the missing shaders), DLC, saves |
 | **Controls** | Button test, remapping, deadzones, vibration, keyboard/mouse, controller setup; Extras: button prompts (Xbox / PlayStation) and Turbo |
 | **Achievements** | Unlocked / locked |
-| **Settings** | Language (incl. PT-BR and Russian translations), display (widescreen), graphics, frame rate, skip intro |
+| **Settings** | Language (incl. PT-BR and Russian translations), display (widescreen), graphics, frame rate, skip intro, cutscene options |
 | **Report an issue** | Logs, frame traces, and one `.zip` for a bug report |
 | **About** | Version and system details |
 
 **Play** starts the game; **Esc** in game opens the launcher over it. Keys (rebindable): F3 trace a frame, F7 achievements, `` ` `` console. The − 100% + under the logo sizes the launcher.
 
-To report a bug: if the picture looks wrong, trace that moment (F3, or Back › Trace / the Trace touch button on Android), then *Report an issue > Create report* and attach the `.zip` to your issue with what you did and what went wrong. Or tick **Debug run** under Play: the game runs with detailed logs, and when it closes the launcher shows its traces and a **Create report** button.
+To report a bug: if the picture looks wrong, trace that moment (F3, or Back › Trace / the Trace touch button on Android), then *Report an issue > Create report* and attach the `.zip` to your issue with what you did and what went wrong. Or tick **Debug run** under Play: the game runs with detailed logs, and when it closes the launcher shows its traces and a **Create report** button. For motion bugs, `MANTRA_TRACE_FRAMES=<n>` (*Settings > Advanced*) makes one trace cover *n* frames in a row.
 
 *Settings > Display* defaults to **Widescreen**: the game is drawn for the window's shape, with the HUD, QTE prompts and menus undistorted and spread to the sides (DLC episodes included), and pre-rendered movies, eyecatches, the pause menu and full-screen cut-ins shown with blurred sides (*Movie sides*: Black, Fill, Stretch or Blurred). The *Fit* options keep the original 16:9 picture.
+
+*Settings > Enhancements > Cutscenes* can remove the black bars of in-game cutscenes and, above 30 fps, smooth their camera (on by default): the cutscenes are recorded at 30 fps, so their camera otherwise judders at higher rates.
 
 *Settings > Graphics* changes the game's own Unreal Engine settings (next start): Low / Medium / High (= Xbox 360) / Ultra where the game has more, and effects that can be turned off.
 
@@ -251,7 +253,7 @@ Touch controls hide while a controller is connected; *Controls › Touch control
 ## 6. Issues
 
 - Most episodes seem to work, though might not reflect 1:1 with console.
-- There is a cutscene in episode 11 that has a minor visual inconsistency when fps > 30 (might happen in other episodes that I did not look)
+- Above 30 fps, some parts may still run too fast or move unevenly (cutscene cameras are smoothed; not every episode was checked).
 - Android is experimental: slow on mid-range phones.
 - (DLC) Did not test the animation episodes
 - (DLC) Did not test dlc upload/playthrough on phone

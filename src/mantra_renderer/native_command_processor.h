@@ -188,6 +188,7 @@ class NativeCommandProcessor : public CommandProcessor, private mantra::TextureC
   void MaybeTraceOnResolve(uint32_t address, uint32_t width, uint32_t height);
   uint64_t trace_swap_ = 0;
   std::filesystem::path trace_file_;  // the traced frame's lines (mantra::TraceLine)
+  int trace_more_ = 0;               // MANTRA_TRACE_FRAMES: frames still to trace in a row
   bool trace_from_trigger_ = false;  // trace_swap_ came from MANTRA_TRACE_TRIGGER
   // Serial of the last resolve; a resolved surface's write_count is the
   // serial of its last write (unique across recreated surfaces).

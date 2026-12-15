@@ -217,6 +217,8 @@
     <string name="skip_intro_hint">Goes straight to the title screen, without the autosave notice.</string>
     <string name="no_letterbox">Remove the black bars in cutscenes</string>
     <string name="no_letterbox_hint">In-game cutscenes fill the whole screen, showing what the bars covered. The pre-rendered movies keep theirs. Takes effect the next time the game starts.</string>
+    <string name="smooth_cutscenes">Smooth the cutscene camera above 30 fps</string>
+    <string name="smooth_cutscenes_hint">The game\'s cutscenes are recorded at 30 fps: above that, their camera judders. This smooths it between the recorded frames and keeps camera cuts sharp. Takes effect the next time the game starts.</string>
     <string name="native_hud">Sharp HUD at low render scale</string>
     <string name="native_hud_hint">Draws the HUD at full resolution when the render scale is below 100%. Off: harder to read, a bit faster. Takes effect the next time the game starts.</string>
     <string name="msaa">Smooth edges (MSAA)</string>

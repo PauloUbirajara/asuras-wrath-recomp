@@ -181,6 +181,8 @@
     <string name="skip_intro_hint">Geht direkt zum Titelbildschirm, ohne den Autospeicher-Hinweis.</string>
     <string name="no_letterbox">Schwarze Balken in Zwischensequenzen entfernen</string>
     <string name="no_letterbox_hint">Zwischensequenzen in Spielgrafik füllen den ganzen Bildschirm und zeigen, was die Balken verdeckt haben. Die vorgerenderten Videos behalten ihre. Wirkt beim nächsten Spielstart.</string>
+    <string name="smooth_cutscenes">Kamera in Zwischensequenzen über 30 fps glätten</string>
+    <string name="smooth_cutscenes_hint">Die Zwischensequenzen des Spiels sind mit 30 fps aufgezeichnet: darüber ruckelt ihre Kamera. Dies glättet sie zwischen den aufgezeichneten Bildern und lässt Schnitte scharf. Wirkt beim nächsten Spielstart.</string>
     <string name="native_hud">Scharfes HUD bei niedriger Render-Skalierung</string>
     <string name="native_hud_hint">Zeichnet das HUD in voller Auflösung, wenn die Render-Skalierung unter 100 % liegt. Aus: schwerer lesbar, etwas schneller. Wirkt beim nächsten Spielstart.</string>
     <string name="msaa">Kanten glätten (MSAA)</string>

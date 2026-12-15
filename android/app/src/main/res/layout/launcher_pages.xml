@@ -1216,6 +1216,15 @@
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:text="@string/no_letterbox_hint" />
         </LinearLayout>
+        <!-- smooth_cutscenes= (game/matinee_curves.h), at the next start. -->
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/smooth_cutscenes"
+                style="@style/Widget.Paper.Switch" android:text="@string/smooth_cutscenes" />
+            <TextView style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/smooth_cutscenes_hint" />
+        </LinearLayout>
         <!-- fov= (game/camera.h), in game too. -->
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="vertical">

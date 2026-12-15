@@ -215,6 +215,9 @@ struct Movie {
   bool framed = false;  // its sides blurred (mantra_show_framed)
   bool clipped = false;  // ...and what it draws beyond its picture hidden
   bool black = false;
+  // Its own art on black over the 3D (a part's END card): the visible stage
+  // filled with black first, nothing moved.
+  bool on_black = false;
   bool backdrop = false;  // ...a menu over the paused game (mantra_show_framed(-2))
 };
 
@@ -242,6 +245,7 @@ Movie& FindMovie(uint8_t* base, uint32_t root, uint32_t sprite, bool first_level
   m.name.erase(std::remove(m.name.begin(), m.name.end(), '"'), m.name.end());
   m.hud = HudMovie(m.name);
   m.black = m.name == "EyeCatch";
+  m.on_black = m.name == "PartEnd";
   // A picture across the stage under its text: its sides blurred from it.
   // The Lost Episodes' versus screen (TalkDemo): its fighters slide in from
   // beyond the stage, over the blurred sides: kept to the picture.
@@ -622,7 +626,7 @@ int Layout(PPCContext& ctx, uint8_t* base, uint32_t root, Moved* moved, int capa
     f.banners = movie.name == "Advertise";
     f.message = movie.name == "Message";
     f.text = movie.name == "GFxText";
-    *black |= movie.black;
+    *black |= movie.black || movie.on_black;
     if (movie.framed) {
       if (auto show = g_show_framed.load(std::memory_order_relaxed)) {
         // An eyecatch's bars; -1: none, and nothing drawn beyond the picture.

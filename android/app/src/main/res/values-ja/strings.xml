@@ -181,6 +181,8 @@
     <string name="skip_intro_hint">オートセーブの案内を出さずに、タイトル画面へ直接進みます。</string>
     <string name="no_letterbox">イベントシーンの黒いバーを消す</string>
     <string name="no_letterbox_hint">ゲーム中のイベントシーンが画面いっぱいに表示され、バーで隠れていた部分も見えます。プリレンダームービーのバーはそのままです。 次にゲームを起動したときに反映されます。</string>
+    <string name="smooth_cutscenes">30fps超でイベントシーンのカメラを滑らかにする</string>
+    <string name="smooth_cutscenes_hint">ゲームのイベントシーンは30fpsで記録されているため、それ以上ではカメラがカクつきます。記録されたフレームの間を滑らかにし、カメラの切り替えはそのまま保ちます。 次にゲームを起動したときに反映されます。</string>
     <string name="native_hud">低い描画スケールでもHUDを鮮明に</string>
     <string name="native_hud_hint">描画スケールが100%未満でもHUDをフル解像度で描きます。オフにすると読みにくくなりますが、少し速くなります。 次にゲームを起動したときに反映されます。</string>
     <string name="msaa">輪郭を滑らかに (MSAA)</string>

@@ -60,6 +60,7 @@
 #include "../game/scaleform_layout.h"
 #include "../game/button_prompts.h"
 #include "../game/cutscene_bars.h"
+#include "../game/matinee_curves.h"
 #include "../game/bink_native.h"
 #include "../game/graphics_effects.h"
 #include "../mantra_renderer/shader_cache_format.h"
@@ -427,6 +428,7 @@ bool LauncherSettings::Load(const std::filesystem::path& path) {
     else if (key == "mute_background") mute_background = on;
     else if (key == "skip_intro") skip_intro = on;
     else if (key == "no_letterbox") no_letterbox = on;
+    else if (key == "smooth_cutscenes") smooth_cutscenes = on;
     else if (key == "native_video") native_video = on;
     else if (key == "native_hud") native_hud = on;
     else if (key == "msaa") msaa = on;
@@ -593,7 +595,8 @@ std::string LauncherSettings::Serialize() const {
       << "\nui_zoom=" << ui_zoom
       << "\nhide_cursor=" << hide_cursor
       << "\nmute_background=" << mute_background << "\nskip_intro=" << skip_intro
-      << "\nno_letterbox=" << no_letterbox << "\nnative_video=" << native_video
+      << "\nno_letterbox=" << no_letterbox << "\nsmooth_cutscenes=" << smooth_cutscenes
+      << "\nnative_video=" << native_video
       << "\nnative_hud=" << native_hud << "\nmsaa=" << msaa
       << "\nno_compression=" << no_compression
       << "\ndlc_shaders=" << dlc_shaders
@@ -824,6 +827,7 @@ void ApplyLauncherDefaults(const LauncherSettings& s) {
   game::SetFrameRateCap(s.fps_cap);
   ApplyCameraSettings(s);
   game::SetCutsceneBarsRemoved(s.no_letterbox);
+  game::SetMatineeSmoothing(s.smooth_cutscenes);
   game::SetNativeBink(s.native_video);
   ApplyPresentation(s);
   // The game presents every second guest vblank, so above 30 fps the
@@ -999,7 +1003,8 @@ void ApplyLiveSettings(const LauncherSettings& s) {
   game::SetFrameRateCap(s.fps_cap);
   ApplyPresentation(s);  // movies' own bars follow no_letterbox at once
   ApplyCameraSettings(s);
-  // no_letterbox and native_video apply at start only (ApplyStartup): NeedsRestart.
+  // no_letterbox, smooth_cutscenes and native_video apply at start only (ApplyStartup):
+  // NeedsRestart.
   if (!RenderScaleFromEnvironment()) RequestRenderScale(RenderScale(s));
   SetToastOptions(ToastOptionsFrom(s));
   SetFpsCorner(s.fps_corner);
@@ -1011,7 +1016,8 @@ bool NeedsRestart(const LauncherSettings& before, const LauncherSettings& after)
          before.monitor != after.monitor ||
          (before.fullscreen && before.exclusive) != (after.fullscreen && after.exclusive) ||
          (before.aspect == AspectMode::kFill) != (after.aspect == AspectMode::kFill) ||
-         before.no_letterbox != after.no_letterbox || before.native_video != after.native_video ||
+         before.no_letterbox != after.no_letterbox ||
+         before.smooth_cutscenes != after.smooth_cutscenes || before.native_video != after.native_video ||
          before.native_hud != after.native_hud || before.msaa != after.msaa ||
          before.no_compression != after.no_compression || !(before.graphics == after.graphics) || before.env != after.env;
 }
@@ -5808,6 +5814,10 @@ void LauncherDialog::DrawSettings(float scale) {
   changed |= ImGui::Checkbox(T("Remove the black bars"), &settings_.no_letterbox);
   hint(T("In-game cutscenes fill the whole screen, showing what the bars covered. The "
          "pre-rendered movies keep theirs."));
+  ColumnX(label_w);
+  changed |= ImGui::Checkbox(T("Smooth camera above 30 fps"), &settings_.smooth_cutscenes);
+  hint(T("The game's cutscenes are recorded at 30 fps: above that, their camera judders. This "
+         "smooths it between the recorded frames and keeps camera cuts sharp."));
 
   label(T("Field of view"));
   ImGui::SetNextItemWidth(FieldWidth(label_w, 260 * scale));
@@ -5854,6 +5864,7 @@ void LauncherDialog::DrawSettings(float scale) {
     settings_.fps_cap = defaults.fps_cap;
     settings_.skip_intro = defaults.skip_intro;
     settings_.no_letterbox = defaults.no_letterbox;
+    settings_.smooth_cutscenes = defaults.smooth_cutscenes;
     settings_.native_video = defaults.native_video;
     settings_.native_hud = defaults.native_hud;
     settings_.msaa = defaults.msaa;

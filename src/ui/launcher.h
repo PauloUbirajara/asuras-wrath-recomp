@@ -102,6 +102,7 @@ struct LauncherSettings {
   int fps_cap = 30;                          // frame rate limit, 30 = the game's, 0 = unlimited
   bool skip_intro = false;                   // skip the logos and the autosave notice at start
   bool no_letterbox = false;                 // realtime cutscenes without black bars (game/cutscene_bars.h)
+  bool smooth_cutscenes = true;              // even cutscene camera motion above 30 fps (game/matinee_curves.h)
   bool native_hud = true;                    // HUD at full resolution below 1x render scale (MANTRA_NATIVE_HUD)
   bool msaa = true;                          // the game's MSAA; off: one sample per pixel (MANTRA_MSAA)
   bool no_compression = false;               // experimental: no driver compression on shared-format targets (MANTRA_NO_COMPRESSION)

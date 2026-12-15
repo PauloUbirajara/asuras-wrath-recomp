@@ -7,11 +7,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
-#include <algorithm>
-#include <cmath>
-#include <cstdlib>
 #include <cstring>
-#include <vector>
 #include <thread>
 
 #include <rex/logging.h>
@@ -27,40 +23,11 @@ namespace {
 
 constexpr uint32_t kGEngine = 0x83295F20;            // UEngine* GEngine
 constexpr uint32_t kGetMaxTickRateSlot = 308;        // vtable byte offset
-constexpr uint32_t kGDeltaTime = 0x832086D8;         // double GDeltaTime
 
 std::atomic<int> g_cap{30};
 std::atomic<PPCFunc*> g_original{nullptr};
 std::thread g_installer;
 std::atomic<bool> g_stop{false};
-
-// ASURA_FRAME_PACING=1: every 5 s, the spread of the engine's frame steps
-// (GDeltaTime)
-// (uneven frames show as motion that jumps back and forth against the camera).
-void NotePacing(double seconds) {
-  static const bool enabled = [] {
-    const char* v = std::getenv("ASURA_FRAME_PACING");
-    return v && *v && *v != '0';
-  }();
-  if (!enabled) return;
-  static std::vector<double> times;
-  static double total = 0.0, last = 0.0, swing = 0.0;
-  times.push_back(seconds * 1000.0);
-  if (last > 0.0) swing += std::abs(seconds - last) * 1000.0;
-  last = seconds;
-  total += seconds;
-  if (total < 5.0) return;
-  std::vector<double> sorted = times;
-  std::sort(sorted.begin(), sorted.end());
-  auto at = [&](double q) { return sorted[size_t(q * double(sorted.size() - 1))]; };
-  REXLOG_INFO(
-      "Frame pacing: {} frames, ms p1 {:.1f} p10 {:.1f} p50 {:.1f} p90 {:.1f} p99 {:.1f} max {:.1f}; "
-      "mean change frame to frame {:.2f} ms",
-      sorted.size(), at(0.01), at(0.10), at(0.50), at(0.90), at(0.99), sorted.back(),
-      swing / double(sorted.size()));
-  times.clear();
-  total = swing = 0.0;
-}
 
 // FLOAT GetMaxTickRate(FLOAT DeltaTime, ...): the rate the loop waits for, 0
 // = don't wait. The original smooths the frame rate between the config's
@@ -75,15 +42,7 @@ void GetMaxTickRateHook(PPCContext& ctx, uint8_t* base) {
   static Clock::time_point last_frame;
   const Clock::time_point frame = Clock::now();
   if (last_frame != Clock::time_point{}) {
-    const double seconds = std::chrono::duration<double>(frame - last_frame).count();
-    SetScriptFrameTime(seconds, cap != 30);
-    // GDeltaTime (FEngineLoop::Tick, sub_8248CC80): this frame's engine step.
-    uint64_t raw;
-    std::memcpy(&raw, base + kGDeltaTime, sizeof(raw));
-    raw = rex::byte_swap(raw);
-    double engine_delta;
-    std::memcpy(&engine_delta, &raw, sizeof(raw));
-    NotePacing(engine_delta);
+    SetScriptFrameTime(std::chrono::duration<double>(frame - last_frame).count(), cap != 30);
   }
   last_frame = frame;
   if (PPCFunc* original = g_original.load()) original(ctx, base);

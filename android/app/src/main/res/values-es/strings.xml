@@ -181,6 +181,8 @@
     <string name="skip_intro_hint">Va directamente a la pantalla de título, sin el aviso de autoguardado.</string>
     <string name="no_letterbox">Quitar las franjas negras de las cinemáticas</string>
     <string name="no_letterbox_hint">Las cinemáticas en tiempo real llenan toda la pantalla y muestran lo que tapaban las franjas. Los vídeos prerrenderizados mantienen las suyas. Se aplica la próxima vez que inicies el juego.</string>
+    <string name="smooth_cutscenes">Cámara de las cinemáticas fluida por encima de 30 fps</string>
+    <string name="smooth_cutscenes_hint">Las cinemáticas del juego están grabadas a 30 fps: por encima, su cámara da tirones. Esto la suaviza entre los fotogramas grabados y mantiene los cortes de cámara nítidos. Se aplica la próxima vez que inicies el juego.</string>
     <string name="native_hud">HUD nítido con escala de renderizado baja</string>
     <string name="native_hud_hint">Dibuja el HUD a resolución completa cuando la escala de renderizado es menor del 100 %. Desactivado: se lee peor, va algo más rápido. Se aplica la próxima vez que inicies el juego.</string>
     <string name="msaa">Suavizar bordes (MSAA)</string>

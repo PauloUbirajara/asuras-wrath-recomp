@@ -236,6 +236,9 @@ bool CopyPipelines::Record(VkCommandBuffer cmd, VkDescriptorPool descriptor_pool
   pass.formats.color_count = 1;
   pass.formats.color[0] = dst_format;
   pass.color[0] = {dst_view, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
+  // Every pixel of the area is written (no blending): a tiler needn't load
+  // the old contents first.
+  pass.color[0].load = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
   pass.extent = {dst_width, dst_height};
   pass.area.offset = {rect.x, rect.y};
   pass.area.extent = {rect.width, rect.height};

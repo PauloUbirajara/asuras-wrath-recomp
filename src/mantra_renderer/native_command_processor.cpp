@@ -2576,8 +2576,8 @@ void NativeCommandProcessor::CaptureImage(mantra::TrackedImage& image, VkFormat 
       (!stencil_plane && !depth_plane && image.aspect != VK_IMAGE_ASPECT_COLOR_BIT)) {
     return;
   }
-  width = std::min(width, image.width);
-  height = std::min(height, image.height);
+  width = std::min(width, image.host_width);  // host pixels by now
+  height = std::min(height, image.host_height);
   if (!width || !height) {
     return;
   }

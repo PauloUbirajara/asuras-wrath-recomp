@@ -240,6 +240,9 @@ void DrawPipelines::SaveCache() {
   std::vector<char> data;
   size_t size = 0;
   VkResult result = VK_INCOMPLETE;
+  // Reading the driver cache while a pipeline thread writes it is legal, but
+  // keep it out of the way of builds where those are serialized (AMD).
+  auto serial = LockPipelineCreation();
   for (int attempt = 0; attempt < 4 && result == VK_INCOMPLETE; ++attempt) {
     if (get_cache_data_(device, cache_, &size, nullptr) != VK_SUCCESS || !size) {
       return;
@@ -248,6 +251,7 @@ void DrawPipelines::SaveCache() {
     data.resize(size);
     result = get_cache_data_(device, cache_, &size, data.data());
   }
+  if (serial.owns_lock()) serial.unlock();
   if (result != VK_SUCCESS) {
     return;
   }

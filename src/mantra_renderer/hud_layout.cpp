@@ -129,7 +129,12 @@ HudLayout::Transform HudLayout::Place(const float bounds[4], float width, float 
   // A menu's backdrop over a paused game (its art drawn across the stage,
   // the sides otherwise black): black, filled or stretched sides spread it
   // over the window, and the dark overlays drawn over it with it.
-  const bool backdrop = BackdropShown() && !resolved &&
+  // After the first, only draws covering the backdrop's own area follow it:
+  // a dialog's panel band across the stage (a confirmation over the pause
+  // menu) stays as drawn.
+  const bool covers_backdrop = !backdrop_placed_ ||
+                               (w >= (band_[2] - band_[0]) * 0.95f && h >= (band_[3] - band_[1]) * 0.95f);
+  const bool backdrop = BackdropShown() && !resolved && covers_backdrop &&
                         ((h >= height * 0.9f && w < width * 0.99f && w >= width * 0.1f) ||
                          (w >= width * 0.9f && h < height * 0.99f && h >= height * 0.1f));
   if (backdrop && (textured || backdrop_placed_)) {
@@ -174,10 +179,16 @@ HudLayout::Transform HudLayout::Place(const float bounds[4], float width, float 
   // A dark overlay over the whole picture (untextured, the stage's size: an
   // eyecatch's, a dialog's over the title movie): over the sides as well.
   // Sides left and right (a wide window), or above and below (a tall one).
+  // A movie's frame filled to the window (sides 1, 2) leaves no band beside
+  // it: the overlay is then measured against the stage (16:9 of the window).
   const bool covers_band = w >= (band_[2] - band_[0]) * 0.95f && h >= (band_[3] - band_[1]) * 0.95f;
-  const bool short_x = band_[0] > 0.5f && w < width * 0.99f && h >= height * 0.9f;
-  const bool short_y = band_[1] > 0.5f && h < height * 0.99f && w >= width * 0.9f;
-  if ((eyecatch_blurred_ || frame_placed_) && !textured && covers_band && (short_x || short_y)) {
+  const bool covers_stage = frame_placed_ &&
+                            w >= width * g_scale_x.load(std::memory_order_relaxed) * 0.95f &&
+                            h >= height * g_scale_y.load(std::memory_order_relaxed) * 0.95f;
+  const bool short_x = (band_[0] > 0.5f || frame_placed_) && w < width * 0.99f && h >= height * 0.9f;
+  const bool short_y = (band_[1] > 0.5f || frame_placed_) && h < height * 0.99f && w >= width * 0.9f;
+  if ((eyecatch_blurred_ || frame_placed_) && !textured && (covers_band || covers_stage) &&
+      (short_x || short_y)) {
     t.sx = width / w;
     t.ox = -bounds[0] * t.sx;
     if (h < height) {

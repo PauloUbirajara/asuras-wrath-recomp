@@ -580,6 +580,34 @@ void RenderTargetPool::ClearAttachment(VkCommandBuffer cmd, RenderTarget& rt, Vk
   FlushClears(cmd, rt);
 }
 
+void RenderTargetPool::FlushClearsOutside(VkCommandBuffer cmd, RenderTarget& rt,
+                                          const VkRect2D& area) {
+  const int64_t ax0 = area.offset.x, ay0 = area.offset.y;
+  const int64_t ax1 = ax0 + area.extent.width, ay1 = ay0 + area.extent.height;
+  bool any_outside = false;
+  for (const RenderTarget::PendingClear& p : rt.pending_clears) {
+    const int64_t x0 = p.rect.offset.x, y0 = p.rect.offset.y;
+    const int64_t x1 = x0 + p.rect.extent.width, y1 = y0 + p.rect.extent.height;
+    if (x0 >= ax1 || x1 <= ax0 || y0 >= ay1 || y1 <= ay0) {
+      any_outside = true;
+    } else if (x0 < ax0 || y0 < ay0 || x1 > ax1 || y1 > ay1) {
+      return;  // straddles the area: kept in order with the rest (all flushed)
+    }
+  }
+  if (!any_outside) return;
+  // Those outside touch no pixel of the ones inside: their order is free.
+  std::vector<RenderTarget::PendingClear> inside;
+  std::erase_if(rt.pending_clears, [&](const RenderTarget::PendingClear& p) {
+    const int64_t x0 = p.rect.offset.x, y0 = p.rect.offset.y;
+    const bool out = x0 >= ax1 || x0 + p.rect.extent.width <= ax0 || y0 >= ay1 ||
+                     y0 + p.rect.extent.height <= ay0;
+    if (!out) inside.push_back(p);
+    return !out;
+  });
+  FlushClears(cmd, rt);
+  rt.pending_clears = std::move(inside);
+}
+
 void RenderTargetPool::FlushClears(VkCommandBuffer cmd, RenderTarget& rt) {
   if (rt.pending_clears.empty() || !cmd) {
     return;

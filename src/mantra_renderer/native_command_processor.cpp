@@ -3009,11 +3009,13 @@ void NativeCommandProcessor::ReportSwapStats() {
               draw_pipelines_.async_created(), g.skipped_pending_pipeline,
               draw_pipelines_.creation_failures(), draw_pipelines_.warm_done(),
               draw_pipelines_.warm_total(), draw_pipelines_.warm_hits());
-  MANTRA_DEBUG("guest draws: {} drawn in {} render passes ({} split, {} color-masked draws kept in a color pass), {} pipelines ({} failed); skipped: "
+  MANTRA_DEBUG("guest draws: {} drawn in {} render passes ({} split, {} regrown, area {:.0f}% of the rows; {} color-masked draws kept in a color pass), {} pipelines ({} failed); skipped: "
               "primitive {}, no target {}, viewport {}, geometry {}; {} rectangle lists without GS; {} "
               "zero-fed inputs, {} expanded "
               "(decoding {:.0f} ms); streamed {:.1f} MB vertices, {:.1f} MB indices",
-              g.drawn, g.render_passes, g.pass_splits, g.depth_only_in_pass, draw_pipelines_.size(), draw_pipelines_.creation_failures(),
+              g.drawn, g.render_passes, g.pass_splits, g.area_restarts,
+              100.0 * double(g.area_rows) / double(std::max<uint64_t>(g.full_rows, 1)),
+              g.depth_only_in_pass, draw_pipelines_.size(), draw_pipelines_.creation_failures(),
               g.skipped_primitive, g.skipped_no_target, g.skipped_viewport, g.skipped_geometry,
               g.rect_fallback_draws, g.missing_inputs, g.expanded_inputs, g.expand_ns / 1e6, g.vertex_bytes / 1048576.0, g.index_bytes / 1048576.0);
   MANTRA_DEBUG("memexport: {} draws, {} vertices, {} elements ({:.1f} MB), {} unsupported",

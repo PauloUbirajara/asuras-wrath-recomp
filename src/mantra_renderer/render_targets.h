@@ -75,6 +75,11 @@ struct RenderTarget {
   // the writes made in its work twin (or the twin in it), so dirty_rows of
   // the counterpart doesn't cover them.
   bool full_sync = false;
+  // Rows (guest pixels) the draws into it have needed in a pass: its passes
+  // cover these, so a pass isn't restarted to grow, and no more (the main
+  // 1280-pitch target is 1328 rows, the game draws 720; a tiler loads and
+  // stores the whole render area at every pass break).
+  uint32_t pass_rows = 0;
 };
 
 struct ResolvedSurface {
@@ -185,6 +190,9 @@ class RenderTargetPool {
                          bool defer = false);
   // Applies the target's deferred clears.
   void FlushClears(VkCommandBuffer cmd, RenderTarget& rt);
+  // Applies the pending clears wholly outside `area` (host pixels) now, when
+  // all the others are inside it: they no longer hold the pass area open.
+  void FlushClearsOutside(VkCommandBuffer cmd, RenderTarget& rt, const VkRect2D& area);
   // While set, GetColor / GetDepth leave the target's deferred clears
   // pending, for the guest draw pass about to begin (TakeClearsForPass).
   void set_keep_clears(bool keep) { keep_clears_ = keep; }

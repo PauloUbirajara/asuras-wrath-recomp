@@ -238,9 +238,11 @@ class NativeCommandProcessor : public CommandProcessor, private mantra::TextureC
                             bool restart_allowed, mantra::PipelineKey& key,
                             GeometryUpload& upload, uint32_t& spec_constants);
   // Begins (or keeps) dynamic rendering into this draw's render targets.
-  // Returns false if no target could be bound.
+  // Returns false if no target could be bound. need_rows: guest rows the
+  // draw's scissor reaches (0 = all); the pass area covers them.
   bool BeginDrawRendering(VkCommandBuffer cmd, uint32_t color_mask, bool use_depth,
-                          mantra::PipelineKey& key, VkRect2D& render_area);
+                          mantra::PipelineKey& key, VkRect2D& render_area,
+                          uint32_t need_rows = 0);
   // Ends the open dynamic rendering, if any; required before any other
   // command (transfers, barriers, clears, copies).
   const char* fill_reject_ = "";
@@ -334,6 +336,8 @@ class NativeCommandProcessor : public CommandProcessor, private mantra::TextureC
     uint64_t depth_scale_mismatch = 0;  // depth left out (native HUD pass)
     uint64_t pass_splits = 0;           // passes ended at pass_split_vertices_
     uint64_t depth_only_in_pass = 0;    // color-masked draws kept in the open color pass
+    uint64_t area_restarts = 0;         // passes ended to grow the render area
+    uint64_t area_rows = 0, full_rows = 0;  // rows of the passes' areas / of their images
     uint64_t vertex_bytes = 0;
     uint64_t expand_ns = 0;          // decoding those inputs
     uint64_t index_bytes = 0;

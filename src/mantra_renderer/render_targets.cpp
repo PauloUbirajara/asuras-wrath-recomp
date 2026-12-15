@@ -65,6 +65,22 @@ bool RenderTargetPool::Initialize(const vk::VulkanDevice* device, RenderingBacke
     MANTRA_ERROR("no supported depth/stencil format");
     return false;
   }
+  bool snorm_renders = true;
+  for (VkFormat snorm : {VK_FORMAT_R16G16_SNORM, VK_FORMAT_R16G16B16A16_SNORM}) {
+    VkFormatProperties props = {};
+    ifn.vkGetPhysicalDeviceFormatProperties(device->physical_device(), snorm, &props);
+    const VkFormatFeatureFlags needed =
+        VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT | VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT;
+    snorm_renders = snorm_renders && (props.optimalTilingFeatures & needed) == needed;
+  }
+  fixed16_float_ = !snorm_renders;
+  if (const char* env = std::getenv("MANTRA_FIXED16_FLOAT"); env && *env) {
+    fixed16_float_ = *env != '0';
+  }
+  if (fixed16_float_) {
+    MANTRA_INFO("16-bit fixed-point targets in fp16 ({})",
+                snorm_renders ? "MANTRA_FIXED16_FLOAT" : "the GPU can't render to 16-bit SNORM");
+  }
   return true;
 }
 
@@ -181,10 +197,11 @@ VkFormat RenderTargetPool::HostColorFormat(xenos::ColorRenderTargetFormat format
     // 7e3 has no host equivalent; fp16 keeps its range and precision.
     case F::k_2_10_10_10_FLOAT:
     case F::k_2_10_10_10_FLOAT_AS_16_16_16_16: return VK_FORMAT_R16G16B16A16_SFLOAT;
-    case F::k_16_16: return VK_FORMAT_R16G16_SNORM;
+    case F::k_16_16: return fixed16_float_ ? VK_FORMAT_R16G16_SFLOAT : VK_FORMAT_R16G16_SNORM;
     case F::k_16_16_FLOAT: return VK_FORMAT_R16G16_SFLOAT;
     case F::k_32_FLOAT: return VK_FORMAT_R32_SFLOAT;
-    case F::k_16_16_16_16: return VK_FORMAT_R16G16B16A16_SNORM;
+    case F::k_16_16_16_16:
+      return fixed16_float_ ? VK_FORMAT_R16G16B16A16_SFLOAT : VK_FORMAT_R16G16B16A16_SNORM;
     case F::k_16_16_16_16_FLOAT: return VK_FORMAT_R16G16B16A16_SFLOAT;
     case F::k_32_32_FLOAT: return VK_FORMAT_R32G32_SFLOAT;
   }
@@ -768,8 +785,11 @@ VkFormat ResolvedSurfaces::HostFormat(xenos::ColorFormat format) {
     case F::k_16: return VK_FORMAT_R16_UNORM;
     // Signed: resolves from the 16-bit fixed-point targets keep their bits
     // (textures reinterpret them with their own signedness).
-    case F::k_16_16: return VK_FORMAT_R16G16_SNORM;
-    case F::k_16_16_16_16: return VK_FORMAT_R16G16B16A16_SNORM;
+    case F::k_16_16:
+      return RenderTargetPool::Fixed16AsFloat() ? VK_FORMAT_R16G16_SFLOAT : VK_FORMAT_R16G16_SNORM;
+    case F::k_16_16_16_16:
+      return RenderTargetPool::Fixed16AsFloat() ? VK_FORMAT_R16G16B16A16_SFLOAT
+                                                : VK_FORMAT_R16G16B16A16_SNORM;
     case F::k_16_FLOAT: return VK_FORMAT_R16_SFLOAT;
     case F::k_16_16_FLOAT: return VK_FORMAT_R16G16_SFLOAT;
     case F::k_16_16_16_16_FLOAT: return VK_FORMAT_R16G16B16A16_SFLOAT;

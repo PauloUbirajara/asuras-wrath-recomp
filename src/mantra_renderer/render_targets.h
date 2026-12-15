@@ -113,6 +113,12 @@ class RenderTargetPool {
   static VkFormat HostColorFormat(xenos::ColorRenderTargetFormat format);
   static RtClass HostColorClass(xenos::ColorRenderTargetFormat format);
   VkFormat depth_format() const { return depth_format_; }
+  // 16-bit fixed-point targets (k_16_16, k_16_16_16_16) and their resolves
+  // hold value / 32. Normally in SNORM; in fp16 where the driver can't render
+  // to 16-bit SNORM (not required by Vulkan; PanVK drew noise with depth of
+  // field on, which renders into these). Set by Initialize; MANTRA_FIXED16_FLOAT
+  // =1/0 forces it.
+  static bool Fixed16AsFloat() { return fixed16_float_; }
 
   // Finds or creates the render target (new ones are cleared to zero in `cmd`).
   // 7e3 is 32bpp in EDRAM but hosted in the 64bpp image, so its bits are
@@ -234,6 +240,7 @@ class RenderTargetPool {
   void Collect(uint64_t completed_frame);
 
  private:
+  static inline bool fixed16_float_ = false;
   bool inside_rendering_ = false;
   bool keep_clears_ = false;
   uint64_t clears_as_load_ = 0;  // deferred clears done as a pass's load op

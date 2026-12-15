@@ -232,7 +232,7 @@ Android 9+, arm64 (or x86_64), Vulkan 1.1.
 3. Build the shader cache on the phone (slow; keep it charging), or **Import** one built on a computer (the `.mshc` works on every platform).
 4. **Play**. Back opens the in-game menu.
 
-Touch controls hide while a controller is connected; *Controls › Touch controls › Edit layout* moves them. Snapdragon phones can load a custom driver such as Turnip (*Settings > GPU driver*). Expect low frame rates on mid-range phones; lower *Render resolution* and *Graphics* settings help. More: [android/README.md](android/README.md).
+Touch controls hide while a controller is connected; *Controls › Touch controls › Edit layout* moves them. Snapdragon and Mali phones can load a custom driver such as Turnip or PanVK (*Settings > GPU driver*). Expect low frame rates on mid-range phones; lower *Render resolution* and *Graphics* settings help. More: [android/README.md](android/README.md).
 
 ## 5. Credits
 

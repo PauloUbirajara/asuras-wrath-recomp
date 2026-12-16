@@ -680,8 +680,11 @@
     <string name="upscaler_nearest">Vecino más cercano</string>
     <string name="upscaler_sharp_bilinear">Bilineal nítido</string>
     <string name="upscaler_bicubic">Bicúbico</string>
-    <string name="upscaler_hint">Cómo se amplía la imagen más pequeña a la pantalla. Vecino más cercano mantiene píxeles cuadrados; Bilineal nítido los mantiene nítidos pero uniformes; Bicúbico y Lanczos son más nítidos; FSR 1 y Snapdragon GSR mantienen los bordes nítidos (Snapdragon GSR es más ligero, para móviles).</string>
+    <string name="upscaler_hint">Cómo se amplía la imagen más pequeña a la pantalla. Vecino más cercano mantiene píxeles cuadrados; Bilineal nítido los mantiene nítidos pero uniformes; Bicúbico es más nítido; FSR 1 y Snapdragon GSR mantienen los bordes nítidos (Snapdragon GSR es más ligero, para móviles).</string>
     <string name="sharpening">Nitidez</string>
     <string name="sharpening_hint">Nitidez de AMD FSR 1 (RCAS) después del escalado.</string>
     <string name="sharpening_off">Desactivada</string>
+    <string name="fxaa">FXAA</string>
+    <string name="fxaa_hint">Suaviza los bordes dentados de la imagen final con poco coste: útil con una resolución de renderizado más baja o sin suavizado de bordes. Suaviza un poco la imagen, texto incluido.</string>
+    <string name="upscaler_nothing">Nada que ampliar: la imagen ya es tan grande como la pantalla. Baja la resolución de renderizado para usarlo.</string>
 </resources>

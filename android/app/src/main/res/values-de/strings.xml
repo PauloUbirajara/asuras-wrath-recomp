@@ -679,8 +679,11 @@
     <string name="upscaler_nearest">Nächster Nachbar</string>
     <string name="upscaler_sharp_bilinear">Scharf bilinear</string>
     <string name="upscaler_bicubic">Bikubisch</string>
-    <string name="upscaler_hint">Wie das kleinere Bild auf den Bildschirm vergrößert wird. Nächster Nachbar behält quadratische Pixel; Scharf bilinear hält sie klar, aber gleichmäßig; Bikubisch und Lanczos sind schärfer; FSR 1 und Snapdragon GSR halten Kanten scharf (Snapdragon GSR ist leichter, für Handys).</string>
+    <string name="upscaler_hint">Wie das kleinere Bild auf den Bildschirm vergrößert wird. Nächster Nachbar behält quadratische Pixel; Scharf bilinear hält sie klar, aber gleichmäßig; Bikubisch ist schärfer; FSR 1 und Snapdragon GSR halten Kanten scharf (Snapdragon GSR ist leichter, für Handys).</string>
     <string name="sharpening">Schärfung</string>
     <string name="sharpening_hint">AMD-FSR-1-Schärfung (RCAS) nach der Hochskalierung.</string>
     <string name="sharpening_off">Aus</string>
+    <string name="fxaa">FXAA</string>
+    <string name="fxaa_hint">Glättet gezackte Kanten im fertigen Bild, mit wenig Aufwand: nützlich bei niedrigerer Renderauflösung oder ohne Kantenglättung. Macht das Bild etwas weicher, auch Text.</string>
+    <string name="upscaler_nothing">Nichts zu vergrößern: Das Bild ist schon so groß wie der Bildschirm. Zum Verwenden die Renderauflösung senken.</string>
 </resources>

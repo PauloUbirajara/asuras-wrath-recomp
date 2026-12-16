@@ -371,7 +371,7 @@ static constexpr struct {
 
 // upscaler= values, in mantra_set_upscaler's order.
 static constexpr const char* kUpscalers[] = {"bilinear", "nearest", "sharp_bilinear", "bicubic",
-                                             "lanczos",  "fsr1",    "sgsr"};
+                                             "fsr1",    "sgsr"};
 
 // movie_sides= values, in mantra_set_movie_sides's order.
 static constexpr const char* kMovieSides[] = {"black", "fill", "stretch", "blur"};
@@ -405,6 +405,7 @@ bool LauncherSettings::Load(const std::filesystem::path& path) {
       for (int i = 0; i < int(std::size(kUpscalers)); ++i) {
         if (value == kUpscalers[i]) upscaler = i;
       }
+      if (value == "lanczos") upscaler = 3;  // removed: bicubic is the nearest
     }
     else if (key == "sharpness") sharpness = std::clamp(std::atoi(value.c_str()), 0, 100);
     else if (key == "movie_sides") {
@@ -442,6 +443,7 @@ bool LauncherSettings::Load(const std::filesystem::path& path) {
     else if (key == "native_video") native_video = on;
     else if (key == "native_hud") native_hud = on;
     else if (key == "msaa") msaa = on;
+    else if (key == "fxaa") fxaa = on;
     else if (key == "no_compression") no_compression = on;
     else if (key == "render_path") render_path = std::clamp(std::atoi(value.c_str()), 0, 2);
     else if (key == "dlc_shaders") dlc_shaders = on;
@@ -610,7 +612,7 @@ std::string LauncherSettings::Serialize() const {
       << "\nmute_background=" << mute_background << "\nskip_intro=" << skip_intro
       << "\nno_letterbox=" << no_letterbox << "\nsmooth_cutscenes=" << smooth_cutscenes
       << "\nnative_video=" << native_video
-      << "\nnative_hud=" << native_hud << "\nmsaa=" << msaa
+      << "\nnative_hud=" << native_hud << "\nmsaa=" << msaa << "\nfxaa=" << fxaa
       << "\nno_compression=" << no_compression << "\nrender_path=" << render_path
       << "\ndlc_shaders=" << dlc_shaders
       << "\ndetailed_logs=" << detailed_logs << "\nlog_files=" << log_files;
@@ -656,6 +658,21 @@ static void RequestRenderScale(double factor) {
 
 // The upscaler in the running game, the same way (read from MANTRA_UPSCALER
 // and MANTRA_SHARPNESS when mantra starts).
+static void RequestFxaa(bool on) {
+  using SetFxaa = void (*)(int);
+  static SetFxaa set = nullptr;
+  if (!set) {
+#if defined(_WIN32)
+    HMODULE module = GetModuleHandleA("rexgpu-mantra.dll");
+    set = module ? reinterpret_cast<SetFxaa>(GetProcAddress(module, kMantraSetFxaa)) : nullptr;
+#else
+    void* module = dlopen("librexgpu-mantra.so", RTLD_NOW | RTLD_NOLOAD);
+    set = module ? reinterpret_cast<SetFxaa>(dlsym(module, kMantraSetFxaa)) : nullptr;
+#endif
+  }
+  if (set) set(on ? 1 : 0);
+}
+
 static void RequestUpscaler(int mode, int sharpness) {
   using SetUpscaler = void (*)(int, double);
   static SetUpscaler set = nullptr;
@@ -710,6 +727,19 @@ void UpdatePresentation() {
   if (SetPresentation f = set.load()) {
     f(g_present_aspect.load(), g_movie_zoom.load() ? 1 : 0, w && h ? double(w) / double(h) : 0.0);
   }
+  // The upscaler enlarges the frame to the window's size.
+  using SetWindowSize = void (*)(uint32_t, uint32_t);
+  static std::atomic<SetWindowSize> set_size{nullptr};
+  if (!set_size.load()) {
+#if defined(_WIN32)
+    HMODULE module = GetModuleHandleA("rexgpu-mantra.dll");
+    if (module) set_size = reinterpret_cast<SetWindowSize>(GetProcAddress(module, kMantraSetWindowSize));
+#else
+    void* module = dlopen("librexgpu-mantra.so", RTLD_NOW | RTLD_NOLOAD);
+    if (module) set_size = reinterpret_cast<SetWindowSize>(dlsym(module, kMantraSetWindowSize));
+#endif
+  }
+  if (SetWindowSize f = set_size.load(); f && w && h) f(w, h);
 }
 
 void ApplyPresentation(const LauncherSettings& s) {
@@ -882,6 +912,7 @@ void ApplyLauncherDefaults(const LauncherSettings& s) {
   if (!upscaler_from_shell) {
     platform::SetEnv("MANTRA_UPSCALER", std::to_string(s.upscaler).c_str());
     platform::SetEnv("MANTRA_SHARPNESS", std::to_string(s.sharpness).c_str());
+    platform::SetEnv("MANTRA_FXAA", s.fxaa ? "1" : "0");
     platform::SetEnv("ASURA_UPSCALER_SET", "1");
   }
   // Read when mantra starts. The shell's value wins, as for the render scale.
@@ -1055,7 +1086,10 @@ void ApplyLiveSettings(const LauncherSettings& s) {
   // no_letterbox, smooth_cutscenes and native_video apply at start only (ApplyStartup):
   // NeedsRestart.
   if (!RenderScaleFromEnvironment()) RequestRenderScale(RenderScale(s));
-  if (std::getenv("ASURA_UPSCALER_SET")) RequestUpscaler(s.upscaler, s.sharpness);
+  if (std::getenv("ASURA_UPSCALER_SET")) {
+    RequestUpscaler(s.upscaler, s.sharpness);
+    RequestFxaa(s.fxaa);
+  }
   SetToastOptions(ToastOptionsFrom(s));
   SetFpsCorner(s.fps_corner);
   SetTraceOptions({s.trace_notice, s.trace_notice_position, s.trace_picture});
@@ -5672,21 +5706,36 @@ void LauncherDialog::DrawSettings(float scale) {
            "some effects can show green areas."));
   }
 
-  // Below 100%: the filter enlarging the picture, and sharpening after it.
-  // Both change in game at once.
-  if (settings_.render_scale < 100) {
+  // The filter enlarging the picture (below 100% to the game's 1280x720,
+  // and the frame to a larger window), and sharpening after it. Both change
+  // in game at once. Greyed out when there's nothing to enlarge: 100% or
+  // more in a window no larger than the frame.
+  {
+    bool can_enlarge = settings_.render_scale < 100;
+    if (!can_enlarge) {
+      uint32_t ww = g_window_width.load(), wh = g_window_height.load();
+      if ((!ww || !wh) && !settings_.fullscreen) {  // before the game: the windowed size
+        ww = settings_.window_width > 0 ? uint32_t(settings_.window_width) : 1280;
+        wh = settings_.window_height > 0 ? uint32_t(settings_.window_height) : 720;
+      }
+      const uint32_t fw = 1280 * uint32_t(settings_.render_scale) / 100;
+      const uint32_t fh = 720 * uint32_t(settings_.render_scale) / 100;
+      // Unknown (fullscreen before the game): assume a larger screen.
+      can_enlarge = !ww || !wh || ww >= fw + fw / 16 || wh >= fh + fh / 16;
+    }
     label(T("Upscaler"));
+    ImGui::BeginDisabled(!can_enlarge);
     {
       // Snapdragon GSR (6, made for phones) is offered on Android only;
       // upscaler=sgsr still works here.
       const char* labels[] = {T("Off (the game's bilinear)"), T("Nearest"), T("Sharp bilinear"),
-                              T("Bicubic"), "Lanczos", "AMD FSR 1", "Snapdragon GSR"};
+                              T("Bicubic"), "AMD FSR 1", "Snapdragon GSR"};
       static_assert(IM_ARRAYSIZE(labels) == std::size(kUpscalers));
       const int value = std::clamp(settings_.upscaler, 0, int(std::size(kUpscalers)) - 1);
       ImGui::SetNextItemWidth(FieldWidth(label_w, 360 * scale));
       if (ImGui::BeginCombo("##upscaler", labels[value])) {
         for (int i = 0; i < int(std::size(labels)); ++i) {
-          if (i == 6 && value != 6) continue;
+          if (i == 5 && value != 5) continue;  // SGSR: Android only
           if (ImGui::Selectable(labels[i], i == value)) {
             settings_.upscaler = i;
             changed = true;
@@ -5694,11 +5743,14 @@ void LauncherDialog::DrawSettings(float scale) {
         }
         ImGui::EndCombo();
       }
-      hint(T("How the smaller picture is enlarged to the window. Nearest keeps square pixels; "
-             "Sharp bilinear keeps them crisp but even; Bicubic and Lanczos are sharper; FSR 1 "
-             "keeps edges sharp."));
+      hint(can_enlarge
+               ? T("How the smaller picture is enlarged to the window. Nearest keeps square pixels; "
+                   "Sharp bilinear keeps them crisp but even; Bicubic is sharper; FSR 1 "
+                   "keeps edges sharp.")
+               : T("Nothing to enlarge: the picture is already as large as the window. Lower the "
+                   "Render resolution, or use a larger window, to use it."));
     }
-    if (settings_.upscaler == 5) {  // FSR 1
+    if (settings_.upscaler == 4) {  // FSR 1
       label(T("Sharpening"));
       int value = std::clamp(settings_.sharpness, 0, 100);
       ImGui::SetNextItemWidth(FieldWidth(label_w, 360 * scale));
@@ -5709,6 +5761,7 @@ void LauncherDialog::DrawSettings(float scale) {
       }
       hint(T("AMD FSR 1 sharpening (RCAS) after the upscaler."));
     }
+    ImGui::EndDisabled();
   }
 
   restart_label(T("Texture resolution"));
@@ -5977,6 +6030,10 @@ void LauncherDialog::DrawSettings(float scale) {
   changed |= ImGui::Checkbox(T("Smooth edges (MSAA)"), &settings_.msaa);
   hint(T("The game's anti-aliasing. Turn it off if outlines show coloured specks (some GPU "
          "drivers), or for a bit more speed."));
+  label("");
+  changed |= ImGui::Checkbox("FXAA", &settings_.fxaa);
+  hint(T("Smooths jagged edges in the finished picture, cheaply: useful at a lower Render "
+         "resolution or with Smooth edges off. Softens the picture a little, text included."));
 
   restart_label(T("Rendering path"));
   ImGui::SetNextItemWidth(FieldWidth(label_w, 260 * scale));
@@ -6033,6 +6090,7 @@ void LauncherDialog::DrawSettings(float scale) {
     settings_.native_video = defaults.native_video;
     settings_.native_hud = defaults.native_hud;
     settings_.msaa = defaults.msaa;
+    settings_.fxaa = defaults.fxaa;
     settings_.render_path = defaults.render_path;
     settings_.hide_cursor = defaults.hide_cursor;
     settings_.mute_background = defaults.mute_background;

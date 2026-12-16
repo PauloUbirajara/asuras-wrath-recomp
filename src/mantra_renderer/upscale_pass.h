@@ -27,14 +27,21 @@ enum class Upscaler : uint32_t {
   kNearest = 1,
   kSharpBilinear = 2,
   kBicubic = 3,
-  kLanczos = 4,
-  kFsr1 = 5,
-  kSgsr = 6,
+  kFsr1 = 4,
+  kSgsr = 5,
   kCount
 };
 Upscaler CurrentUpscaler();
 // 0 = off, 1 = most (RCAS after FSR 1's upscale; FSR 1 only).
 float CurrentSharpness();
+// FXAA on the presented frame (mantra_set_fxaa).
+bool FxaaEnabled();
+// The size to enlarge a presented frame of `width` x `height` host pixels to
+// for the window (mantra_set_window_size), shown as the presentation mode
+// shows it (fit, fill, stretched). False: the window isn't larger, or its size
+// isn't known.
+bool WindowTarget(uint32_t width, uint32_t height, uint32_t& target_width,
+                  uint32_t& target_height);
 
 class UpscalePass {
  public:
@@ -59,7 +66,7 @@ class UpscalePass {
     uint64_t writes = 0;  // changes when the picture is written
     VkFormat format = VK_FORMAT_UNDEFINED;  // the view's
     uint32_t width = 0, height = 0;          // the source image, host pixels
-    uint32_t out_width = 0, out_height = 0;  // the game's resolution (guest texels)
+    uint32_t out_width = 0, out_height = 0;  // the size wanted (scene: the game's resolution)
   };
 
   // The enlarged picture's view (SHADER_READ_ONLY_OPTIMAL, the guest size),
@@ -67,11 +74,22 @@ class UpscalePass {
   // source as before).
   VkImageView Get(const Source& source, Host& host);
 
+  // The last enlarged picture made from `source_view` (null: none).
+  TrackedImage* Output(VkImageView source_view) {
+    auto it = entries_.find(source_view);
+    return it != entries_.end() && it->second.out.image ? &it->second.out : nullptr;
+  }
+
+  // FXAA (when on): anti-aliases the frame about to be presented, in place
+  // (any render scale; the HUD too). `writes` changes when the frame is
+  // written: a frame presented again isn't smoothed twice.
+  void ApplyFxaa(TrackedImage& frame, VkImageView view, uint64_t writes, Host& host);
+
   // Once per frame: frees pictures no longer sampled once the GPU is done.
   void Trim(uint64_t completed_submission, uint64_t current_submission);
 
  private:
-  enum Variant : uint32_t { kClassic = 0, kEasu, kSgsrVariant, kRcas, kVariantCount };
+  enum Variant : uint32_t { kClassic = 0, kEasu, kSgsrVariant, kRcas, kFxaa, kVariantCount };
   struct Entry {
     TrackedImage out, mid;  // mid: the filter's output before RCAS
     VkImageView out_view = VK_NULL_HANDLE, mid_view = VK_NULL_HANDLE;
@@ -105,6 +123,9 @@ class UpscalePass {
   std::unordered_map<VkFormat, bool> formats_;
   std::unordered_map<VkImageView, Entry> entries_;
   std::vector<Retired> retired_;
+  // ApplyFxaa: the smoothed frame before it's copied back, and the frame
+  // last smoothed.
+  Entry fxaa_;
 };
 
 }  // namespace mantra

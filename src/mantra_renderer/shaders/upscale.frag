@@ -2,8 +2,7 @@
 // mantra upscaler (upscale_pass.h): a picture rendered below the game's
 // resolution, enlarged to it before a full-resolution draw samples it.
 // Built once per filter family:
-//   (none)  mode 1 nearest, 2 sharp bilinear, 3 bicubic (Catmull-Rom),
-//           4 Lanczos (3 lobes)
+//   (none)  mode 1 nearest, 2 sharp bilinear, 3 bicubic (Catmull-Rom)
 //   EASU    AMD FidelityFX FSR 1 edge-adaptive upscale (fsr1/, MIT)
 //   SGSR    Qualcomm Snapdragon Game Super Resolution 1 (sgsr/, BSD-3)
 //   RCAS    FSR 1 sharpening, after EASU (same size in and out)
@@ -154,13 +153,6 @@ vec4 CatmullRom(float f) {
               -1.5 * f3 + 2.0 * f2 + 0.5 * f, 0.5 * f3 - 0.5 * f2);
 }
 
-float Lanczos3(float x) {
-  x = abs(x);
-  if (x < 1e-4) return 1.0;
-  if (x >= 3.0) return 0.0;
-  float px = 3.14159265 * x;
-  return 3.0 * sin(px) * sin(px / 3.0) / (px * px);
-}
 
 void main() {
   vec2 ratio = pc.src_size / pc.dst_size;
@@ -183,31 +175,15 @@ void main() {
   vec2 p = pos - 0.5;
   ivec2 base = ivec2(floor(p));
   vec2 f = p - vec2(base);
-  if (pc.mode == 3u) {
-    vec4 wx = CatmullRom(f.x), wy = CatmullRom(f.y);
-    vec4 sum = vec4(0.0);
-    for (int j = 0; j < 4; ++j) {
-      vec4 row = Texel(base + ivec2(-1, j - 1)) * wx.x + Texel(base + ivec2(0, j - 1)) * wx.y +
-                 Texel(base + ivec2(1, j - 1)) * wx.z + Texel(base + ivec2(2, j - 1)) * wx.w;
-      sum += row * wy[j];
-    }
-    out_color = sum;
-    return;
-  }
-  // Lanczos 3, the result kept within the 4 nearest texels (no ringing halos).
+  // Bicubic (Catmull-Rom).
+  vec4 wx = CatmullRom(f.x), wy = CatmullRom(f.y);
   vec4 sum = vec4(0.0);
-  float weights = 0.0;
-  for (int j = -2; j <= 3; ++j) {
-    float wy = Lanczos3(float(j) - f.y);
-    for (int i = -2; i <= 3; ++i) {
-      float w = Lanczos3(float(i) - f.x) * wy;
-      sum += Texel(base + ivec2(i, j)) * w;
-      weights += w;
-    }
+  for (int j = 0; j < 4; ++j) {
+    vec4 row = Texel(base + ivec2(-1, j - 1)) * wx.x + Texel(base + ivec2(0, j - 1)) * wx.y +
+               Texel(base + ivec2(1, j - 1)) * wx.z + Texel(base + ivec2(2, j - 1)) * wx.w;
+    sum += row * wy[j];
   }
-  vec4 a = Texel(base), b = Texel(base + ivec2(1, 0));
-  vec4 c = Texel(base + ivec2(0, 1)), d = Texel(base + ivec2(1, 1));
-  out_color = clamp(sum / weights, min(min(a, b), min(c, d)), max(max(a, b), max(c, d)));
+  out_color = sum;
 }
 
 #endif

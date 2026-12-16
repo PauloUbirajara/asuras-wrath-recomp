@@ -800,7 +800,7 @@
                     android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:inputType="none" android:textColor="@color/panel_text" />
             </com.google.android.material.textfield.TextInputLayout>
-            <TextView style="@style/Text.Paper.Hint"
+            <TextView android:id="@+id/upscaler_hint" style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:text="@string/upscaler_hint" />
             <LinearLayout android:id="@+id/sharpness_group"
@@ -1315,6 +1315,15 @@
             <TextView style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:text="@string/msaa_hint" />
+        </LinearLayout>
+        <!-- FXAA on the presented frame (fxaa=, MANTRA_FXAA). -->
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/fxaa"
+                style="@style/Widget.Paper.Switch" android:text="@string/fxaa" />
+            <TextView style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/fxaa_hint" />
         </LinearLayout>
         <!-- Experimental (no_compression=, MANTRA_NO_COMPRESSION): for custom
              drivers that compress images the game reads in several formats. -->

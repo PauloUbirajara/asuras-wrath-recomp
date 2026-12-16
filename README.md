@@ -223,7 +223,7 @@ To report a bug: if the picture looks wrong, trace that moment (F3, or Back › 
 
 *Settings > Enhancements > Cutscenes* can remove the black bars of in-game cutscenes and, above 30 fps, smooth their camera (on by default): the cutscenes are recorded at 30 fps, so their camera otherwise judders at higher rates.
 
-*Settings > Display > Render resolution* below 100% shows an *Upscaler* choice for enlarging the picture: Off (the game's bilinear, the default), Nearest, Sharp bilinear, Bicubic, Lanczos, AMD FSR 1 (with optional sharpening) or (Android) Snapdragon GSR. Both can be changed in game.
+*Settings > Display > Upscaler*, under *Render resolution*, chooses how the picture is enlarged: Off (the game's bilinear, the default), Nearest, Sharp bilinear, Bicubic, AMD FSR 1 (with optional sharpening) or (Android) Snapdragon GSR. It enlarges a Render resolution below 100% to the game's 1280x720, and the finished frame to a larger window or screen (for example 720p at 100% to a 1440p or 4K monitor); it's greyed out when there's nothing to enlarge. Both can be changed in game. *FXAA* (next to *Smooth edges*, off by default) smooths jagged edges in the finished picture at any render resolution, and can also be changed in game.
 
 *Settings > Enhancements > Rendering path* picks how the picture reaches the GPU driver: *Classic* (render passes, every driver), *Dynamic* (Vulkan 1.3 dynamic rendering) or *Automatic* (classic on Intel's Windows driver, which crashed with dynamic rendering; dynamic elsewhere). Same picture either way: if the game crashes or draws wrongly right after Play, try the other one.
 

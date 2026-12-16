@@ -689,6 +689,7 @@ class NativeCommandProcessor : public CommandProcessor,
   std::unique_ptr<mantra::RenderingBackend> rendering_backend_;
   mantra::CopyPipelines copy_pipelines_;
   mantra::UpscalePass upscale_pass_;
+  bool last_present_enlarged_ = false;  // the last frame was enlarged to the window
   mantra::DrawPipelines draw_pipelines_;
   // Pipelines from earlier runs (MANTRA_PIPELINE_WARMUP=0 skips building them).
   mantra::PipelineStore pipeline_store_;

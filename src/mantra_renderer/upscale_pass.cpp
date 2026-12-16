@@ -11,6 +11,7 @@
 
 #include "draw_pipelines.h"
 #include "mantra_log.h"
+#include "movie_frame.h"
 #include "render_scale.h"
 
 namespace mantra {
@@ -31,6 +32,9 @@ const uint32_t kSgsrFs[] = {
 };
 const uint32_t kRcasFs[] = {
 #include "upscale_rcas.frag.inc"
+};
+const uint32_t kFxaaFs[] = {
+#include "upscale_fxaa.frag.inc"
 };
 
 // Matches upscale.frag's push constants.
@@ -65,8 +69,40 @@ std::atomic<float> g_sharpness{[] {
   const char* env = std::getenv("MANTRA_SHARPNESS");
   return env ? std::clamp(float(std::atof(env)) / 100.0f, 0.0f, 1.0f) : 0.0f;
 }()};
+std::atomic<bool> g_fxaa{[] {
+  const char* env = std::getenv("MANTRA_FXAA");
+  return env && *env && *env != '0';
+}()};
 
 }  // namespace
+
+std::atomic<uint32_t> g_window_width{0}, g_window_height{0};
+
+bool FxaaEnabled() { return g_fxaa.load(std::memory_order_relaxed); }
+
+bool WindowTarget(uint32_t width, uint32_t height, uint32_t& target_width,
+                  uint32_t& target_height) {
+  const uint32_t ww = g_window_width.load(std::memory_order_relaxed);
+  const uint32_t wh = g_window_height.load(std::memory_order_relaxed);
+  if (!width || !height || !ww || !wh) {
+    return false;
+  }
+  constexpr uint32_t kMax = 8192;
+  const Aspect aspect = PresentAspect();
+  if (aspect == Aspect::kStretch || aspect == Aspect::kWidescreen) {
+    // Stretched over the whole window.
+    target_width = std::min(ww, kMax);
+    target_height = std::min(wh, kMax);
+  } else {
+    // Kept in shape: fit inside the window, or fill it (cropped).
+    const double sx = double(ww) / width, sy = double(wh) / height;
+    const double s = aspect == Aspect::kFill ? std::max(sx, sy) : std::min(sx, sy);
+    target_width = std::min(uint32_t(std::lround(width * s)), kMax);
+    target_height = std::min(uint32_t(std::lround(height * s)), kMax);
+  }
+  // Only worth it when the window is clearly larger (never to shrink).
+  return target_width >= width + width / 16 || target_height >= height + height / 16;
+}
 
 Upscaler CurrentUpscaler() { return Upscaler(g_mode.load(std::memory_order_relaxed)); }
 float CurrentSharpness() { return g_sharpness.load(std::memory_order_relaxed); }
@@ -83,7 +119,9 @@ bool UpscalePass::Initialize(const rex::ui::vulkan::VulkanDevice* device,
   fs_[kEasu] = CreateShaderModule(device, kEasuFs, sizeof(kEasuFs));
   fs_[kSgsrVariant] = CreateShaderModule(device, kSgsrFs, sizeof(kSgsrFs));
   fs_[kRcas] = CreateShaderModule(device, kRcasFs, sizeof(kRcasFs));
-  if (!vs_ || !fs_[kClassic] || !fs_[kEasu] || !fs_[kSgsrVariant] || !fs_[kRcas]) {
+  fs_[kFxaa] = CreateShaderModule(device, kFxaaFs, sizeof(kFxaaFs));
+  if (!vs_ || !fs_[kClassic] || !fs_[kEasu] || !fs_[kSgsrVariant] || !fs_[kRcas] ||
+      !fs_[kFxaa]) {
     MANTRA_ERROR("failed to create the upscaler shader modules");
     return false;
   }
@@ -134,6 +172,7 @@ void UpscalePass::Shutdown() {
   const VkDevice vk_device = device_->device();
   for (auto& [view, entry] : entries_) Retire(entry, 0);
   entries_.clear();
+  Retire(fxaa_, 0);
   Trim(UINT64_MAX, UINT64_MAX);
   for (auto& [key, pipeline] : pipelines_) {
     if (pipeline) dfn.vkDestroyPipeline(vk_device, pipeline, nullptr);
@@ -280,7 +319,7 @@ bool UpscalePass::Draw(VkCommandBuffer cmd, VkDescriptorPool pool, Variant varia
 
   UpscaleConstants c;
   const float in_w = float(src_width), in_h = float(src_height);
-  const float out_w = float(dst.width), out_h = float(dst.height);
+  const float out_w = float(dst.host_width), out_h = float(dst.host_height);
   c.src_size[0] = in_w;
   c.src_size[1] = in_h;
   c.dst_size[0] = out_w;
@@ -316,8 +355,8 @@ bool UpscalePass::Draw(VkCommandBuffer cmd, VkDescriptorPool pool, Variant varia
   pass.formats.color[0] = dst.format;
   pass.color[0] = {dst_view, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
   pass.color[0].load = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-  pass.extent = {dst.width, dst.height};
-  pass.area = {{0, 0}, {dst.width, dst.height}};
+  pass.extent = {dst.host_width, dst.host_height};
+  pass.area = {{0, 0}, {dst.host_width, dst.host_height}};
   rendering_->Begin(cmd, pass);
   VkViewport vp = {0.0f, 0.0f, out_w, out_h, 0.0f, 1.0f};
   dfn.vkCmdSetViewport(cmd, 0, 1, &vp);
@@ -400,6 +439,54 @@ VkImageView UpscalePass::Get(const Source& source, Host& host) {
   return entry.out_view;
 }
 
+void UpscalePass::ApplyFxaa(TrackedImage& frame, VkImageView view, uint64_t writes,
+                            Host& host) {
+  if (!FxaaEnabled() || !device_ || !view || !frame.host_width || !frame.host_height ||
+      frame.samples != VK_SAMPLE_COUNT_1_BIT || !FormatUsable(frame.format)) {
+    return;
+  }
+  if (fxaa_.source == frame.image && fxaa_.writes == writes) {
+    return;  // this frame is smoothed already
+  }
+  const uint64_t submission = host.CurrentSubmission();
+  if (fxaa_.out.image && (fxaa_.out.format != frame.format ||
+                          fxaa_.out.host_width != frame.host_width ||
+                          fxaa_.out.host_height != frame.host_height)) {
+    Retire(fxaa_, submission);
+  }
+  if (!fxaa_.out.image) {
+    if (!CreateTrackedImage(device_, frame.format, VK_IMAGE_ASPECT_COLOR_BIT, frame.host_width,
+                            frame.host_height, VK_SAMPLE_COUNT_1_BIT,
+                            VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                            nullptr, 0, fxaa_.out)) {
+      MANTRA_WARN_ONCE("FXAA: couldn't create its {}x{} picture", frame.host_width,
+                       frame.host_height);
+      return;
+    }
+    fxaa_.out_view =
+        CreateImageView(device_, fxaa_.out.image, frame.format, VK_IMAGE_ASPECT_COLOR_BIT);
+    if (!fxaa_.out_view) {
+      Retire(fxaa_, submission);
+      return;
+    }
+  }
+  VkDescriptorPool pool = host.ReserveDescriptorSets(2);
+  VkCommandBuffer cmd = pool ? host.BeginTransferCommands() : VK_NULL_HANDLE;
+  if (!cmd) {
+    return;
+  }
+  TransitionImage(device_, cmd, frame, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                  VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
+  // Smoothed into the spare picture, then copied back (nearest at 1:1).
+  if (Draw(cmd, pool, kFxaa, view, frame.host_width, frame.host_height, fxaa_.out,
+           fxaa_.out_view, Upscaler::kBilinear, 0.0f) &&
+      Draw(cmd, pool, kClassic, fxaa_.out_view, frame.host_width, frame.host_height, frame, view,
+           Upscaler::kNearest, 0.0f)) {
+    fxaa_.source = frame.image;
+    fxaa_.writes = writes;
+  }
+}
+
 void UpscalePass::Retire(Entry& entry, uint64_t submission) {
   Retired retired;
   retired.images[0] = entry.out;
@@ -440,6 +527,13 @@ void UpscalePass::Trim(uint64_t completed_submission, uint64_t current_submissio
 }
 
 }  // namespace mantra
+
+void mantra_set_fxaa(int on) { mantra::g_fxaa = on != 0; }
+
+void mantra_set_window_size(uint32_t width, uint32_t height) {
+  mantra::g_window_width = width;
+  mantra::g_window_height = height;
+}
 
 void mantra_set_upscaler(int mode, double sharpness) {
   mantra::g_mode = mode >= 0 && mode < int(mantra::Upscaler::kCount) ? uint32_t(mode) : 0u;

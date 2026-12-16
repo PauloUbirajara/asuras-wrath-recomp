@@ -44,6 +44,7 @@ foreach(_spec
     "upscale_easu.frag|upscale.frag|-DEASU"
     "upscale_sgsr.frag|upscale.frag|-DSGSR"
     "upscale_rcas.frag|upscale.frag|-DRCAS"
+    "upscale_fxaa.frag|upscale.frag|-DFXAA"
     "rect_list.geom|rect_list.geom|")
   string(REPLACE "|" ";" _parts "${_spec}")
   list(GET _parts 0 _name)

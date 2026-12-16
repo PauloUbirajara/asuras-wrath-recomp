@@ -2332,6 +2332,9 @@ void NativeCommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontb
 
   bool presented;
   if (use_gpu) {
+    // Settings › Enhancements › FXAA: the frame itself, so captures,
+    // traces and the blurred sides show it too.
+    upscale_pass_.ApplyFxaa(surface->image, surface->view, surface->write_count, *this);
     presented = PresentResolvedSurface(*surface, width, height, fetch.swizzle, is_8bpc);
     swap_stats_.presented_gpu += presented;
     // MANTRA_CAPTURE_DIR: dump the frame and the resolved surfaces every
@@ -2373,6 +2376,15 @@ void NativeCommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontb
     // Settings > Frame traces > Save the picture: the traced frame as shown,
     // next to its log.
     if (presented && !trace_picture_.empty() && swap_stats_.swaps == trace_swap_) {
+      // Enlarged to the window by the upscaler: that too, next to it.
+      if (mantra::TrackedImage* enlarged = upscale_pass_.Output(surface->view);
+          enlarged && last_present_enlarged_) {
+        std::filesystem::path window_path = trace_picture_;
+        window_path.replace_filename(window_path.stem().string() + "_window" +
+                                    window_path.extension().string());
+        CaptureImage(*enlarged, enlarged->format, enlarged->width, enlarged->height,
+                     fetch.swizzle, {}, window_path);
+      }
       CaptureSurface(*surface, width, height, fetch.swizzle, {}, trace_picture_);
       trace_picture_.clear();
     }
@@ -2432,9 +2444,45 @@ bool NativeCommandProcessor::PresentResolvedSurface(mantra::ResolvedSurface& sur
   const uint32_t display_width = std::max(uint32_t(1), uint32_t(video_mode.display_width));
   const uint32_t display_height = std::max(uint32_t(1), uint32_t(video_mode.display_height));
 
-  // At the internal resolution: the presenter scales it to the window.
-  const uint32_t output_width = mantra::HostSize(width, surface.image.rscale);
-  const uint32_t output_height = mantra::HostSize(height, surface.image.rscale);
+  // At the internal resolution: the presenter scales it to the window...
+  uint32_t output_width = mantra::HostSize(width, surface.image.rscale);
+  uint32_t output_height = mantra::HostSize(height, surface.image.rscale);
+  // ...or, with an upscaler chosen and a larger window, enlarged to the
+  // window by it here (the presenter then shows it 1:1, not its bilinear).
+  VkImageView enlarged = VK_NULL_HANDLE;
+  last_present_enlarged_ = false;
+  uint32_t target_width, target_height;
+  if (mantra::CurrentUpscaler() != mantra::Upscaler::kBilinear &&
+      mantra::WindowTarget(output_width, output_height, target_width, target_height)) {
+    if (surface.image.host_width == output_width && surface.image.host_height == output_height) {
+      mantra::UpscalePass::Source source;
+      source.view = surface.view;
+      source.image = surface.image.image;
+      source.writes = surface.write_count;
+      source.format = surface.image.format;
+      source.width = output_width;
+      source.height = output_height;
+      source.out_width = target_width;
+      source.out_height = target_height;
+      enlarged = upscale_pass_.Get(source, *this);
+      last_present_enlarged_ = enlarged != VK_NULL_HANDLE;
+      if (enlarged) {
+        static std::atomic<uint64_t> last_sizes{0};
+        const uint64_t sizes = (uint64_t(output_width) << 48) | (uint64_t(output_height) << 32) |
+                               (uint64_t(target_width) << 16) | target_height;
+        if (last_sizes.exchange(sizes) != sizes) {
+          MANTRA_INFO("upscaler: frame {}x{} enlarged to {}x{} for the window", output_width,
+                      output_height, target_width, target_height);
+        }
+        output_width = target_width;
+        output_height = target_height;
+      }
+    } else {
+      MANTRA_WARN_ONCE("upscaler: frame {}x{} in a {}x{} picture, not enlarged to the window",
+                       output_width, output_height, surface.image.host_width,
+                       surface.image.host_height);
+    }
+  }
   return presenter->RefreshGuestOutput(
       output_width, output_height, display_width, display_height,
       [&](ui::Presenter::GuestOutputRefreshContext& context) -> bool {
@@ -2461,12 +2509,23 @@ bool NativeCommandProcessor::PresentResolvedSurface(mantra::ResolvedSurface& sur
           constants.swizzle[i] = (swizzle >> (3 * i)) & 7;
         }
         mantra::CopyRect rect;
-        rect.width = std::min(width, surface.image.width);
-        rect.height = std::min(height, surface.image.height);
-        const bool recorded = copy_pipelines_.Record(
-            cmd, descriptor_pool, surface.view, false, vk_context.image_view(),
-            ui::vulkan::VulkanPresenter::kGuestOutputFormat, width, height, rect, constants,
-            surface.image.rscale);
+        bool recorded;
+        if (enlarged) {
+          rect.width = output_width;
+          rect.height = output_height;
+          recorded = copy_pipelines_.Record(cmd, descriptor_pool, enlarged, false,
+                                            vk_context.image_view(),
+                                            ui::vulkan::VulkanPresenter::kGuestOutputFormat,
+                                            output_width, output_height, rect, constants,
+                                            mantra::kScaleOne, mantra::kScaleOne);
+        } else {
+          rect.width = std::min(width, surface.image.width);
+          rect.height = std::min(height, surface.image.height);
+          recorded = copy_pipelines_.Record(
+              cmd, descriptor_pool, surface.view, false, vk_context.image_view(),
+              ui::vulkan::VulkanPresenter::kGuestOutputFormat, width, height, rect, constants,
+              surface.image.rscale);
+        }
         mantra::TransitionImage(vulkan_device_, cmd, output,
                                 ui::vulkan::VulkanPresenter::kGuestOutputInternalLayout,
                                 ui::vulkan::VulkanPresenter::kGuestOutputInternalStageMask,

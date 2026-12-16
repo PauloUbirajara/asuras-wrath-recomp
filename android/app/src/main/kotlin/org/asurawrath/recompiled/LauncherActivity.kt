@@ -3059,7 +3059,7 @@ open class LauncherActivity : AppCompatActivity() {
     // Switch -> launcher.cfg key, and the native launcher's default.
     private val switches = listOf(
         R.id.show_fps to "show_fps", R.id.skip_intro to "skip_intro", R.id.dlc_shaders to "dlc_shaders",
-        R.id.no_letterbox to "no_letterbox", R.id.smooth_cutscenes to "smooth_cutscenes", R.id.native_hud to "native_hud", R.id.msaa to "msaa", R.id.no_compression to "no_compression", R.id.native_video to "native_video",
+        R.id.no_letterbox to "no_letterbox", R.id.smooth_cutscenes to "smooth_cutscenes", R.id.native_hud to "native_hud", R.id.msaa to "msaa", R.id.fxaa to "fxaa", R.id.no_compression to "no_compression", R.id.native_video to "native_video",
         R.id.toasts to "toasts", R.id.detailed_logs to "detailed_logs", R.id.report_detailed_logs to "detailed_logs", R.id.log_files to "log_files", R.id.trace_picture to "trace_picture",
         // Effects (src/game/graphics_effects.h kGraphicsEffects: the same keys).
         R.id.fx_bloom to "fx_bloom", R.id.fx_depth_of_field to "fx_depth_of_field",
@@ -3078,7 +3078,7 @@ open class LauncherActivity : AppCompatActivity() {
     private fun turboSet(): Set<String> =
         (config["turbo"] ?: "").split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
     private val switchDefaults = mapOf(
-        "show_fps" to false, "skip_intro" to false, "no_letterbox" to false, "smooth_cutscenes" to true, "native_video" to true, "native_hud" to true, "msaa" to true, "no_compression" to false, "dlc_shaders" to false, "toasts" to true, "detailed_logs" to false, "log_files" to true, "trace_picture" to true,
+        "show_fps" to false, "skip_intro" to false, "no_letterbox" to false, "smooth_cutscenes" to true, "native_video" to true, "native_hud" to true, "msaa" to true, "fxaa" to false, "no_compression" to false, "dlc_shaders" to false, "toasts" to true, "detailed_logs" to false, "log_files" to true, "trace_picture" to true,
         "fx_bloom" to true, "fx_depth_of_field" to true, "fx_motion_blur" to true, "fx_radial_blur" to true,
         "fx_ambient_occlusion" to true, "fx_light_shafts" to true, "fx_lens_flares" to true,
         "fx_distortion" to true, "touch_show" to true, "touch_hide_with_pad" to true,
@@ -3203,7 +3203,7 @@ open class LauncherActivity : AppCompatActivity() {
         showDropdown(R.id.toast_position_select,
             positions.mapIndexed { i, name -> name to { set("toast_position", i.toString()) } }, positions[toastPosition])
         // Upscaler and sharpening (below 100%; as launcher.cpp kUpscalers).
-        val upscaler = config["upscaler"]?.takeIf { it in upscalers } ?: "bilinear"
+        val upscaler = config["upscaler"]?.let { if (it == "lanczos") "bicubic" else it }?.takeIf { it in upscalers } ?: "bilinear"
         showDropdown(R.id.upscaler_select,
             upscalers.map { k -> upscalerName(k) to { set("upscaler", k) } }, upscalerName(upscaler))
         findViewById<View>(R.id.sharpness_group).visibility =
@@ -3314,13 +3314,12 @@ open class LauncherActivity : AppCompatActivity() {
     }
 
     private val upscalers =
-        listOf("bilinear", "nearest", "sharp_bilinear", "bicubic", "lanczos", "fsr1", "sgsr")
+        listOf("bilinear", "nearest", "sharp_bilinear", "bicubic", "fsr1", "sgsr")
 
     private fun upscalerName(key: String): String = when (key) {
         "nearest" -> getString(R.string.upscaler_nearest)
         "sharp_bilinear" -> getString(R.string.upscaler_sharp_bilinear)
         "bicubic" -> getString(R.string.upscaler_bicubic)
-        "lanczos" -> "Lanczos"
         "fsr1" -> "AMD FSR 1"
         "sgsr" -> "Snapdragon GSR"
         else -> getString(R.string.upscaler_bilinear)
@@ -3332,10 +3331,22 @@ open class LauncherActivity : AppCompatActivity() {
     }
 
     private fun showRenderScale(percent: Int) {
-        findViewById<View>(R.id.upscaler_group).visibility =
-            if (percent < 100) View.VISIBLE else View.GONE
         val width = (1280 * percent + 50) / 100
         val height = (720 * percent + 50) / 100
+        // The upscaler enlarges a smaller picture to 1280x720 and the frame to
+        // the screen: greyed out when the frame is already as large as the
+        // screen (the game runs landscape, full screen).
+        val metrics = resources.displayMetrics
+        val long = maxOf(metrics.widthPixels, metrics.heightPixels)
+        val short = minOf(metrics.widthPixels, metrics.heightPixels)
+        val canEnlarge = percent < 100 || long >= width + width / 16 || short >= height + height / 16
+        val group = findViewById<View>(R.id.upscaler_group)
+        group.alpha = if (canEnlarge) 1f else 0.5f
+        (findViewById<View>(R.id.upscaler_select).parent.parent as? View)?.isEnabled = canEnlarge
+        findViewById<View>(R.id.upscaler_select).isEnabled = canEnlarge
+        findViewById<View>(R.id.sharpness).isEnabled = canEnlarge
+        findViewById<TextView>(R.id.upscaler_hint).setText(
+            if (canEnlarge) R.string.upscaler_hint else R.string.upscaler_nothing)
         findViewById<TextView>(R.id.render_scale_value).text = getString(
             if (percent == 100) R.string.render_resolution_game else R.string.render_resolution_value,
             percent, width, height,

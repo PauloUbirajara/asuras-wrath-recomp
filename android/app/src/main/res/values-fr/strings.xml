@@ -680,8 +680,11 @@
     <string name="upscaler_nearest">Plus proche voisin</string>
     <string name="upscaler_sharp_bilinear">Bilinéaire net</string>
     <string name="upscaler_bicubic">Bicubique</string>
-    <string name="upscaler_hint">Comment l\'image plus petite est agrandie à l\'écran. Plus proche voisin garde des pixels carrés ; Bilinéaire net les garde nets mais réguliers ; Bicubique et Lanczos sont plus nets ; FSR 1 et Snapdragon GSR gardent les contours nets (Snapdragon GSR est plus léger, pour les téléphones).</string>
+    <string name="upscaler_hint">Comment l\'image plus petite est agrandie à l\'écran. Plus proche voisin garde des pixels carrés ; Bilinéaire net les garde nets mais réguliers ; Bicubique est plus net ; FSR 1 et Snapdragon GSR gardent les contours nets (Snapdragon GSR est plus léger, pour les téléphones).</string>
     <string name="sharpening">Netteté</string>
     <string name="sharpening_hint">Netteté AMD FSR 1 (RCAS) après la mise à l\'échelle.</string>
     <string name="sharpening_off">Désactivée</string>
+    <string name="fxaa">FXAA</string>
+    <string name="fxaa_hint">Adoucit les bords crénelés de l\'image finale, à faible coût : utile avec une résolution de rendu plus basse ou sans lissage des bords. Rend l\'image un peu plus douce, texte compris.</string>
+    <string name="upscaler_nothing">Rien à agrandir : l\'image est déjà aussi grande que l\'écran. Baissez la résolution de rendu pour l\'utiliser.</string>
 </resources>

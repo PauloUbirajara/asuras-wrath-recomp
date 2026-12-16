@@ -104,6 +104,7 @@ struct LauncherSettings {
   bool no_letterbox = false;                 // realtime cutscenes without black bars (game/cutscene_bars.h)
   bool smooth_cutscenes = true;              // even cutscene camera motion above 30 fps (game/matinee_curves.h)
   bool native_hud = true;                    // HUD at full resolution below 1x render scale (MANTRA_NATIVE_HUD)
+  bool fxaa = false;                         // FXAA on the presented frame (MANTRA_FXAA, mantra_set_fxaa)
   bool msaa = true;                          // the game's MSAA; off: one sample per pixel (MANTRA_MSAA)
   int render_path = 0;                       // 0 by driver, 1 classic render passes, 2 dynamic rendering (MANTRA_FORCE_RENDER_PASS)
   bool no_compression = false;               // experimental: no driver compression on shared-format targets (MANTRA_NO_COMPRESSION)

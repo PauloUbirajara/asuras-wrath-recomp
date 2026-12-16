@@ -18,10 +18,19 @@ inline constexpr const char* kMantraSetRenderScale = "mantra_set_render_scale";
 
 // Below 100% render scale, how the picture is enlarged to the game's
 // resolution (upscale_pass.h Upscaler): 0 bilinear (the game's own), 1
-// nearest, 2 sharp bilinear, 3 bicubic, 4 Lanczos, 5 FSR 1, 6 SGSR;
+// nearest, 2 sharp bilinear, 3 bicubic, 4 FSR 1, 5 SGSR;
 // sharpness 0 (off) to 1 (RCAS after FSR 1's upscale; FSR 1 only).
 MANTRA_EXPORT void mantra_set_upscaler(int mode, double sharpness);
 inline constexpr const char* kMantraSetUpscaler = "mantra_set_upscaler";
+
+// The game window's size in pixels, as it changes: the chosen upscaler
+// enlarges the frame to it (upscale_pass.h WindowTarget).
+MANTRA_EXPORT void mantra_set_window_size(uint32_t width, uint32_t height);
+inline constexpr const char* kMantraSetWindowSize = "mantra_set_window_size";
+
+// FXAA on the presented frame, any render scale (upscale_pass.h): 0 off, 1 on.
+MANTRA_EXPORT void mantra_set_fxaa(int on);
+inline constexpr const char* kMantraSetFxaa = "mantra_set_fxaa";
 
 // Widescreen (hud_layout.h): scale_x / scale_y = the picture's narrowing
 // (16:9 / window aspect, or window aspect / 16:9 for taller windows; 1 = off).

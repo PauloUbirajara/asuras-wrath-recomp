@@ -70,6 +70,14 @@ class TextureCache {
     int32_t exp_bias = 0;
     uint32_t width = 0, height = 0;  // guest texels (diagnostics)
     bool from_resolve = false;       // a resolved surface (a render target's picture)
+    // From a resolve, for the upscaler: the image `view` shows, a serial of
+    // its contents, the view's format, its size in host pixels and its
+    // render scale (kScaleOne units).
+    VkImage image = VK_NULL_HANDLE;
+    uint64_t writes = 0;
+    VkFormat format = VK_FORMAT_UNDEFINED;
+    uint32_t host_width = 0, host_height = 0;
+    uint32_t rscale = 40;
   };
 
   struct Stats {

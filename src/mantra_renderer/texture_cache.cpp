@@ -865,6 +865,18 @@ TextureCache::Binding TextureCache::Get(const xenos::xe_gpu_texture_fetch_t& fet
                         : GetView(texture, fetch.swizzle);
   binding.width = direct ? direct->image.width : texture.width;
   binding.height = direct ? direct->image.height : texture.height;
+  // Pictures only: depth (decoded to R32F) isn't filtered.
+  if (from_resolve && texture.dimension == k2D && !texture.stacked &&
+      texture.decode != kDepthUnorm && texture.decode != kDepthFloat &&
+      !(direct && direct->depth)) {
+    binding.image = direct ? direct->image.image : texture.image;
+    binding.writes = direct ? direct->write_count : texture.resolved_writes;
+    binding.format = texture.format;
+    binding.rscale = direct ? direct->image.rscale : texture.rscale;
+    binding.host_width = direct ? direct->image.host_width : HostSize(texture.width, texture.rscale);
+    binding.host_height =
+        direct ? direct->image.host_height : HostSize(texture.height, texture.rscale);
+  }
   if (from_resolve) {
     using F = xenos::TextureFormat;
     const F base = rex::graphics::GetBaseFormat(fetch.format);

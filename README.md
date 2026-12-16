@@ -223,6 +223,10 @@ To report a bug: if the picture looks wrong, trace that moment (F3, or Back › 
 
 *Settings > Enhancements > Cutscenes* can remove the black bars of in-game cutscenes and, above 30 fps, smooth their camera (on by default): the cutscenes are recorded at 30 fps, so their camera otherwise judders at higher rates.
 
+*Settings > Display > Render resolution* below 100% shows an *Upscaler* choice for enlarging the picture: Off (the game's bilinear, the default), Nearest, Sharp bilinear, Bicubic, Lanczos, AMD FSR 1 (with optional sharpening) or (Android) Snapdragon GSR. Both can be changed in game.
+
+*Settings > Enhancements > Rendering path* picks how the picture reaches the GPU driver: *Classic* (render passes, every driver), *Dynamic* (Vulkan 1.3 dynamic rendering) or *Automatic* (classic on Intel's Windows driver, which crashed with dynamic rendering; dynamic elsewhere). Same picture either way: if the game crashes or draws wrongly right after Play, try the other one.
+
 *Settings > Graphics* changes the game's own Unreal Engine settings (next start): Low / Medium / High (= Xbox 360) / Ultra where the game has more, and effects that can be turned off.
 
 ### Android (experimental)
@@ -244,6 +248,7 @@ Touch controls hide while a controller is connected; *Controls › Touch control
 - Brazilian Portuguese translation of this project (*Settings > System > Language > Português (Brasil) - tradução própria*, work in progress), made from the game's English text (base game, Part IV, Lost Episodes 1 and 2, achievements). Names, people's credits and pictures with text stay as in the game. It ships in `assets/translations/pt-BR-hand` (`CREDITS.txt` there); `tools/make_ptbr_hand_pack.py` builds it.
 - Russian translation (*Settings > System > Language > Русский - void2012*) by **void2012**, a fan translation of the PS3 release from Russian forums. It ships in `assets/translations/ru` (`CREDITS.txt` there): its text and its redrawn fonts (the patch draws Cyrillic in place of Latin-1 letters), converted to the Xbox 360's files by `tools/make_ru_pack.py` from the translated PS3 game's `COOKEDPS3` folder, with "True Episode 18" translated as well. The menus' pictures stay in English, as in the patch. The Episode 19-22 DLC's subtitles are not translated: the patch left them in English, and they come with the DLC.
 - Some Android GPU driver workarounds inspired by **Zandatsu** (https://github.com/dfdx047/Zandatsu) by dfdx047.
+- Upscalers: **AMD FidelityFX Super Resolution 1** (https://github.com/GPUOpen-Effects/FidelityFX-FSR), © Advanced Micro Devices, MIT license, and **Snapdragon Game Super Resolution 1** (https://github.com/SnapdragonGameStudios/snapdragon-gsr), © Qualcomm Innovation Center, BSD-3-Clause; in `src/mantra_renderer/shaders/fsr1` and `sgsr` with their licenses.
 - UI touch controls made possible by using **kenney.nl** Xbox and PlayStation gamepad assets (https://kenney.nl/assets/input-prompts)
 - *Asura's Wrath* and its artwork are © **CAPCOM** (https://www.capcom.com). The launcher and pop-up images in `assets/ui` come from the game, with some parts edited by hand for the launcher. The game itself, its fonts and other assets are not included: they are read from your own copy.
 - Fallback fonts: **Noto Serif** and **Noto Serif CJK JP** (https://notofonts.github.io), © The Noto Project Authors and Google, under the SIL Open Font License 1.1 (`assets/ui/OFL.txt`). `NotoSerifJP-Launcher.awf` is a subset rendered from Noto Serif CJK JP.

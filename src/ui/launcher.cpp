@@ -369,6 +369,10 @@ static constexpr struct {
 } kHudAreas[] = {{"auto", 0.0},           {"4:3", 4.0 / 3.0},  {"16:9", 16.0 / 9.0},
                  {"16:10", 16.0 / 10.0}, {"21:9", 64.0 / 27.0}, {"32:9", 32.0 / 9.0}};
 
+// upscaler= values, in mantra_set_upscaler's order.
+static constexpr const char* kUpscalers[] = {"bilinear", "nearest", "sharp_bilinear", "bicubic",
+                                             "lanczos",  "fsr1",    "sgsr"};
+
 // movie_sides= values, in mantra_set_movie_sides's order.
 static constexpr const char* kMovieSides[] = {"black", "fill", "stretch", "blur"};
 
@@ -397,6 +401,12 @@ bool LauncherSettings::Load(const std::filesystem::path& path) {
                : value == "stretch"    ? AspectMode::kStretch
                : value == "widescreen" ? AspectMode::kWidescreen
                                        : AspectMode::kFit;
+    else if (key == "upscaler") {
+      for (int i = 0; i < int(std::size(kUpscalers)); ++i) {
+        if (value == kUpscalers[i]) upscaler = i;
+      }
+    }
+    else if (key == "sharpness") sharpness = std::clamp(std::atoi(value.c_str()), 0, 100);
     else if (key == "movie_sides") {
       for (int i = 0; i < int(std::size(kMovieSides)); ++i) {
         if (value == kMovieSides[i]) movie_sides = i;
@@ -433,6 +443,7 @@ bool LauncherSettings::Load(const std::filesystem::path& path) {
     else if (key == "native_hud") native_hud = on;
     else if (key == "msaa") msaa = on;
     else if (key == "no_compression") no_compression = on;
+    else if (key == "render_path") render_path = std::clamp(std::atoi(value.c_str()), 0, 2);
     else if (key == "dlc_shaders") dlc_shaders = on;
     // Dynamic shadows was an effect before Shadow quality had Off.
     else if (key == "fx_shadows") {
@@ -589,6 +600,8 @@ std::string LauncherSettings::Serialize() const {
       << "\ntrace_button=" << input::MenuButtonsName(trace_button)
       << "\nmenu_back=" << (menu_back_twice ? "twice" : "once")
       << "\nshow_fps=" << show_fps << "\nfps_corner=" << fps_corner << "\nfps_cap=" << fps_cap << "\nrender_scale=" << render_scale
+      << "\nupscaler=" << kUpscalers[std::clamp(upscaler, 0, int(std::size(kUpscalers)) - 1)]
+      << "\nsharpness=" << sharpness
       << "\ntexture_resolution=" << TextureResolutionName(texture_resolution) << "\ntoasts=" << toasts << "\ntoast_position=" << toast_position << "\ntoast_size=" << toast_size
       << "\ntoast_seconds=" << toast_seconds << "\ntrace_picture=" << trace_picture
       << "\ntrace_notice=" << trace_notice << "\ntrace_notice_position=" << trace_notice_position
@@ -598,7 +611,7 @@ std::string LauncherSettings::Serialize() const {
       << "\nno_letterbox=" << no_letterbox << "\nsmooth_cutscenes=" << smooth_cutscenes
       << "\nnative_video=" << native_video
       << "\nnative_hud=" << native_hud << "\nmsaa=" << msaa
-      << "\nno_compression=" << no_compression
+      << "\nno_compression=" << no_compression << "\nrender_path=" << render_path
       << "\ndlc_shaders=" << dlc_shaders
       << "\ndetailed_logs=" << detailed_logs << "\nlog_files=" << log_files;
   for (size_t e = 0; e < game::kGraphicsEffectCount; ++e) {
@@ -639,6 +652,24 @@ static void RequestRenderScale(double factor) {
   } else {
     REXLOG_WARN("launcher: mantra isn't loaded; the render scale applies on the next start");
   }
+}
+
+// The upscaler in the running game, the same way (read from MANTRA_UPSCALER
+// and MANTRA_SHARPNESS when mantra starts).
+static void RequestUpscaler(int mode, int sharpness) {
+  using SetUpscaler = void (*)(int, double);
+  static SetUpscaler set = nullptr;
+  if (!set) {
+#if defined(_WIN32)
+    HMODULE module = GetModuleHandleA("rexgpu-mantra.dll");
+    set = module ? reinterpret_cast<SetUpscaler>(GetProcAddress(module, kMantraSetUpscaler))
+                 : nullptr;
+#else
+    void* module = dlopen("librexgpu-mantra.so", RTLD_NOW | RTLD_NOLOAD);
+    set = module ? reinterpret_cast<SetUpscaler>(dlsym(module, kMantraSetUpscaler)) : nullptr;
+#endif
+  }
+  if (set) set(mode, sharpness / 100.0);
 }
 
 // MANTRA_RENDER_SCALE set before the launcher's settings were first applied
@@ -845,6 +876,14 @@ void ApplyLauncherDefaults(const LauncherSettings& s) {
                                                 ? std::to_string(RenderScale(s)).c_str()
                                                 : nullptr);
   }
+  // Read when mantra starts, then RequestUpscaler. The shell's value wins.
+  static const bool upscaler_from_shell =
+      std::getenv("MANTRA_UPSCALER") != nullptr && std::getenv("ASURA_UPSCALER_SET") == nullptr;
+  if (!upscaler_from_shell) {
+    platform::SetEnv("MANTRA_UPSCALER", std::to_string(s.upscaler).c_str());
+    platform::SetEnv("MANTRA_SHARPNESS", std::to_string(s.sharpness).c_str());
+    platform::SetEnv("ASURA_UPSCALER_SET", "1");
+  }
   // Read when mantra starts. The shell's value wins, as for the render scale.
   if (!TextureResolutionFromEnvironment()) {
     platform::SetEnv("MANTRA_TEXTURE_RESOLUTION",
@@ -919,6 +958,16 @@ void ApplyEnvironment(const LauncherSettings& s) {
   if (!compression_from_shell && !s.env.count("MANTRA_NO_COMPRESSION")) {
     platform::SetEnv("MANTRA_NO_COMPRESSION", s.no_compression ? "1" : "0");
     platform::SetEnv("ASURA_NO_COMPRESSION_SET", "1");
+  }
+  // Enhancements > Rendering path, the same way: automatic leaves the choice
+  // to mantra (render passes on Intel's Windows driver, else dynamic
+  // rendering where the device has it).
+  static const bool render_path_from_shell = std::getenv("MANTRA_FORCE_RENDER_PASS") != nullptr &&
+                                             std::getenv("ASURA_RENDER_PATH_SET") == nullptr;
+  if (!render_path_from_shell && !s.env.count("MANTRA_FORCE_RENDER_PASS")) {
+    platform::SetEnv("MANTRA_FORCE_RENDER_PASS",
+                     s.render_path == 1 ? "1" : s.render_path == 2 ? "0" : nullptr);
+    platform::SetEnv("ASURA_RENDER_PATH_SET", "1");
   }
 }
 
@@ -1006,6 +1055,7 @@ void ApplyLiveSettings(const LauncherSettings& s) {
   // no_letterbox, smooth_cutscenes and native_video apply at start only (ApplyStartup):
   // NeedsRestart.
   if (!RenderScaleFromEnvironment()) RequestRenderScale(RenderScale(s));
+  if (std::getenv("ASURA_UPSCALER_SET")) RequestUpscaler(s.upscaler, s.sharpness);
   SetToastOptions(ToastOptionsFrom(s));
   SetFpsCorner(s.fps_corner);
   SetTraceOptions({s.trace_notice, s.trace_notice_position, s.trace_picture});
@@ -1019,7 +1069,14 @@ bool NeedsRestart(const LauncherSettings& before, const LauncherSettings& after)
          before.no_letterbox != after.no_letterbox ||
          before.smooth_cutscenes != after.smooth_cutscenes || before.native_video != after.native_video ||
          before.native_hud != after.native_hud || before.msaa != after.msaa ||
-         before.no_compression != after.no_compression || !(before.graphics == after.graphics) || before.env != after.env;
+         before.no_compression != after.no_compression || before.render_path != after.render_path ||
+         !(before.graphics == after.graphics) || before.env != after.env;
+}
+
+const LauncherDialog::GpuInfo* LauncherDialog::PlayGpu() const {
+  if (settings_.gpu >= 0 && size_t(settings_.gpu) < gpus_.size()) return &gpus_[settings_.gpu];
+  if (automatic_gpu_ >= 0 && size_t(automatic_gpu_) < gpus_.size()) return &gpus_[automatic_gpu_];
+  return nullptr;
 }
 
 void ApplyOrangeAccent(ImGuiStyle& imgui_style, rex::ui::Style& ui_style) {
@@ -1581,6 +1638,37 @@ LauncherDialog::LauncherDialog(rex::ui::ImGuiDrawer* drawer,
         properties2.pNext = &driver;
         ifn.vkGetPhysicalDeviceProperties2(device, &properties2);
         gpu.driver = std::string(driver.driverName) + " " + driver.driverInfo;
+        gpu.intel_windows = driver.driverID == VK_DRIVER_ID_INTEL_PROPRIETARY_WINDOWS;
+      }
+      // Dynamic rendering as the SDK enables it: the Vulkan 1.3 feature, or
+      // the extension before 1.3 (VulkanDevice).
+      if (api >= VK_API_VERSION_1_3 && ifn.vkGetPhysicalDeviceFeatures2) {
+        VkPhysicalDeviceVulkan13Features features13 = {};
+        features13.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
+        VkPhysicalDeviceFeatures2 features2 = {};
+        features2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
+        features2.pNext = &features13;
+        ifn.vkGetPhysicalDeviceFeatures2(device, &features2);
+        gpu.dynamic_rendering = features13.dynamicRendering;
+      } else {
+        uint32_t count = 0;
+        ifn.vkEnumerateDeviceExtensionProperties(device, nullptr, &count, nullptr);
+        std::vector<VkExtensionProperties> extensions(count);
+        ifn.vkEnumerateDeviceExtensionProperties(device, nullptr, &count, extensions.data());
+        for (const VkExtensionProperties& e : extensions) {
+          gpu.dynamic_rendering |=
+              std::strcmp(e.extensionName, VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME) == 0;
+        }
+      }
+      // BC1-BC5 sampled as they are (texture_cache.cpp); without them,
+      // Automatic texture resolution lowers decoded textures when short.
+      for (VkFormat format : {VK_FORMAT_BC1_RGBA_UNORM_BLOCK, VK_FORMAT_BC2_UNORM_BLOCK,
+                              VK_FORMAT_BC3_UNORM_BLOCK, VK_FORMAT_BC4_UNORM_BLOCK,
+                              VK_FORMAT_BC5_UNORM_BLOCK}) {
+        VkFormatProperties format_properties = {};
+        ifn.vkGetPhysicalDeviceFormatProperties(device, format, &format_properties);
+        gpu.bc_textures &= (format_properties.optimalTilingFeatures &
+                            VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT) != 0;
       }
       auto note = [&](VkBool32 have, const char* name) {
         if (!have) gpu.missing += std::string(gpu.missing.empty() ? "" : ", ") + name;
@@ -1731,8 +1819,8 @@ bool LauncherDialog::DrawResetAchievementsConfirm(float scale) {
     ImGui::TextUnformatted(T("Reset the achievements?"));
     ImGui::PushTextWrapPos(ImGui::GetCursorPosX() +
                            std::min(460 * scale, viewport->Size.x * 0.8f));
-    HintText("%s", T("They all lock again here, to be earned again in game. The game's own "
-                     "achievements, the save and its progress stay as they are."));
+    HintText("%s", T("They lock again here, to earn again in game. The save, its progress and "
+                     "the game's own achievements stay."));
     ImGui::PopTextWrapPos();
     ImGui::Spacing();
     ImGui::Spacing();
@@ -3750,8 +3838,8 @@ void LauncherDialog::DrawController(float scale, bool test) {
   ImGui::PopFont();
   ImGui::Spacing();
   ImGui::PushTextWrapPos(0);
-  HintText("%s", T("The buttons light up as the game sees them, after the changes in "
-                              "Controller; the shaded circles are the stick deadzones."));
+  HintText("%s", T("Buttons light up as the game sees them, after remapping; shaded circles are "
+                   "the stick deadzones."));
   ImGui::PopTextWrapPos();
   // Deadzones and vibration, next to the live view.
   ImGui::Spacing();
@@ -4321,8 +4409,8 @@ void LauncherDialog::DrawAchievements(float scale) {
       ImGui::PushTextWrapPos(0);
       HintText("%s", game_.Running() || OverGame()
                          ? T("Quit the game first to reset the achievements.")
-                         : T("Locks them all again here, to be earned again in game; the game's "
-                             "own achievements, the save and its progress stay as they are."));
+                         : T("Locks them all again, to earn again in game. The save, its "
+                             "progress and the game's own achievements stay."));
       ImGui::PopTextWrapPos();
     }
   }
@@ -4996,9 +5084,9 @@ void LauncherDialog::FinishBackupRestore() {
 void LauncherDialog::DrawBackup(float scale) {
   SubHeading(HeadingFont(), T("Backup"), scale);
   ImGui::PushTextWrapPos(0);
-  HintText("%s", T("Copy the launcher's settings, saves, cache, game files and add-ons to a .zip, "
-                   "to restore them later or move them to another computer. Imported settings "
-                   "keep this device's folders, graphics card and window."));
+  HintText("%s", T("Copies settings, saves, cache, game files and add-ons to a .zip, to restore "
+                   "later or on another computer. Restoring keeps this device's folders, "
+                   "graphics card and window."));
   ImGui::PopTextWrapPos();
   ImGui::Spacing();
 
@@ -5488,14 +5576,19 @@ void LauncherDialog::DrawSettings(float scale) {
   {
     int count = 0;
     SDL_DisplayID* displays = SDL_GetDisplays(&count);
-    std::string current = T("Default");
+    // Default (name): the primary display, which the game opens on.
+    std::string fallback = T("Default");
+    if (const char* name = SDL_GetDisplayName(SDL_GetPrimaryDisplay()); name && *name) {
+      fallback += std::string(" (") + name + ")";
+    }
+    std::string current = fallback;
     if (settings_.monitor > 0 && settings_.monitor <= count) {
       if (const char* name = SDL_GetDisplayName(displays[settings_.monitor - 1])) current = name;
     }
     ImGui::SetNextItemWidth(FieldWidth(label_w, 360 * scale));
     ImGui::BeginDisabled(SetElsewhere("monitor"));
     if (ImGui::BeginCombo("##monitor", current.c_str())) {
-      if (ImGui::Selectable(T("Default"), settings_.monitor == 0)) {
+      if (ImGui::Selectable((fallback + "##default").c_str(), settings_.monitor == 0)) {
         settings_.monitor = 0;
         changed = true;
       }
@@ -5575,14 +5668,59 @@ void LauncherDialog::DrawSettings(float scale) {
       }
     }
     ImGui::EndDisabled();
-    hint(T("Lower is faster, for weaker graphics cards (the menus and text stay sharp). Above "
-           "100% is sharper and experimental: some effects can show green areas."));
+    hint(T("Lower is faster (menus and text stay sharp). Above 100% is sharper but experimental: "
+           "some effects can show green areas."));
+  }
+
+  // Below 100%: the filter enlarging the picture, and sharpening after it.
+  // Both change in game at once.
+  if (settings_.render_scale < 100) {
+    label(T("Upscaler"));
+    {
+      // Snapdragon GSR (6, made for phones) is offered on Android only;
+      // upscaler=sgsr still works here.
+      const char* labels[] = {T("Off (the game's bilinear)"), T("Nearest"), T("Sharp bilinear"),
+                              T("Bicubic"), "Lanczos", "AMD FSR 1", "Snapdragon GSR"};
+      static_assert(IM_ARRAYSIZE(labels) == std::size(kUpscalers));
+      const int value = std::clamp(settings_.upscaler, 0, int(std::size(kUpscalers)) - 1);
+      ImGui::SetNextItemWidth(FieldWidth(label_w, 360 * scale));
+      if (ImGui::BeginCombo("##upscaler", labels[value])) {
+        for (int i = 0; i < int(std::size(labels)); ++i) {
+          if (i == 6 && value != 6) continue;
+          if (ImGui::Selectable(labels[i], i == value)) {
+            settings_.upscaler = i;
+            changed = true;
+          }
+        }
+        ImGui::EndCombo();
+      }
+      hint(T("How the smaller picture is enlarged to the window. Nearest keeps square pixels; "
+             "Sharp bilinear keeps them crisp but even; Bicubic and Lanczos are sharper; FSR 1 "
+             "keeps edges sharp."));
+    }
+    if (settings_.upscaler == 5) {  // FSR 1
+      label(T("Sharpening"));
+      int value = std::clamp(settings_.sharpness, 0, 100);
+      ImGui::SetNextItemWidth(FieldWidth(label_w, 360 * scale));
+      if (ImGui::SliderInt("##sharpness", &value, 0, 100, value ? "%d%%" : T("Off"),
+                           ImGuiSliderFlags_AlwaysClamp)) {
+        settings_.sharpness = value;
+        changed = true;
+      }
+      hint(T("AMD FSR 1 sharpening (RCAS) after the upscaler."));
+    }
   }
 
   restart_label(T("Texture resolution"));
   {
     ImGui::SetNextItemWidth(FieldWidth(label_w, 360 * scale));
-    const char* labels[] = {T("Automatic"), T("Full"), "1/2", "1/4", "1/8"};
+    // Automatic (Full): full size, lowered only for decoded textures (GPUs
+    // without BC formats) that don't fit; the GPU's case in parentheses.
+    const GpuInfo* gpu = PlayGpu();
+    const std::string automatic =
+        std::string(T("Automatic")) + " (" +
+        (gpu && !gpu->bc_textures ? T("Full, lowered if short of memory") : T("Full")) + ")";
+    const char* labels[] = {automatic.c_str(), T("Full"), "1/2", "1/4", "1/8"};
     int value = std::clamp(settings_.texture_resolution, 0, 4);
     ImGui::BeginDisabled(TextureResolutionFromEnvironment() && settings_.texture_resolution == 0);
     if (ImGui::Combo("##texture_resolution", &value, labels, IM_ARRAYSIZE(labels))) {
@@ -5590,10 +5728,9 @@ void LauncherDialog::DrawSettings(float scale) {
       changed = true;
     }
     ImGui::EndDisabled();
-    hint(T("Lower loads the game's textures at a smaller size: blurrier, but each step uses a "
-           "quarter of the memory. Automatic starts at full and lowers it while the game's "
-           "textures don't fit in memory (on graphics cards that can't read its compressed "
-           "textures, as on most phones)."));
+    hint(T("Lower is blurrier; each step uses a quarter of the memory. Automatic starts at full "
+           "and lowers it when textures don't fit in memory (on GPUs that can't read the game's "
+           "compressed textures, as on most phones)."));
   }
 
   label(T("Wide screens"));
@@ -5638,19 +5775,17 @@ void LauncherDialog::DrawSettings(float scale) {
   hint(T("On screens that aren't 16:9 (ultrawide, 16:10, 4:3), how the game's 16:9 picture "
          "fills the rest."));
   if (settings_.aspect == AspectMode::kWidescreen) {
-    hint(T("Widescreen shows more on the sides (more at the top and bottom on screens narrower "
-           "than 16:9). The HUD and menus are drawn undistorted, spread over the HUD area; "
-           "pre-rendered movies stay 16:9, their sides set by Movie sides. Follows the window's "
-           "shape as it changes."));
+    hint(T("Shows more on the sides (or top and bottom on screens narrower than 16:9), with the "
+           "HUD and menus undistorted. Movies stay 16:9, framed by Movie sides. Follows the "
+           "window's shape."));
     label(T("HUD area"));
     ImGui::SetNextItemWidth(FieldWidth(label_w, 360 * scale));
     const char* area_labels[] = {T("The whole window"), "4:3", "16:9", "16:10", "21:9", "32:9"};
     if (ImGui::Combo("##hud_area", &settings_.hud_area, area_labels, IM_ARRAYSIZE(area_labels))) {
       changed = true;
     }
-    hint(T("How wide the HUD spreads: gauges, tips and prompts near a side keep their distance "
-           "from that side of the area. 16:9: as on a 16:9 screen. Reticles and markers always "
-           "follow the picture."));
+    hint(T("How wide the HUD spreads: gauges and prompts near a side keep their distance from "
+           "it. Reticles and markers always follow the picture."));
     label(T("Movie sides"));
     ImGui::SetNextItemWidth(FieldWidth(label_w, 360 * scale));
     const char* side_labels[] = {
@@ -5677,6 +5812,8 @@ void LauncherDialog::DrawSettings(float scale) {
     settings_.hud_area = defaults.hud_area;
     settings_.movie_sides = defaults.movie_sides;
     settings_.render_scale = defaults.render_scale;
+    settings_.upscaler = defaults.upscaler;
+    settings_.sharpness = defaults.sharpness;
     settings_.texture_resolution = defaults.texture_resolution;
     changed = true;
   }
@@ -5737,8 +5874,7 @@ void LauncherDialog::DrawSettings(float scale) {
       }
     }
   }
-  hint(T("Turning effects off makes the game lighter for weak graphics cards and phones, or "
-         "the picture cleaner."));
+  hint(T("Turning effects off makes the game lighter, or the picture cleaner."));
   restart_legend();
   if (ResetButton("graphics")) {
     graphics = {};
@@ -5816,8 +5952,8 @@ void LauncherDialog::DrawSettings(float scale) {
          "pre-rendered movies keep theirs."));
   ColumnX(label_w);
   changed |= ImGui::Checkbox(T("Smooth camera above 30 fps"), &settings_.smooth_cutscenes);
-  hint(T("The game's cutscenes are recorded at 30 fps: above that, their camera judders. This "
-         "smooths it between the recorded frames and keeps camera cuts sharp."));
+  hint(T("Cutscenes are recorded at 30 fps, so above that their camera judders. This smooths it "
+         "and keeps camera cuts sharp."));
 
   label(T("Field of view"));
   ImGui::SetNextItemWidth(FieldWidth(label_w, 260 * scale));
@@ -5839,8 +5975,37 @@ void LauncherDialog::DrawSettings(float scale) {
 
   restart_label(T("Edges"));
   changed |= ImGui::Checkbox(T("Smooth edges (MSAA)"), &settings_.msaa);
-  hint(T("The game's anti-aliasing. Turn it off if the outlines of characters and scenery show "
-         "coloured specks (some GPU drivers), or for a bit more speed."));
+  hint(T("The game's anti-aliasing. Turn it off if outlines show coloured specks (some GPU "
+         "drivers), or for a bit more speed."));
+
+  restart_label(T("Rendering path"));
+  ImGui::SetNextItemWidth(FieldWidth(label_w, 260 * scale));
+  {
+    // Automatic (...): what mantra picks on the game's GPU
+    // (rendering_backend_dynamic.cpp).
+    const GpuInfo* gpu = PlayGpu();
+    std::string automatic = T("Automatic");
+    if (gpu) {
+      automatic += std::string(" (") +
+                   (gpu->dynamic_rendering && !gpu->intel_windows ? T("Dynamic") : T("Classic")) +
+                   ")";
+    }
+    const char* kPaths[] = {automatic.c_str(), T("Classic"), T("Dynamic")};
+    const int current = std::clamp(settings_.render_path, 0, 2);
+    if (ImGui::BeginCombo("##render_path", kPaths[current])) {
+      for (int i = 0; i < 3; ++i) {
+        if (ImGui::Selectable(kPaths[i], current == i) && current != i) {
+          settings_.render_path = i;
+          changed = true;
+        }
+      }
+      ImGui::EndCombo();
+    }
+  }
+  hint(T("Same picture through different Vulkan features, so a driver bug in one may spare the "
+         "other. Classic: render passes (every driver). Dynamic: dynamic rendering (Vulkan 1.3). "
+         "Automatic: classic on Intel's Windows driver, else dynamic. Crash or wrong picture "
+         "right after Play? Try the other."));
 
   restart_label(T("Movies"));
   changed |= ImGui::Checkbox(T("Decode movies natively"), &settings_.native_video);
@@ -5868,6 +6033,7 @@ void LauncherDialog::DrawSettings(float scale) {
     settings_.native_video = defaults.native_video;
     settings_.native_hud = defaults.native_hud;
     settings_.msaa = defaults.msaa;
+    settings_.render_path = defaults.render_path;
     settings_.hide_cursor = defaults.hide_cursor;
     settings_.mute_background = defaults.mute_background;
     settings_.fov = defaults.fov;
@@ -6338,8 +6504,8 @@ void LauncherDialog::DrawLogs(float scale) {
   if (ImGui::Checkbox("##log_files", &settings_.log_files)) SaveSettings();
   ImGui::EndDisabled();
   LockedNote("log_file");
-  hint(T("Off: nothing is written to disk; messages only stay in memory (the in-game console) and "
-         "go to the terminal. Applies from the next start."));
+  hint(T("Off: nothing is written to disk; messages only reach the in-game console and the "
+         "terminal. Applies from the next start."));
   ImGui::Spacing();
   // A narrow window: the columns keep their widths and the table scrolls sideways.
   const bool narrow = ImGui::GetContentRegionAvail().x < 700 * scale;
@@ -6484,9 +6650,9 @@ void LauncherDialog::DrawTraceButton() {
   std::error_code ec;
   const std::filesystem::path trigger = TraceTrigger();
   ImGui::PushTextWrapPos(0);
-  HintText("%s", T("A trace writes what the renderer does during one frame into a "
-                              "file of its own, for bug reports about the picture. Go to the "
-                              "moment that looks wrong, then trace it. The newest 30 are kept."));
+  HintText("%s", T("A trace records what the renderer does in one frame, for bug reports about "
+                   "the picture: go to the moment that looks wrong and trace it. The newest 30 "
+                   "are kept."));
   ImGui::PopTextWrapPos();
   ImGui::Spacing();
   const bool running = game_.Running() || OverGame();
@@ -6915,8 +7081,8 @@ void LauncherDialog::DrawDlc(float scale) {
       SaveSettings();
     }
     ImGui::PushTextWrapPos(0);
-    HintText("%s", T("Adds the new DLC's shaders to the cache once it's extracted. When off, add them "
-                     "on Game data > Shaders; until then, its scenes can draw black."));
+    HintText("%s", T("Adds a new DLC's shaders to the cache after extracting it. Off: add them "
+                     "in Game data > Shaders, or its scenes can draw black."));
     ImGui::PopTextWrapPos();
     ImGui::Spacing();
     // One above the other, as wide as the widest (the whole line at most).
@@ -6942,10 +7108,9 @@ void LauncherDialog::DrawDlc(float scale) {
   ImGui::Spacing();
   ImGui::Spacing();
   ImGui::PushTextWrapPos(0);
-  HintText("%s", T("The add-on episodes from the Xbox 360 (Xbox LIVE Marketplace). Add their .zip "
-                   "files as they are, the package files (the 42-character names) or a folder "
-                   "holding them: drop them on this window, or use the buttons. Each is extracted once; "
-                   "the game loads them when it starts."));
+  HintText("%s", T("The Xbox 360 add-on episodes. Add their .zip files, the package files "
+                   "(42-character names) or a folder holding them: drop them here or use the "
+                   "buttons. Each is extracted once."));
   ImGui::PopTextWrapPos();
 }
 
@@ -7341,8 +7506,8 @@ void LauncherDialog::DrawReport(float scale) {
 void LauncherDialog::DrawReportBundle(float scale) {
   const float label_w = StackedColumn(200 * scale, 400 * scale);
   ImGui::PushTextWrapPos(0);
-  HintText("%s", T("Puts what a bug report needs into one .zip: attach it to your report on "
-                   "the project's page, with what you did and what went wrong."));
+  HintText("%s", T("One .zip with what a bug report needs: attach it to your report with what "
+                   "you did and what went wrong."));
   ImGui::PopTextWrapPos();
 
   // First, since a trace has to be taken before the report that includes it.
@@ -7526,9 +7691,9 @@ void LauncherDialog::DrawSaves(float scale) {
   auto import_section = [&] {
     SubHeading(HeadingFont(), T("Missing your save?"), scale);
     ImGui::PushTextWrapPos(0);
-    HintText("%s", T("Add one from another computer, an older version's folder or Xenia: pick the "
-                     "folder that has it, or drop the folder or its SAVEDATA.DAT here. It joins the "
-                     "list as the save in use; the others stay to switch back to."));
+    HintText("%s", T("Add one from another computer, an older version or Xenia: pick or drop its "
+                     "folder or SAVEDATA.DAT here. It becomes the save in use; the others stay "
+                     "in the list."));
     ImGui::PopTextWrapPos();
     ImGui::BeginDisabled(!can_switch);
     // Under the text it explains, as Folders' Browse buttons.

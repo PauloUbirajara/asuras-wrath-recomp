@@ -33,6 +33,9 @@ namespace asura::debug {
 namespace {
 
 rex::Runtime* g_runtime = nullptr;
+// mantra_log_fault_context (rexgpu-mantra), looked up at install: the GPU
+// thread's step and breadcrumbs when a fault hits it (often a driver DLL).
+int (*g_gpu_fault_context)() = nullptr;
 std::atomic<uint64_t> g_last_pc{0};
 std::atomic<uint64_t> g_last_address{0};
 std::atomic<int> g_repeats{0};
@@ -154,6 +157,7 @@ bool OnFault(rex::arch::Exception* ex, void*) {
     }
     LogCallers(*ex);
     LogGuestThread(memory);
+    if (g_gpu_fault_context) g_gpu_fault_context();
     rex::FlushLogging();
   }
   if (repeats == kStopAfter) {
@@ -169,6 +173,8 @@ bool OnFault(rex::arch::Exception* ex, void*) {
 void InstallFaultReport(rex::Runtime* runtime) {
   if (g_runtime) return;
   g_runtime = runtime;
+  g_gpu_fault_context = reinterpret_cast<int (*)()>(
+      platform::LoadedLibrarySymbol("rexgpu-mantra", "mantra_log_fault_context"));
   // After the SDK's own handler (installed with guest memory), so this only
   // sees faults it declined.
   rex::arch::ExceptionHandler::Install(&OnFault, nullptr);

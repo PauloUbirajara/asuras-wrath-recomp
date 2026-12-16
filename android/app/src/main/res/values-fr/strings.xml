@@ -675,4 +675,13 @@
     <string name="fov_hint" formatted="false">Ce que la caméra englobe. 100% est la valeur du jeu ; plus haut montre davantage autour d\'Asura (cinématiques comprises).</string>
     <string name="camera_shake">Tremblement de la caméra</string>
     <string name="camera_shake_hint" formatted="false">Force avec laquelle les coups, explosions et grondements secouent la caméra. 100% est la valeur du jeu.</string>
+    <string name="upscaler">Mise à l\'échelle</string>
+    <string name="upscaler_bilinear">Désactivée (bilinéaire du jeu)</string>
+    <string name="upscaler_nearest">Plus proche voisin</string>
+    <string name="upscaler_sharp_bilinear">Bilinéaire net</string>
+    <string name="upscaler_bicubic">Bicubique</string>
+    <string name="upscaler_hint">Comment l\'image plus petite est agrandie à l\'écran. Plus proche voisin garde des pixels carrés ; Bilinéaire net les garde nets mais réguliers ; Bicubique et Lanczos sont plus nets ; FSR 1 et Snapdragon GSR gardent les contours nets (Snapdragon GSR est plus léger, pour les téléphones).</string>
+    <string name="sharpening">Netteté</string>
+    <string name="sharpening_hint">Netteté AMD FSR 1 (RCAS) après la mise à l\'échelle.</string>
+    <string name="sharpening_off">Désactivée</string>
 </resources>

@@ -28,6 +28,7 @@
 #include "hud_layout.h"
 #include "memexport.h"
 #include "copy_pipelines.h"
+#include "upscale_pass.h"
 #include "draw_pipelines.h"
 #include "pipeline_store.h"
 #include "render_targets.h"
@@ -53,6 +54,9 @@ inline std::atomic<int> g_trace_capture{-1};
 // mantra_set_device_lost_handler (plugin_main.cpp).
 using DeviceLostHandler = void (*)(const char* message);
 inline std::atomic<DeviceLostHandler> g_device_lost_handler{nullptr};
+class NativeCommandProcessor;
+// The processor while its context is set up (mantra_log_fault_context).
+inline std::atomic<NativeCommandProcessor*> g_fault_processor{nullptr};
 
 
 // A guest shader plus its offline translation (if the cache has one).
@@ -104,10 +108,17 @@ class MantraShader : public Shader {
                           bool container_formats = false);
 };
 
-class NativeCommandProcessor : public CommandProcessor, private mantra::TextureCache::Host {
+class NativeCommandProcessor : public CommandProcessor,
+                               private mantra::TextureCache::Host,
+                               private mantra::UpscalePass::Host {
  public:
   NativeCommandProcessor(GraphicsSystem* graphics_system, system::KernelState* kernel_state);
   ~NativeCommandProcessor() override;
+
+  // Called by the app's fault reporter on the faulting thread: on the GPU
+  // thread, logs the step (fault_context.h) and the breadcrumbs of the
+  // submission being recorded. Returns false on any other thread.
+  bool LogFaultContext();
 
   void IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbuffer_width,
                  uint32_t frontbuffer_height) override;
@@ -162,6 +173,8 @@ class NativeCommandProcessor : public CommandProcessor, private mantra::TextureC
   // Reserves a descriptor set slot in the current submission, submitting
   // first if the pool is full. Returns the pool to allocate from.
   VkDescriptorPool ReserveDescriptorSet();
+  // `count` sets from one pool (UpscalePass::Host).
+  VkDescriptorPool ReserveDescriptorSets(uint32_t count) override;
 
   // RenderTargetPool::GetColor, plus the 7e3 <-> 32bpp conversion it may ask
   // for, recorded into `cmd` (outside rendering; never submits).
@@ -267,7 +280,10 @@ class NativeCommandProcessor : public CommandProcessor, private mantra::TextureC
   };
   // Loads the textures the draw's shaders sample (may record transfers and
   // submit, so call before anything else of the draw is recorded).
-  void PrepareTextures(const MantraShader* vs, const MantraShader* ps, TextureBindings& out);
+  // `draw_rscale`: the draw's render scale (DrawScaleUnits); a scaled
+  // picture sampled by a full-resolution draw goes through the upscaler.
+  void PrepareTextures(const MantraShader* vs, const MantraShader* ps, uint32_t draw_rscale,
+                       TextureBindings& out);
   // The descriptor set for `bindings` in the current submission (reused while
   // unchanged); VK_NULL_HANDLE when the slot's pool is exhausted.
   VkDescriptorSet GetTextureSet(const TextureBindings& bindings);
@@ -344,6 +360,7 @@ class NativeCommandProcessor : public CommandProcessor, private mantra::TextureC
     uint64_t index_bytes = 0;
     uint64_t texture_sets = 0;
     uint64_t texture_sets_reused = 0;
+    uint64_t upscaled_textures = 0;  // bound through the upscaler
     uint64_t rect_fallback_draws = 0;  // rectangle lists expanded on the CPU (no GS)
   };
   GuestDrawStats guest_draw_stats_;
@@ -629,6 +646,7 @@ class NativeCommandProcessor : public CommandProcessor, private mantra::TextureC
   SlotCrumbs crumbs_[kFrameSlots];
   void AddCrumb(const Crumb& crumb);
   void LogCrumbs(uint32_t slot_index, const char* label);
+  std::thread::id gpu_thread_id_;  // SetupContext's thread (LogFaultContext)
   // Largest texture and texture count of the last PrepareTextures (crumbs).
   uint32_t draw_textures_ = 0, draw_max_texture_ = 0;
   uint32_t draw_texture_base_ = 0;   // PrepareTextures: the first texture's guest address
@@ -670,6 +688,7 @@ class NativeCommandProcessor : public CommandProcessor, private mantra::TextureC
   // Dynamic rendering or render passes (rendering_backend.h).
   std::unique_ptr<mantra::RenderingBackend> rendering_backend_;
   mantra::CopyPipelines copy_pipelines_;
+  mantra::UpscalePass upscale_pass_;
   mantra::DrawPipelines draw_pipelines_;
   // Pipelines from earlier runs (MANTRA_PIPELINE_WARMUP=0 skips building them).
   mantra::PipelineStore pipeline_store_;

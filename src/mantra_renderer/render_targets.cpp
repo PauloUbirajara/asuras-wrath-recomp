@@ -1,5 +1,6 @@
 #include "render_targets.h"
 #include "mantra_log.h"
+#include "fault_context.h"
 
 #include <algorithm>
 #include <atomic>
@@ -499,6 +500,8 @@ RenderTarget* RenderTargetPool::Create(VkCommandBuffer cmd, const RtKey& key, bo
   VkRect2D whole = {{0, 0}, {width, height}};
   RenderTarget* result = rt.get();
   (twin ? depth_twins_ : work ? work_twins_ : targets_).emplace(key.Hash(), std::move(rt));
+  GpuStep step(key.cls == RtClass::kDepth ? "creating and clearing a depth render target"
+                                         : "creating and clearing a color render target");
   ClearAttachment(cmd, *result, GetView(*result, result->image.format), whole, zero);
   return result;
 }
@@ -614,6 +617,7 @@ void RenderTargetPool::FlushClears(VkCommandBuffer cmd, RenderTarget& rt) {
   }
   const auto& dfn = device_->functions();
   const bool is_depth = rt.key.cls == RtClass::kDepth;
+  GpuStep step(is_depth ? "clearing a depth render target" : "clearing a color render target");
   if (is_depth) {
     TransitionImage(device_, cmd, rt.image, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
                     kDepthAttachmentStage, kDepthAttachmentAccess);

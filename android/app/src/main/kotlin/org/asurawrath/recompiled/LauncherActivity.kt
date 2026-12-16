@@ -2951,6 +2951,13 @@ open class LauncherActivity : AppCompatActivity() {
                 save()
             }
         }
+        findViewById<Slider>(R.id.sharpness).addOnChangeListener { _, value, fromUser ->
+            showSharpness(value.toInt())
+            if (fromUser && !binding) {
+                config["sharpness"] = value.toInt().toString()
+                save()
+            }
+        }
         // Frame rate limit: the slider (its far end is Unlimited), the chips suggest.
         findViewById<Slider>(R.id.fps_cap).addOnChangeListener { _, value, fromUser ->
             val cap = if (value.toInt() >= FPS_UNLIMITED_SLOT) 0 else value.toInt()
@@ -3195,6 +3202,15 @@ open class LauncherActivity : AppCompatActivity() {
             ?: intArrayOf(0, 2, 5, 7)[config.int("toast_corner", 3).coerceIn(0, 3)]
         showDropdown(R.id.toast_position_select,
             positions.mapIndexed { i, name -> name to { set("toast_position", i.toString()) } }, positions[toastPosition])
+        // Upscaler and sharpening (below 100%; as launcher.cpp kUpscalers).
+        val upscaler = config["upscaler"]?.takeIf { it in upscalers } ?: "bilinear"
+        showDropdown(R.id.upscaler_select,
+            upscalers.map { k -> upscalerName(k) to { set("upscaler", k) } }, upscalerName(upscaler))
+        findViewById<View>(R.id.sharpness_group).visibility =
+            if (upscaler == "fsr1") View.VISIBLE else View.GONE
+        val sharpness = config.int("sharpness", 0).coerceIn(0, 100) / 5 * 5
+        findViewById<Slider>(R.id.sharpness).value = sharpness.toFloat()
+        showSharpness(sharpness)
         // Texture resolution (read when the game starts).
         val texture = config["texture_resolution"]?.takeIf { it in textureResolutions } ?: "auto"
         showDropdown(R.id.texture_resolution_select,
@@ -3297,7 +3313,27 @@ open class LauncherActivity : AppCompatActivity() {
         }.start()
     }
 
+    private val upscalers =
+        listOf("bilinear", "nearest", "sharp_bilinear", "bicubic", "lanczos", "fsr1", "sgsr")
+
+    private fun upscalerName(key: String): String = when (key) {
+        "nearest" -> getString(R.string.upscaler_nearest)
+        "sharp_bilinear" -> getString(R.string.upscaler_sharp_bilinear)
+        "bicubic" -> getString(R.string.upscaler_bicubic)
+        "lanczos" -> "Lanczos"
+        "fsr1" -> "AMD FSR 1"
+        "sgsr" -> "Snapdragon GSR"
+        else -> getString(R.string.upscaler_bilinear)
+    }
+
+    private fun showSharpness(percent: Int) {
+        findViewById<TextView>(R.id.sharpness_value).text =
+            if (percent == 0) getString(R.string.sharpening_off) else "$percent%"
+    }
+
     private fun showRenderScale(percent: Int) {
+        findViewById<View>(R.id.upscaler_group).visibility =
+            if (percent < 100) View.VISIBLE else View.GONE
         val width = (1280 * percent + 50) / 100
         val height = (720 * percent + 50) / 100
         findViewById<TextView>(R.id.render_scale_value).text = getString(

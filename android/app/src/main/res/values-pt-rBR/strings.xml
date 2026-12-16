@@ -715,4 +715,13 @@
     <string name="fov_hint" formatted="false">Quanto a câmera abrange. 100% é o valor do jogo; mais alto mostra mais ao redor de Asura (cenas incluídas).</string>
     <string name="camera_shake">Tremor da câmera</string>
     <string name="camera_shake_hint" formatted="false">O quanto golpes, explosões e tremores sacodem a câmera. 100% é o valor do jogo.</string>
+    <string name="upscaler">Upscaler</string>
+    <string name="upscaler_bilinear">Desligado (bilinear do jogo)</string>
+    <string name="upscaler_nearest">Vizinho mais próximo</string>
+    <string name="upscaler_sharp_bilinear">Bilinear nítido</string>
+    <string name="upscaler_bicubic">Bicúbico</string>
+    <string name="upscaler_hint">Como a imagem menor é ampliada para a tela. Vizinho mais próximo mantém pixels quadrados; Bilinear nítido os mantém nítidos, mas uniformes; Bicúbico e Lanczos são mais nítidos; FSR 1 e Snapdragon GSR mantêm as bordas nítidas (Snapdragon GSR é mais leve, para celulares).</string>
+    <string name="sharpening">Nitidez</string>
+    <string name="sharpening_hint">Nitidez do AMD FSR 1 (RCAS) depois do upscaler.</string>
+    <string name="sharpening_off">Desligado</string>
 </resources>

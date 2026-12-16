@@ -666,4 +666,13 @@
     <string name="fov_hint" formatted="false">カメラに映る範囲です。100%がゲーム本来の値で、上げるとアスラの周りがより広く見えます（カットシーンを含む）。</string>
     <string name="camera_shake">カメラの揺れ</string>
     <string name="camera_shake_hint" formatted="false">攻撃や爆発、振動でカメラがどれだけ揺れるか。100%がゲーム本来の値です。</string>
+    <string name="upscaler">アップスケーラー</string>
+    <string name="upscaler_bilinear">オフ（ゲーム標準のバイリニア）</string>
+    <string name="upscaler_nearest">ニアレストネイバー</string>
+    <string name="upscaler_sharp_bilinear">シャープバイリニア</string>
+    <string name="upscaler_bicubic">バイキュービック</string>
+    <string name="upscaler_hint">小さい画像を画面に拡大する方法。ニアレストネイバーは四角いピクセルのまま、シャープバイリニアはくっきりしつつ均一に、バイキュービックとLanczosはよりシャープに、FSR 1とSnapdragon GSRは輪郭をシャープに保ちます（Snapdragon GSRは軽く、スマートフォン向け）。</string>
+    <string name="sharpening">シャープネス</string>
+    <string name="sharpening_hint">アップスケーラーの後にAMD FSR 1のシャープネス（RCAS）をかけます。</string>
+    <string name="sharpening_off">オフ</string>
 </resources>

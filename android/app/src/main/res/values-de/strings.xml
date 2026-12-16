@@ -674,4 +674,13 @@
     <string name="fov_hint" formatted="false">Wie viel die Kamera erfasst. 100% ist der Wert des Spiels; höher zeigt mehr um Asura herum (Zwischensequenzen eingeschlossen).</string>
     <string name="camera_shake">Kamerawackeln</string>
     <string name="camera_shake_hint" formatted="false">Wie stark Treffer, Explosionen und Beben die Kamera erschüttern. 100% ist der Wert des Spiels.</string>
+    <string name="upscaler">Hochskalierung</string>
+    <string name="upscaler_bilinear">Aus (Bilinear des Spiels)</string>
+    <string name="upscaler_nearest">Nächster Nachbar</string>
+    <string name="upscaler_sharp_bilinear">Scharf bilinear</string>
+    <string name="upscaler_bicubic">Bikubisch</string>
+    <string name="upscaler_hint">Wie das kleinere Bild auf den Bildschirm vergrößert wird. Nächster Nachbar behält quadratische Pixel; Scharf bilinear hält sie klar, aber gleichmäßig; Bikubisch und Lanczos sind schärfer; FSR 1 und Snapdragon GSR halten Kanten scharf (Snapdragon GSR ist leichter, für Handys).</string>
+    <string name="sharpening">Schärfung</string>
+    <string name="sharpening_hint">AMD-FSR-1-Schärfung (RCAS) nach der Hochskalierung.</string>
+    <string name="sharpening_off">Aus</string>
 </resources>

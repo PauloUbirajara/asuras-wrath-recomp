@@ -16,6 +16,13 @@
 MANTRA_EXPORT void mantra_set_render_scale(double factor);
 inline constexpr const char* kMantraSetRenderScale = "mantra_set_render_scale";
 
+// Below 100% render scale, how the picture is enlarged to the game's
+// resolution (upscale_pass.h Upscaler): 0 bilinear (the game's own), 1
+// nearest, 2 sharp bilinear, 3 bicubic, 4 Lanczos, 5 FSR 1, 6 SGSR;
+// sharpness 0 (off) to 1 (RCAS after FSR 1's upscale; FSR 1 only).
+MANTRA_EXPORT void mantra_set_upscaler(int mode, double sharpness);
+inline constexpr const char* kMantraSetUpscaler = "mantra_set_upscaler";
+
 // Widescreen (hud_layout.h): scale_x / scale_y = the picture's narrowing
 // (16:9 / window aspect, or window aspect / 16:9 for taller windows; 1 = off).
 MANTRA_EXPORT void mantra_set_widescreen(double scale_x, double scale_y);

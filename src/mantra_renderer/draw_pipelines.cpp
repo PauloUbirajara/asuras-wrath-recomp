@@ -1,5 +1,6 @@
 #include "draw_pipelines.h"
 #include "mantra_log.h"
+#include "fault_context.h"
 #include "../platform/platform.h"
 
 
@@ -468,6 +469,7 @@ VkPipeline DrawPipelines::Create(const PipelineKey& key) {
   VkResult result;
   {
     const auto serial = LockPipelineCreation();
+    GpuStep step("vkCreateGraphicsPipelines");
     result = dfn.vkCreateGraphicsPipelines(device_->device(), cache_, 1, &info, nullptr, &pipeline);
   }
   if (result != VK_SUCCESS) {

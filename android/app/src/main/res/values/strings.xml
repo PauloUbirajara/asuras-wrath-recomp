@@ -719,4 +719,13 @@
     <string name="fov_hint" formatted="false">How much the camera takes in. 100% is the game\'s; higher shows more around Asura (cutscenes included).</string>
     <string name="camera_shake">Camera shake</string>
     <string name="camera_shake_hint" formatted="false">How strongly hits, explosions and rumbles shake the camera. 100% is the game\'s.</string>
+    <string name="upscaler">Upscaler</string>
+    <string name="upscaler_bilinear">Off (the game\'s bilinear)</string>
+    <string name="upscaler_nearest">Nearest</string>
+    <string name="upscaler_sharp_bilinear">Sharp bilinear</string>
+    <string name="upscaler_bicubic">Bicubic</string>
+    <string name="upscaler_hint">How the smaller picture is enlarged to the screen. Nearest keeps square pixels; Sharp bilinear keeps them crisp but even; Bicubic and Lanczos are sharper; FSR 1 and Snapdragon GSR keep edges sharp (Snapdragon GSR is lighter, for phones).</string>
+    <string name="sharpening">Sharpening</string>
+    <string name="sharpening_hint">AMD FSR 1 sharpening (RCAS) after the upscaler.</string>
+    <string name="sharpening_off">Off</string>
 </resources>

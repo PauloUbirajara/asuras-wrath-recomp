@@ -30,11 +30,20 @@ set(MANTRA_SHADER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/shaders")
 set(MANTRA_SHADER_OUT "${CMAKE_CURRENT_BINARY_DIR}/shaders")
 file(MAKE_DIRECTORY "${MANTRA_SHADER_OUT}")
 set(MANTRA_SHADER_INCS)
+# Included by upscale.frag: FidelityFX FSR 1 (MIT), Snapdragon GSR 1 (BSD-3).
+set(MANTRA_SHADER_HEADERS
+    "${MANTRA_SHADER_DIR}/fsr1/ffx_a.h"
+    "${MANTRA_SHADER_DIR}/fsr1/ffx_fsr1.h"
+    "${MANTRA_SHADER_DIR}/sgsr/sgsr1.glsl")
 # <output name>|<source>|<extra glslc args>
 foreach(_spec
     "fullscreen.vert|fullscreen.vert|"
     "copy.frag|copy.frag|"
     "copy_ms.frag|copy.frag|-DMULTISAMPLE"
+    "upscale.frag|upscale.frag|"
+    "upscale_easu.frag|upscale.frag|-DEASU"
+    "upscale_sgsr.frag|upscale.frag|-DSGSR"
+    "upscale_rcas.frag|upscale.frag|-DRCAS"
     "rect_list.geom|rect_list.geom|")
   string(REPLACE "|" ";" _parts "${_spec}")
   list(GET _parts 0 _name)
@@ -45,7 +54,7 @@ foreach(_spec
       OUTPUT "${_out}"
       COMMAND ${MANTRA_GLSLC} --target-env=vulkan1.1 -O -mfmt=num ${_args}
               "${MANTRA_SHADER_DIR}/${_src}" -o "${_out}"
-      DEPENDS "${MANTRA_SHADER_DIR}/${_src}"
+      DEPENDS "${MANTRA_SHADER_DIR}/${_src}" ${MANTRA_SHADER_HEADERS}
       COMMENT "glslc ${_name}"
       VERBATIM)
   list(APPEND MANTRA_SHADER_INCS "${_out}")
@@ -58,6 +67,7 @@ add_library(rexgpu-mantra SHARED
     shader_cache.cpp
     vk_image.cpp
     copy_pipelines.cpp
+    upscale_pass.cpp
     rendering_backend_dynamic.cpp
     rendering_backend_render_pass.cpp
     render_targets.cpp

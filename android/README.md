@@ -70,6 +70,6 @@ The launcher icons live in `app/src/main/res/mipmap-*/ic_launcher*`: adaptive la
 
 All fallbacks can be forced on desktop for testing:
 
-- **No dynamic rendering:** the renderer falls back to render passes. Force it with `MANTRA_FORCE_RENDER_PASS=1`.
+- **No dynamic rendering:** the renderer falls back to render passes. Force it with `MANTRA_FORCE_RENDER_PASS=1` (or *Settings > Enhancements > Rendering path* on desktop; `=0` allows dynamic rendering on Intel's Windows driver, where render passes are the default).
 - **No BC texture formats:** textures are decoded to RGBA8, R8 or RG8 on load. Force it with `MANTRA_FORCE_BC_DECODE=1`.
 - **No 16-bit SNORM rendering** (PanVK; showed as rainbow noise with depth of field on): 16-bit fixed-point render targets are stored in fp16 instead. Force it with `MANTRA_FIXED16_FLOAT=1` (`=0` turns it off).

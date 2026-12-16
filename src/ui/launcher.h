@@ -105,6 +105,7 @@ struct LauncherSettings {
   bool smooth_cutscenes = true;              // even cutscene camera motion above 30 fps (game/matinee_curves.h)
   bool native_hud = true;                    // HUD at full resolution below 1x render scale (MANTRA_NATIVE_HUD)
   bool msaa = true;                          // the game's MSAA; off: one sample per pixel (MANTRA_MSAA)
+  int render_path = 0;                       // 0 by driver, 1 classic render passes, 2 dynamic rendering (MANTRA_FORCE_RENDER_PASS)
   bool no_compression = false;               // experimental: no driver compression on shared-format targets (MANTRA_NO_COMPRESSION)
   bool native_video = true;                  // decode the Bink movies with FFmpeg (game/bink_native.h)
   bool dlc_shaders = false;                  // Game data > DLC: add a DLC's shaders to the cache once it's added
@@ -116,6 +117,10 @@ struct LauncherSettings {
   bool mute_background = false;              // no sound while the window isn't focused
   // Internal resolution, % of the game's 1280x720 (5..400, steps of 5).
   int render_scale = 100;
+  // Below 100%: how the picture is enlarged (kUpscalers, mantra_set_upscaler's
+  // order) and FSR 1 sharpening after it, 0 (off) to 100.
+  int upscaler = 0;
+  int sharpness = 0;
   // Texture resolution: 0 auto (1/2 on GPUs that can't sample BC textures,
   // most phones), 1 full, 2 1/2, 3 1/4, 4 1/8 (MANTRA_TEXTURE_RESOLUTION).
   int texture_resolution = 0;
@@ -298,6 +303,11 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
     // Features the game works around (Mali): "geometry shaders, ..."; empty
     // when it has them all.
     std::string missing;
+    // What the Automatic choices pick on this GPU (Settings > Display,
+    // Enhancements): mantra's rendering path and texture resolution.
+    bool intel_windows = false;      // VK_DRIVER_ID_INTEL_PROPRIETARY_WINDOWS
+    bool dynamic_rendering = false;  // Vulkan 1.3 or VK_KHR_dynamic_rendering
+    bool bc_textures = true;         // samples BC1-BC5 (else decoded, lowered when short)
   };
   struct Achievement {
     uint32_t id = 0, gamerscore = 0;
@@ -612,6 +622,8 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   Page page_ = Page::kSaves;
   std::vector<GpuInfo> gpus_;
   int automatic_gpu_ = -1;  // what vulkan_device=-1 picks
+  // The GPU the game will use (the chosen one, else the automatic one), or null.
+  const GpuInfo* PlayGpu() const;
   std::vector<Achievement> achievements_;
   bool achievements_loaded_ = false;
   int achievement_filter_ = 0;  // 0 all, 1 unlocked, 2 locked

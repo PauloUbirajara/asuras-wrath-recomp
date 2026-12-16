@@ -439,7 +439,7 @@ static bool DebugNullSlot(const MantraShader* ps, uint32_t slot) {
 }
 
 void NativeCommandProcessor::PrepareTextures(const MantraShader* vs, const MantraShader* ps,
-                                             TextureBindings& out) {
+                                             uint32_t draw_rscale, TextureBindings& out) {
   std::memset(&out, 0, sizeof(out));
   draw_textures_ = 0;
   draw_max_texture_ = 0;
@@ -449,6 +449,11 @@ void NativeCommandProcessor::PrepareTextures(const MantraShader* vs, const Mantr
   if (vs && vs->cache_entry) mask |= vs->cache_entry->texture_slot_mask;
   if (ps && ps->cache_entry) mask |= ps->cache_entry->texture_slot_mask;
   const RegisterFile& regs = *register_file_;
+  // The upscaler: a full-resolution draw (not a small lookup table) reading
+  // a picture rendered smaller.
+  const bool upscale = mantra::CurrentUpscaler() != mantra::Upscaler::kBilinear &&
+                       draw_rscale == mantra::kScaleOne &&
+                       regs.Get<reg::RB_SURFACE_INFO>().surface_pitch > 128;
   while (mask) {
     const uint32_t slot = uint32_t(std::countr_zero(mask));
     mask &= mask - 1;
@@ -458,7 +463,28 @@ void NativeCommandProcessor::PrepareTextures(const MantraShader* vs, const Mantr
       for (uint32_t d = 0; d < 3; ++d) out.views[d][slot] = shader_interface_.NullTextureView(d);
       continue;
     }
-    const mantra::TextureCache::Binding binding = texture_cache_.Get(fetch, *this);
+    mantra::TextureCache::Binding binding = texture_cache_.Get(fetch, *this);
+    if (upscale && binding.image && binding.view && binding.rscale < mantra::kScaleOne &&
+        !binding.exp_bias) {
+      mantra::UpscalePass::Source source;
+      source.view = binding.view;
+      source.image = binding.image;
+      source.writes = binding.writes;
+      source.format = binding.format;
+      source.width = binding.host_width;
+      source.height = binding.host_height;
+      source.out_width = binding.width;
+      source.out_height = binding.height;
+      if (VkImageView view = upscale_pass_.Get(source, *this)) {
+        binding.view = view;
+        ++guest_draw_stats_.upscaled_textures;
+        if (TracingThisFrame()) {
+          MANTRA_FRAME_TRACE("upscaled t{} {:08X} fmt {} {}x{} from {}x{}", slot,
+                             (fetch.base_address << 12), uint32_t(fetch.format), binding.width,
+                             binding.height, binding.host_width, binding.host_height);
+        }
+      }
+    }
     if (!draw_textures_++) draw_texture_base_ = fetch.base_address;
     draw_resolved_texture_ |= binding.from_resolve;
     if (uint64_t(binding.width) * binding.height >
@@ -1908,15 +1934,15 @@ NativeCommandProcessor::DrawResult NativeCommandProcessor::DrawGuest(
   }
   // Textures first: loading them may record transfers and submit.
   TextureBindings textures;
+  const uint32_t draw_rscale = DrawScaleUnits(color_mask);
   {
     PhaseNs phase{frame_timing_.phase_ns[0]};
-    PrepareTextures(vs, ps, textures);
+    PrepareTextures(vs, ps, draw_rscale, textures);
   }
   VkDescriptorSet texture_set = VK_NULL_HANDLE;
 
   mantra::SharedConstants shared;
   std::copy_n(viewport.ndc_scale, 3, shared.ndc_scale);
-  const uint32_t draw_rscale = DrawScaleUnits(color_mask);
   shared.pixel_scale_inv = float(mantra::kScaleOne) / float(draw_rscale);
   std::copy_n(viewport.ndc_offset, 3, shared.ndc_offset);
   {

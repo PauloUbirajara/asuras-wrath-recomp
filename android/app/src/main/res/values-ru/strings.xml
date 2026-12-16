@@ -694,4 +694,13 @@
     <string name="fov_hint" formatted="false">Сколько охватывает камера. 100% — как в игре; больше — шире обзор вокруг Асуры (включая катсцены).</string>
     <string name="camera_shake">Тряска камеры</string>
     <string name="camera_shake_hint" formatted="false">Насколько сильно удары, взрывы и толчки трясут камеру. 100% — как в игре.</string>
+    <string name="upscaler">Апскейлер</string>
+    <string name="upscaler_bilinear">Выкл. (билинейный, как в игре)</string>
+    <string name="upscaler_nearest">Ближайший сосед</string>
+    <string name="upscaler_sharp_bilinear">Чёткий билинейный</string>
+    <string name="upscaler_bicubic">Бикубический</string>
+    <string name="upscaler_hint">Как уменьшенная картинка увеличивается до экрана. Ближайший сосед сохраняет квадратные пиксели; Чёткий билинейный — чёткие, но ровные; Бикубический и Lanczos резче; FSR 1 и Snapdragon GSR сохраняют резкие края (Snapdragon GSR легче, для телефонов).</string>
+    <string name="sharpening">Резкость</string>
+    <string name="sharpening_hint">Повышение резкости AMD FSR 1 (RCAS) после апскейлера.</string>
+    <string name="sharpening_off">Выкл.</string>
 </resources>

@@ -675,4 +675,13 @@
     <string name="fov_hint" formatted="false">Quanto inquadra la telecamera. 100% è il valore del gioco; più alto mostra di più intorno ad Asura (filmati compresi).</string>
     <string name="camera_shake">Scossa della telecamera</string>
     <string name="camera_shake_hint" formatted="false">Quanto colpi, esplosioni e boati scuotono la telecamera. 100% è il valore del gioco.</string>
+    <string name="upscaler">Upscaler</string>
+    <string name="upscaler_bilinear">Disattivato (bilineare del gioco)</string>
+    <string name="upscaler_nearest">Vicino più prossimo</string>
+    <string name="upscaler_sharp_bilinear">Bilineare nitido</string>
+    <string name="upscaler_bicubic">Bicubico</string>
+    <string name="upscaler_hint">Come l\'immagine più piccola viene ingrandita allo schermo. Vicino più prossimo mantiene pixel quadrati; Bilineare nitido li mantiene netti ma uniformi; Bicubico e Lanczos sono più nitidi; FSR 1 e Snapdragon GSR mantengono i bordi nitidi (Snapdragon GSR è più leggero, per i telefoni).</string>
+    <string name="sharpening">Nitidezza</string>
+    <string name="sharpening_hint">Nitidezza AMD FSR 1 (RCAS) dopo l\'upscaler.</string>
+    <string name="sharpening_off">Disattivata</string>
 </resources>

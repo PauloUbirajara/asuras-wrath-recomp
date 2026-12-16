@@ -1,4 +1,5 @@
 #include "native_command_processor.h"
+#include "fault_context.h"
 #include "render_scale.h"
 
 #include <array>
@@ -168,6 +169,8 @@ bool NativeCommandProcessor::SetupContext() {
   const auto& dfn = vulkan_device_->functions();
   const VkDevice device = vulkan_device_->device();
   MANTRA_INFO("Vulkan device: {}", vulkan_device_->properties().deviceName);
+  gpu_thread_id_ = std::this_thread::get_id();
+  g_fault_processor.store(this);
 
   for (FrameSlot& slot : frame_slots_) {
     VkCommandPoolCreateInfo pool_info = {VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
@@ -183,11 +186,14 @@ bool NativeCommandProcessor::SetupContext() {
     alloc_info.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
     alloc_info.commandBufferCount = 1;
     VkFenceCreateInfo fence_info = {VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
-    VkDescriptorPoolSize pool_size = {VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, kDescriptorSetsPerSlot};
+    // Copies: sampled images; the upscaler: a few combined image samplers.
+    VkDescriptorPoolSize pool_sizes[2] = {
+        {VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, kDescriptorSetsPerSlot},
+        {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 64}};
     VkDescriptorPoolCreateInfo descriptor_info = {VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
     descriptor_info.maxSets = kDescriptorSetsPerSlot;
-    descriptor_info.poolSizeCount = 1;
-    descriptor_info.pPoolSizes = &pool_size;
+    descriptor_info.poolSizeCount = 2;
+    descriptor_info.pPoolSizes = pool_sizes;
     VkCommandBuffer buffers[2] = {};
     alloc_info.commandBufferCount = 2;
     const bool allocated =
@@ -249,6 +255,7 @@ bool NativeCommandProcessor::SetupContext() {
     }
   }
   if (!copy_pipelines_.Initialize(vulkan_device_, rendering_backend_.get()) ||
+      !upscale_pass_.Initialize(vulkan_device_, rendering_backend_.get()) ||
       !render_targets_.Initialize(vulkan_device_, rendering_backend_.get()) ||
       !shader_interface_.Initialize(vulkan_device_, kFrameSlots) ||
       !draw_pipelines_.Initialize(vulkan_device_, shader_interface_.pipeline_layout(),
@@ -431,6 +438,7 @@ void NativeCommandProcessor::RecordPipeline(const MantraShader& vs, const Mantra
 }
 
 void NativeCommandProcessor::ShutdownContext() {
+  g_fault_processor.store(nullptr);
   WritePipelineGuard(false);  // a clean exit, however early
   ReportMissingShaders(true);
   ReportDrawCensus();
@@ -834,6 +842,7 @@ bool NativeCommandProcessor::SubmitCommands() {
   {
     const auto queue_acquisition =
         vulkan_device_->AcquireQueue(vulkan_device_->queue_family_graphics_compute(), 0);
+    mantra::GpuStep step("vkQueueSubmit");
     result = dfn.vkQueueSubmit(queue_acquisition.queue(), 1, &submit_info, slot.fence);
   }
   if (result != VK_SUCCESS) {
@@ -865,6 +874,15 @@ void NativeCommandProcessor::AddCrumb(const Crumb& crumb) {
   crumbs.ring[crumbs.total % kCrumbsPerSlot] = crumb;
   ++crumbs.total;
   ++crumbs.by_kind[size_t(crumb.kind)];
+}
+
+bool NativeCommandProcessor::LogFaultContext() {
+  if (std::this_thread::get_id() != gpu_thread_id_) return false;
+  MANTRA_ERROR("  mantra was {}; guest swap {}", mantra::g_gpu_step
+                   ? fmt::format("in: {}", mantra::g_gpu_step) : std::string("between steps"),
+               g_guest_swaps.load(std::memory_order_relaxed));
+  LogCrumbs(uint32_t(submission_current_ % kFrameSlots), "faulting thread's submission");
+  return true;
 }
 
 void NativeCommandProcessor::LogCrumbs(uint32_t slot_index, const char* label) {
@@ -1031,15 +1049,17 @@ void NativeCommandProcessor::OnDeviceLost(const char* where, VkResult result,
   }
 }
 
-VkDescriptorPool NativeCommandProcessor::ReserveDescriptorSet() {
-  if (recording_ && CurrentSlot().descriptor_sets_used >= kDescriptorSetsPerSlot) {
+VkDescriptorPool NativeCommandProcessor::ReserveDescriptorSet() { return ReserveDescriptorSets(1); }
+
+VkDescriptorPool NativeCommandProcessor::ReserveDescriptorSets(uint32_t count) {
+  if (recording_ && CurrentSlot().descriptor_sets_used + count > kDescriptorSetsPerSlot) {
     SubmitCommands();
   }
   if (!BeginCommands()) {
     return VK_NULL_HANDLE;
   }
   FrameSlot& slot = CurrentSlot();
-  ++slot.descriptor_sets_used;
+  slot.descriptor_sets_used += count;
   return slot.descriptor_pool;
 }
 
@@ -1131,6 +1151,7 @@ void NativeCommandProcessor::DestroyFrameResources() {
   resolved_surfaces_.Shutdown();
   render_targets_.Shutdown();
   copy_pipelines_.Shutdown();
+  upscale_pass_.Shutdown();
   draw_pipelines_.Shutdown();
   if (rendering_backend_) {
     rendering_backend_->Shutdown();
@@ -2160,6 +2181,7 @@ void NativeCommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontb
   // done with and keep the texture cache within its budget.
   if (!device_lost_) {
     texture_cache_.Trim(submission_completed_, submission_current_);
+    upscale_pass_.Trim(submission_completed_, submission_current_);
   }
   // The traced frame (TracingThisFrame) is the one after swap trace_swap_ - 1:
   // its lines go to a file of their own (mantra::TraceLine).
@@ -3040,13 +3062,13 @@ void NativeCommandProcessor::ReportSwapStats() {
   MANTRA_DEBUG("textures: {} cached, {} samplers; {} loads ({} ahead of the frame, {} after CPU writes, {:.1f} MB), "
               "{} CPU writes left the data unchanged, "
               "{} at lower resolution, {} from resolves ({} sampled directly, {} copies, {} not copyable), {} unsupported, {} failed; {} volatile "
-              "({} hashes); descriptor sets {} ({} reused); loads took {:.0f} ms (watch {:.0f}, "
+              "({} hashes); descriptor sets {} ({} reused); {} upscaled binds; loads took {:.0f} ms (watch {:.0f}, "
               "hash {:.0f}, swap {:.0f}, untile {:.0f}, staging wait {:.0f})",
               texture_cache_.size(), texture_cache_.sampler_count(), tc.loads, tc.early_loads, tc.reloads,
               tc.load_bytes / 1048576.0, tc.unchanged_writes, tc.halved, tc.resolved_binds, tc.resolved_direct, tc.resolved_copies,
               tc.resolve_mismatches, tc.unsupported, tc.failures,
               tc.volatile_marks, tc.volatile_hashes, g.texture_sets, g.texture_sets_reused,
-              tc.load_ns / 1e6, tc.watch_ns / 1e6, tc.hash_ns / 1e6, tc.swap_ns / 1e6,
+              g.upscaled_textures, tc.load_ns / 1e6, tc.watch_ns / 1e6, tc.hash_ns / 1e6, tc.swap_ns / 1e6,
               tc.untile_ns / 1e6, tc.staging_wait_ns / 1e6);
   LogGpuMemory(false);
   swap_stats_.last_report_time = now;

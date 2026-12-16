@@ -782,6 +782,45 @@
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:text="@string/render_resolution_hint" />
         </LinearLayout>
+        <!-- Below 100% only (showRenderScale): the upscaler and sharpening. -->
+        <LinearLayout android:id="@+id/upscaler_group"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <TextView style="@style/Text.Paper.Heading"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/upscaler" />
+            <com.google.android.material.textfield.TextInputLayout
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                app:boxStrokeColor="@color/panel_text"
+                app:boxCornerRadiusTopStart="0dp" app:boxCornerRadiusTopEnd="0dp"
+                app:boxCornerRadiusBottomStart="0dp" app:boxCornerRadiusBottomEnd="0dp">
+                <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                    android:id="@+id/upscaler_select"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:inputType="none" android:textColor="@color/panel_text" />
+            </com.google.android.material.textfield.TextInputLayout>
+            <TextView style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/upscaler_hint" />
+            <LinearLayout android:id="@+id/sharpness_group"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical">
+                <TextView style="@style/Text.Paper.Heading"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="@string/sharpening" />
+                <TextView android:id="@+id/sharpness_value" style="@style/Text.Paper.Hint"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content" />
+                <com.google.android.material.slider.Slider
+                    android:id="@+id/sharpness"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:valueFrom="0" android:valueTo="100" android:stepSize="5"
+                    app:labelBehavior="gone" app:tickVisible="false" />
+                <TextView style="@style/Text.Paper.Hint"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:text="@string/sharpening_hint" />
+            </LinearLayout>
+        </LinearLayout>
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="vertical">
             <TextView style="@style/Text.Paper.Heading"

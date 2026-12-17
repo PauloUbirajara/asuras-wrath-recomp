@@ -93,7 +93,7 @@
     <string name="shaders_missing">Missing: the game will stutter heavily without it</string>
     <string name="shaders_outdated">Too old for this render resolution (version %1$d). Rebuild it.</string>
     <string name="shaders_unknown">Not a shader cache this version can use (version %1$d). Rebuild it.</string>
-    <string name="shaders_hint">Build it here, once (it takes a while on a phone: keep it charging; it goes on with the screen off), or build it on a computer (desktop launcher: Game data › Shaders) and import mantra_shaders.mshc.</string>
+    <string name="shaders_hint">Build it here, once (it takes a while on a phone: keep it charging; it goes on with the screen off), or build it on a computer (desktop launcher: Game data › Shaders) and import mantra_shaders.mshc (also in the repository\'s releases: see About).</string>
     <string name="shaders_build">Build the shader cache</string>
     <string name="shaders_rebuild">Rebuild all</string>
     <string name="shaders_build_continue">Continue the build (%1$d shaders done)</string>

@@ -6505,8 +6505,8 @@ void LauncherDialog::DrawShaders(float scale) {
   ImGui::BeginDisabled(state == ShaderBuild::kRunning || game_.Running() || OverGame());
   if (ImGui::Button(T("Import a cache..."))) Pick(PickFor::kShaderCache);
   ImGui::EndDisabled();
-  hint(T("A shader cache (.mshc) from another player works too: import it, or drop it on "
-         "this window."));
+  hint(T("A shader cache (.mshc) from another player or from the repository's releases (see "
+         "About) works too: import it, or drop it on this window."));
   label(T("Location"));
   ImGui::PushTextWrapPos(0);
   ImGui::TextUnformatted(cache.parent_path().string().c_str());

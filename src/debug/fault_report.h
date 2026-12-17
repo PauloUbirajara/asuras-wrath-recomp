@@ -12,6 +12,8 @@ namespace asura::debug {
 // The SDK resumes such a fault, so it repeats forever and the game freezes;
 // after it has repeated for a while the process is stopped instead, so the
 // log reaches the report and the player sees a crash rather than a hang.
+// It also watches guest file reads: it warns about short reads and lists
+// the last ones (file, offset, guest buffer) with each fault.
 void InstallFaultReport(rex::Runtime* runtime);
 
 // mantra stops rendering at a VK_ERROR_DEVICE_LOST (after logging what the

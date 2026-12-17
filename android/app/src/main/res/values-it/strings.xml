@@ -76,7 +76,7 @@
     <string name="shaders_missing">Mancante: senza di essa il gioco scatta molto</string>
     <string name="shaders_outdated">Troppo vecchia per questa risoluzione (versione %1$d). Ricreala.</string>
     <string name="shaders_unknown">Non è una cache degli shader utilizzabile da questa versione (versione %1$d). Ricreala.</string>
-    <string name="shaders_hint">Creala qui, una volta (su un telefono ci vuole un po\': tienilo in carica; continua a schermo spento), oppure su un computer (launcher desktop: Dati di gioco › Shader) e importa mantra_shaders.mshc.</string>
+    <string name="shaders_hint">Creala qui, una volta (su un telefono ci vuole un po\': tienilo in carica; continua a schermo spento), oppure su un computer (launcher desktop: Dati di gioco › Shader) e importa mantra_shaders.mshc (anche nelle release del repository: vedi Informazioni).</string>
     <string name="shaders_build">Crea la cache degli shader</string>
     <string name="shaders_rebuild">Ricrea tutto</string>
     <string name="shaders_build_continue">Continua la creazione (%1$d shader fatti)</string>

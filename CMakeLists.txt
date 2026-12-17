@@ -72,6 +72,7 @@ set(ASURAWRATH_SOURCES
     src/game/package_unpack.cpp
     src/game/bink_native.cpp
     src/game/spin_wait.cpp
+    src/game/lzx_guard.cpp
     src/game/cutscene_bars.cpp
     src/game/scaleform_layout.cpp
     src/game/camera.cpp

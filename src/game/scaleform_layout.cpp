@@ -111,8 +111,10 @@ std::string MovieName(uint8_t* base, uint32_t object, int levels) {
 }
 
 // The movies whose viewport was changed here (to put back when widescreen
-// goes off).
-uint32_t g_changed_roots[64] = {};
+// goes off). Movies come and go (every eyecatch, menu, episode) without
+// telling: once full, the oldest entry is reused.
+uint32_t g_changed_roots[256] = {};
+uint32_t g_changed_next = 0;
 
 bool Changed(uint32_t root) {
   for (uint32_t r : g_changed_roots) {
@@ -135,6 +137,7 @@ void MarkChanged(uint32_t root, bool changed) {
       return;
     }
   }
+  g_changed_roots[g_changed_next++ % std::size(g_changed_roots)] = root;
 }
 
 // A viewport (52 bytes at `vp`, about to be the movie `root`'s) made to show
@@ -594,9 +597,11 @@ void Dump(PPCContext& ctx, uint8_t* base, const std::string& name, uint32_t spri
 int Layout(PPCContext& ctx, uint8_t* base, uint32_t root, Moved* moved, int capacity,
            bool* black) {
   *black = false;
-  if (!Readable(root, 160) || !Changed(root)) return 0;
+  if (!Readable(root, 160)) return 0;
   const float pixel_aspect = g_pixel_aspect.load(std::memory_order_relaxed);
-  if (pixel_aspect == 1.0f) return 0;
+  // Its viewport made wide here (AdjustViewport): known by the viewport
+  // itself, not by g_changed_roots (a full table left later movies out).
+  if (pixel_aspect == 1.0f || LoadF(base, root + 64 + 44) != pixel_aspect) return 0;
   Frame f;
   f.extra_x = std::max(0.0f, -LoadF(base, root + 144) / kTwips);
   f.extra_y = std::max(0.0f, -LoadF(base, root + 148) / kTwips);

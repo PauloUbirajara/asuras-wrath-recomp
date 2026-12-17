@@ -45,6 +45,7 @@ class CompactFileSink final : public spdlog::sinks::base_sink<std::mutex> {
   }
   ~CompactFileSink() override {
     std::lock_guard<std::mutex> lock(mutex_);
+    WriteRepeats();
     WriteAll();
     file_.flush();
   }
@@ -52,8 +53,22 @@ class CompactFileSink final : public spdlog::sinks::base_sink<std::mutex> {
  protected:
   void sink_it_(const spdlog::details::log_msg& msg) override {
     if (msg.level >= spdlog::level::info) {
+      // The same line again right after itself: counted, written as one
+      // "(+Nx)" line later (WriteRepeats).
+      const std::string_view text(msg.payload.data(), msg.payload.size());
+      if (msg.level == last_.level && msg.thread_id == last_.thread_id && text == last_.text &&
+          std::string_view(msg.logger_name.data(), msg.logger_name.size()) == last_.logger) {
+        ++last_.repeats;
+        last_.last = msg.time;
+        return;
+      }
       if (msg.level >= spdlog::level::warn) WriteAll();
-      file_.log(msg);
+      Log(msg);
+      last_.logger.assign(msg.logger_name.data(), msg.logger_name.size());
+      last_.level = msg.level;
+      last_.thread_id = msg.thread_id;
+      last_.text.assign(text);
+      last_.last = msg.time;
       return;
     }
     const std::string_view text(msg.payload.data(), msg.payload.size());
@@ -88,12 +103,16 @@ class CompactFileSink final : public spdlog::sinks::base_sink<std::mutex> {
       groups_.erase(key);
     }
     if (msg.time >= next_sweep_) {
+      if (last_.repeats && last_.last <= msg.time - kCompactAge) WriteRepeats();
       WriteOlder(msg.time - kCompactAge);
       next_sweep_ = msg.time + std::chrono::milliseconds(250);
     }
   }
 
   void flush_() override {
+    // Not every flush: errors flush as they come, so a run in progress would
+    // be cut into one line per copy.
+    if (last_.repeats && last_.last <= Clock::now() - kCompactAge) WriteRepeats();
     WriteOlder(Clock::now() - kCompactAge);
     file_.flush();
   }
@@ -134,7 +153,7 @@ class CompactFileSink final : public spdlog::sinks::base_sink<std::mutex> {
     }
     spdlog::details::log_msg msg(g.first, spdlog::source_loc{}, g.logger, g.level, text);
     msg.thread_id = g.thread_id;
-    file_.log(msg);
+    file_.log(msg);  // debug lines don't end a run of repeats
   }
 
   // Groups started before `before`, oldest first.
@@ -153,9 +172,33 @@ class CompactFileSink final : public spdlog::sinks::base_sink<std::mutex> {
 
   void WriteAll() { WriteOlder(Clock::time_point::max()); }
 
+  // An info+ line: after the count of the last one's repeats.
+  void Log(const spdlog::details::log_msg& msg) {
+    WriteRepeats();
+    file_.log(msg);
+  }
+
+  void WriteRepeats() {
+    if (!last_.repeats) return;
+    const std::string text = fmt::format("{} (+{}x)", last_.text, last_.repeats);
+    spdlog::details::log_msg msg(last_.last, spdlog::source_loc{}, last_.logger, last_.level,
+                                 text);
+    msg.thread_id = last_.thread_id;
+    last_.repeats = 0;  // later copies: counted from here
+    file_.log(msg);
+  }
+
   spdlog::sinks::basic_file_sink_st file_;
   std::unordered_map<std::string, Group> groups_;
   Clock::time_point next_sweep_{};
+  // The last info-or-above line, and how often it came again since.
+  struct {
+    std::string logger, text;
+    spdlog::level::level_enum level = spdlog::level::off;
+    size_t thread_id = 0;
+    Clock::time_point last;
+    int repeats = 0;
+  } last_;
 };
 
 }  // namespace

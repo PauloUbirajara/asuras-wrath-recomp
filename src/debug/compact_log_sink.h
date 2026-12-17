@@ -11,7 +11,12 @@
 //   [time] [debug] [apu] [t4420] XMA: Write to unknown register x40 (+20 ms): (0601): 00000002 x20 | (0601): 00000003 x20
 // The rest of each message ("tail") is listed once per distinct tail, in
 // first-seen order, with its count. A kind seen once is written as it was.
-// Info and above are written at once, as before. ASURA_FULL_LOG=1: every
+// Info and above are written at once, except the same line repeated right
+// after itself (a fault the game retries 500 times): the first copy at once,
+// the rest counted and written as one line when another line comes, kCompactAge
+// after the last copy or at exit:
+//   [time] [error] [sys] [t4420] Unhandled guest access violation: ... (+499x)
+// ASURA_FULL_LOG=1: every
 // message on its own line (the SDK's file sink).
 #include <chrono>
 #include <filesystem>

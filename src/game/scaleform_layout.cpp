@@ -111,8 +111,10 @@ std::string MovieName(uint8_t* base, uint32_t object, int levels) {
 }
 
 // The movies whose viewport was changed here (to put back when widescreen
-// goes off).
-uint32_t g_changed_roots[64] = {};
+// goes off). Movies come and go (every eyecatch, menu, episode) without
+// telling: once full, the oldest entry is reused.
+uint32_t g_changed_roots[256] = {};
+uint32_t g_changed_next = 0;
 
 bool Changed(uint32_t root) {
   for (uint32_t r : g_changed_roots) {
@@ -135,6 +137,7 @@ void MarkChanged(uint32_t root, bool changed) {
       return;
     }
   }
+  g_changed_roots[g_changed_next++ % std::size(g_changed_roots)] = root;
 }
 
 // A viewport (52 bytes at `vp`, about to be the movie `root`'s) made to show
@@ -215,6 +218,10 @@ struct Movie {
   bool framed = false;  // its sides blurred (mantra_show_framed)
   bool clipped = false;  // ...and what it draws beyond its picture hidden
   bool black = false;
+  // Its own art on black over the 3D (a part's END card): the visible stage
+  // filled with black first, nothing moved.
+  bool on_black = false;
+  bool backdrop = false;  // ...a menu over the paused game (mantra_show_framed(-2))
 };
 
 // Movies (by name) of the HUD over the 3D. Message: the Lost Episodes'
@@ -241,12 +248,14 @@ Movie& FindMovie(uint8_t* base, uint32_t root, uint32_t sprite, bool first_level
   m.name.erase(std::remove(m.name.begin(), m.name.end(), '"'), m.name.end());
   m.hud = HudMovie(m.name);
   m.black = m.name == "EyeCatch";
+  m.on_black = m.name == "PartEnd";
   // A picture across the stage under its text: its sides blurred from it.
   // The Lost Episodes' versus screen (TalkDemo): its fighters slide in from
   // beyond the stage, over the blurred sides: kept to the picture.
   m.clipped = m.name == "TalkDemo";
   m.framed = m.black || m.clipped || m.name == "Result" || m.name == "ToBeContinued" ||
              m.name == "PauseMenu" || m.name == "GameOverMenu";
+  m.backdrop = m.name == "PauseMenu" || m.name == "GameOverMenu";
   return m;
 }
 
@@ -284,6 +293,7 @@ struct Frame {
   // the banners (in the middle) and each side's hit counter
   // (mcInst_CountPlayer / CountEnemy, at its origin, drawn near a side).
   bool message;
+  bool text;  // the GFxText movie (subtitles, the cutscenes' letterbox)
 };
 
 // The Huds movie's elements the game puts on the 3D (BCGFxUI_Hud.UpdateMarker,
@@ -332,10 +342,12 @@ void Track(uint8_t* base, const Frame& f, uint32_t ch, float ox, float oy, Moved
 // Overlays drawn over the whole stage, stretched to the window's edges:
 // Huds mcInst_Damage (164: blood strips along the 4 edges, on a hit), Dying's
 // dark red tint (1) and Synchronic mcInst_Main's mcInst_Timing (1 in it: the
-// white gradient flashed as a prompt's time runs).
+// white gradient flashed as a prompt's time runs), and GFxText's
+// mcInst_LetterBox (3: the realtime cutscenes' black bars sliding in, top
+// and bottom), across the whole window's width.
 bool Overlay(const Frame& f, int level, uint32_t depth) {
   return (f.markers && level == 0 && depth == 164) || (f.dying && level == 0 && depth == 1) ||
-         (f.qte && level == 1 && depth == 1);
+         (f.qte && level == 1 && depth == 1) || (f.text && level == 0 && depth == 3);
 }
 
 // Scales an element (at ox,oy on the stage: its parent's origin) about the
@@ -546,14 +558,50 @@ void Zoom(uint8_t* base, const Frame& f, uint32_t sprite, Moved* moved, int capa
   }
 }
 
+// Debugging (ASURA_SCALEFORM_DUMP=1): a movie's elements (two levels deep)
+// written to the log every 150 of its frames.
+bool Dumping() {
+  static const bool on = [] {
+    const char* env = std::getenv("ASURA_SCALEFORM_DUMP");
+    return env && *env == '1';
+  }();
+  return on;
+}
+
+void Dump(PPCContext& ctx, uint8_t* base, const std::string& name, uint32_t sprite, float ox,
+          float oy, int level) {
+  if (!Readable(sprite, 204)) return;
+  const uint32_t list = Load32(base, sprite + 196), n = Load32(base, sprite + 200);
+  if (!n || n > 1024 || !Readable(list, n * 4)) return;
+  for (uint32_t i = 0; i < n; ++i) {
+    const uint32_t ch = Load32(base, list + i * 4);
+    if (!Readable(ch, 204) || Load32(base, ch + 32) != sprite) continue;
+    float b[4] = {};
+    const bool bounded = Bounds(ctx, base, ch, b);
+    for (float& v : b) v /= kTwips;
+    const float tx = LoadF(base, ch + 76) / kTwips, ty = LoadF(base, ch + 88) / kTwips;
+    const uint32_t children = Readable(ch + 196, 8) ? Load32(base, ch + 200) : 0;
+    REXLOG_INFO("Scaleform dump {} L{} {:08X} depth {} at {:.0f},{:.0f} scale {:.3f},{:.3f} "
+                "bounds {}{:.0f},{:.0f} - {:.0f},{:.0f} children {}",
+                name, level, ch, Load32(base, ch + 20), ox + tx, oy + ty, LoadF(base, ch + 68),
+                LoadF(base, ch + 84), bounded ? "" : "? ", b[0] + ox, b[1] + oy, b[2] + ox,
+                b[3] + oy, children < 1024 ? children : 0);
+    if (level < 1 && children && children < 64) {
+      Dump(ctx, base, name, ch, ox + tx, oy + ty, level + 1);
+    }
+  }
+}
+
 // Moves the elements of the movie `root` for its draw; fills `moved` (up to
 // `capacity`) with what to put back.
 int Layout(PPCContext& ctx, uint8_t* base, uint32_t root, Moved* moved, int capacity,
            bool* black) {
   *black = false;
-  if (!Readable(root, 160) || !Changed(root)) return 0;
+  if (!Readable(root, 160)) return 0;
   const float pixel_aspect = g_pixel_aspect.load(std::memory_order_relaxed);
-  if (pixel_aspect == 1.0f) return 0;
+  // Its viewport made wide here (AdjustViewport): known by the viewport
+  // itself, not by g_changed_roots (a full table left later movies out).
+  if (pixel_aspect == 1.0f || LoadF(base, root + 64 + 44) != pixel_aspect) return 0;
   Frame f;
   f.extra_x = std::max(0.0f, -LoadF(base, root + 144) / kTwips);
   f.extra_y = std::max(0.0f, -LoadF(base, root + 148) / kTwips);
@@ -582,15 +630,23 @@ int Layout(PPCContext& ctx, uint8_t* base, uint32_t root, Moved* moved, int capa
     f.versus = movie.name == "Gauge_99";
     f.banners = movie.name == "Advertise";
     f.message = movie.name == "Message";
-    *black |= movie.black;
+    f.text = movie.name == "GFxText";
+    *black |= movie.black || movie.on_black;
     if (movie.framed) {
       if (auto show = g_show_framed.load(std::memory_order_relaxed)) {
         // An eyecatch's bars; -1: none, and nothing drawn beyond the picture.
-        show(movie.black ? 56.0 / 720.0 : movie.clipped ? -1.0 : 0.0);
+        show(movie.black      ? 56.0 / 720.0
+             : movie.clipped  ? -1.0
+             : movie.backdrop ? -2.0
+                              : 0.0);
       }
     }
+    if (Dumping() && f.frame % 150 == 1) Dump(ctx, base, movie.name, sprite, 0.0f, 0.0f, 0);
     if (movie.black) {
       Zoom(base, f, sprite, moved, capacity, count);
+    } else if (movie.backdrop) {
+      // One picture with its backdrop (spread over the window, or its sides
+      // blurred): its prompts stay on it.
     } else {
       LayoutList(ctx, base, f, sprite, 0.0f, 0.0f, 0, moved, capacity, count);
     }

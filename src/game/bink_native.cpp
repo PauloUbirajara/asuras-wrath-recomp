@@ -392,10 +392,14 @@ void MeasureBars(uint8_t* base, uint32_t buffers, uint32_t frame) {
   }
   // Another movie (a mod's): measured. A picture on black (a logo) is not
   // letterboxed: only bars up to 15% of the height count.
+  // A picture on black (a logo: the UE3 and SpeedTree intros) is not
+  // letterboxed: rows past 15% of the height count as none. Dark frames teach
+  // nothing, but the movie is still reported (the renderer only places what
+  // it knows is a movie's frame: unreported, a logo was stretched in
+  // widescreen).
   int rows = known ? least : BlackRows(base, y, w, h);
-  if (rows > int(h * 15 / 100)) rows = -1;
-  if (rows < 0) return;  // dark: nothing to learn
-  least = least < 0 ? rows : std::min(least, rows);
+  if (rows > int(h * 15 / 100)) rows = 0;
+  if (rows >= 0) least = least < 0 ? rows : std::min(least, rows);
   // Small ones (an edge of a few rows) are left alone.
   const double bars = least >= int(h / 40) ? double(least) / double(h) : 0.0;
 

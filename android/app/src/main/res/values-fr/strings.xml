@@ -76,7 +76,7 @@
     <string name="shaders_missing">Absent : sans lui le jeu saccade beaucoup</string>
     <string name="shaders_outdated">Trop ancien pour cette résolution de rendu (version %1$d). Recréez-le.</string>
     <string name="shaders_unknown">Pas un cache de shaders utilisable par cette version (version %1$d). Recréez-le.</string>
-    <string name="shaders_hint">Créez-le ici, une fois (c\'est long sur un téléphone : laissez-le en charge ; ça continue écran éteint), ou sur un ordinateur (lanceur de bureau : Données du jeu › Shaders) puis importez mantra_shaders.mshc.</string>
+    <string name="shaders_hint">Créez-le ici, une fois (c\'est long sur un téléphone : laissez-le en charge ; ça continue écran éteint), ou sur un ordinateur (lanceur de bureau : Données du jeu › Shaders) puis importez mantra_shaders.mshc (aussi dans les versions publiées du dépôt : voir À propos).</string>
     <string name="shaders_build">Créer le cache des shaders</string>
     <string name="shaders_rebuild">Tout recréer</string>
     <string name="shaders_build_continue">Reprendre la création (%1$d shaders faits)</string>
@@ -181,6 +181,8 @@
     <string name="skip_intro_hint">Va directement à l\'écran titre, sans l\'avis de sauvegarde automatique.</string>
     <string name="no_letterbox">Retirer les bandes noires des cinématiques</string>
     <string name="no_letterbox_hint">Les cinématiques en temps réel remplissent tout l\'écran et montrent ce que les bandes cachaient. Les vidéos précalculées gardent les leurs. Prend effet au prochain lancement du jeu.</string>
+    <string name="smooth_cutscenes">Caméra des cinématiques fluide au-delà de 30 i/s</string>
+    <string name="smooth_cutscenes_hint">Les cinématiques du jeu sont enregistrées à 30 i/s : au-delà, leur caméra saccade. Ceci la lisse entre les images enregistrées et garde les changements de plan nets. Prend effet au prochain lancement du jeu.</string>
     <string name="native_hud">HUD net en faible échelle de rendu</string>
     <string name="native_hud_hint">Affiche le HUD en pleine résolution quand l\'échelle de rendu est sous 100 %. Désactivé : moins lisible, un peu plus rapide. Prend effet au prochain lancement du jeu.</string>
     <string name="msaa">Lisser les contours (MSAA)</string>
@@ -673,4 +675,17 @@
     <string name="fov_hint" formatted="false">Ce que la caméra englobe. 100% est la valeur du jeu ; plus haut montre davantage autour d\'Asura (cinématiques comprises).</string>
     <string name="camera_shake">Tremblement de la caméra</string>
     <string name="camera_shake_hint" formatted="false">Force avec laquelle les coups, explosions et grondements secouent la caméra. 100% est la valeur du jeu.</string>
+    <string name="upscaler">Mise à l\'échelle</string>
+    <string name="upscaler_bilinear">Désactivée (bilinéaire du jeu)</string>
+    <string name="upscaler_nearest">Plus proche voisin</string>
+    <string name="upscaler_sharp_bilinear">Bilinéaire net</string>
+    <string name="upscaler_bicubic">Bicubique</string>
+    <string name="upscaler_hint">Comment l\'image plus petite est agrandie à l\'écran. Plus proche voisin garde des pixels carrés ; Bilinéaire net les garde nets mais réguliers ; Bicubique est plus net ; FSR 1, NIS et Snapdragon GSR gardent les contours nets (Snapdragon GSR est plus léger, pour les téléphones).</string>
+    <string name="sharpening">Netteté</string>
+    <string name="sharpening_hint">Netteté AMD FSR 1 (RCAS) après la mise à l\'échelle.</string>
+    <string name="sharpening_hint_nis">Netteté propre à NVIDIA NIS : 50 % est sa valeur par défaut.</string>
+    <string name="sharpening_off">Désactivée</string>
+    <string name="fxaa">FXAA</string>
+    <string name="fxaa_hint">Adoucit les bords crénelés de l\'image finale, à faible coût : utile avec une résolution de rendu plus basse ou sans lissage des bords. Rend l\'image un peu plus douce, texte compris.</string>
+    <string name="upscaler_nothing">Rien à agrandir : l\'image est déjà aussi grande que l\'écran. Baissez la résolution de rendu pour l\'utiliser.</string>
 </resources>

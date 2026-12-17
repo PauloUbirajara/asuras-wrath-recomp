@@ -57,6 +57,16 @@ vec4 Bits7e3(vec4 value) {
 
 layout(location = 0) out vec4 out_color;
 
+// value's component i (0-3), or 0.0 (4) / 1.0 (5). Not a local array indexed
+// at run time: Mali and Adreno compilers may put such arrays in memory.
+float Pick(vec4 value, uint i) {
+  return i < 4u ? value[i] : (i == 5u ? 1.0 : 0.0);
+}
+vec4 Swizzled(vec4 value) {
+  return vec4(Pick(value, pc.swizzle.x), Pick(value, pc.swizzle.y), Pick(value, pc.swizzle.z),
+              Pick(value, pc.swizzle.w));
+}
+
 #ifndef MULTISAMPLE
 // One texel position of blur_texture, filtered bilinearly (kept inside [lo, hi]).
 vec4 Bilinear(vec2 p, ivec2 lo, ivec2 hi) {
@@ -116,9 +126,7 @@ void main() {
       vec4 drawn = texelFetch(src_texture, coord, 0);
       value = mix(value, drawn, smoothstep(0.0, 0.04, max(drawn.r, max(drawn.g, drawn.b))));
     }
-    value *= pc.scale;
-    float bc[6] = float[6](value.r, value.g, value.b, value.a, 0.0, 1.0);
-    out_color = vec4(bc[pc.swizzle.x], bc[pc.swizzle.y], bc[pc.swizzle.z], bc[pc.swizzle.w]);
+    out_color = Swizzled(value * pc.scale);
     return;
   }
 #endif
@@ -133,9 +141,7 @@ void main() {
     vec4 t01 = texelFetch(src_texture, ivec2(a.x, b.y), 0), t11 = texelFetch(src_texture, b, 0);
     vec4 value = mix(mix(t00, t10, f.x), mix(t01, t11, f.x), f.y);
     if (pc.mode == 1u) value = Bits7e3(value);
-    value *= pc.scale;
-    float lc[6] = float[6](value.r, value.g, value.b, value.a, 0.0, 1.0);
-    out_color = vec4(lc[pc.swizzle.x], lc[pc.swizzle.y], lc[pc.swizzle.z], lc[pc.swizzle.w]);
+    out_color = Swizzled(value * pc.scale);
     return;
   }
 #endif
@@ -157,8 +163,5 @@ void main() {
     out_color = vec4(Float7e3To32(uvec3(round(clamp(value.rgb, 0.0, 1.0) * 1023.0))), value.a);
     return;
   }
-  value *= pc.scale;
-  float comps[6] = float[6](value.r, value.g, value.b, value.a, 0.0, 1.0);
-  out_color = vec4(comps[pc.swizzle.x], comps[pc.swizzle.y], comps[pc.swizzle.z],
-                   comps[pc.swizzle.w]);
+  out_color = Swizzled(value * pc.scale);
 }

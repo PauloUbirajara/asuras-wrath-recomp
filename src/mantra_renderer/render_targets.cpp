@@ -1,5 +1,6 @@
 #include "render_targets.h"
 #include "mantra_log.h"
+#include "fault_context.h"
 
 #include <algorithm>
 #include <atomic>
@@ -64,6 +65,22 @@ bool RenderTargetPool::Initialize(const vk::VulkanDevice* device, RenderingBacke
   if (depth_format_ == VK_FORMAT_UNDEFINED) {
     MANTRA_ERROR("no supported depth/stencil format");
     return false;
+  }
+  bool snorm_renders = true;
+  for (VkFormat snorm : {VK_FORMAT_R16G16_SNORM, VK_FORMAT_R16G16B16A16_SNORM}) {
+    VkFormatProperties props = {};
+    ifn.vkGetPhysicalDeviceFormatProperties(device->physical_device(), snorm, &props);
+    const VkFormatFeatureFlags needed =
+        VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT | VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT;
+    snorm_renders = snorm_renders && (props.optimalTilingFeatures & needed) == needed;
+  }
+  fixed16_float_ = !snorm_renders;
+  if (const char* env = std::getenv("MANTRA_FIXED16_FLOAT"); env && *env) {
+    fixed16_float_ = *env != '0';
+  }
+  if (fixed16_float_) {
+    MANTRA_INFO("16-bit fixed-point targets in fp16 ({})",
+                snorm_renders ? "MANTRA_FIXED16_FLOAT" : "the GPU can't render to 16-bit SNORM");
   }
   return true;
 }
@@ -181,10 +198,11 @@ VkFormat RenderTargetPool::HostColorFormat(xenos::ColorRenderTargetFormat format
     // 7e3 has no host equivalent; fp16 keeps its range and precision.
     case F::k_2_10_10_10_FLOAT:
     case F::k_2_10_10_10_FLOAT_AS_16_16_16_16: return VK_FORMAT_R16G16B16A16_SFLOAT;
-    case F::k_16_16: return VK_FORMAT_R16G16_SNORM;
+    case F::k_16_16: return fixed16_float_ ? VK_FORMAT_R16G16_SFLOAT : VK_FORMAT_R16G16_SNORM;
     case F::k_16_16_FLOAT: return VK_FORMAT_R16G16_SFLOAT;
     case F::k_32_FLOAT: return VK_FORMAT_R32_SFLOAT;
-    case F::k_16_16_16_16: return VK_FORMAT_R16G16B16A16_SNORM;
+    case F::k_16_16_16_16:
+      return fixed16_float_ ? VK_FORMAT_R16G16B16A16_SFLOAT : VK_FORMAT_R16G16B16A16_SNORM;
     case F::k_16_16_16_16_FLOAT: return VK_FORMAT_R16G16B16A16_SFLOAT;
     case F::k_32_32_FLOAT: return VK_FORMAT_R32G32_SFLOAT;
   }
@@ -482,6 +500,8 @@ RenderTarget* RenderTargetPool::Create(VkCommandBuffer cmd, const RtKey& key, bo
   VkRect2D whole = {{0, 0}, {width, height}};
   RenderTarget* result = rt.get();
   (twin ? depth_twins_ : work ? work_twins_ : targets_).emplace(key.Hash(), std::move(rt));
+  GpuStep step(key.cls == RtClass::kDepth ? "creating and clearing a depth render target"
+                                         : "creating and clearing a color render target");
   ClearAttachment(cmd, *result, GetView(*result, result->image.format), whole, zero);
   return result;
 }
@@ -563,12 +583,41 @@ void RenderTargetPool::ClearAttachment(VkCommandBuffer cmd, RenderTarget& rt, Vk
   FlushClears(cmd, rt);
 }
 
+void RenderTargetPool::FlushClearsOutside(VkCommandBuffer cmd, RenderTarget& rt,
+                                          const VkRect2D& area) {
+  const int64_t ax0 = area.offset.x, ay0 = area.offset.y;
+  const int64_t ax1 = ax0 + area.extent.width, ay1 = ay0 + area.extent.height;
+  bool any_outside = false;
+  for (const RenderTarget::PendingClear& p : rt.pending_clears) {
+    const int64_t x0 = p.rect.offset.x, y0 = p.rect.offset.y;
+    const int64_t x1 = x0 + p.rect.extent.width, y1 = y0 + p.rect.extent.height;
+    if (x0 >= ax1 || x1 <= ax0 || y0 >= ay1 || y1 <= ay0) {
+      any_outside = true;
+    } else if (x0 < ax0 || y0 < ay0 || x1 > ax1 || y1 > ay1) {
+      return;  // straddles the area: kept in order with the rest (all flushed)
+    }
+  }
+  if (!any_outside) return;
+  // Those outside touch no pixel of the ones inside: their order is free.
+  std::vector<RenderTarget::PendingClear> inside;
+  std::erase_if(rt.pending_clears, [&](const RenderTarget::PendingClear& p) {
+    const int64_t x0 = p.rect.offset.x, y0 = p.rect.offset.y;
+    const bool out = x0 >= ax1 || x0 + p.rect.extent.width <= ax0 || y0 >= ay1 ||
+                     y0 + p.rect.extent.height <= ay0;
+    if (!out) inside.push_back(p);
+    return !out;
+  });
+  FlushClears(cmd, rt);
+  rt.pending_clears = std::move(inside);
+}
+
 void RenderTargetPool::FlushClears(VkCommandBuffer cmd, RenderTarget& rt) {
   if (rt.pending_clears.empty() || !cmd) {
     return;
   }
   const auto& dfn = device_->functions();
   const bool is_depth = rt.key.cls == RtClass::kDepth;
+  GpuStep step(is_depth ? "clearing a depth render target" : "clearing a color render target");
   if (is_depth) {
     TransitionImage(device_, cmd, rt.image, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
                     kDepthAttachmentStage, kDepthAttachmentAccess);
@@ -768,8 +817,11 @@ VkFormat ResolvedSurfaces::HostFormat(xenos::ColorFormat format) {
     case F::k_16: return VK_FORMAT_R16_UNORM;
     // Signed: resolves from the 16-bit fixed-point targets keep their bits
     // (textures reinterpret them with their own signedness).
-    case F::k_16_16: return VK_FORMAT_R16G16_SNORM;
-    case F::k_16_16_16_16: return VK_FORMAT_R16G16B16A16_SNORM;
+    case F::k_16_16:
+      return RenderTargetPool::Fixed16AsFloat() ? VK_FORMAT_R16G16_SFLOAT : VK_FORMAT_R16G16_SNORM;
+    case F::k_16_16_16_16:
+      return RenderTargetPool::Fixed16AsFloat() ? VK_FORMAT_R16G16B16A16_SFLOAT
+                                                : VK_FORMAT_R16G16B16A16_SNORM;
     case F::k_16_FLOAT: return VK_FORMAT_R16_SFLOAT;
     case F::k_16_16_FLOAT: return VK_FORMAT_R16G16_SFLOAT;
     case F::k_16_16_16_16_FLOAT: return VK_FORMAT_R16G16B16A16_SFLOAT;

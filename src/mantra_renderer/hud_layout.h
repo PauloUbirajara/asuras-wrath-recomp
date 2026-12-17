@@ -33,6 +33,8 @@ class HudLayout {
   static bool MoviePlaying();
   // ...or an eyecatch, with blurred sides (mantra_show_eyecatch).
   static bool EyecatchBlurred();
+  // A menu's backdrop (pause, GAME OVER) to spread over the window: sides not blurred.
+  static bool BackdropShown();
 
   using Transform = ViewTransform;
 
@@ -74,6 +76,11 @@ class HudLayout {
     *scale = blur_scale_;
   }
 
+  // The movie's frame keeps its own black bars (cutscene bars on): the blur
+  // goes only beside its picture rows (BlurBand's band[1]..band[3]); above
+  // and below, the side clear's black stays, across the window.
+  bool BarsKept() const { return frame_placed_ && bars_kept_; }
+
   // A framed picture whose movie is clipped (mantra_show_framed(-1)) was
   // placed this frame: what is drawn after it stays inside `band` (guest
   // pixels), off the blurred sides.
@@ -95,11 +102,13 @@ class HudLayout {
 
  private:
   bool frame_placed_ = false;  // this frame: a movie's frame was placed
+  bool bars_kept_ = false;     // ...with its own bars across the window (BarsKept)
   Transform frame_t_;
   bool side_clear_ = false;
   float band_[4] = {};
   bool snapshot_due_ = false;
   bool eyecatch_blurred_ = false;  // this frame: an eyecatch's art was placed
+  bool backdrop_placed_ = false;  // this frame: a menu's backdrop spread over the window
   bool picture_pending_ = false;  // its snapshot waits for a different draw
   bool drew_picture_ = false;  // the draw being placed is that picture again
   float picture_bounds_[4] = {};

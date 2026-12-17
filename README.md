@@ -211,15 +211,21 @@ The launcher opens first:
 | **Game data** | Game folder or `.iso`, *Files folder*, shader cache (build, import, add the missing shaders), DLC, saves |
 | **Controls** | Button test, remapping, deadzones, vibration, keyboard/mouse, controller setup; Extras: button prompts (Xbox / PlayStation) and Turbo |
 | **Achievements** | Unlocked / locked |
-| **Settings** | Language (incl. PT-BR and Russian translations), display (widescreen), graphics, frame rate, skip intro |
+| **Settings** | Language (incl. PT-BR and Russian translations), display (widescreen), graphics, frame rate, skip intro, cutscene options |
 | **Report an issue** | Logs, frame traces, and one `.zip` for a bug report |
 | **About** | Version and system details |
 
-**Play** starts the game; **Esc** in game opens the launcher over it. Keys (rebindable): F3 trace a frame, F7 achievements, `` ` `` console. The − 100% + under the logo sizes the launcher.
+**Play** starts the game; **Esc** in game opens the launcher over it; changes apply on Resume, or as they're made with *Settings > System > Changes in game* (off by default). Keys (rebindable): F3 trace a frame, F7 achievements, `` ` `` console. The − 100% + under the logo sizes the launcher.
 
-To report a bug: if the picture looks wrong, trace that moment (F3, or Back › Trace / the Trace touch button on Android), then *Report an issue > Create report* and attach the `.zip` to your issue with what you did and what went wrong. Or tick **Debug run** under Play: the game runs with detailed logs, and when it closes the launcher shows its traces and a **Create report** button.
+To report a bug: if the picture looks wrong, trace that moment (F3, or Back › Trace / the Trace touch button on Android), then *Report an issue > Create report* and attach the `.zip` to your issue with what you did and what went wrong. Or tick **Debug run** under Play: the game runs with detailed logs, and when it closes the launcher shows its traces and a **Create report** button. For motion bugs, `MANTRA_TRACE_FRAMES=<n>` (*Settings > Advanced*) makes one trace cover *n* frames in a row. Logs fold repeated lines (`(+499x)`); `ASURA_FULL_LOG=1` keeps every line.
 
 *Settings > Display* defaults to **Widescreen**: the game is drawn for the window's shape, with the HUD, QTE prompts and menus undistorted and spread to the sides (DLC episodes included), and pre-rendered movies, eyecatches, the pause menu and full-screen cut-ins shown with blurred sides (*Movie sides*: Black, Fill, Stretch or Blurred). The *Fit* options keep the original 16:9 picture.
+
+*Settings > Enhancements > Cutscenes* can remove the black bars of in-game cutscenes and, above 30 fps, smooth their camera (on by default): the cutscenes are recorded at 30 fps, so their camera otherwise judders at higher rates.
+
+*Settings > Display > Upscaler*, under *Render resolution*, chooses how the picture is enlarged: Off (the game's bilinear, the default), Nearest, Sharp bilinear, Bicubic, AMD FSR 1, NVIDIA NIS (both with optional sharpening) or (Android) Snapdragon GSR. It enlarges a Render resolution below 100% to the game's 1280x720, and the finished frame to a larger window or screen (for example 720p at 100% to a 1440p or 4K monitor); it's greyed out when there's nothing to enlarge. Both can be changed in game. *FXAA* (under it, next to *Smooth edges*, off by default) smooths jagged edges in the finished picture at any render resolution, and can also be changed in game.
+
+*Settings > Enhancements > Rendering path* picks how the picture reaches the GPU driver: *Classic* (render passes, every driver), *Dynamic* (Vulkan 1.3 dynamic rendering) or *Automatic* (classic on Intel's Windows driver, which crashed with dynamic rendering; dynamic elsewhere). Same picture either way: if the game crashes or draws wrongly right after Play, try the other one.
 
 *Settings > Graphics* changes the game's own Unreal Engine settings (next start): Low / Medium / High (= Xbox 360) / Ultra where the game has more, and effects that can be turned off.
 
@@ -232,7 +238,7 @@ Android 9+, arm64 (or x86_64), Vulkan 1.1.
 3. Build the shader cache on the phone (slow; keep it charging), or **Import** one built on a computer (the `.mshc` works on every platform).
 4. **Play**. Back opens the in-game menu.
 
-Touch controls hide while a controller is connected; *Controls › Touch controls › Edit layout* moves them. Snapdragon phones can load a custom driver such as Turnip (*Settings > GPU driver*). Expect low frame rates on mid-range phones; lower *Render resolution* and *Graphics* settings help. More: [android/README.md](android/README.md).
+Touch controls hide while a controller is connected; *Controls › Touch controls › Edit layout* moves them. Snapdragon and Mali phones can load a custom driver such as Turnip or PanVK (*Settings > GPU driver*). Expect low frame rates on mid-range phones; lower *Render resolution* and *Graphics* settings help. More: [android/README.md](android/README.md).
 
 ## 5. Credits
 
@@ -242,6 +248,7 @@ Touch controls hide while a controller is connected; *Controls › Touch control
 - Brazilian Portuguese translation of this project (*Settings > System > Language > Português (Brasil) - tradução própria*, work in progress), made from the game's English text (base game, Part IV, Lost Episodes 1 and 2, achievements). Names, people's credits and pictures with text stay as in the game. It ships in `assets/translations/pt-BR-hand` (`CREDITS.txt` there); `tools/make_ptbr_hand_pack.py` builds it.
 - Russian translation (*Settings > System > Language > Русский - void2012*) by **void2012**, a fan translation of the PS3 release from Russian forums. It ships in `assets/translations/ru` (`CREDITS.txt` there): its text and its redrawn fonts (the patch draws Cyrillic in place of Latin-1 letters), converted to the Xbox 360's files by `tools/make_ru_pack.py` from the translated PS3 game's `COOKEDPS3` folder, with "True Episode 18" translated as well. The menus' pictures stay in English, as in the patch. The Episode 19-22 DLC's subtitles are not translated: the patch left them in English, and they come with the DLC.
 - Some Android GPU driver workarounds inspired by **Zandatsu** (https://github.com/dfdx047/Zandatsu) by dfdx047.
+- Upscalers: **AMD FidelityFX Super Resolution 1** (https://github.com/GPUOpen-Effects/FidelityFX-FSR), © Advanced Micro Devices, MIT license, and **Snapdragon Game Super Resolution 1** (https://github.com/SnapdragonGameStudios/snapdragon-gsr), © Qualcomm Innovation Center, BSD-3-Clause, and **NVIDIA Image Scaling** (https://github.com/NVIDIAGameWorks/NVIDIAImageScaling), © NVIDIA Corporation, MIT license (ported to a fragment shader); in `src/mantra_renderer/shaders/fsr1`, `sgsr` and `nis` with their licenses.
 - UI touch controls made possible by using **kenney.nl** Xbox and PlayStation gamepad assets (https://kenney.nl/assets/input-prompts)
 - *Asura's Wrath* and its artwork are © **CAPCOM** (https://www.capcom.com). The launcher and pop-up images in `assets/ui` come from the game, with some parts edited by hand for the launcher. The game itself, its fonts and other assets are not included: they are read from your own copy.
 - Fallback fonts: **Noto Serif** and **Noto Serif CJK JP** (https://notofonts.github.io), © The Noto Project Authors and Google, under the SIL Open Font License 1.1 (`assets/ui/OFL.txt`). `NotoSerifJP-Launcher.awf` is a subset rendered from Noto Serif CJK JP.
@@ -251,7 +258,7 @@ Touch controls hide while a controller is connected; *Controls › Touch control
 ## 6. Issues
 
 - Most episodes seem to work, though might not reflect 1:1 with console.
-- There is a cutscene in episode 11 that has a minor visual inconsistency when fps > 30 (might happen in other episodes that I did not look)
+- Above 30 fps, some parts may still run too fast or move unevenly (cutscene cameras are smoothed; not every episode was checked).
 - Android is experimental: slow on mid-range phones.
 - (DLC) Did not test the animation episodes
 - (DLC) Did not test dlc upload/playthrough on phone

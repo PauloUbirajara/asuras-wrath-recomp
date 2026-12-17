@@ -76,7 +76,7 @@
     <string name="shaders_missing">未作成: ないとゲームがひどくカクつきます</string>
     <string name="shaders_outdated">この内部解像度には古すぎます（バージョン %1$d）。作り直してください。</string>
     <string name="shaders_unknown">このバージョンでは使えないシェーダーキャッシュです（バージョン %1$d）。作り直してください。</string>
-    <string name="shaders_hint">ここで一度作成します（スマートフォンでは時間がかかります。充電しながら行ってください。画面を消しても続きます）。パソコンで作成して（デスクトップ版ランチャー: ゲームデータ › シェーダー）mantra_shaders.mshc を取り込むこともできます。</string>
+    <string name="shaders_hint">ここで一度作成します（スマートフォンでは時間がかかります。充電しながら行ってください。画面を消しても続きます）。パソコンで作成して（デスクトップ版ランチャー: ゲームデータ › シェーダー）mantra_shaders.mshc を取り込むこともできます（リポジトリのリリースにもあります。「情報」参照）。</string>
     <string name="shaders_build">シェーダーキャッシュを作成</string>
     <string name="shaders_rebuild">全部作り直す</string>
     <string name="shaders_build_continue">作成を続ける（%1$d 個完了）</string>
@@ -181,6 +181,8 @@
     <string name="skip_intro_hint">オートセーブの案内を出さずに、タイトル画面へ直接進みます。</string>
     <string name="no_letterbox">イベントシーンの黒いバーを消す</string>
     <string name="no_letterbox_hint">ゲーム中のイベントシーンが画面いっぱいに表示され、バーで隠れていた部分も見えます。プリレンダームービーのバーはそのままです。 次にゲームを起動したときに反映されます。</string>
+    <string name="smooth_cutscenes">30fps超でイベントシーンのカメラを滑らかにする</string>
+    <string name="smooth_cutscenes_hint">ゲームのイベントシーンは30fpsで記録されているため、それ以上ではカメラがカクつきます。記録されたフレームの間を滑らかにし、カメラの切り替えはそのまま保ちます。 次にゲームを起動したときに反映されます。</string>
     <string name="native_hud">低い描画スケールでもHUDを鮮明に</string>
     <string name="native_hud_hint">描画スケールが100%未満でもHUDをフル解像度で描きます。オフにすると読みにくくなりますが、少し速くなります。 次にゲームを起動したときに反映されます。</string>
     <string name="msaa">輪郭を滑らかに (MSAA)</string>
@@ -664,4 +666,17 @@
     <string name="fov_hint" formatted="false">カメラに映る範囲です。100%がゲーム本来の値で、上げるとアスラの周りがより広く見えます（カットシーンを含む）。</string>
     <string name="camera_shake">カメラの揺れ</string>
     <string name="camera_shake_hint" formatted="false">攻撃や爆発、振動でカメラがどれだけ揺れるか。100%がゲーム本来の値です。</string>
+    <string name="upscaler">アップスケーラー</string>
+    <string name="upscaler_bilinear">オフ（ゲーム標準のバイリニア）</string>
+    <string name="upscaler_nearest">ニアレストネイバー</string>
+    <string name="upscaler_sharp_bilinear">シャープバイリニア</string>
+    <string name="upscaler_bicubic">バイキュービック</string>
+    <string name="upscaler_hint">小さい画像を画面に拡大する方法。ニアレストネイバーは四角いピクセルのまま、シャープバイリニアはくっきりしつつ均一に、バイキュービックはよりシャープに、FSR 1、NIS、Snapdragon GSRは輪郭をシャープに保ちます（Snapdragon GSRは軽く、スマートフォン向け）。</string>
+    <string name="sharpening">シャープネス</string>
+    <string name="sharpening_hint">アップスケーラーの後にAMD FSR 1のシャープネス（RCAS）をかけます。</string>
+    <string name="sharpening_hint_nis">NVIDIA NIS自身のシャープネス。50%が標準です。</string>
+    <string name="sharpening_off">オフ</string>
+    <string name="fxaa">FXAA</string>
+    <string name="fxaa_hint">完成した画像のギザギザを軽い負荷で滑らかにします。低いレンダー解像度や「エッジを滑らかに」オフのときに役立ちます。文字も含め、画像が少し柔らかくなります。</string>
+    <string name="upscaler_nothing">拡大するものがありません：画像はすでに画面と同じ大きさです。使うにはレンダー解像度を下げてください。</string>
 </resources>

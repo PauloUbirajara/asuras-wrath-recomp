@@ -92,7 +92,7 @@
     <string name="shaders_missing">Ausente: sem ele o jogo vai travar bastante</string>
     <string name="shaders_outdated">Antigo demais para esta resolução de renderização (versão %1$d). Recrie-o.</string>
     <string name="shaders_unknown">Não é um cache de shaders que esta versão possa usar (versão %1$d). Recrie-o.</string>
-    <string name="shaders_hint">Crie-o aqui, uma vez (demora um pouco no celular: deixe-o carregando; continua com a tela desligada), ou crie-o em um computador (launcher do PC: Dados do jogo › Shaders) e importe o mantra_shaders.mshc.</string>
+    <string name="shaders_hint">Crie-o aqui, uma vez (demora um pouco no celular: deixe-o carregando; continua com a tela desligada), ou crie-o em um computador (launcher do PC: Dados do jogo › Shaders) e importe o mantra_shaders.mshc (também nas versões do repositório: veja Sobre).</string>
     <string name="shaders_build">Criar o cache de shaders</string>
     <string name="shaders_rebuild">Recriar tudo</string>
     <string name="shaders_build_continue">Continuar a criação (%1$d shaders prontos)</string>
@@ -211,6 +211,8 @@
     <string name="skip_intro_hint">Vai direto para a tela de título, sem o aviso de salvamento automático.</string>
     <string name="no_letterbox">Remover as barras pretas das cenas</string>
     <string name="no_letterbox_hint">As cenas em tempo real preenchem a tela inteira e mostram o que as barras cobriam. Os vídeos pré-renderizados mantêm as suas. Vale no próximo início do jogo.</string>
+    <string name="smooth_cutscenes">Suavizar a câmera das cenas acima de 30 fps</string>
+    <string name="smooth_cutscenes_hint">As cenas do jogo são gravadas a 30 fps: acima disso, a câmera treme. Isto a suaviza entre os quadros gravados e mantém os cortes de câmera nítidos. Vale no próximo início do jogo.</string>
     <string name="native_hud">HUD nítido com escala de renderização baixa</string>
     <string name="native_hud_hint">Desenha o HUD em resolução total quando a escala de renderização está abaixo de 100%. Desativado: mais difícil de ler, um pouco mais rápido. Vale no próximo início do jogo.</string>
     <string name="msaa">Suavizar bordas (MSAA)</string>
@@ -713,4 +715,17 @@
     <string name="fov_hint" formatted="false">Quanto a câmera abrange. 100% é o valor do jogo; mais alto mostra mais ao redor de Asura (cenas incluídas).</string>
     <string name="camera_shake">Tremor da câmera</string>
     <string name="camera_shake_hint" formatted="false">O quanto golpes, explosões e tremores sacodem a câmera. 100% é o valor do jogo.</string>
+    <string name="upscaler">Upscaler</string>
+    <string name="upscaler_bilinear">Desligado (bilinear do jogo)</string>
+    <string name="upscaler_nearest">Vizinho mais próximo</string>
+    <string name="upscaler_sharp_bilinear">Bilinear nítido</string>
+    <string name="upscaler_bicubic">Bicúbico</string>
+    <string name="upscaler_hint">Como a imagem menor é ampliada para a tela. Vizinho mais próximo mantém pixels quadrados; Bilinear nítido os mantém nítidos, mas uniformes; Bicúbico é mais nítido; FSR 1, NIS e Snapdragon GSR mantêm as bordas nítidas (Snapdragon GSR é mais leve, para celulares).</string>
+    <string name="sharpening">Nitidez</string>
+    <string name="sharpening_hint">Nitidez do AMD FSR 1 (RCAS) depois do upscaler.</string>
+    <string name="sharpening_hint_nis">Nitidez própria do NVIDIA NIS: 50% é o padrão dele.</string>
+    <string name="sharpening_off">Desligado</string>
+    <string name="fxaa">FXAA</string>
+    <string name="fxaa_hint">Suaviza as bordas serrilhadas da imagem final, com pouco custo: útil com uma resolução de renderização menor ou sem suavizar bordas. Deixa a imagem um pouco mais suave, inclusive o texto.</string>
+    <string name="upscaler_nothing">Nada para ampliar: a imagem já é do tamanho da tela. Diminua a resolução de renderização para usá-lo.</string>
 </resources>

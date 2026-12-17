@@ -710,6 +710,14 @@ TextureCache::Binding TextureCache::Get(const xenos::xe_gpu_texture_fetch_t& fet
             break;
           default: break;
         }
+        // Held in fp16 (RenderTargetPool::Fixed16AsFloat): same value / 32.
+        if (RenderTargetPool::Fixed16AsFloat()) {
+          if (host_format.format == VK_FORMAT_R16G16_SNORM) {
+            host_format.format = VK_FORMAT_R16G16_SFLOAT;
+          } else if (host_format.format == VK_FORMAT_R16G16B16A16_SNORM && !host_format.decode) {
+            host_format.format = VK_FORMAT_R16G16B16A16_SFLOAT;
+          }
+        }
       }
     }
     texture.format = host_format.format;
@@ -857,15 +865,30 @@ TextureCache::Binding TextureCache::Get(const xenos::xe_gpu_texture_fetch_t& fet
                         : GetView(texture, fetch.swizzle);
   binding.width = direct ? direct->image.width : texture.width;
   binding.height = direct ? direct->image.height : texture.height;
+  // Pictures only: depth (decoded to R32F) isn't filtered.
+  if (from_resolve && texture.dimension == k2D && !texture.stacked &&
+      texture.decode != kDepthUnorm && texture.decode != kDepthFloat &&
+      !(direct && direct->depth)) {
+    binding.image = direct ? direct->image.image : texture.image;
+    binding.writes = direct ? direct->write_count : texture.resolved_writes;
+    binding.format = texture.format;
+    binding.rscale = direct ? direct->image.rscale : texture.rscale;
+    binding.host_width = direct ? direct->image.host_width : HostSize(texture.width, texture.rscale);
+    binding.host_height =
+        direct ? direct->image.host_height : HostSize(texture.height, texture.rscale);
+  }
   if (from_resolve) {
     using F = xenos::TextureFormat;
     const F base = rex::graphics::GetBaseFormat(fetch.format);
     if (base == F::k_16 || base == F::k_16_16 || base == F::k_16_16_16_16) {
-      // SNORM views read value / 32; UNORM views of the same bits read
-      // value * 1024 / 65535 (non-negative values only).
+      // SNORM (or fp16, Fixed16AsFloat) views read value / 32; UNORM views of
+      // the same bits read value * 1024 / 65535 (non-negative values only).
       const bool snorm = texture.format == VK_FORMAT_R16_SNORM ||
                          texture.format == VK_FORMAT_R16G16_SNORM ||
-                         texture.format == VK_FORMAT_R16G16B16A16_SNORM;
+                         texture.format == VK_FORMAT_R16G16B16A16_SNORM ||
+                         (RenderTargetPool::Fixed16AsFloat() &&
+                          (texture.format == VK_FORMAT_R16G16_SFLOAT ||
+                           texture.format == VK_FORMAT_R16G16B16A16_SFLOAT));
       binding.exp_bias = snorm ? 5 : 6;
       static std::unordered_set<uint64_t> logged;
       const uint64_t log_key = (uint64_t(base_address) << 8) | (uint32_t(fetch.sign_x) << 6) |

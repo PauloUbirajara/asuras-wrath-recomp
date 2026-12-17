@@ -75,6 +75,11 @@ struct RenderTarget {
   // the writes made in its work twin (or the twin in it), so dirty_rows of
   // the counterpart doesn't cover them.
   bool full_sync = false;
+  // Rows (guest pixels) the draws into it have needed in a pass: its passes
+  // cover these, so a pass isn't restarted to grow, and no more (the main
+  // 1280-pitch target is 1328 rows, the game draws 720; a tiler loads and
+  // stores the whole render area at every pass break).
+  uint32_t pass_rows = 0;
 };
 
 struct ResolvedSurface {
@@ -113,6 +118,12 @@ class RenderTargetPool {
   static VkFormat HostColorFormat(xenos::ColorRenderTargetFormat format);
   static RtClass HostColorClass(xenos::ColorRenderTargetFormat format);
   VkFormat depth_format() const { return depth_format_; }
+  // 16-bit fixed-point targets (k_16_16, k_16_16_16_16) and their resolves
+  // hold value / 32. Normally in SNORM; in fp16 where the driver can't render
+  // to 16-bit SNORM (not required by Vulkan; PanVK drew noise with depth of
+  // field on, which renders into these). Set by Initialize; MANTRA_FIXED16_FLOAT
+  // =1/0 forces it.
+  static bool Fixed16AsFloat() { return fixed16_float_; }
 
   // Finds or creates the render target (new ones are cleared to zero in `cmd`).
   // 7e3 is 32bpp in EDRAM but hosted in the 64bpp image, so its bits are
@@ -179,6 +190,9 @@ class RenderTargetPool {
                          bool defer = false);
   // Applies the target's deferred clears.
   void FlushClears(VkCommandBuffer cmd, RenderTarget& rt);
+  // Applies the pending clears wholly outside `area` (host pixels) now, when
+  // all the others are inside it: they no longer hold the pass area open.
+  void FlushClearsOutside(VkCommandBuffer cmd, RenderTarget& rt, const VkRect2D& area);
   // While set, GetColor / GetDepth leave the target's deferred clears
   // pending, for the guest draw pass about to begin (TakeClearsForPass).
   void set_keep_clears(bool keep) { keep_clears_ = keep; }
@@ -234,6 +248,7 @@ class RenderTargetPool {
   void Collect(uint64_t completed_frame);
 
  private:
+  static inline bool fixed16_float_ = false;
   bool inside_rendering_ = false;
   bool keep_clears_ = false;
   uint64_t clears_as_load_ = 0;  // deferred clears done as a pass's load op

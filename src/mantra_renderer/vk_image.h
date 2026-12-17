@@ -80,6 +80,10 @@ constexpr uint32_t kMinScaleUnits = 2, kMaxScaleUnits = 160;
 uint32_t RenderScaleUnits();
 // Takes a pending mantra_set_render_scale; returns whether the scale changed.
 bool ApplyPendingRenderScale();
+// An image at `rscale` couldn't be made (out of GPU memory: 400% on a 4 GB
+// card): the render scale lowered by a quarter from the next frame, down to
+// 1x, instead of a black picture.
+void RenderScaleTooLarge(uint32_t rscale);
 // Guest -> host pixels (coordinates floor, sizes cover the whole guest size).
 inline uint32_t HostCoord(uint32_t guest, uint32_t rscale) { return guest * rscale / kScaleOne; }
 inline uint32_t HostSize(uint32_t guest, uint32_t rscale) { return (guest * rscale + kScaleOne - 1) / kScaleOne; }

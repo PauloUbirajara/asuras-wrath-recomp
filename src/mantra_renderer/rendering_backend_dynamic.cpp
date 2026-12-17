@@ -77,10 +77,16 @@ class DynamicRenderingBackend final : public RenderingBackend {
 
 std::unique_ptr<RenderingBackend> CreateRenderingBackend(
     const rex::ui::vulkan::VulkanDevice* device, uint32_t slot_count) {
-  static const bool force_render_pass = [] {
-    const char* v = std::getenv("MANTRA_FORCE_RENDER_PASS");
-    return v && *v && *v != '0';
-  }();
+  // MANTRA_FORCE_RENDER_PASS=1 forces render passes, =0 allows dynamic
+  // rendering where it would otherwise be avoided; unset: by driver.
+  const char* env = std::getenv("MANTRA_FORCE_RENDER_PASS");
+  const bool env_set = env && *env;
+  // Intel's Windows driver (UHD 630, legacy 101.2115) faulted inside
+  // igvk64.dll on the first frame, right as the first color target went
+  // through dynamic rendering (2026-12-15 report): render passes there.
+  const bool driver_avoids_dynamic =
+      device->properties().driverID == VK_DRIVER_ID_INTEL_PROPRIETARY_WINDOWS;
+  const bool force_render_pass = env_set ? *env != '0' : driver_avoids_dynamic;
   std::unique_ptr<RenderingBackend> backend;
   if (device->properties().dynamicRendering && !force_render_pass) {
     backend = std::make_unique<DynamicRenderingBackend>(device);
@@ -88,7 +94,10 @@ std::unique_ptr<RenderingBackend> CreateRenderingBackend(
     backend = CreateRenderPassBackend(device, slot_count);
   }
   MANTRA_INFO("rendering: {}{}", backend->name(),
-              force_render_pass ? " (MANTRA_FORCE_RENDER_PASS)" : "");
+              env_set && force_render_pass   ? " (MANTRA_FORCE_RENDER_PASS)"
+              : force_render_pass && device->properties().dynamicRendering
+                  ? " (Intel Windows driver; MANTRA_FORCE_RENDER_PASS=0 to use dynamic rendering)"
+                  : "");
   return backend;
 }
 

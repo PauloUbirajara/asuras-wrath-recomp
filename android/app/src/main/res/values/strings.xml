@@ -93,7 +93,7 @@
     <string name="shaders_missing">Missing: the game will stutter heavily without it</string>
     <string name="shaders_outdated">Too old for this render resolution (version %1$d). Rebuild it.</string>
     <string name="shaders_unknown">Not a shader cache this version can use (version %1$d). Rebuild it.</string>
-    <string name="shaders_hint">Build it here, once (it takes a while on a phone: keep it charging; it goes on with the screen off), or build it on a computer (desktop launcher: Game data › Shaders) and import mantra_shaders.mshc.</string>
+    <string name="shaders_hint">Build it here, once (it takes a while on a phone: keep it charging; it goes on with the screen off), or build it on a computer (desktop launcher: Game data › Shaders) and import mantra_shaders.mshc (also in the repository\'s releases: see About).</string>
     <string name="shaders_build">Build the shader cache</string>
     <string name="shaders_rebuild">Rebuild all</string>
     <string name="shaders_build_continue">Continue the build (%1$d shaders done)</string>
@@ -217,6 +217,8 @@
     <string name="skip_intro_hint">Goes straight to the title screen, without the autosave notice.</string>
     <string name="no_letterbox">Remove the black bars in cutscenes</string>
     <string name="no_letterbox_hint">In-game cutscenes fill the whole screen, showing what the bars covered. The pre-rendered movies keep theirs. Takes effect the next time the game starts.</string>
+    <string name="smooth_cutscenes">Smooth the cutscene camera above 30 fps</string>
+    <string name="smooth_cutscenes_hint">The game\'s cutscenes are recorded at 30 fps: above that, their camera judders. This smooths it between the recorded frames and keeps camera cuts sharp. Takes effect the next time the game starts.</string>
     <string name="native_hud">Sharp HUD at low render scale</string>
     <string name="native_hud_hint">Draws the HUD at full resolution when the render scale is below 100%. Off: harder to read, a bit faster. Takes effect the next time the game starts.</string>
     <string name="msaa">Smooth edges (MSAA)</string>
@@ -717,4 +719,17 @@
     <string name="fov_hint" formatted="false">How much the camera takes in. 100% is the game\'s; higher shows more around Asura (cutscenes included).</string>
     <string name="camera_shake">Camera shake</string>
     <string name="camera_shake_hint" formatted="false">How strongly hits, explosions and rumbles shake the camera. 100% is the game\'s.</string>
+    <string name="upscaler">Upscaler</string>
+    <string name="upscaler_bilinear">Off (the game\'s bilinear)</string>
+    <string name="upscaler_nearest">Nearest</string>
+    <string name="upscaler_sharp_bilinear">Sharp bilinear</string>
+    <string name="upscaler_bicubic">Bicubic</string>
+    <string name="upscaler_hint">How the smaller picture is enlarged to the screen. Nearest keeps square pixels; Sharp bilinear keeps them crisp but even; Bicubic is sharper; FSR 1, NIS and Snapdragon GSR keep edges sharp (Snapdragon GSR is lighter, for phones).</string>
+    <string name="sharpening">Sharpening</string>
+    <string name="sharpening_hint">AMD FSR 1 sharpening (RCAS) after the upscaler.</string>
+    <string name="sharpening_hint_nis">NVIDIA NIS\'s own sharpening: 50% is its default.</string>
+    <string name="sharpening_off">Off</string>
+    <string name="fxaa">FXAA</string>
+    <string name="fxaa_hint">Smooths jagged edges in the finished picture, cheaply: useful at a lower Render resolution or with Smooth edges off. Softens the picture a little, text included.</string>
+    <string name="upscaler_nothing">Nothing to enlarge: the picture is already as large as the screen. Lower the Render resolution to use it.</string>
 </resources>

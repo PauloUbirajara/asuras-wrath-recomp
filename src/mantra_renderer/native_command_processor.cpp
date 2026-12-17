@@ -1755,8 +1755,11 @@ bool NativeCommandProcessor::Resolve() {
           frame, false,
           // At the source's scale: a native-scale target (lookup tables, the
           // presentation target) texel for texel, a scaled one without the
-          // cost of upscaling it.
-          rt->image.rscale == mantra::kScaleOne ? SurfaceScaleUnits() : rt->image.rscale);
+          // cost of upscaling it. Not the render scale for a native one: above
+          // 100% the 16x16x16 color grading LUT (a pitch-80 target) was
+          // resampled to 17 or 23 texels, its slices misaligned, and bright
+          // colors graded black or green.
+          rt->image.rscale);
       // The target the game presents from keeps the guest resolution (sharp
       // HUD); everything drawn before it may be scaled.
       if (last_frontbuffer_.address &&
@@ -2447,6 +2450,7 @@ bool NativeCommandProcessor::PresentResolvedSurface(mantra::ResolvedSurface& sur
   // At the internal resolution: the presenter scales it to the window...
   uint32_t output_width = mantra::HostSize(width, surface.image.rscale);
   uint32_t output_height = mantra::HostSize(height, surface.image.rscale);
+  mantra::NoteFrameSize(width, height);
   // ...or, with an upscaler chosen and a larger window, enlarged to the
   // window by it here (the presenter then shows it 1:1, not its bilinear).
   VkImageView enlarged = VK_NULL_HANDLE;

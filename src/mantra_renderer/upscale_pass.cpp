@@ -80,6 +80,12 @@ std::atomic<bool> g_fxaa{[] {
 }  // namespace
 
 std::atomic<uint32_t> g_window_width{0}, g_window_height{0};
+std::atomic<uint32_t> g_frame_width{0}, g_frame_height{0};
+
+void NoteFrameSize(uint32_t width, uint32_t height) {
+  g_frame_width.store(width, std::memory_order_relaxed);
+  g_frame_height.store(height, std::memory_order_relaxed);
+}
 
 bool FxaaEnabled() { return g_fxaa.load(std::memory_order_relaxed); }
 
@@ -572,6 +578,19 @@ void mantra_set_fxaa(int on) { mantra::g_fxaa = on != 0; }
 void mantra_set_window_size(uint32_t width, uint32_t height) {
   mantra::g_window_width = width;
   mantra::g_window_height = height;
+}
+
+int mantra_frame_enlarges(double render_scale) {
+  const uint32_t width = mantra::g_frame_width.load(std::memory_order_relaxed);
+  const uint32_t height = mantra::g_frame_height.load(std::memory_order_relaxed);
+  if (!width || !height || !(render_scale > 0.0)) return -1;
+  const uint32_t units = uint32_t(std::clamp<long>(std::lround(render_scale * mantra::kScaleOne),
+                                                   mantra::kMinScaleUnits, mantra::kMaxScaleUnits));
+  uint32_t target_width, target_height;
+  return mantra::WindowTarget(mantra::HostSize(width, units), mantra::HostSize(height, units),
+                              target_width, target_height)
+             ? 1
+             : 0;
 }
 
 void mantra_set_upscaler(int mode, double sharpness) {

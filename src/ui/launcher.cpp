@@ -691,6 +691,24 @@ static void RequestUpscaler(int mode, int sharpness) {
   if (set) set(mode, sharpness / 100.0);
 }
 
+// Whether the running game's frame at `scale` would be enlarged to the window
+// (mantra_frame_enlarges): -1 unknown (no game, or nothing presented yet).
+static int FrameEnlarges(double scale) {
+  using Enlarges = int (*)(double);
+  static Enlarges get = nullptr;
+  if (!get) {
+#if defined(_WIN32)
+    HMODULE module = GetModuleHandleA("rexgpu-mantra.dll");
+    get = module ? reinterpret_cast<Enlarges>(GetProcAddress(module, kMantraFrameEnlarges))
+                 : nullptr;
+#else
+    void* module = dlopen("librexgpu-mantra.so", RTLD_NOW | RTLD_NOLOAD);
+    get = module ? reinterpret_cast<Enlarges>(dlsym(module, kMantraFrameEnlarges)) : nullptr;
+#endif
+  }
+  return get ? get(scale) : -1;
+}
+
 // MANTRA_RENDER_SCALE set before the launcher's settings were first applied
 // (from the shell): it wins over Render resolution.
 bool RenderScaleFromEnvironment() {
@@ -5724,8 +5742,7 @@ void LauncherDialog::DrawSettings(float scale) {
       }
     }
     ImGui::EndDisabled();
-    hint(T("Lower is faster (menus and text stay sharp). Above 100% is sharper but experimental: "
-           "some effects can show green areas."));
+    hint(T("Lower is faster (menus and text stay sharp). Above 100% is sharper but slower."));
   }
 
   // The filter enlarging the picture (below 100% to the game's 1280x720,
@@ -5734,7 +5751,12 @@ void LauncherDialog::DrawSettings(float scale) {
   // more in a window no larger than the frame.
   {
     bool can_enlarge = settings_.render_scale < 100;
-    if (!can_enlarge) {
+    // In game: what the renderer does with the frame it presents (wider than
+    // 1280 x scale in widescreen), so the choice is enabled whenever it applies.
+    const int enlarges = can_enlarge ? -1 : FrameEnlarges(settings_.render_scale / 100.0);
+    if (enlarges >= 0) {
+      can_enlarge = enlarges != 0;
+    } else if (!can_enlarge) {
       uint32_t ww = g_window_width.load(), wh = g_window_height.load();
       if ((!ww || !wh) && !settings_.fullscreen) {  // before the game: the windowed size
         ww = settings_.window_width > 0 ? uint32_t(settings_.window_width) : 1280;

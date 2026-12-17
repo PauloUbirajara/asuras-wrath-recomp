@@ -28,6 +28,14 @@ inline constexpr const char* kMantraSetUpscaler = "mantra_set_upscaler";
 MANTRA_EXPORT void mantra_set_window_size(uint32_t width, uint32_t height);
 inline constexpr const char* kMantraSetWindowSize = "mantra_set_window_size";
 
+// Whether a frame at `render_scale` (1.0 = the game's resolution; for 1.0 or
+// more: below, the frame stays native with the sharp HUD) would be
+// enlarged to the window by the upscaler (WindowTarget): 1 yes, 0 no (the
+// window isn't larger), -1 unknown (nothing presented yet). From the last
+// presented frame's real size (wider than 1280 in widescreen).
+MANTRA_EXPORT int mantra_frame_enlarges(double render_scale);
+inline constexpr const char* kMantraFrameEnlarges = "mantra_frame_enlarges";
+
 // FXAA on the presented frame, any render scale (upscale_pass.h): 0 off, 1 on.
 MANTRA_EXPORT void mantra_set_fxaa(int on);
 inline constexpr const char* kMantraSetFxaa = "mantra_set_fxaa";

@@ -43,6 +43,9 @@ bool FxaaEnabled();
 // isn't known.
 bool WindowTarget(uint32_t width, uint32_t height, uint32_t& target_width,
                   uint32_t& target_height);
+// The last presented frame's size in guest pixels (before the render scale),
+// for mantra_frame_enlarges.
+void NoteFrameSize(uint32_t width, uint32_t height);
 
 class UpscalePass {
  public:

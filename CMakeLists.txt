@@ -62,6 +62,7 @@ endif()
 set(ASURAWRATH_SOURCES
     src/main.cpp
     src/debug/fault_report.cpp
+    src/debug/compact_log_sink.cpp
     src/game/frame_rate.cpp
     src/game/script_frame_scale.cpp
     src/game/skip_intro.cpp
@@ -71,9 +72,11 @@ set(ASURAWRATH_SOURCES
     src/game/package_unpack.cpp
     src/game/bink_native.cpp
     src/game/spin_wait.cpp
+    src/game/lzx_guard.cpp
     src/game/cutscene_bars.cpp
     src/game/scaleform_layout.cpp
     src/game/camera.cpp
+    src/game/matinee_curves.cpp
     src/game/translation.cpp
     src/platform/gpu_driver.cpp
     src/input/controller_mappings.cpp

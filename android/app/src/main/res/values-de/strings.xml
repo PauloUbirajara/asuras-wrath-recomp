@@ -76,7 +76,7 @@
     <string name="shaders_missing">Fehlt: ohne ihn ruckelt das Spiel stark</string>
     <string name="shaders_outdated">Zu alt für diese Renderauflösung (Version %1$d). Neu erstellen.</string>
     <string name="shaders_unknown">Kein Shader-Cache, den diese Version nutzen kann (Version %1$d). Neu erstellen.</string>
-    <string name="shaders_hint">Einmal hier erstellen (das dauert auf einem Handy: dabei laden; es läuft bei ausgeschaltetem Bildschirm weiter) oder am Computer erstellen (Desktop-Launcher: Spieldaten › Shader) und mantra_shaders.mshc importieren.</string>
+    <string name="shaders_hint">Einmal hier erstellen (das dauert auf einem Handy: dabei laden; es läuft bei ausgeschaltetem Bildschirm weiter) oder am Computer erstellen (Desktop-Launcher: Spieldaten › Shader) und mantra_shaders.mshc importieren (auch in den Releases des Repositorys: siehe Über).</string>
     <string name="shaders_build">Shader-Cache erstellen</string>
     <string name="shaders_rebuild">Alles neu erstellen</string>
     <string name="shaders_build_continue">Erstellen fortsetzen (%1$d Shader fertig)</string>
@@ -181,6 +181,8 @@
     <string name="skip_intro_hint">Geht direkt zum Titelbildschirm, ohne den Autospeicher-Hinweis.</string>
     <string name="no_letterbox">Schwarze Balken in Zwischensequenzen entfernen</string>
     <string name="no_letterbox_hint">Zwischensequenzen in Spielgrafik füllen den ganzen Bildschirm und zeigen, was die Balken verdeckt haben. Die vorgerenderten Videos behalten ihre. Wirkt beim nächsten Spielstart.</string>
+    <string name="smooth_cutscenes">Kamera in Zwischensequenzen über 30 fps glätten</string>
+    <string name="smooth_cutscenes_hint">Die Zwischensequenzen des Spiels sind mit 30 fps aufgezeichnet: darüber ruckelt ihre Kamera. Dies glättet sie zwischen den aufgezeichneten Bildern und lässt Schnitte scharf. Wirkt beim nächsten Spielstart.</string>
     <string name="native_hud">Scharfes HUD bei niedriger Render-Skalierung</string>
     <string name="native_hud_hint">Zeichnet das HUD in voller Auflösung, wenn die Render-Skalierung unter 100 % liegt. Aus: schwerer lesbar, etwas schneller. Wirkt beim nächsten Spielstart.</string>
     <string name="msaa">Kanten glätten (MSAA)</string>
@@ -672,4 +674,17 @@
     <string name="fov_hint" formatted="false">Wie viel die Kamera erfasst. 100% ist der Wert des Spiels; höher zeigt mehr um Asura herum (Zwischensequenzen eingeschlossen).</string>
     <string name="camera_shake">Kamerawackeln</string>
     <string name="camera_shake_hint" formatted="false">Wie stark Treffer, Explosionen und Beben die Kamera erschüttern. 100% ist der Wert des Spiels.</string>
+    <string name="upscaler">Hochskalierung</string>
+    <string name="upscaler_bilinear">Aus (Bilinear des Spiels)</string>
+    <string name="upscaler_nearest">Nächster Nachbar</string>
+    <string name="upscaler_sharp_bilinear">Scharf bilinear</string>
+    <string name="upscaler_bicubic">Bikubisch</string>
+    <string name="upscaler_hint">Wie das kleinere Bild auf den Bildschirm vergrößert wird. Nächster Nachbar behält quadratische Pixel; Scharf bilinear hält sie klar, aber gleichmäßig; Bikubisch ist schärfer; FSR 1, NIS und Snapdragon GSR halten Kanten scharf (Snapdragon GSR ist leichter, für Handys).</string>
+    <string name="sharpening">Schärfung</string>
+    <string name="sharpening_hint">AMD-FSR-1-Schärfung (RCAS) nach der Hochskalierung.</string>
+    <string name="sharpening_hint_nis">NVIDIA NIS\' eigene Schärfung: 50 % ist ihr Standard.</string>
+    <string name="sharpening_off">Aus</string>
+    <string name="fxaa">FXAA</string>
+    <string name="fxaa_hint">Glättet gezackte Kanten im fertigen Bild, mit wenig Aufwand: nützlich bei niedrigerer Renderauflösung oder ohne Kantenglättung. Macht das Bild etwas weicher, auch Text.</string>
+    <string name="upscaler_nothing">Nichts zu vergrößern: Das Bild ist schon so groß wie der Bildschirm. Zum Verwenden die Renderauflösung senken.</string>
 </resources>

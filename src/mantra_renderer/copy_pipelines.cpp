@@ -1,4 +1,5 @@
 #include "copy_pipelines.h"
+#include "draw_pipelines.h"
 
 #include <cmath>
 #include "mantra_log.h"
@@ -163,8 +164,13 @@ VkPipeline CopyPipelines::GetPipeline(VkFormat dst_format, bool src_multisampled
   info.layout = pipeline_layout_;
 
   VkPipeline pipeline = VK_NULL_HANDLE;
-  if (device_->functions().vkCreateGraphicsPipelines(device_->device(), VK_NULL_HANDLE, 1, &info,
-                                                     nullptr, &pipeline) != VK_SUCCESS) {
+  VkResult result;
+  {
+    const auto serial = LockPipelineCreation();
+    result = device_->functions().vkCreateGraphicsPipelines(device_->device(), VK_NULL_HANDLE, 1,
+                                                            &info, nullptr, &pipeline);
+  }
+  if (result != VK_SUCCESS) {
     MANTRA_ERROR("failed to create a copy pipeline for format {}{}", int32_t(dst_format),
                  src_multisampled ? " (multisampled source)" : "");
     pipeline = VK_NULL_HANDLE;
@@ -230,6 +236,9 @@ bool CopyPipelines::Record(VkCommandBuffer cmd, VkDescriptorPool descriptor_pool
   pass.formats.color_count = 1;
   pass.formats.color[0] = dst_format;
   pass.color[0] = {dst_view, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
+  // Every pixel of the area is written (no blending): a tiler needn't load
+  // the old contents first.
+  pass.color[0].load = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
   pass.extent = {dst_width, dst_height};
   pass.area.offset = {rect.x, rect.y};
   pass.area.extent = {rect.width, rect.height};

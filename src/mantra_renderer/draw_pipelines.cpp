@@ -1,5 +1,6 @@
 #include "draw_pipelines.h"
 #include "mantra_log.h"
+#include "fault_context.h"
 #include "../platform/platform.h"
 
 
@@ -25,7 +26,15 @@ const uint32_t kRectListGs[] = {
 #include "rect_list.geom.inc"
 };
 
+std::mutex g_create_mutex;
+std::atomic<bool> g_serial_creation{false};
+
 }  // namespace
+
+std::unique_lock<std::mutex> LockPipelineCreation() {
+  if (!g_serial_creation.load(std::memory_order_relaxed)) return {};
+  return std::unique_lock<std::mutex>(g_create_mutex);
+}
 
 size_t DrawPipelines::KeyHash::operator()(const PipelineKey& key) const {
   return size_t(XXH3_64bits(&key, sizeof(key)));
@@ -64,6 +73,17 @@ bool DrawPipelines::Initialize(const rex::ui::vulkan::VulkanDevice* device,
                 "expanded on the CPU, wireframe drawn solid)",
                 missing);
   }
+  // AMD's Windows driver (amdvlk64.dll) faulted reading address 0x8 on one
+  // of our pipeline threads while another built a pipeline too (RX 6600 XT,
+  // RX 6800 reports, right after a cutscene, when many pipelines are new).
+  // Build them one at a time there; still off the GPU thread.
+  // MANTRA_SERIAL_PIPELINES=1 forces it, =0 turns it off.
+  const char* serial = std::getenv("MANTRA_SERIAL_PIPELINES");
+  const bool serial_creation =
+      serial && *serial ? *serial == '1'
+                        : device->properties().driverID == VK_DRIVER_ID_AMD_PROPRIETARY;
+  g_serial_creation = serial_creation;
+  if (serial_creation) MANTRA_INFO("pipelines: built one at a time (driver workaround)");
   const char* env = std::getenv("MANTRA_ASYNC_PIPELINES");
   async_enabled_ = !(env && *env == '0');
   if (async_enabled_) {
@@ -221,6 +241,9 @@ void DrawPipelines::SaveCache() {
   std::vector<char> data;
   size_t size = 0;
   VkResult result = VK_INCOMPLETE;
+  // Reading the driver cache while a pipeline thread writes it is legal, but
+  // keep it out of the way of builds where those are serialized (AMD).
+  auto serial = LockPipelineCreation();
   for (int attempt = 0; attempt < 4 && result == VK_INCOMPLETE; ++attempt) {
     if (get_cache_data_(device, cache_, &size, nullptr) != VK_SUCCESS || !size) {
       return;
@@ -229,6 +252,7 @@ void DrawPipelines::SaveCache() {
     data.resize(size);
     result = get_cache_data_(device, cache_, &size, data.data());
   }
+  if (serial.owns_lock()) serial.unlock();
   if (result != VK_SUCCESS) {
     return;
   }
@@ -442,8 +466,12 @@ VkPipeline DrawPipelines::Create(const PipelineKey& key) {
   info.layout = layout_;
 
   VkPipeline pipeline = VK_NULL_HANDLE;
-  const VkResult result =
-      dfn.vkCreateGraphicsPipelines(device_->device(), cache_, 1, &info, nullptr, &pipeline);
+  VkResult result;
+  {
+    const auto serial = LockPipelineCreation();
+    GpuStep step("vkCreateGraphicsPipelines");
+    result = dfn.vkCreateGraphicsPipelines(device_->device(), cache_, 1, &info, nullptr, &pipeline);
+  }
   if (result != VK_SUCCESS) {
     MANTRA_WARN("vkCreateGraphicsPipelines failed ({}) for VS {:X} PS {:X}", int32_t(result),
                 key.vertex_module, key.pixel_module);

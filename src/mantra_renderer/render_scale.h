@@ -16,6 +16,30 @@
 MANTRA_EXPORT void mantra_set_render_scale(double factor);
 inline constexpr const char* kMantraSetRenderScale = "mantra_set_render_scale";
 
+// Below 100% render scale, how the picture is enlarged to the game's
+// resolution (upscale_pass.h Upscaler): 0 bilinear (the game's own), 1
+// nearest, 2 sharp bilinear, 3 bicubic, 4 FSR 1, 5 SGSR, 6 NIS;
+// sharpness 0 (off) to 1 (RCAS after FSR 1's upscale, or NIS's own sharpening).
+MANTRA_EXPORT void mantra_set_upscaler(int mode, double sharpness);
+inline constexpr const char* kMantraSetUpscaler = "mantra_set_upscaler";
+
+// The game window's size in pixels, as it changes: the chosen upscaler
+// enlarges the frame to it (upscale_pass.h WindowTarget).
+MANTRA_EXPORT void mantra_set_window_size(uint32_t width, uint32_t height);
+inline constexpr const char* kMantraSetWindowSize = "mantra_set_window_size";
+
+// Whether a frame at `render_scale` (1.0 = the game's resolution; for 1.0 or
+// more: below, the frame stays native with the sharp HUD) would be
+// enlarged to the window by the upscaler (WindowTarget): 1 yes, 0 no (the
+// window isn't larger), -1 unknown (nothing presented yet). From the last
+// presented frame's real size (wider than 1280 in widescreen).
+MANTRA_EXPORT int mantra_frame_enlarges(double render_scale);
+inline constexpr const char* kMantraFrameEnlarges = "mantra_frame_enlarges";
+
+// FXAA on the presented frame, any render scale (upscale_pass.h): 0 off, 1 on.
+MANTRA_EXPORT void mantra_set_fxaa(int on);
+inline constexpr const char* kMantraSetFxaa = "mantra_set_fxaa";
+
 // Widescreen (hud_layout.h): scale_x / scale_y = the picture's narrowing
 // (16:9 / window aspect, or window aspect / 16:9 for taller windows; 1 = off).
 MANTRA_EXPORT void mantra_set_widescreen(double scale_x, double scale_y);
@@ -31,8 +55,10 @@ inline constexpr const char* kMantraSetMovieSides = "mantra_set_movie_sides";
 // results, "to be continued") is on screen: called each frame it is drawn;
 // bars: the black bars baked in the picture, top and bottom, as a fraction
 // of its height; -1: none, and what the movie draws beyond its picture is
-// cut off (the sides stay blurred). Its picture's draw then gets blurred
-// sides, as a movie's (hud_layout.h).
+// cut off (the sides stay blurred); -2: a menu's backdrop over the paused
+// game (pause, GAME OVER): blurred sides, or with sides not blurred, the
+// backdrop spread over the whole window. Its picture's draw then gets
+// blurred sides, as a movie's (hud_layout.h).
 MANTRA_EXPORT void mantra_show_framed(double bars);
 inline constexpr const char* kMantraShowFramed = "mantra_show_framed";
 

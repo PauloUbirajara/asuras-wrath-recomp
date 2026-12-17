@@ -82,7 +82,7 @@
     <string name="shaders_missing">Отсутствует: без него игра будет сильно подтормаживать</string>
     <string name="shaders_outdated">Слишком старый для этого разрешения рендера (версия %1$d). Пересоберите его.</string>
     <string name="shaders_unknown">Этот кэш шейдеров не подходит для этой версии (версия %1$d). Пересоберите его.</string>
-    <string name="shaders_hint">Соберите его здесь один раз (на телефоне это долго: держите его на зарядке; сборка продолжается с выключенным экраном) или соберите на компьютере (лаунчер на ПК: Данные игры › Шейдеры) и импортируйте mantra_shaders.mshc.</string>
+    <string name="shaders_hint">Соберите его здесь один раз (на телефоне это долго: держите его на зарядке; сборка продолжается с выключенным экраном) или соберите на компьютере (лаунчер на ПК: Данные игры › Шейдеры) и импортируйте mantra_shaders.mshc (он есть и в релизах репозитория: см. «О программе»).</string>
     <string name="shaders_build">Собрать кэш шейдеров</string>
     <string name="shaders_rebuild">Пересобрать всё</string>
     <string name="shaders_build_continue">Продолжить сборку (готово шейдеров: %1$d)</string>
@@ -187,6 +187,8 @@
     <string name="skip_intro_hint">Сразу открывает титульный экран, без предупреждения об автосохранении.</string>
     <string name="no_letterbox">Убрать чёрные полосы в роликах</string>
     <string name="no_letterbox_hint">Ролики на движке игры заполняют весь экран и показывают то, что закрывали полосы. У заранее записанных видео полосы остаются. Вступит в силу при следующем запуске игры.</string>
+    <string name="smooth_cutscenes">Плавная камера в роликах выше 30 fps</string>
+    <string name="smooth_cutscenes_hint">Ролики игры записаны в 30 fps: выше этого камера в них дёргается. Это сглаживает её между записанными кадрами и сохраняет резкие смены планов. Вступит в силу при следующем запуске игры.</string>
     <string name="native_hud">Чёткий HUD при низком масштабе рендеринга</string>
     <string name="native_hud_hint">HUD рисуется в полном разрешении, когда масштаб рендеринга ниже 100%. Выключено: читать труднее, но немного быстрее. Вступит в силу при следующем запуске игры.</string>
     <string name="msaa">Сглаживание краёв (MSAA)</string>
@@ -692,4 +694,17 @@
     <string name="fov_hint" formatted="false">Сколько охватывает камера. 100% — как в игре; больше — шире обзор вокруг Асуры (включая катсцены).</string>
     <string name="camera_shake">Тряска камеры</string>
     <string name="camera_shake_hint" formatted="false">Насколько сильно удары, взрывы и толчки трясут камеру. 100% — как в игре.</string>
+    <string name="upscaler">Апскейлер</string>
+    <string name="upscaler_bilinear">Выкл. (билинейный, как в игре)</string>
+    <string name="upscaler_nearest">Ближайший сосед</string>
+    <string name="upscaler_sharp_bilinear">Чёткий билинейный</string>
+    <string name="upscaler_bicubic">Бикубический</string>
+    <string name="upscaler_hint">Как уменьшенная картинка увеличивается до экрана. Ближайший сосед сохраняет квадратные пиксели; Чёткий билинейный — чёткие, но ровные; Бикубический резче; FSR 1, NIS и Snapdragon GSR сохраняют резкие края (Snapdragon GSR легче, для телефонов).</string>
+    <string name="sharpening">Резкость</string>
+    <string name="sharpening_hint">Повышение резкости AMD FSR 1 (RCAS) после апскейлера.</string>
+    <string name="sharpening_hint_nis">Собственная резкость NVIDIA NIS: 50% — её значение по умолчанию.</string>
+    <string name="sharpening_off">Выкл.</string>
+    <string name="fxaa">FXAA</string>
+    <string name="fxaa_hint">Сглаживает зубчатые края готовой картинки почти без затрат: полезно при пониженном разрешении рендера или без сглаживания краёв. Слегка смягчает картинку, включая текст.</string>
+    <string name="upscaler_nothing">Нечего увеличивать: картинка уже размером с экран. Чтобы использовать, понизьте разрешение рендера.</string>
 </resources>

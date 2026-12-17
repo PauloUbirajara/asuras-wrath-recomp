@@ -1,4 +1,5 @@
 #include "native_command_processor.h"
+#include "fault_context.h"
 #include "render_scale.h"
 
 #include <array>
@@ -168,6 +169,8 @@ bool NativeCommandProcessor::SetupContext() {
   const auto& dfn = vulkan_device_->functions();
   const VkDevice device = vulkan_device_->device();
   MANTRA_INFO("Vulkan device: {}", vulkan_device_->properties().deviceName);
+  gpu_thread_id_ = std::this_thread::get_id();
+  g_fault_processor.store(this);
 
   for (FrameSlot& slot : frame_slots_) {
     VkCommandPoolCreateInfo pool_info = {VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
@@ -183,11 +186,14 @@ bool NativeCommandProcessor::SetupContext() {
     alloc_info.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
     alloc_info.commandBufferCount = 1;
     VkFenceCreateInfo fence_info = {VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
-    VkDescriptorPoolSize pool_size = {VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, kDescriptorSetsPerSlot};
+    // Copies: sampled images; the upscaler: a few combined image samplers.
+    VkDescriptorPoolSize pool_sizes[2] = {
+        {VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, kDescriptorSetsPerSlot},
+        {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 64}};
     VkDescriptorPoolCreateInfo descriptor_info = {VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
     descriptor_info.maxSets = kDescriptorSetsPerSlot;
-    descriptor_info.poolSizeCount = 1;
-    descriptor_info.pPoolSizes = &pool_size;
+    descriptor_info.poolSizeCount = 2;
+    descriptor_info.pPoolSizes = pool_sizes;
     VkCommandBuffer buffers[2] = {};
     alloc_info.commandBufferCount = 2;
     const bool allocated =
@@ -249,6 +255,7 @@ bool NativeCommandProcessor::SetupContext() {
     }
   }
   if (!copy_pipelines_.Initialize(vulkan_device_, rendering_backend_.get()) ||
+      !upscale_pass_.Initialize(vulkan_device_, rendering_backend_.get()) ||
       !render_targets_.Initialize(vulkan_device_, rendering_backend_.get()) ||
       !shader_interface_.Initialize(vulkan_device_, kFrameSlots) ||
       !draw_pipelines_.Initialize(vulkan_device_, shader_interface_.pipeline_layout(),
@@ -431,6 +438,7 @@ void NativeCommandProcessor::RecordPipeline(const MantraShader& vs, const Mantra
 }
 
 void NativeCommandProcessor::ShutdownContext() {
+  g_fault_processor.store(nullptr);
   WritePipelineGuard(false);  // a clean exit, however early
   ReportMissingShaders(true);
   ReportDrawCensus();
@@ -834,6 +842,7 @@ bool NativeCommandProcessor::SubmitCommands() {
   {
     const auto queue_acquisition =
         vulkan_device_->AcquireQueue(vulkan_device_->queue_family_graphics_compute(), 0);
+    mantra::GpuStep step("vkQueueSubmit");
     result = dfn.vkQueueSubmit(queue_acquisition.queue(), 1, &submit_info, slot.fence);
   }
   if (result != VK_SUCCESS) {
@@ -865,6 +874,15 @@ void NativeCommandProcessor::AddCrumb(const Crumb& crumb) {
   crumbs.ring[crumbs.total % kCrumbsPerSlot] = crumb;
   ++crumbs.total;
   ++crumbs.by_kind[size_t(crumb.kind)];
+}
+
+bool NativeCommandProcessor::LogFaultContext() {
+  if (std::this_thread::get_id() != gpu_thread_id_) return false;
+  MANTRA_ERROR("  mantra was {}; guest swap {}", mantra::g_gpu_step
+                   ? fmt::format("in: {}", mantra::g_gpu_step) : std::string("between steps"),
+               g_guest_swaps.load(std::memory_order_relaxed));
+  LogCrumbs(uint32_t(submission_current_ % kFrameSlots), "faulting thread's submission");
+  return true;
 }
 
 void NativeCommandProcessor::LogCrumbs(uint32_t slot_index, const char* label) {
@@ -1031,15 +1049,17 @@ void NativeCommandProcessor::OnDeviceLost(const char* where, VkResult result,
   }
 }
 
-VkDescriptorPool NativeCommandProcessor::ReserveDescriptorSet() {
-  if (recording_ && CurrentSlot().descriptor_sets_used >= kDescriptorSetsPerSlot) {
+VkDescriptorPool NativeCommandProcessor::ReserveDescriptorSet() { return ReserveDescriptorSets(1); }
+
+VkDescriptorPool NativeCommandProcessor::ReserveDescriptorSets(uint32_t count) {
+  if (recording_ && CurrentSlot().descriptor_sets_used + count > kDescriptorSetsPerSlot) {
     SubmitCommands();
   }
   if (!BeginCommands()) {
     return VK_NULL_HANDLE;
   }
   FrameSlot& slot = CurrentSlot();
-  ++slot.descriptor_sets_used;
+  slot.descriptor_sets_used += count;
   return slot.descriptor_pool;
 }
 
@@ -1131,6 +1151,7 @@ void NativeCommandProcessor::DestroyFrameResources() {
   resolved_surfaces_.Shutdown();
   render_targets_.Shutdown();
   copy_pipelines_.Shutdown();
+  upscale_pass_.Shutdown();
   draw_pipelines_.Shutdown();
   if (rendering_backend_) {
     rendering_backend_->Shutdown();
@@ -1277,6 +1298,14 @@ void NativeCommandProcessor::SnapshotScene() {
   rect.height = std::min<uint32_t>(
       rect.height,
       uint32_t(std::ceil((band[3] + band[1]) * float(rt->image.rscale) / float(mantra::kScaleOne))));
+  if (hud_layout_.BarsKept()) {
+    // A movie's own bars, across the window: only its picture rows blurred
+    // (CopyRect: guest pixels, as band).
+    const int32_t top = int32_t(std::floor(band[1]));
+    const int32_t bottom = int32_t(std::ceil(band[3]));
+    rect.y = std::max(0, top);
+    rect.height = uint32_t(std::max(0, bottom - rect.y));
+  }
   copy_pipelines_.Record(cmd, descriptor_pool, scene_snapshot_.view, false, rt_view, format,
                          rt->image.width, rt->image.height, rect, sides, rt->image.rscale);
 }
@@ -1726,8 +1755,11 @@ bool NativeCommandProcessor::Resolve() {
           frame, false,
           // At the source's scale: a native-scale target (lookup tables, the
           // presentation target) texel for texel, a scaled one without the
-          // cost of upscaling it.
-          rt->image.rscale == mantra::kScaleOne ? SurfaceScaleUnits() : rt->image.rscale);
+          // cost of upscaling it. Not the render scale for a native one: above
+          // 100% the 16x16x16 color grading LUT (a pitch-80 target) was
+          // resampled to 17 or 23 texels, its slices misaligned, and bright
+          // colors graded black or green.
+          rt->image.rscale);
       // The target the game presents from keeps the guest resolution (sharp
       // HUD); everything drawn before it may be scaled.
       if (last_frontbuffer_.address &&
@@ -2152,6 +2184,7 @@ void NativeCommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontb
   // done with and keep the texture cache within its budget.
   if (!device_lost_) {
     texture_cache_.Trim(submission_completed_, submission_current_);
+    upscale_pass_.Trim(submission_completed_, submission_current_);
   }
   // The traced frame (TracingThisFrame) is the one after swap trace_swap_ - 1:
   // its lines go to a file of their own (mantra::TraceLine).
@@ -2159,6 +2192,12 @@ void NativeCommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontb
     mantra::EndTraceFile();
     MANTRA_INFO("trace: frame {} written to {}", trace_swap_, trace_file_.string());
     trace_file_.clear();
+    // MANTRA_TRACE_FRAMES=<n>: a trigger traces n frames in a row (motion
+    // from one frame to the next).
+    if (trace_more_ > 0) {
+      --trace_more_;
+      trace_swap_ = swap_stats_.swaps + 1;
+    }
   }
   if (trace_swap_ && swap_stats_.swaps + 1 == trace_swap_ && trace_file_.empty()) {
     trace_file_ = mantra::BeginTraceFile(trace_swap_);
@@ -2187,6 +2226,9 @@ void NativeCommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontb
     if (std::filesystem::remove(trace_trigger, ec)) {
       trace_swap_ = swap_stats_.swaps + 2;
       trace_from_trigger_ = true;
+      if (const char* frames = std::getenv("MANTRA_TRACE_FRAMES"); frames && *frames) {
+        trace_more_ = std::max(0, std::atoi(frames) - 1);
+      }
       MANTRA_INFO("trace: triggered at swap {}, tracing swap {}", swap_stats_.swaps, trace_swap_);
       // Debug: MANTRA_DUMP_PHYSICAL=<file> also writes all 512 MB of guest
       // physical memory, for offline searches.
@@ -2293,6 +2335,9 @@ void NativeCommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontb
 
   bool presented;
   if (use_gpu) {
+    // Settings › Enhancements › FXAA: the frame itself, so captures,
+    // traces and the blurred sides show it too.
+    upscale_pass_.ApplyFxaa(surface->image, surface->view, surface->write_count, *this);
     presented = PresentResolvedSurface(*surface, width, height, fetch.swizzle, is_8bpc);
     swap_stats_.presented_gpu += presented;
     // MANTRA_CAPTURE_DIR: dump the frame and the resolved surfaces every
@@ -2334,6 +2379,15 @@ void NativeCommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontb
     // Settings > Frame traces > Save the picture: the traced frame as shown,
     // next to its log.
     if (presented && !trace_picture_.empty() && swap_stats_.swaps == trace_swap_) {
+      // Enlarged to the window by the upscaler: that too, next to it.
+      if (mantra::TrackedImage* enlarged = upscale_pass_.Output(surface->view);
+          enlarged && last_present_enlarged_) {
+        std::filesystem::path window_path = trace_picture_;
+        window_path.replace_filename(window_path.stem().string() + "_window" +
+                                    window_path.extension().string());
+        CaptureImage(*enlarged, enlarged->format, enlarged->width, enlarged->height,
+                     fetch.swizzle, {}, window_path);
+      }
       CaptureSurface(*surface, width, height, fetch.swizzle, {}, trace_picture_);
       trace_picture_.clear();
     }
@@ -2393,9 +2447,46 @@ bool NativeCommandProcessor::PresentResolvedSurface(mantra::ResolvedSurface& sur
   const uint32_t display_width = std::max(uint32_t(1), uint32_t(video_mode.display_width));
   const uint32_t display_height = std::max(uint32_t(1), uint32_t(video_mode.display_height));
 
-  // At the internal resolution: the presenter scales it to the window.
-  const uint32_t output_width = mantra::HostSize(width, surface.image.rscale);
-  const uint32_t output_height = mantra::HostSize(height, surface.image.rscale);
+  // At the internal resolution: the presenter scales it to the window...
+  uint32_t output_width = mantra::HostSize(width, surface.image.rscale);
+  uint32_t output_height = mantra::HostSize(height, surface.image.rscale);
+  mantra::NoteFrameSize(width, height);
+  // ...or, with an upscaler chosen and a larger window, enlarged to the
+  // window by it here (the presenter then shows it 1:1, not its bilinear).
+  VkImageView enlarged = VK_NULL_HANDLE;
+  last_present_enlarged_ = false;
+  uint32_t target_width, target_height;
+  if (mantra::CurrentUpscaler() != mantra::Upscaler::kBilinear &&
+      mantra::WindowTarget(output_width, output_height, target_width, target_height)) {
+    if (surface.image.host_width == output_width && surface.image.host_height == output_height) {
+      mantra::UpscalePass::Source source;
+      source.view = surface.view;
+      source.image = surface.image.image;
+      source.writes = surface.write_count;
+      source.format = surface.image.format;
+      source.width = output_width;
+      source.height = output_height;
+      source.out_width = target_width;
+      source.out_height = target_height;
+      enlarged = upscale_pass_.Get(source, *this);
+      last_present_enlarged_ = enlarged != VK_NULL_HANDLE;
+      if (enlarged) {
+        static std::atomic<uint64_t> last_sizes{0};
+        const uint64_t sizes = (uint64_t(output_width) << 48) | (uint64_t(output_height) << 32) |
+                               (uint64_t(target_width) << 16) | target_height;
+        if (last_sizes.exchange(sizes) != sizes) {
+          MANTRA_INFO("upscaler: frame {}x{} enlarged to {}x{} for the window", output_width,
+                      output_height, target_width, target_height);
+        }
+        output_width = target_width;
+        output_height = target_height;
+      }
+    } else {
+      MANTRA_WARN_ONCE("upscaler: frame {}x{} in a {}x{} picture, not enlarged to the window",
+                       output_width, output_height, surface.image.host_width,
+                       surface.image.host_height);
+    }
+  }
   return presenter->RefreshGuestOutput(
       output_width, output_height, display_width, display_height,
       [&](ui::Presenter::GuestOutputRefreshContext& context) -> bool {
@@ -2422,12 +2513,23 @@ bool NativeCommandProcessor::PresentResolvedSurface(mantra::ResolvedSurface& sur
           constants.swizzle[i] = (swizzle >> (3 * i)) & 7;
         }
         mantra::CopyRect rect;
-        rect.width = std::min(width, surface.image.width);
-        rect.height = std::min(height, surface.image.height);
-        const bool recorded = copy_pipelines_.Record(
-            cmd, descriptor_pool, surface.view, false, vk_context.image_view(),
-            ui::vulkan::VulkanPresenter::kGuestOutputFormat, width, height, rect, constants,
-            surface.image.rscale);
+        bool recorded;
+        if (enlarged) {
+          rect.width = output_width;
+          rect.height = output_height;
+          recorded = copy_pipelines_.Record(cmd, descriptor_pool, enlarged, false,
+                                            vk_context.image_view(),
+                                            ui::vulkan::VulkanPresenter::kGuestOutputFormat,
+                                            output_width, output_height, rect, constants,
+                                            mantra::kScaleOne, mantra::kScaleOne);
+        } else {
+          rect.width = std::min(width, surface.image.width);
+          rect.height = std::min(height, surface.image.height);
+          recorded = copy_pipelines_.Record(
+              cmd, descriptor_pool, surface.view, false, vk_context.image_view(),
+              ui::vulkan::VulkanPresenter::kGuestOutputFormat, width, height, rect, constants,
+              surface.image.rscale);
+        }
         mantra::TransitionImage(vulkan_device_, cmd, output,
                                 ui::vulkan::VulkanPresenter::kGuestOutputInternalLayout,
                                 ui::vulkan::VulkanPresenter::kGuestOutputInternalStageMask,
@@ -2568,8 +2670,8 @@ void NativeCommandProcessor::CaptureImage(mantra::TrackedImage& image, VkFormat 
       (!stencil_plane && !depth_plane && image.aspect != VK_IMAGE_ASPECT_COLOR_BIT)) {
     return;
   }
-  width = std::min(width, image.width);
-  height = std::min(height, image.height);
+  width = std::min(width, image.host_width);  // host pixels by now
+  height = std::min(height, image.host_height);
   if (!width || !height) {
     return;
   }
@@ -3001,11 +3103,13 @@ void NativeCommandProcessor::ReportSwapStats() {
               draw_pipelines_.async_created(), g.skipped_pending_pipeline,
               draw_pipelines_.creation_failures(), draw_pipelines_.warm_done(),
               draw_pipelines_.warm_total(), draw_pipelines_.warm_hits());
-  MANTRA_DEBUG("guest draws: {} drawn in {} render passes ({} split, {} color-masked draws kept in a color pass), {} pipelines ({} failed); skipped: "
+  MANTRA_DEBUG("guest draws: {} drawn in {} render passes ({} split, {} regrown, area {:.0f}% of the rows; {} color-masked draws kept in a color pass), {} pipelines ({} failed); skipped: "
               "primitive {}, no target {}, viewport {}, geometry {}; {} rectangle lists without GS; {} "
               "zero-fed inputs, {} expanded "
               "(decoding {:.0f} ms); streamed {:.1f} MB vertices, {:.1f} MB indices",
-              g.drawn, g.render_passes, g.pass_splits, g.depth_only_in_pass, draw_pipelines_.size(), draw_pipelines_.creation_failures(),
+              g.drawn, g.render_passes, g.pass_splits, g.area_restarts,
+              100.0 * double(g.area_rows) / double(std::max<uint64_t>(g.full_rows, 1)),
+              g.depth_only_in_pass, draw_pipelines_.size(), draw_pipelines_.creation_failures(),
               g.skipped_primitive, g.skipped_no_target, g.skipped_viewport, g.skipped_geometry,
               g.rect_fallback_draws, g.missing_inputs, g.expanded_inputs, g.expand_ns / 1e6, g.vertex_bytes / 1048576.0, g.index_bytes / 1048576.0);
   MANTRA_DEBUG("memexport: {} draws, {} vertices, {} elements ({:.1f} MB), {} unsupported",
@@ -3021,13 +3125,13 @@ void NativeCommandProcessor::ReportSwapStats() {
   MANTRA_DEBUG("textures: {} cached, {} samplers; {} loads ({} ahead of the frame, {} after CPU writes, {:.1f} MB), "
               "{} CPU writes left the data unchanged, "
               "{} at lower resolution, {} from resolves ({} sampled directly, {} copies, {} not copyable), {} unsupported, {} failed; {} volatile "
-              "({} hashes); descriptor sets {} ({} reused); loads took {:.0f} ms (watch {:.0f}, "
+              "({} hashes); descriptor sets {} ({} reused); {} upscaled binds; loads took {:.0f} ms (watch {:.0f}, "
               "hash {:.0f}, swap {:.0f}, untile {:.0f}, staging wait {:.0f})",
               texture_cache_.size(), texture_cache_.sampler_count(), tc.loads, tc.early_loads, tc.reloads,
               tc.load_bytes / 1048576.0, tc.unchanged_writes, tc.halved, tc.resolved_binds, tc.resolved_direct, tc.resolved_copies,
               tc.resolve_mismatches, tc.unsupported, tc.failures,
               tc.volatile_marks, tc.volatile_hashes, g.texture_sets, g.texture_sets_reused,
-              tc.load_ns / 1e6, tc.watch_ns / 1e6, tc.hash_ns / 1e6, tc.swap_ns / 1e6,
+              g.upscaled_textures, tc.load_ns / 1e6, tc.watch_ns / 1e6, tc.hash_ns / 1e6, tc.swap_ns / 1e6,
               tc.untile_ns / 1e6, tc.staging_wait_ns / 1e6);
   LogGpuMemory(false);
   swap_stats_.last_report_time = now;

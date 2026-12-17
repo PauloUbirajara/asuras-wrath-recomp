@@ -14,6 +14,9 @@ std::atomic<int> g_movie_sides{0};  // mantra_set_movie_sides
 std::atomic<int> g_eyecatch_frames{0};  // frames a framed picture is still taken as shown
 std::atomic<float> g_eyecatch_bars{0.0f};
 std::atomic<int> g_clip_frames{0};  // frames a framed picture is still taken as clipped
+// Frames a menu's backdrop (the pause menu's, GAME OVER's: mantra_show_framed(-2))
+// is still taken as shown: with sides not blurred, spread over the window.
+std::atomic<int> g_backdrop_frames{0};
 
 }  // namespace
 
@@ -29,10 +32,16 @@ bool HudLayout::EyecatchBlurred() {
          g_movie_sides.load(std::memory_order_relaxed) == 3;
 }
 
+bool HudLayout::BackdropShown() {
+  return g_backdrop_frames.load(std::memory_order_relaxed) > 0 &&
+         g_movie_sides.load(std::memory_order_relaxed) != 3;
+}
+
 void HudLayout::EndFrame() {
   frame_placed_ = snapshot_due_ = false;
   eyecatch_blurred_ = picture_pending_ = card_seen_ = false;
-  for (std::atomic<int>* counter : {&g_eyecatch_frames, &g_clip_frames}) {
+  backdrop_placed_ = false;
+  for (std::atomic<int>* counter : {&g_eyecatch_frames, &g_clip_frames, &g_backdrop_frames}) {
     int frames = counter->load(std::memory_order_relaxed);
     while (frames > 0 && !counter->compare_exchange_weak(frames, frames - 1)) {
     }
@@ -57,7 +66,9 @@ HudLayout::Transform HudLayout::Place(const float bounds[4], float width, float 
     const float sx = g_scale_x.load(std::memory_order_relaxed);
     const float sy = g_scale_y.load(std::memory_order_relaxed);
     const int sides = g_movie_sides.load(std::memory_order_relaxed);
-    const float bars = MovieZoom() ? MovieBars(texture_size, texture) : 0.0f;
+    const float own_bars = MovieBars(texture_size, texture);
+    const float bars = MovieZoom() ? own_bars : 0.0f;
+    bars_kept_ = false;
     if (sides == 1) {
       // Enlarged until it fills the window: cropped (its own bars first).
       const float zoom = std::max(1.0f / sx, 1.0f / sy);
@@ -91,6 +102,16 @@ HudLayout::Transform HudLayout::Place(const float bounds[4], float width, float 
       band_[3] = std::min(band_[3], top + frame_h * (1.0f - bars));
       blur_scale_ = std::min({1.0f, (band_[2] - band_[0]) / width, (band_[3] - band_[1]) / height});
     }
+    if (!MovieZoom() && own_bars > 0.0f && sides != 1 && sides != 2) {
+      // Its bars kept (cutscene bars on): they go across the whole window, not
+      // only over the 16:9 picture. The sides beside its picture rows are
+      // black or blurred; above and below them, black (hud_layout.h BarsKept).
+      const float top = bounds[1] * t.sy + t.oy, frame_h = h * t.sy;
+      band_[1] = std::max(band_[1], top + frame_h * own_bars);
+      band_[3] = std::min(band_[3], top + frame_h * (1.0f - own_bars));
+      blur_scale_ = std::min({1.0f, (band_[2] - band_[0]) / width, (band_[3] - band_[1]) / height});
+      bars_kept_ = true;
+    }
     // Uncovered sides: black first; blurred over once the frame is drawn.
     side_clear_ = band_[0] > 0.5f || band_[1] > 0.5f;
     snapshot_due_ = side_clear_ && sides == 3;
@@ -105,6 +126,35 @@ HudLayout::Transform HudLayout::Place(const float bounds[4], float width, float 
   const bool picture = EyecatchBlurred() && textured && !resolved &&
                        ((h >= height * 0.9f && w < width * 0.99f) ||
                         (w >= width * 0.9f && h < height * 0.99f));
+  // A menu's backdrop over a paused game (its art drawn across the stage,
+  // the sides otherwise black): black, filled or stretched sides spread it
+  // over the window, and the dark overlays drawn over it with it.
+  // After the first, only draws covering the backdrop's own area follow it:
+  // a dialog's panel band across the stage (a confirmation over the pause
+  // menu) stays as drawn.
+  const bool covers_backdrop = !backdrop_placed_ ||
+                               (w >= (band_[2] - band_[0]) * 0.95f && h >= (band_[3] - band_[1]) * 0.95f);
+  const bool backdrop = BackdropShown() && !resolved && covers_backdrop &&
+                        ((h >= height * 0.9f && w < width * 0.99f && w >= width * 0.1f) ||
+                         (w >= width * 0.9f && h < height * 0.99f && h >= height * 0.1f));
+  if (backdrop && (textured || backdrop_placed_)) {
+    if (!backdrop_placed_) {
+      band_[0] = std::max(0.0f, bounds[0]);
+      band_[1] = std::max(0.0f, bounds[1]);
+      band_[2] = std::min(width, bounds[2]);
+      band_[3] = std::min(height, bounds[3]);
+      backdrop_placed_ = true;
+    }
+    if (w < width * 0.99f) {
+      t.sx = width / w;
+      t.ox = -bounds[0] * t.sx;
+    }
+    if (h < height * 0.99f) {
+      t.sy = height / h;
+      t.oy = -bounds[1] * t.sy;
+    }
+    return t;
+  }
   if (picture && picture_pending_) {
     bool same = true;
     for (int i = 0; i < 4; ++i) same &= std::abs(bounds[i] - picture_bounds_[i]) < 2.0f;
@@ -129,10 +179,16 @@ HudLayout::Transform HudLayout::Place(const float bounds[4], float width, float 
   // A dark overlay over the whole picture (untextured, the stage's size: an
   // eyecatch's, a dialog's over the title movie): over the sides as well.
   // Sides left and right (a wide window), or above and below (a tall one).
+  // A movie's frame filled to the window (sides 1, 2) leaves no band beside
+  // it: the overlay is then measured against the stage (16:9 of the window).
   const bool covers_band = w >= (band_[2] - band_[0]) * 0.95f && h >= (band_[3] - band_[1]) * 0.95f;
-  const bool short_x = band_[0] > 0.5f && w < width * 0.99f && h >= height * 0.9f;
-  const bool short_y = band_[1] > 0.5f && h < height * 0.99f && w >= width * 0.9f;
-  if ((eyecatch_blurred_ || frame_placed_) && !textured && covers_band && (short_x || short_y)) {
+  const bool covers_stage = frame_placed_ &&
+                            w >= width * g_scale_x.load(std::memory_order_relaxed) * 0.95f &&
+                            h >= height * g_scale_y.load(std::memory_order_relaxed) * 0.95f;
+  const bool short_x = (band_[0] > 0.5f || frame_placed_) && w < width * 0.99f && h >= height * 0.9f;
+  const bool short_y = (band_[1] > 0.5f || frame_placed_) && h < height * 0.99f && w >= width * 0.9f;
+  if ((eyecatch_blurred_ || frame_placed_) && !textured && (covers_band || covers_stage) &&
+      (short_x || short_y)) {
     t.sx = width / w;
     t.ox = -bounds[0] * t.sx;
     if (h < height) {
@@ -197,7 +253,8 @@ bool HudLayout::TakeSideClear(float band[4]) {
 void mantra_show_framed(double bars) {
   mantra::g_eyecatch_bars.store(float(std::clamp(bars, 0.0, 0.4)), std::memory_order_relaxed);
   mantra::g_eyecatch_frames.store(3, std::memory_order_relaxed);
-  mantra::g_clip_frames.store(bars < 0.0 ? 3 : 0, std::memory_order_relaxed);
+  mantra::g_clip_frames.store(bars < 0.0 && bars > -1.5 ? 3 : 0, std::memory_order_relaxed);
+  mantra::g_backdrop_frames.store(bars <= -1.5 ? 3 : 0, std::memory_order_relaxed);
 }
 
 void mantra_set_movie_sides(int sides) {

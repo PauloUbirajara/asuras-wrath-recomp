@@ -76,7 +76,7 @@
     <string name="shaders_missing">Falta: sin ella el juego dará muchos tirones</string>
     <string name="shaders_outdated">Demasiado antigua para esta resolución (versión %1$d). Vuelve a crearla.</string>
     <string name="shaders_unknown">No es una caché de shaders que esta versión pueda usar (versión %1$d). Vuelve a crearla.</string>
-    <string name="shaders_hint">Créala aquí una vez (tarda en un teléfono: déjalo cargando; sigue con la pantalla apagada), o créala en un ordenador (lanzador de escritorio: Datos del juego › Shaders) e importa mantra_shaders.mshc.</string>
+    <string name="shaders_hint">Créala aquí una vez (tarda en un teléfono: déjalo cargando; sigue con la pantalla apagada), o créala en un ordenador (lanzador de escritorio: Datos del juego › Shaders) e importa mantra_shaders.mshc (también en las versiones del repositorio: ver Información).</string>
     <string name="shaders_build">Crear la caché de shaders</string>
     <string name="shaders_rebuild">Volver a crear todo</string>
     <string name="shaders_build_continue">Continuar la creación (%1$d shaders hechos)</string>
@@ -181,6 +181,8 @@
     <string name="skip_intro_hint">Va directamente a la pantalla de título, sin el aviso de autoguardado.</string>
     <string name="no_letterbox">Quitar las franjas negras de las cinemáticas</string>
     <string name="no_letterbox_hint">Las cinemáticas en tiempo real llenan toda la pantalla y muestran lo que tapaban las franjas. Los vídeos prerrenderizados mantienen las suyas. Se aplica la próxima vez que inicies el juego.</string>
+    <string name="smooth_cutscenes">Cámara de las cinemáticas fluida por encima de 30 fps</string>
+    <string name="smooth_cutscenes_hint">Las cinemáticas del juego están grabadas a 30 fps: por encima, su cámara da tirones. Esto la suaviza entre los fotogramas grabados y mantiene los cortes de cámara nítidos. Se aplica la próxima vez que inicies el juego.</string>
     <string name="native_hud">HUD nítido con escala de renderizado baja</string>
     <string name="native_hud_hint">Dibuja el HUD a resolución completa cuando la escala de renderizado es menor del 100 %. Desactivado: se lee peor, va algo más rápido. Se aplica la próxima vez que inicies el juego.</string>
     <string name="msaa">Suavizar bordes (MSAA)</string>
@@ -673,4 +675,17 @@
     <string name="fov_hint" formatted="false">Cuánto abarca la cámara. 100% es el valor del juego; más alto muestra más alrededor de Asura (escenas incluidas).</string>
     <string name="camera_shake">Temblor de cámara</string>
     <string name="camera_shake_hint" formatted="false">Cuánto sacuden la cámara los golpes, explosiones y temblores. 100% es el valor del juego.</string>
+    <string name="upscaler">Escalado</string>
+    <string name="upscaler_bilinear">Desactivado (bilineal del juego)</string>
+    <string name="upscaler_nearest">Vecino más cercano</string>
+    <string name="upscaler_sharp_bilinear">Bilineal nítido</string>
+    <string name="upscaler_bicubic">Bicúbico</string>
+    <string name="upscaler_hint">Cómo se amplía la imagen más pequeña a la pantalla. Vecino más cercano mantiene píxeles cuadrados; Bilineal nítido los mantiene nítidos pero uniformes; Bicúbico es más nítido; FSR 1, NIS y Snapdragon GSR mantienen los bordes nítidos (Snapdragon GSR es más ligero, para móviles).</string>
+    <string name="sharpening">Nitidez</string>
+    <string name="sharpening_hint">Nitidez de AMD FSR 1 (RCAS) después del escalado.</string>
+    <string name="sharpening_hint_nis">Nitidez propia de NVIDIA NIS: 50 % es su valor predeterminado.</string>
+    <string name="sharpening_off">Desactivada</string>
+    <string name="fxaa">FXAA</string>
+    <string name="fxaa_hint">Suaviza los bordes dentados de la imagen final con poco coste: útil con una resolución de renderizado más baja o sin suavizado de bordes. Suaviza un poco la imagen, texto incluido.</string>
+    <string name="upscaler_nothing">Nada que ampliar: la imagen ya es tan grande como la pantalla. Baja la resolución de renderizado para usarlo.</string>
 </resources>

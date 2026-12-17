@@ -20,6 +20,14 @@ extern "C" REX_GPU_PLUGIN_EXPORT void mantra_set_device_lost_handler(void (*hand
   rex::graphics::native::g_device_lost_handler.store(handler);
 }
 
+// For the app's fault reporter, on the faulting thread: on mantra's GPU
+// thread, logs what it was doing and the current submission's breadcrumbs
+// (returns 1); elsewhere, or before the GPU is set up, nothing (0).
+extern "C" REX_GPU_PLUGIN_EXPORT int mantra_log_fault_context(void) {
+  auto* processor = rex::graphics::native::g_fault_processor.load();
+  return processor && processor->LogFaultContext() ? 1 : 0;
+}
+
 extern "C" REX_GPU_PLUGIN_EXPORT uint32_t rex_gpu_abi_version(void) {
   return rex::system::kGpuPluginAbiVersion;
 }

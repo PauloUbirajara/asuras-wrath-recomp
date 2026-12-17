@@ -75,6 +75,7 @@ bool CreateTrackedImage(const vk::VulkanDevice* device, VkFormat format,
   out = TrackedImage{};
   if (!vk::util::CreateDedicatedAllocationImage(device, info, vk::util::MemoryPurpose::kDeviceLocal,
                                                 out.image, out.memory)) {
+    RenderScaleTooLarge(rscale);
     return false;
   }
   NoteImageMemory(device, out.image, out.memory);
@@ -108,6 +109,21 @@ std::atomic<uint32_t> g_pending_units{0};
 
 uint32_t RenderScaleUnits() { return g_scale_units.load(std::memory_order_relaxed); }
 
+
+void RenderScaleTooLarge(uint32_t rscale) {
+  const uint32_t current = g_scale_units.load(std::memory_order_relaxed);
+  // Only for the scale in use (not a native image, nor one of an old scale).
+  if (rscale <= kScaleOne || rscale != current) return;
+  const uint32_t lower = std::max(kScaleOne, current * 3 / 4);
+  uint32_t pending = g_pending_units.load(std::memory_order_relaxed);
+  while (!pending || pending > lower) {
+    if (g_pending_units.compare_exchange_weak(pending, lower, std::memory_order_relaxed)) {
+      MANTRA_WARN("render scale {}x doesn't fit in GPU memory: lowered to {}x",
+                  double(current) / kScaleOne, double(lower) / kScaleOne);
+      return;
+    }
+  }
+}
 
 bool ApplyPendingRenderScale() {
   const uint32_t pending = g_pending_units.exchange(0);

@@ -439,7 +439,7 @@ static bool DebugNullSlot(const MantraShader* ps, uint32_t slot) {
 }
 
 void NativeCommandProcessor::PrepareTextures(const MantraShader* vs, const MantraShader* ps,
-                                             TextureBindings& out) {
+                                             uint32_t draw_rscale, TextureBindings& out) {
   std::memset(&out, 0, sizeof(out));
   draw_textures_ = 0;
   draw_max_texture_ = 0;
@@ -449,6 +449,11 @@ void NativeCommandProcessor::PrepareTextures(const MantraShader* vs, const Mantr
   if (vs && vs->cache_entry) mask |= vs->cache_entry->texture_slot_mask;
   if (ps && ps->cache_entry) mask |= ps->cache_entry->texture_slot_mask;
   const RegisterFile& regs = *register_file_;
+  // The upscaler: a full-resolution draw (not a small lookup table) reading
+  // a picture rendered smaller.
+  const bool upscale = mantra::CurrentUpscaler() != mantra::Upscaler::kBilinear &&
+                       draw_rscale == mantra::kScaleOne &&
+                       regs.Get<reg::RB_SURFACE_INFO>().surface_pitch > 128;
   while (mask) {
     const uint32_t slot = uint32_t(std::countr_zero(mask));
     mask &= mask - 1;
@@ -458,7 +463,30 @@ void NativeCommandProcessor::PrepareTextures(const MantraShader* vs, const Mantr
       for (uint32_t d = 0; d < 3; ++d) out.views[d][slot] = shader_interface_.NullTextureView(d);
       continue;
     }
-    const mantra::TextureCache::Binding binding = texture_cache_.Get(fetch, *this);
+    mantra::TextureCache::Binding binding = texture_cache_.Get(fetch, *this);
+    if (upscale && binding.image && binding.view && binding.rscale < mantra::kScaleOne &&
+        !binding.exp_bias) {
+      mantra::UpscalePass::Source source;
+      source.view = binding.view;
+      source.image = binding.image;
+      source.writes = binding.writes;
+      source.format = binding.format;
+      source.width = binding.host_width;
+      source.height = binding.host_height;
+      source.out_width = binding.width;
+      source.out_height = binding.height;
+      source.scene = true;
+      if (VkImageView view = upscale_pass_.Get(source, *this)) {
+        binding.view = view;
+        ++guest_draw_stats_.upscaled_textures;
+        if (TracingThisFrame()) {
+          MANTRA_FRAME_TRACE("upscaled t{} {:08X} fmt {} (vk {}) {}x{} from {}x{}", slot,
+                             (fetch.base_address << 12), uint32_t(fetch.format),
+                             uint32_t(source.format), binding.width,
+                             binding.height, binding.host_width, binding.host_height);
+        }
+      }
+    }
     if (!draw_textures_++) draw_texture_base_ = fetch.base_address;
     draw_resolved_texture_ |= binding.from_resolve;
     if (uint64_t(binding.width) * binding.height >
@@ -660,7 +688,7 @@ uint32_t NativeCommandProcessor::SurfaceScaleUnits() {
 
 bool NativeCommandProcessor::BeginDrawRendering(VkCommandBuffer cmd, uint32_t color_mask,
                                                 bool use_depth, mantra::PipelineKey& key,
-                                                VkRect2D& render_area) {
+                                                VkRect2D& render_area, uint32_t need_rows) {
   const RegisterFile& regs = *register_file_;
   const auto surface_info = regs.Get<reg::RB_SURFACE_INFO>();
   const uint32_t pitch = surface_info.surface_pitch;
@@ -726,8 +754,20 @@ bool NativeCommandProcessor::BeginDrawRendering(VkCommandBuffer cmd, uint32_t co
   // depth buffer stays in the open pass, its color attachments kept with a
   // write mask of 0. Ending the pass for it costs a store and load of every
   // attachment on tiled GPUs (Mali), ~10 times per frame in gameplay.
+  // The open pass covers the rows this draw reaches (its area can be
+  // smaller than the images: see RenderTarget::pass_rows).
+  const auto fits_open_area = [&] {
+    uint32_t open_height = UINT32_MAX;
+    for (const mantra::RenderTarget* rt : rendering_.color) {
+      if (rt) open_height = std::min(open_height, rt->image.height);
+    }
+    if (rendering_.depth) open_height = std::min(open_height, rendering_.depth->image.height);
+    return std::min(need_rows ? need_rows : UINT32_MAX, open_height) <=
+           rendering_.area.extent.height;
+  };
+  bool area_short = false;
   bool borrow_colors = false;
-  if (same && !color_count && use_depth &&
+  if (same && !color_count && use_depth && fits_open_area() &&
       key_matches(rendering_.depth, depth_base, mantra::RtClass::kDepth) &&
       rendering_.depth->image.rscale == rendering_.rscale) {
     bool open_colors = false;
@@ -762,6 +802,11 @@ bool NativeCommandProcessor::BeginDrawRendering(VkCommandBuffer cmd, uint32_t co
                                     rendering_.depth->image.rscale == rendering_.rscale
                               : !rendering_.depth);
   }
+  if (same && !borrow_colors && !fits_open_area()) {
+    same = false;  // ends below; a pass with a larger area begins
+    area_short = true;
+    ++guest_draw_stats_.area_restarts;
+  }
   if (same) {
     for (uint32_t i = 0; i < color_count; ++i) {
       color_rts[i] = rendering_.color[i];
@@ -774,8 +819,9 @@ bool NativeCommandProcessor::BeginDrawRendering(VkCommandBuffer cmd, uint32_t co
       for (uint32_t i = 0; i < color_count; ++i)
         colors_now += colors[i].host_format != VK_FORMAT_UNDEFINED;
       gpu_profiler_.end_reason =
-          !rendering_.active || (same == false && rendering_.vertices >= pass_split_vertices_ &&
-                                 pass_split_vertices_)
+          area_short ? std::string("area grown")
+          : !rendering_.active || (same == false && rendering_.vertices >= pass_split_vertices_ &&
+                                   pass_split_vertices_)
               ? std::string("vertex split")
               : fmt::format("targets: {} colors{} -> {} colors{}", open_colors,
                             rendering_.depth ? " + depth" : "", colors_now,
@@ -862,9 +908,44 @@ bool NativeCommandProcessor::BeginDrawRendering(VkCommandBuffer cmd, uint32_t co
     host_width = std::min(host_width, depth_rt->image.host_width);
     host_height = std::min(host_height, depth_rt->image.host_height);
   }
+  // Rows: what this draw needs, what earlier passes into these targets
+  // needed (so the next draws seldom regrow it), and the attachments'
+  // pending clears that reach into them (taken as load ops or cleared
+  // inside, below; ones wholly below are cleared on their own first, e.g.
+  // an EDRAM alias's clear of the main depth buffer's rows 720-1440).
+  // Whole 16-row groups. Outside the area the attachments stay as they are.
+  uint32_t rows = need_rows ? need_rows : height;
+  for (uint32_t i = 0; i < color_count; ++i) {
+    if (color_rts[i]) rows = std::max(rows, color_rts[i]->pass_rows);
+  }
+  if (depth_rt) rows = std::max(rows, depth_rt->pass_rows);
+  rows = std::min(height, (rows + 15) & ~15u);
+  for (bool grew = true; grew && rows < height;) {
+    grew = false;
+    auto cover = [&](const mantra::RenderTarget* rt) {
+      if (!rt) return;
+      for (const auto& c : rt->pending_clears) {
+        const uint64_t top = uint64_t(c.rect.offset.y) * mantra::kScaleOne / pass_rscale;  // guest
+        const uint64_t bottom = ((uint64_t(c.rect.offset.y) + c.rect.extent.height) *
+                                     mantra::kScaleOne + pass_rscale - 1) / pass_rscale;
+        if (top < rows && bottom > rows) {
+          rows = std::min(height, (uint32_t(bottom) + 15) & ~15u);
+          grew = true;
+        }
+      }
+    };
+    for (uint32_t i = 0; i < color_count; ++i) cover(color_rts[i]);
+    cover(depth_rt);
+  }
+  for (uint32_t i = 0; i < color_count; ++i) {
+    if (color_rts[i]) color_rts[i]->pass_rows = std::max(color_rts[i]->pass_rows, rows);
+  }
+  if (depth_rt) depth_rt->pass_rows = std::max(depth_rt->pass_rows, rows);
+  guest_draw_stats_.area_rows += rows;
+  guest_draw_stats_.full_rows += height;
   // Guest pixels here and in rendering_.area; the images are larger by the
   // render scale.
-  const VkRect2D guest_area = {{0, 0}, {width, height}};
+  const VkRect2D guest_area = {{0, 0}, {width, rows}};
   pass.area = mantra::HostRect(guest_area, pass_rscale);
   pass.extent = {host_width, host_height};  // the smallest image (covers the area)
   // Deferred clears of the attachments: a load op (CLEAR) where one covers
@@ -880,6 +961,7 @@ bool NativeCommandProcessor::BeginDrawRendering(VkCommandBuffer cmd, uint32_t co
     auto take = [&](mantra::RenderTarget& rt, mantra::PassAttachment& attachment,
                     uint32_t index) {
       taken.clear();
+      render_targets_.FlushClearsOutside(cmd, rt, pass.area);
       if (!render_targets_.TakeClearsForPass(rt, attachment.view, pass.area, attachment, taken)) {
         render_targets_.FlushClears(cmd, rt);
         return;
@@ -1854,15 +1936,15 @@ NativeCommandProcessor::DrawResult NativeCommandProcessor::DrawGuest(
   }
   // Textures first: loading them may record transfers and submit.
   TextureBindings textures;
+  const uint32_t draw_rscale = DrawScaleUnits(color_mask);
   {
     PhaseNs phase{frame_timing_.phase_ns[0]};
-    PrepareTextures(vs, ps, textures);
+    PrepareTextures(vs, ps, draw_rscale, textures);
   }
   VkDescriptorSet texture_set = VK_NULL_HANDLE;
 
   mantra::SharedConstants shared;
   std::copy_n(viewport.ndc_scale, 3, shared.ndc_scale);
-  const uint32_t draw_rscale = DrawScaleUnits(color_mask);
   shared.pixel_scale_inv = float(mantra::kScaleOne) / float(draw_rscale);
   std::copy_n(viewport.ndc_offset, 3, shared.ndc_offset);
   {
@@ -1972,7 +2054,8 @@ NativeCommandProcessor::DrawResult NativeCommandProcessor::DrawGuest(
       (depth_control.z_write_enable || depth_control.zfunc != xenos::CompareFunction::kAlways);
   const bool widescreen = mantra::HudLayout::Active();
   const bool placed =
-      widescreen ? (mantra::HudLayout::MoviePlaying() || mantra::HudLayout::EyecatchBlurred()) &&
+      widescreen ? (mantra::HudLayout::MoviePlaying() || mantra::HudLayout::EyecatchBlurred() ||
+                     mantra::HudLayout::BackdropShown()) &&
                        hud_draws
                  : mantra::movie_frame::Active() && (color_mask & 0xF);
   if (placed && !depth_tested && into_presentation) {
@@ -2059,12 +2142,27 @@ NativeCommandProcessor::DrawResult NativeCommandProcessor::DrawGuest(
     }
   }
 
+  // Rows the draw's scissor reaches, placed as set_viewport places it below
+  // (the pass area must cover them: set_viewport clips to it). A widescreen
+  // side clear covers the pass area: below it nothing is drawn or shown.
+  uint32_t need_rows = 0;
+  {
+    draw_util::Scissor s;
+    draw_util::GetScissor(regs, s);
+    float top = float(s.offset[1]), bottom = float(s.offset[1] + s.extent[1]);
+    if (!place.Identity()) {
+      top = top * place.sy + place.oy;
+      bottom = bottom * place.sy + place.oy;
+    }
+    need_rows = std::max(1u, uint32_t(std::max(0.0f, std::ceil(std::max(top, bottom)))));
+  }
+
   VkCommandBuffer cmd = BeginCommands();
   VkRect2D render_area;
   bool have_target;
   {
     PhaseNs phase{frame_timing_.phase_ns[3]};
-    have_target = BeginDrawRendering(cmd, color_mask, use_depth, key, render_area);
+    have_target = BeginDrawRendering(cmd, color_mask, use_depth, key, render_area, need_rows);
   }
   if (!have_target) {
     ++guest_draw_stats_.skipped_no_target;

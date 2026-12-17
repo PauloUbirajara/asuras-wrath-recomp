@@ -76,6 +76,10 @@ CURATED = [
   ('BCAICmd_Attack_kam_BodyPress.LandedRolling', 0x06f, 161, 'rolling spin'),
   ('BCAICmd_Attack_Kam_SwingTackle.LandedRolling', 0x04c, 161, 'rolling spin-up'),
   ('BCAICmd_Attack_Kam_SwingTackle.LandedRolling', 0x06f, 161, 'rolling spin'),
+  # Fade of walls and props between the camera and the player (per tick).
+  ('BCStaticMeshActor.MaterialTrCtrl', 0x018, 185, 'fade out'),
+  ('BCStaticMeshActor.MaterialTrCtrl', 0x056, 185, 'fade to half'),
+  ('BCStaticMeshActor.MaterialTrCtrl', 0x094, 184, 'fade in'),
   # Idle bobbing / hovering phases.
   ('BCAI_jzo03.MoveUpDown', 0x3a, 184, 'hover bob'),
   ('BCAICmd_Attack_Mhr01_Special.MoveLoopTick', 0x0, 184, 'wait sway'),

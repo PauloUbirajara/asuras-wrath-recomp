@@ -33,6 +33,9 @@ const uint32_t kSgsrFs[] = {
 const uint32_t kRcasFs[] = {
 #include "upscale_rcas.frag.inc"
 };
+const uint32_t kNisFs[] = {
+#include "upscale_nis.frag.inc"
+};
 const uint32_t kFxaaFs[] = {
 #include "upscale_fxaa.frag.inc"
 };
@@ -120,8 +123,9 @@ bool UpscalePass::Initialize(const rex::ui::vulkan::VulkanDevice* device,
   fs_[kSgsrVariant] = CreateShaderModule(device, kSgsrFs, sizeof(kSgsrFs));
   fs_[kRcas] = CreateShaderModule(device, kRcasFs, sizeof(kRcasFs));
   fs_[kFxaa] = CreateShaderModule(device, kFxaaFs, sizeof(kFxaaFs));
+  fs_[kNisVariant] = CreateShaderModule(device, kNisFs, sizeof(kNisFs));
   if (!vs_ || !fs_[kClassic] || !fs_[kEasu] || !fs_[kSgsrVariant] || !fs_[kRcas] ||
-      !fs_[kFxaa]) {
+      !fs_[kFxaa] || !fs_[kNisVariant]) {
     MANTRA_ERROR("failed to create the upscaler shader modules");
     return false;
   }
@@ -345,6 +349,36 @@ bool UpscalePass::Draw(VkCommandBuffer cmd, VkDescriptorPool pool, Variant varia
   } else if (variant == kRcas) {
     // FsrRcasCon: sharpness in stops below the most (0); 1 -> 0, 0.5 -> 1.
     c.con[0][0] = Bits(std::exp2(-2.0f * (1.0f - sharpness)));
+  } else if (variant == kNisVariant) {
+    // NVScalerUpdateConfig (NIS_Config.h), SDR: sharpness 0..1, the
+    // slider's middle (0.5) NIS's default.
+    const float slider = sharpness - 0.5f;
+    const float max_scale = slider >= 0.0f ? 1.25f : 1.75f;
+    const float min_scale = slider >= 0.0f ? 1.25f : 1.0f;
+    const float limit_scale = slider >= 0.0f ? 1.25f : 1.0f;
+    const float min_contrast = 2.0f, max_contrast = 10.0f;
+    const float sharp_start = 0.45f, sharp_end = 0.9f;
+    const float strength_min = std::max(0.0f, 0.4f + slider * min_scale * 1.2f);
+    const float strength_max = 1.6f + slider * max_scale * 1.8f;
+    const float limit_min = std::max(0.1f, 0.14f + slider * limit_scale * 0.32f);
+    const float limit_max = 0.5f + slider * limit_scale * 0.6f;
+    const float values[14] = {
+        2.0f * 1127.0f / 1024.0f,             // kDetectRatio
+        64.0f / 1024.0f,                      // kDetectThres
+        min_contrast,                         // kMinContrastRatio
+        1.0f / (max_contrast - min_contrast), // kRatioNorm
+        1.0f,                                 // kContrastBoost
+        1.0f / 255.0f,                        // kEps
+        sharp_start,                          // kSharpStartY
+        1.0f / (sharp_end - sharp_start),     // kSharpScaleY
+        strength_min,                         // kSharpStrengthMin
+        strength_max - strength_min,          // kSharpStrengthScale
+        limit_min,                            // kSharpLimitMin
+        limit_max - limit_min,                // kSharpLimitScale
+        in_w / out_w,                         // kScaleX
+        in_h / out_h,                         // kScaleY
+    };
+    for (int i = 0; i < 14; ++i) c.con[i / 4][i % 4] = Bits(values[i]);
   }
 
   TransitionImage(device_, cmd, dst, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
@@ -379,8 +413,12 @@ VkImageView UpscalePass::Get(const Source& source, Host& host) {
       !FormatUsable(source.format)) {
     return VK_NULL_HANDLE;
   }
-  const float sharpness = mode == Upscaler::kFsr1 ? CurrentSharpness() : 0.0f;
-  const bool sharpen = sharpness > 0.0f;
+  // NIS sharpens the finished frame only: in the game's scene its overshoot
+  // feeds the bloom (sparkles), so there it only scales.
+  const float sharpness = mode == Upscaler::kFsr1                      ? CurrentSharpness()
+                          : mode == Upscaler::kNis && !source.scene ? CurrentSharpness()
+                                                                       : 0.0f;
+  const bool sharpen = mode == Upscaler::kFsr1 && sharpness > 0.0f;  // RCAS
   const uint64_t submission = host.CurrentSubmission();
   Entry& entry = entries_[source.view];
   entry.last_used = submission;
@@ -421,6 +459,7 @@ VkImageView UpscalePass::Get(const Source& source, Host& host) {
   }
   const Variant variant = mode == Upscaler::kFsr1   ? kEasu
                           : mode == Upscaler::kSgsr ? kSgsrVariant
+                          : mode == Upscaler::kNis  ? kNisVariant
                                                     : kClassic;
   TrackedImage& first = sharpen ? entry.mid : entry.out;
   const VkImageView first_view = sharpen ? entry.mid_view : entry.out_view;

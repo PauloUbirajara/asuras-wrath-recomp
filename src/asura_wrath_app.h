@@ -916,6 +916,13 @@ class AsuraWrathApp : public rex::ReXApp {
           asura::ui::ApplyLiveSettings(s);
           UpdateFpsCounter();
           UpdateCursor();
+        },
+        // live_apply: the same, with the launcher still open.
+        [this](const asura::ui::LauncherSettings& s) {
+          launcher_settings_ = s;
+          asura::ui::ApplyWindowSettings(s);
+          asura::ui::ApplyLiveSettings(s);
+          UpdateFpsCounter();
         });
   }
 

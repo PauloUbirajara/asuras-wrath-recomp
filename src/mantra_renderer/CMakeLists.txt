@@ -30,11 +30,14 @@ set(MANTRA_SHADER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/shaders")
 set(MANTRA_SHADER_OUT "${CMAKE_CURRENT_BINARY_DIR}/shaders")
 file(MAKE_DIRECTORY "${MANTRA_SHADER_OUT}")
 set(MANTRA_SHADER_INCS)
-# Included by upscale.frag: FidelityFX FSR 1 (MIT), Snapdragon GSR 1 (BSD-3).
+# Included by upscale.frag: FidelityFX FSR 1 (MIT), Snapdragon GSR 1 (BSD-3),
+# NVIDIA Image Scaling (MIT).
 set(MANTRA_SHADER_HEADERS
     "${MANTRA_SHADER_DIR}/fsr1/ffx_a.h"
     "${MANTRA_SHADER_DIR}/fsr1/ffx_fsr1.h"
-    "${MANTRA_SHADER_DIR}/sgsr/sgsr1.glsl")
+    "${MANTRA_SHADER_DIR}/sgsr/sgsr1.glsl"
+    "${MANTRA_SHADER_DIR}/nis/nis_coef.glsl"
+    "${MANTRA_SHADER_DIR}/nis/nis_scaler.glsl")
 # <output name>|<source>|<extra glslc args>
 foreach(_spec
     "fullscreen.vert|fullscreen.vert|"
@@ -43,6 +46,7 @@ foreach(_spec
     "upscale.frag|upscale.frag|"
     "upscale_easu.frag|upscale.frag|-DEASU"
     "upscale_sgsr.frag|upscale.frag|-DSGSR"
+    "upscale_nis.frag|upscale.frag|-DNIS"
     "upscale_rcas.frag|upscale.frag|-DRCAS"
     "upscale_fxaa.frag|upscale.frag|-DFXAA"
     "rect_list.geom|rect_list.geom|")

@@ -475,12 +475,14 @@ void NativeCommandProcessor::PrepareTextures(const MantraShader* vs, const Mantr
       source.height = binding.host_height;
       source.out_width = binding.width;
       source.out_height = binding.height;
+      source.scene = true;
       if (VkImageView view = upscale_pass_.Get(source, *this)) {
         binding.view = view;
         ++guest_draw_stats_.upscaled_textures;
         if (TracingThisFrame()) {
-          MANTRA_FRAME_TRACE("upscaled t{} {:08X} fmt {} {}x{} from {}x{}", slot,
-                             (fetch.base_address << 12), uint32_t(fetch.format), binding.width,
+          MANTRA_FRAME_TRACE("upscaled t{} {:08X} fmt {} (vk {}) {}x{} from {}x{}", slot,
+                             (fetch.base_address << 12), uint32_t(fetch.format),
+                             uint32_t(source.format), binding.width,
                              binding.height, binding.host_width, binding.host_height);
         }
       }

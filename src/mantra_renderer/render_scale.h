@@ -18,8 +18,8 @@ inline constexpr const char* kMantraSetRenderScale = "mantra_set_render_scale";
 
 // Below 100% render scale, how the picture is enlarged to the game's
 // resolution (upscale_pass.h Upscaler): 0 bilinear (the game's own), 1
-// nearest, 2 sharp bilinear, 3 bicubic, 4 FSR 1, 5 SGSR;
-// sharpness 0 (off) to 1 (RCAS after FSR 1's upscale; FSR 1 only).
+// nearest, 2 sharp bilinear, 3 bicubic, 4 FSR 1, 5 SGSR, 6 NIS;
+// sharpness 0 (off) to 1 (RCAS after FSR 1's upscale, or NIS's own sharpening).
 MANTRA_EXPORT void mantra_set_upscaler(int mode, double sharpness);
 inline constexpr const char* kMantraSetUpscaler = "mantra_set_upscaler";
 

@@ -3206,8 +3206,11 @@ open class LauncherActivity : AppCompatActivity() {
         val upscaler = config["upscaler"]?.let { if (it == "lanczos") "bicubic" else it }?.takeIf { it in upscalers } ?: "bilinear"
         showDropdown(R.id.upscaler_select,
             upscalers.map { k -> upscalerName(k) to { set("upscaler", k) } }, upscalerName(upscaler))
+        // Sharpening: RCAS after FSR 1, or NIS's own.
         findViewById<View>(R.id.sharpness_group).visibility =
-            if (upscaler == "fsr1") View.VISIBLE else View.GONE
+            if (upscaler == "fsr1" || upscaler == "nis") View.VISIBLE else View.GONE
+        findViewById<TextView>(R.id.sharpening_hint).setText(
+            if (upscaler == "nis") R.string.sharpening_hint_nis else R.string.sharpening_hint)
         val sharpness = config.int("sharpness", 0).coerceIn(0, 100) / 5 * 5
         findViewById<Slider>(R.id.sharpness).value = sharpness.toFloat()
         showSharpness(sharpness)
@@ -3314,13 +3317,14 @@ open class LauncherActivity : AppCompatActivity() {
     }
 
     private val upscalers =
-        listOf("bilinear", "nearest", "sharp_bilinear", "bicubic", "fsr1", "sgsr")
+        listOf("bilinear", "nearest", "sharp_bilinear", "bicubic", "fsr1", "nis", "sgsr")
 
     private fun upscalerName(key: String): String = when (key) {
         "nearest" -> getString(R.string.upscaler_nearest)
         "sharp_bilinear" -> getString(R.string.upscaler_sharp_bilinear)
         "bicubic" -> getString(R.string.upscaler_bicubic)
         "fsr1" -> "AMD FSR 1"
+        "nis" -> "NVIDIA NIS"
         "sgsr" -> "Snapdragon GSR"
         else -> getString(R.string.upscaler_bilinear)
     }

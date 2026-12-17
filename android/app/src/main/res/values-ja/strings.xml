@@ -671,9 +671,10 @@
     <string name="upscaler_nearest">ニアレストネイバー</string>
     <string name="upscaler_sharp_bilinear">シャープバイリニア</string>
     <string name="upscaler_bicubic">バイキュービック</string>
-    <string name="upscaler_hint">小さい画像を画面に拡大する方法。ニアレストネイバーは四角いピクセルのまま、シャープバイリニアはくっきりしつつ均一に、バイキュービックはよりシャープに、FSR 1とSnapdragon GSRは輪郭をシャープに保ちます（Snapdragon GSRは軽く、スマートフォン向け）。</string>
+    <string name="upscaler_hint">小さい画像を画面に拡大する方法。ニアレストネイバーは四角いピクセルのまま、シャープバイリニアはくっきりしつつ均一に、バイキュービックはよりシャープに、FSR 1、NIS、Snapdragon GSRは輪郭をシャープに保ちます（Snapdragon GSRは軽く、スマートフォン向け）。</string>
     <string name="sharpening">シャープネス</string>
     <string name="sharpening_hint">アップスケーラーの後にAMD FSR 1のシャープネス（RCAS）をかけます。</string>
+    <string name="sharpening_hint_nis">NVIDIA NIS自身のシャープネス。50%が標準です。</string>
     <string name="sharpening_off">オフ</string>
     <string name="fxaa">FXAA</string>
     <string name="fxaa_hint">完成した画像のギザギザを軽い負荷で滑らかにします。低いレンダー解像度や「エッジを滑らかに」オフのときに役立ちます。文字も含め、画像が少し柔らかくなります。</string>

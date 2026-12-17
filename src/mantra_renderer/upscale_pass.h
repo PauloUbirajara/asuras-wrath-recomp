@@ -29,10 +29,11 @@ enum class Upscaler : uint32_t {
   kBicubic = 3,
   kFsr1 = 4,
   kSgsr = 5,
+  kNis = 6,  // NVIDIA Image Scaling (sharpens itself: CurrentSharpness)
   kCount
 };
 Upscaler CurrentUpscaler();
-// 0 = off, 1 = most (RCAS after FSR 1's upscale; FSR 1 only).
+// 0 = off, 1 = most: RCAS after FSR 1's upscale, or NIS's own sharpening.
 float CurrentSharpness();
 // FXAA on the presented frame (mantra_set_fxaa).
 bool FxaaEnabled();
@@ -67,6 +68,9 @@ class UpscalePass {
     VkFormat format = VK_FORMAT_UNDEFINED;  // the view's
     uint32_t width = 0, height = 0;          // the source image, host pixels
     uint32_t out_width = 0, out_height = 0;  // the size wanted (scene: the game's resolution)
+    // The game's scene before its post-process (whose bloom picks up
+    // sharpening's overshoot), not a finished frame: NIS doesn't sharpen it.
+    bool scene = false;
   };
 
   // The enlarged picture's view (SHADER_READ_ONLY_OPTIMAL, the guest size),
@@ -89,7 +93,9 @@ class UpscalePass {
   void Trim(uint64_t completed_submission, uint64_t current_submission);
 
  private:
-  enum Variant : uint32_t { kClassic = 0, kEasu, kSgsrVariant, kRcas, kFxaa, kVariantCount };
+  enum Variant : uint32_t {
+    kClassic = 0, kEasu, kSgsrVariant, kRcas, kFxaa, kNisVariant, kVariantCount
+  };
   struct Entry {
     TrackedImage out, mid;  // mid: the filter's output before RCAS
     VkImageView out_view = VK_NULL_HANDLE, mid_view = VK_NULL_HANDLE;

@@ -116,6 +116,7 @@ struct LauncherSettings {
   uint32_t turbo = 0;                        // Turbo: held controls repeat (bit = PadControl)
   bool hide_cursor = true;                   // mouse cursor hides while it isn't moving, in game
   bool mute_background = false;              // no sound while the window isn't focused
+  bool live_apply = false;                   // in game: changes apply as they're made, not on Resume
   // Internal resolution, % of the game's 1280x720 (5..400, steps of 5).
   int render_scale = 100;
   // Below 100%: how the picture is enlarged (kUpscalers, mantra_set_upscaler's
@@ -260,8 +261,11 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   // be destroyed by it.
   // RestoreSettingsIfImportFailed put the previous settings back: says so.
   void NoteSettingsPutBack();
+  // `on_change` (optional): with live_apply, the settings each time they
+  // change (those needing a restart still wait for one), on the UI thread.
   void SetInGame(std::function<bool(const LauncherSettings&)> needs_restart,
-                 std::function<void(const LauncherSettings&, bool restart)> on_resume);
+                 std::function<void(const LauncherSettings&, bool restart)> on_resume,
+                 std::function<void(const LauncherSettings&)> on_change = {});
   // Where the game can't run as another process (Android): Play calls
   // `play` with the chosen settings instead, on the UI thread after the frame
   // with the click; the launcher is detached by then and may be destroyed.
@@ -575,6 +579,9 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   // In game: the settings when the launcher opened (Cancel goes back to them).
   LauncherSettings opened_settings_;
   std::string opened_serialized_;
+  // live_apply: what on_change_ last applied.
+  std::function<void(const LauncherSettings&)> on_change_;
+  std::string live_applied_;
   bool resume_requested_ = false;
   bool quit_confirm_ = false;  // the in-game Quit's confirmation is open
   bool restart_confirm_ = false;  // the in-game Restart's confirmation is open

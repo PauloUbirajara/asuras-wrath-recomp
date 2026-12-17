@@ -5,6 +5,7 @@
 //   (none)  mode 1 nearest, 2 sharp bilinear, 3 bicubic (Catmull-Rom)
 //   EASU    AMD FidelityFX FSR 1 edge-adaptive upscale (fsr1/, MIT)
 //   SGSR    Qualcomm Snapdragon Game Super Resolution 1 (sgsr/, BSD-3)
+//   NIS     NVIDIA Image Scaling's NVScaler, with its sharpening (nis/, MIT)
 //   RCAS    FSR 1 sharpening, after EASU (same size in and out)
 //   FXAA    edge anti-aliasing on the picture before it's enlarged (same
 //           size in and out; written for mantra after the FXAA idea:
@@ -131,6 +132,21 @@ void main() {
   offset = max(offset, sub * sub * 0.75);
   vec2 final_uv = uv + (horizontal ? vec2(0.0, offset * step_len) : vec2(offset * step_len, 0.0));
   out_color = vec4(textureLod(src, final_uv, 0.0).rgb, center.a);
+}
+
+#elif defined(NIS)
+
+ivec2 Clamped(ivec2 p) { return clamp(p, ivec2(0), ivec2(pc.src_size) - 1); }
+vec4 Texel(ivec2 p) { return texelFetch(src, Clamped(p), 0); }
+#include "nis/nis_scaler.glsl"
+
+void main() {
+  // NVScalerUpdateConfig's values (upscale_pass.cpp), in con0..con3.
+  vec4 c0 = uintBitsToFloat(pc.con0), c1 = uintBitsToFloat(pc.con1);
+  vec4 c2 = uintBitsToFloat(pc.con2), c3 = uintBitsToFloat(pc.con3);
+  NisConfig k = NisConfig(c0.x, c0.y, c0.z, c0.w, c1.x, c1.y, c1.z, c1.w, c2.x, c2.y, c2.z, c2.w,
+                          c3.x, c3.y);
+  out_color = NisScale(k, ivec2(gl_FragCoord.xy), pc.src_size);
 }
 
 #elif defined(SGSR)

@@ -699,9 +699,10 @@
     <string name="upscaler_nearest">Ближайший сосед</string>
     <string name="upscaler_sharp_bilinear">Чёткий билинейный</string>
     <string name="upscaler_bicubic">Бикубический</string>
-    <string name="upscaler_hint">Как уменьшенная картинка увеличивается до экрана. Ближайший сосед сохраняет квадратные пиксели; Чёткий билинейный — чёткие, но ровные; Бикубический резче; FSR 1 и Snapdragon GSR сохраняют резкие края (Snapdragon GSR легче, для телефонов).</string>
+    <string name="upscaler_hint">Как уменьшенная картинка увеличивается до экрана. Ближайший сосед сохраняет квадратные пиксели; Чёткий билинейный — чёткие, но ровные; Бикубический резче; FSR 1, NIS и Snapdragon GSR сохраняют резкие края (Snapdragon GSR легче, для телефонов).</string>
     <string name="sharpening">Резкость</string>
     <string name="sharpening_hint">Повышение резкости AMD FSR 1 (RCAS) после апскейлера.</string>
+    <string name="sharpening_hint_nis">Собственная резкость NVIDIA NIS: 50% — её значение по умолчанию.</string>
     <string name="sharpening_off">Выкл.</string>
     <string name="fxaa">FXAA</string>
     <string name="fxaa_hint">Сглаживает зубчатые края готовой картинки почти без затрат: полезно при пониженном разрешении рендера или без сглаживания краёв. Слегка смягчает картинку, включая текст.</string>

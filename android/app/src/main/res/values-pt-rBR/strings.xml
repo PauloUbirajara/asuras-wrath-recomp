@@ -720,9 +720,10 @@
     <string name="upscaler_nearest">Vizinho mais próximo</string>
     <string name="upscaler_sharp_bilinear">Bilinear nítido</string>
     <string name="upscaler_bicubic">Bicúbico</string>
-    <string name="upscaler_hint">Como a imagem menor é ampliada para a tela. Vizinho mais próximo mantém pixels quadrados; Bilinear nítido os mantém nítidos, mas uniformes; Bicúbico é mais nítido; FSR 1 e Snapdragon GSR mantêm as bordas nítidas (Snapdragon GSR é mais leve, para celulares).</string>
+    <string name="upscaler_hint">Como a imagem menor é ampliada para a tela. Vizinho mais próximo mantém pixels quadrados; Bilinear nítido os mantém nítidos, mas uniformes; Bicúbico é mais nítido; FSR 1, NIS e Snapdragon GSR mantêm as bordas nítidas (Snapdragon GSR é mais leve, para celulares).</string>
     <string name="sharpening">Nitidez</string>
     <string name="sharpening_hint">Nitidez do AMD FSR 1 (RCAS) depois do upscaler.</string>
+    <string name="sharpening_hint_nis">Nitidez própria do NVIDIA NIS: 50% é o padrão dele.</string>
     <string name="sharpening_off">Desligado</string>
     <string name="fxaa">FXAA</string>
     <string name="fxaa_hint">Suaviza as bordas serrilhadas da imagem final, com pouco custo: útil com uma resolução de renderização menor ou sem suavizar bordas. Deixa a imagem um pouco mais suave, inclusive o texto.</string>

@@ -371,7 +371,7 @@ static constexpr struct {
 
 // upscaler= values, in mantra_set_upscaler's order.
 static constexpr const char* kUpscalers[] = {"bilinear", "nearest", "sharp_bilinear", "bicubic",
-                                             "fsr1",    "sgsr"};
+                                             "fsr1",    "sgsr",    "nis"};
 
 // movie_sides= values, in mantra_set_movie_sides's order.
 static constexpr const char* kMovieSides[] = {"black", "fill", "stretch", "blur"};
@@ -437,6 +437,7 @@ bool LauncherSettings::Load(const std::filesystem::path& path) {
     else if (key == "fps_corner") fps_corner = std::clamp(std::atoi(value.c_str()), 0, 3);
     else if (key == "hide_cursor") hide_cursor = on;
     else if (key == "mute_background") mute_background = on;
+    else if (key == "live_apply") live_apply = on;
     else if (key == "skip_intro") skip_intro = on;
     else if (key == "no_letterbox") no_letterbox = on;
     else if (key == "smooth_cutscenes") smooth_cutscenes = on;
@@ -609,7 +610,8 @@ std::string LauncherSettings::Serialize() const {
       << "\ntrace_notice=" << trace_notice << "\ntrace_notice_position=" << trace_notice_position
       << "\nui_zoom=" << ui_zoom
       << "\nhide_cursor=" << hide_cursor
-      << "\nmute_background=" << mute_background << "\nskip_intro=" << skip_intro
+      << "\nmute_background=" << mute_background << "\nlive_apply=" << live_apply
+      << "\nskip_intro=" << skip_intro
       << "\nno_letterbox=" << no_letterbox << "\nsmooth_cutscenes=" << smooth_cutscenes
       << "\nnative_video=" << native_video
       << "\nnative_hud=" << native_hud << "\nmsaa=" << msaa << "\nfxaa=" << fxaa
@@ -1726,11 +1728,14 @@ LauncherDialog::LauncherDialog(rex::ui::ImGuiDrawer* drawer,
 }
 
 void LauncherDialog::SetInGame(std::function<bool(const LauncherSettings&)> needs_restart,
-                               std::function<void(const LauncherSettings&, bool)> on_resume) {
+                               std::function<void(const LauncherSettings&, bool)> on_resume,
+                               std::function<void(const LauncherSettings&)> on_change) {
   in_game_needs_restart_ = std::move(needs_restart);
   on_resume_ = std::move(on_resume);
+  on_change_ = std::move(on_change);
   opened_settings_ = settings_;
   opened_serialized_ = settings_.Serialize();
+  live_applied_ = opened_serialized_;
 }
 
 LauncherDialog::~LauncherDialog() {
@@ -2750,7 +2755,15 @@ void LauncherDialog::DrawSidebar(const ImVec2& pos, const ImVec2& size, float sc
 
   // Play, at the bottom. In game, after a change: Cancel under it, back to
   // the settings the launcher opened with.
-  const bool can_cancel = OverGame() && settings_.Serialize() != opened_serialized_;
+  const std::string serialized = settings_.Serialize();
+  const bool can_cancel = OverGame() && serialized != opened_serialized_;
+  // Apply changes as they're made: once a slider or field is let go, so a
+  // drag doesn't apply every step. Cancel and Resume apply as before.
+  if (OverGame() && on_change_ && settings_.live_apply && serialized != live_applied_ &&
+      !ImGui::IsAnyItemActive() && capture_flag_.empty() && pad_capture_ < 0) {
+    live_applied_ = serialized;
+    call_in_ui_thread_deferred_([cb = on_change_, s = settings_] { cb(s); });
+  }
   // A change that needs the shaders rebuilt (gone again if it's undone),
   // unless a message or the build itself is already showing.
   std::string notice = message_;
@@ -5321,6 +5334,14 @@ void LauncherDialog::DrawSystem(float scale) {
   ImGui::SameLine(0, 6 * scale);
   HintText("%s", T("Takes effect the next time the game starts."));
 
+  label(T("Changes in game"));
+  changed |= ImGui::Checkbox(T("Apply them as they're made"), &settings_.live_apply);
+  ColumnX(label_w);
+  ImGui::PushTextWrapPos(0);
+  HintText("%s", T("Over the running game (Esc), each change shows at once instead of on Resume. "
+                   "Those marked * still wait for a restart; Cancel still undoes them."));
+  ImGui::PopTextWrapPos();
+
   SubHeading(HeadingFont(), T("Achievement pop-ups"), scale);
   label(T("Show achievements"));
   changed |= ImGui::Checkbox("##toasts", &settings_.toasts);
@@ -5387,6 +5408,7 @@ void LauncherDialog::DrawSystem(float scale) {
     settings_.toast_position = defaults.toast_position;
     settings_.toast_size = defaults.toast_size;
     settings_.toast_seconds = defaults.toast_seconds;
+    settings_.live_apply = defaults.live_apply;
     changed = true;
     if (!SetElsewhere("user_language")) set_language(1);
   }
@@ -5726,15 +5748,15 @@ void LauncherDialog::DrawSettings(float scale) {
     label(T("Upscaler"));
     ImGui::BeginDisabled(!can_enlarge);
     {
-      // Snapdragon GSR (6, made for phones) is offered on Android only;
-      // upscaler=sgsr still works here.
+      // Snapdragon GSR (5, made for phones) is offered on Android only;
+      // upscaler=sgsr still works here. Listed with NIS after FSR 1.
       const char* labels[] = {T("Off (the game's bilinear)"), T("Nearest"), T("Sharp bilinear"),
-                              T("Bicubic"), "AMD FSR 1", "Snapdragon GSR"};
+                              T("Bicubic"), "AMD FSR 1", "Snapdragon GSR", "NVIDIA NIS"};
       static_assert(IM_ARRAYSIZE(labels) == std::size(kUpscalers));
       const int value = std::clamp(settings_.upscaler, 0, int(std::size(kUpscalers)) - 1);
       ImGui::SetNextItemWidth(FieldWidth(label_w, 360 * scale));
       if (ImGui::BeginCombo("##upscaler", labels[value])) {
-        for (int i = 0; i < int(std::size(labels)); ++i) {
+        for (int i : {0, 1, 2, 3, 4, 6, 5}) {
           if (i == 5 && value != 5) continue;  // SGSR: Android only
           if (ImGui::Selectable(labels[i], i == value)) {
             settings_.upscaler = i;
@@ -5746,11 +5768,11 @@ void LauncherDialog::DrawSettings(float scale) {
       hint(can_enlarge
                ? T("How the smaller picture is enlarged to the window. Nearest keeps square pixels; "
                    "Sharp bilinear keeps them crisp but even; Bicubic is sharper; FSR 1 "
-                   "keeps edges sharp.")
+                   "and NIS keep edges sharp.")
                : T("Nothing to enlarge: the picture is already as large as the window. Lower the "
                    "Render resolution, or use a larger window, to use it."));
     }
-    if (settings_.upscaler == 4) {  // FSR 1
+    if (settings_.upscaler == 4 || settings_.upscaler == 6) {  // FSR 1, NIS
       label(T("Sharpening"));
       int value = std::clamp(settings_.sharpness, 0, 100);
       ImGui::SetNextItemWidth(FieldWidth(label_w, 360 * scale));
@@ -5759,10 +5781,20 @@ void LauncherDialog::DrawSettings(float scale) {
         settings_.sharpness = value;
         changed = true;
       }
-      hint(T("AMD FSR 1 sharpening (RCAS) after the upscaler."));
+      hint(settings_.upscaler == 4 ? T("AMD FSR 1 sharpening (RCAS) after the upscaler.")
+                                   : T("NVIDIA NIS's own sharpening: 50% is its default."));
     }
     ImGui::EndDisabled();
   }
+
+  restart_label(T("Edges"));
+  changed |= ImGui::Checkbox(T("Smooth edges (MSAA)"), &settings_.msaa);
+  hint(T("The game's anti-aliasing. Turn it off if outlines show coloured specks (some GPU "
+         "drivers), or for a bit more speed."));
+  label("");
+  changed |= ImGui::Checkbox("FXAA", &settings_.fxaa);
+  hint(T("Smooths jagged edges in the finished picture, cheaply: useful at a lower Render "
+         "resolution or with Smooth edges off. Softens the picture a little, text included."));
 
   restart_label(T("Texture resolution"));
   {
@@ -5867,6 +5899,8 @@ void LauncherDialog::DrawSettings(float scale) {
     settings_.render_scale = defaults.render_scale;
     settings_.upscaler = defaults.upscaler;
     settings_.sharpness = defaults.sharpness;
+    settings_.msaa = defaults.msaa;
+    settings_.fxaa = defaults.fxaa;
     settings_.texture_resolution = defaults.texture_resolution;
     changed = true;
   }
@@ -6026,15 +6060,6 @@ void LauncherDialog::DrawSettings(float scale) {
   hint(T("Draws the HUD at full resolution when the render scale is below 100%. Off: harder to "
          "read, a bit faster."));
 
-  restart_label(T("Edges"));
-  changed |= ImGui::Checkbox(T("Smooth edges (MSAA)"), &settings_.msaa);
-  hint(T("The game's anti-aliasing. Turn it off if outlines show coloured specks (some GPU "
-         "drivers), or for a bit more speed."));
-  label("");
-  changed |= ImGui::Checkbox("FXAA", &settings_.fxaa);
-  hint(T("Smooths jagged edges in the finished picture, cheaply: useful at a lower Render "
-         "resolution or with Smooth edges off. Softens the picture a little, text included."));
-
   restart_label(T("Rendering path"));
   ImGui::SetNextItemWidth(FieldWidth(label_w, 260 * scale));
   {
@@ -6089,8 +6114,6 @@ void LauncherDialog::DrawSettings(float scale) {
     settings_.smooth_cutscenes = defaults.smooth_cutscenes;
     settings_.native_video = defaults.native_video;
     settings_.native_hud = defaults.native_hud;
-    settings_.msaa = defaults.msaa;
-    settings_.fxaa = defaults.fxaa;
     settings_.render_path = defaults.render_path;
     settings_.hide_cursor = defaults.hide_cursor;
     settings_.mute_background = defaults.mute_background;

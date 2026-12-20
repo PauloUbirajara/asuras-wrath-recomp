@@ -4,16 +4,21 @@
 #include <cctype>
 #include <chrono>
 #include <cstdlib>
+#include <filesystem>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <set>
 #include <string>
 #include <vector>
 
+#include <rex/filesystem.h>
 #include <rex/filesystem/entry.h>
 #include <rex/filesystem/vfs.h>
 #include <rex/logging.h>
 #include <rex/runtime.h>
+
+#include "game_files.h"
 
 namespace asura::game {
 namespace {
@@ -46,6 +51,15 @@ int StageOf(const std::string& name, size_t at) {
   return std::atoi(name.substr(at + 1, 3).c_str());
 }
 
+void SetPlace(Place place, int stage, const std::string& why) {
+  std::lock_guard lock(g_mutex);
+  if (g_state.place == place && g_state.stage == stage) return;
+  g_state.place = place;
+  g_state.stage = stage;
+  ++g_state.changes;
+  REXLOG_INFO("Game state: {} (place {}, stage {})", why, int(place), stage);
+}
+
 // A map package opened (name in lowercase, without .xxx).
 void MapOpened(const std::string& map) {
   Place place;
@@ -65,12 +79,7 @@ void MapOpened(const std::string& map) {
   } else {
     return;  // loading screen, results: where the player was
   }
-  std::lock_guard lock(g_mutex);
-  if (g_state.place == place && g_state.stage == stage) return;
-  g_state.place = place;
-  g_state.stage = stage;
-  ++g_state.changes;
-  REXLOG_INFO("Game state: {} (place {}, stage {})", map, int(place), stage);
+  SetPlace(place, stage, map);
 }
 
 // A map package's entry, standing in for the original: notes each open.
@@ -119,6 +128,21 @@ bool IsMap(const std::string& name) {
          stem.rfind("bc-endcredit", 0) == 0 || StageOf(stem, 3) >= 0;
 }
 
+// Wraps the map packages in `folder` (once: entries already wrapped are skipped).
+size_t WatchFolder(Entry* folder) {
+  if (!folder) return 0;
+  size_t watched = 0;
+  for (auto& child : ChildrenOf::Get(folder)) {
+    if (!child || (child->attributes() & rex::filesystem::kFileAttributeDirectory)) continue;
+    if (dynamic_cast<WatchedEntry*>(child.get())) continue;
+    const std::string name = Lower(child->name());
+    if (!IsMap(name)) continue;
+    child = std::make_unique<WatchedEntry>(std::move(child), name.substr(0, name.size() - 4));
+    ++watched;
+  }
+  return watched;
+}
+
 }  // namespace
 
 void WatchMapLoads(rex::Runtime* runtime) {
@@ -126,25 +150,43 @@ void WatchMapLoads(rex::Runtime* runtime) {
   if (!vfs) return;
   std::string root;
   if (!vfs->FindSymbolicLink("d:", root)) return;
-  Entry* folder = vfs->ResolvePath(root + "\\BCGame\\CookedXbox360");
-  if (!folder) return;
-  size_t watched = 0;
-  for (auto& child : ChildrenOf::Get(folder)) {
-    if (!child || (child->attributes() & rex::filesystem::kFileAttributeDirectory)) continue;
-    const std::string name = Lower(child->name());
-    if (!IsMap(name)) continue;
-    child = std::make_unique<WatchedEntry>(std::move(child), name.substr(0, name.size() - 4));
-    ++watched;
-  }
-  REXLOG_INFO("Game state: watching {} map packages", watched);
+  REXLOG_INFO("Game state: watching {} map packages",
+              WatchFolder(vfs->ResolvePath(root + "\\BCGame\\CookedXbox360")));
+  // Downloadable episodes (BC-S120, ...): in each package's <folder>\CookedXbox360,
+  // mounted while the game runs.
+  OnContentMounted([vfs](const std::string& device_path, const std::filesystem::path& package_path) {
+    std::string top = device_path;
+    if (!top.empty() && top.back() == '\\') top.pop_back();
+    size_t watched = 0;
+    std::error_code ec;
+    for (const auto& sub : std::filesystem::directory_iterator(package_path, ec)) {
+      if (!sub.is_directory(ec)) continue;
+      const std::string folder = rex::path_to_utf8(sub.path().filename());
+      watched += WatchFolder(vfs->ResolvePath(top + "\\" + folder + "\\CookedXbox360"));
+    }
+    if (watched) REXLOG_INFO("Game state: watching {} map packages in {}", watched, device_path);
+  });
 }
 
 void NoteMovieDrawn(const std::string& name) {
   static std::mutex mutex;
   static std::set<std::string> seen;
+  static std::map<std::string, int64_t> last_drawn;
+  bool shown = false;  // drawn now, after not being drawn for a while
   {
     std::lock_guard lock(mutex);
     if (seen.insert(name).second) REXLOG_INFO("Game state: movie {}", name);
+    if (name == "TitleMenu" || name == "ChapterMenu") {
+      const int64_t now = Now(), before = last_drawn[name];
+      shown = !before ||
+              now - before > std::chrono::duration_cast<Clock::duration>(std::chrono::seconds(2)).count();
+      last_drawn[name] = now;
+    }
+  }
+  // Back to the menus from an episode: the menu maps stay loaded (not opened
+  // again), so their movies coming up tell it.
+  if (shown) {
+    SetPlace(name == "TitleMenu" ? Place::kMainMenu : Place::kEpisodeMenu, -1, "movie " + name);
   }
   if (name == "PauseMenu") g_pause_seen = Now();
   if (name.find("Option") != std::string::npos) g_options_seen = Now();

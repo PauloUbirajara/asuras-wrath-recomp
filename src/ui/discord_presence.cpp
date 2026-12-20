@@ -17,6 +17,7 @@
 #include "../game/game_state.h"
 #include "../platform/platform.h"
 #include "../platform/stop_thread.h"
+#include "about_info.h"
 #include "launcher_text.h"
 #include "save_data.h"
 
@@ -177,6 +178,21 @@ class Connection {
 #endif
 };
 
+// The downloadable episodes by stage (their maps are BC-S<stage>); "L1": Lost Episode 1.
+const char* DlcEpisode(int stage) {
+  switch (stage) {
+    case 120: return "11.5";
+    case 170: return "15.5";
+    case 210: return "19";
+    case 220: return "20";
+    case 230: return "21";
+    case 250: return "22";
+    case 260: return "L1";
+    case 270: return "L2";
+    default: return nullptr;
+  }
+}
+
 std::string Json(const std::string& text) {
   std::string out = "\"";
   for (const char c : text) {
@@ -242,6 +258,13 @@ Status Describe(const game::GameState& g, const std::filesystem::path& game_root
         for (char& c : number) c = c == '_' ? ' ' : c;
         s.details = Format(T("Episode %s"), number);
         if (!episode.title.empty()) s.details += ": " + episode.title;
+      } else if (const char* dlc = DlcEpisode(g.stage)) {
+        // Downloadable episodes: not in the game's own chapter list.
+        // Their titles are in the game's own text (S120, ...).
+        s.details = dlc[0] == 'L' ? Format(T("Lost Episode %s"), std::string(dlc + 1))
+                                  : Format(T("Episode %s"), std::string(dlc));
+        const std::string title = EpisodeTitle(game_root, language, g.stage);
+        if (!title.empty()) s.details += ": " + title;
       } else {
         s.details = T("Playing an episode");
       }
@@ -273,6 +296,9 @@ void Run(StopToken stop, std::string client_id, std::filesystem::path game_root,
   bool any_shown = false;
   uint32_t nonce = 0;
   auto next_try = std::chrono::steady_clock::now();
+  // Discord drops updates sent too close together (about one per 15 s), and a
+  // dropped one stays lost: a change waits for its turn, and the latest wins.
+  auto next_send = std::chrono::steady_clock::now();
   while (!stop.stop_requested()) {
     if (!connected && std::chrono::steady_clock::now() >= next_try) {
       // Discord may start after the game: try again every 15 s.
@@ -285,6 +311,7 @@ void Run(StopToken stop, std::string client_id, std::filesystem::path game_root,
           reply.find("\"READY\"") != std::string::npos) {
         connected = true;
         any_shown = false;
+        next_send = std::chrono::steady_clock::now();
         REXLOG_INFO("Discord: connected");
       } else {
         if (op == kClose) REXLOG_WARN("Discord: refused the application id: {}", reply);
@@ -293,12 +320,15 @@ void Run(StopToken stop, std::string client_id, std::filesystem::path game_root,
     }
     if (connected) {
       const Status status = Describe(game::CurrentGameState(), game_root, language);
-      if (!any_shown || !(status == shown)) {
+      if ((!any_shown || !(status == shown)) && std::chrono::steady_clock::now() >= next_send) {
+        next_send = std::chrono::steady_clock::now() + std::chrono::seconds(15);
         std::string activity = "{\"details\":" + Json(status.details);
         if (!status.state.empty()) activity += ",\"state\":" + Json(status.state);
         activity += ",\"timestamps\":{\"start\":" + std::to_string(started) + "}";
         activity += ",\"assets\":{\"large_image\":\"icon\",\"large_text\":" +
-                    Json("Asura's Wrath Recompiled") + "}}";
+                    Json("Asura's Wrath Recompiled") + "}";
+        // Shown to others looking at the status (not to the player).
+        activity += ",\"buttons\":[{\"label\":\"GitHub\",\"url\":" + Json(kRepositoryUrl) + "}]}";
         const std::string command =
             "{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":" + std::to_string(platform::ProcessId()) +
             ",\"activity\":" + activity + "},\"nonce\":\"" + std::to_string(++nonce) + "\"}";

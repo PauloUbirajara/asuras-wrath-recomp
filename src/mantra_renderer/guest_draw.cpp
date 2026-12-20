@@ -439,7 +439,7 @@ static bool DebugNullSlot(const MantraShader* ps, uint32_t slot) {
 }
 
 void NativeCommandProcessor::PrepareTextures(const MantraShader* vs, const MantraShader* ps,
-                                             uint32_t draw_rscale, TextureBindings& out) {
+                                             mantra::Scale draw_rscale, TextureBindings& out) {
   std::memset(&out, 0, sizeof(out));
   draw_textures_ = 0;
   draw_max_texture_ = 0;
@@ -452,7 +452,7 @@ void NativeCommandProcessor::PrepareTextures(const MantraShader* vs, const Mantr
   // The upscaler: a full-resolution draw (not a small lookup table) reading
   // a picture rendered smaller.
   const bool upscale = mantra::CurrentUpscaler() != mantra::Upscaler::kBilinear &&
-                       draw_rscale == mantra::kScaleOne &&
+                       draw_rscale.Native() &&
                        regs.Get<reg::RB_SURFACE_INFO>().surface_pitch > 128;
   while (mask) {
     const uint32_t slot = uint32_t(std::countr_zero(mask));
@@ -464,7 +464,7 @@ void NativeCommandProcessor::PrepareTextures(const MantraShader* vs, const Mantr
       continue;
     }
     mantra::TextureCache::Binding binding = texture_cache_.Get(fetch, *this);
-    if (upscale && binding.image && binding.view && binding.rscale < mantra::kScaleOne &&
+    if (upscale && binding.image && binding.view && binding.rscale.Below() &&
         !binding.exp_bias) {
       mantra::UpscalePass::Source source;
       source.view = binding.view;
@@ -663,7 +663,7 @@ void NativeCommandProcessor::EndRendering(std::source_location where) {
   gpu_profiler_.pass_draws = 0;
 }
 
-uint32_t NativeCommandProcessor::DrawScaleUnits(uint32_t color_mask) const {
+mantra::Scale NativeCommandProcessor::DrawScaleUnits(uint32_t color_mask) const {
   const RegisterFile& regs = *register_file_;
   const auto surface_info = regs.Get<reg::RB_SURFACE_INFO>();
   for (uint32_t i = 0; i < mantra::kMaxColorAttachments; ++i) {
@@ -680,10 +680,9 @@ uint32_t NativeCommandProcessor::DrawScaleUnits(uint32_t color_mask) const {
   return last_color_rscale_;
 }
 
-uint32_t NativeCommandProcessor::SurfaceScaleUnits() {
-  const uint32_t rscale = mantra::RenderScaleUnits();
-  return rscale < mantra::kScaleOne && mantra::RenderTargetPool::NativeHud() ? mantra::kScaleOne
-                                                                           : rscale;
+mantra::Scale NativeCommandProcessor::SurfaceScaleUnits() {
+  const mantra::Scale rscale = mantra::RenderScaleUnits();
+  return rscale.Below() && mantra::RenderTargetPool::NativeHud() ? mantra::kNativeScale : rscale;
 }
 
 bool NativeCommandProcessor::BeginDrawRendering(VkCommandBuffer cmd, uint32_t color_mask,
@@ -735,11 +734,11 @@ bool NativeCommandProcessor::BeginDrawRendering(VkCommandBuffer cmd, uint32_t co
     }
     if (use_depth && create) {
       // At the colors' scale (a native HUD pass gets the native twin).
-      uint32_t rscale = 0;
-      for (uint32_t i = 0; i < color_count && !rscale; ++i) {
+      mantra::Scale rscale{0, 0};
+      for (uint32_t i = 0; i < color_count && !rscale.x; ++i) {
         if (color_rts[i]) rscale = color_rts[i]->image.rscale;
       }
-      if (!rscale) rscale = last_color_rscale_;
+      if (!rscale.x) rscale = last_color_rscale_;
       depth_rt = render_targets_.GetDepth(cmd, depth_base, pitch, msaa, frame, rscale);
     }
   };
@@ -837,11 +836,11 @@ bool NativeCommandProcessor::BeginDrawRendering(VkCommandBuffer cmd, uint32_t co
 
   // One render scale per pass (a native HUD target with a scaled depth
   // buffer can't share one): attachments at another scale are left out.
-  uint32_t pass_rscale = 0;
-  for (uint32_t i = 0; i < color_count && !pass_rscale; ++i) {
+  mantra::Scale pass_rscale{0, 0};
+  for (uint32_t i = 0; i < color_count && !pass_rscale.x; ++i) {
     if (color_rts[i]) pass_rscale = color_rts[i]->image.rscale;
   }
-  if (!pass_rscale) {
+  if (!pass_rscale.x) {
     pass_rscale = depth_rt ? depth_rt->image.rscale : last_color_rscale_;
   } else {
     last_color_rscale_ = pass_rscale;
@@ -925,9 +924,9 @@ bool NativeCommandProcessor::BeginDrawRendering(VkCommandBuffer cmd, uint32_t co
     auto cover = [&](const mantra::RenderTarget* rt) {
       if (!rt) return;
       for (const auto& c : rt->pending_clears) {
-        const uint64_t top = uint64_t(c.rect.offset.y) * mantra::kScaleOne / pass_rscale;  // guest
+        const uint64_t top = uint64_t(c.rect.offset.y) * mantra::kScaleOne / pass_rscale.y;  // guest
         const uint64_t bottom = ((uint64_t(c.rect.offset.y) + c.rect.extent.height) *
-                                     mantra::kScaleOne + pass_rscale - 1) / pass_rscale;
+                                     mantra::kScaleOne + pass_rscale.y - 1) / pass_rscale.y;
         if (top < rows && bottom > rows) {
           rows = std::min(height, (uint32_t(bottom) + 15) & ~15u);
           grew = true;
@@ -983,7 +982,7 @@ bool NativeCommandProcessor::BeginDrawRendering(VkCommandBuffer cmd, uint32_t co
     crumb.format = color_count && color_rts[0] ? uint32_t(colors[0].host_format) : 0;
     crumb.flags = depth_rt ? kCrumbDepth : 0;
     crumb.textures = uint8_t(color_count);  // color attachments
-    crumb.count = pass_rscale;              // render scale units (40 = 1x)
+    crumb.count = pass_rscale.x | (pass_rscale.y << 16);  // render scale units (40 = 1x), x | y << 16
     crumb.width = uint16_t(std::min(pass.area.extent.width, 0xFFFFu));
     crumb.height = uint16_t(std::min(pass.area.extent.height, 0xFFFFu));
     crumb.extra = (std::min(pass.extent.width, 0xFFFFu) << 16) | std::min(pass.extent.height, 0xFFFFu);
@@ -1936,7 +1935,7 @@ NativeCommandProcessor::DrawResult NativeCommandProcessor::DrawGuest(
   }
   // Textures first: loading them may record transfers and submit.
   TextureBindings textures;
-  const uint32_t draw_rscale = DrawScaleUnits(color_mask);
+  const mantra::Scale draw_rscale = DrawScaleUnits(color_mask);
   {
     PhaseNs phase{frame_timing_.phase_ns[0]};
     PrepareTextures(vs, ps, draw_rscale, textures);
@@ -1945,7 +1944,8 @@ NativeCommandProcessor::DrawResult NativeCommandProcessor::DrawGuest(
 
   mantra::SharedConstants shared;
   std::copy_n(viewport.ndc_scale, 3, shared.ndc_scale);
-  shared.pixel_scale_inv = float(mantra::kScaleOne) / float(draw_rscale);
+  shared.pixel_scale_inv = float(mantra::kScaleOne) / float(draw_rscale.x);
+  shared.pixel_scale_inv_y = float(mantra::kScaleOne) / float(draw_rscale.y);
   std::copy_n(viewport.ndc_offset, 3, shared.ndc_offset);
   {
     // Fetch results are scaled by 2^exp_adjust in the shader (mantraExpAdjust).
@@ -2225,17 +2225,18 @@ NativeCommandProcessor::DrawResult NativeCommandProcessor::DrawGuest(
   shader_interface_.Bind(cmd, offsets, texture_set);
 
   // Viewport and scissor (inside the render area), for a placement.
-  const float render_scale = float(rendering_.rscale) / float(mantra::kScaleOne);
+  const float render_scale_x = float(rendering_.rscale.x) / float(mantra::kScaleOne);
+  const float render_scale_y = float(rendering_.rscale.y) / float(mantra::kScaleOne);
   draw_util::Scissor guest_scissor;
   draw_util::GetScissor(regs, guest_scissor);
   uint32_t x0 = 0, y0 = 0, x1 = 0, y1 = 0;
   VkRect2D vk_scissor{};
   auto set_viewport = [&](const mantra::ViewTransform& t) {
     VkViewport vk_viewport;
-    vk_viewport.x = (float(viewport.xy_offset[0]) * t.sx + t.ox) * render_scale;
-    vk_viewport.y = (float(viewport.xy_offset[1]) * t.sy + t.oy) * render_scale;
-    vk_viewport.width = float(viewport.xy_extent[0]) * t.sx * render_scale;
-    vk_viewport.height = float(viewport.xy_extent[1]) * t.sy * render_scale;
+    vk_viewport.x = (float(viewport.xy_offset[0]) * t.sx + t.ox) * render_scale_x;
+    vk_viewport.y = (float(viewport.xy_offset[1]) * t.sy + t.oy) * render_scale_y;
+    vk_viewport.width = float(viewport.xy_extent[0]) * t.sx * render_scale_x;
+    vk_viewport.height = float(viewport.xy_extent[1]) * t.sy * render_scale_y;
     vk_viewport.minDepth = viewport.z_min;
     vk_viewport.maxDepth = viewport.z_max;
     dfn.vkCmdSetViewport(cmd, 0, 1, &vk_viewport);

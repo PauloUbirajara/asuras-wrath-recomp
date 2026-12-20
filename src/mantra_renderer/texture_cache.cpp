@@ -873,9 +873,9 @@ TextureCache::Binding TextureCache::Get(const xenos::xe_gpu_texture_fetch_t& fet
     binding.writes = direct ? direct->write_count : texture.resolved_writes;
     binding.format = texture.format;
     binding.rscale = direct ? direct->image.rscale : texture.rscale;
-    binding.host_width = direct ? direct->image.host_width : HostSize(texture.width, texture.rscale);
+    binding.host_width = direct ? direct->image.host_width : HostSize(texture.width, texture.rscale.x);
     binding.host_height =
-        direct ? direct->image.host_height : HostSize(texture.height, texture.rscale);
+        direct ? direct->image.host_height : HostSize(texture.height, texture.rscale.y);
   }
   if (from_resolve) {
     using F = xenos::TextureFormat;
@@ -925,7 +925,7 @@ bool TextureCache::CreateImage(Texture& texture) {
   info.flags = texture.dimension == kCube ? VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT : 0;
   info.imageType = texture.dimension == k3D ? VK_IMAGE_TYPE_3D : VK_IMAGE_TYPE_2D;
   info.format = texture.format;
-  info.extent = {HostSize(texture.width, texture.rscale), HostSize(texture.height, texture.rscale),
+  info.extent = {HostSize(texture.width, texture.rscale.x), HostSize(texture.height, texture.rscale.y),
                  texture.depth};
   info.mipLevels = texture.levels;
   info.arrayLayers = texture.layers;
@@ -1008,13 +1008,13 @@ bool TextureCache::LoadFromMemory(Texture& texture, uint64_t previously_used,
   const uint32_t host_height = std::max(height >> mip_min, 1u);
   const uint32_t host_levels = mip_max - mip_min + 1;
   // Another scale, or another size (a reload at another texture resolution).
-  if (texture.image && (texture.rscale != kScaleOne || texture.width != host_width ||
+  if (texture.image && (!texture.rscale.Native() || texture.width != host_width ||
                         texture.height != host_height || texture.levels != host_levels ||
                         texture.depth != std::max(depth >> mip_min, 1u))) {
     RetireImage(texture);
   }
   if (!texture.image) {
-    texture.rscale = kScaleOne;
+    texture.rscale = kNativeScale;
     texture.width = host_width;
     texture.height = host_height;
     texture.layers = layers;
@@ -1445,12 +1445,12 @@ bool TextureCache::CopyFromResolved(Texture& texture, const xenos::xe_gpu_textur
     VkImageCopy& region = regions[z];
     region.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
     region.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-    const uint32_t s = texture.rscale;
-    const uint32_t src_y = HostCoord(z * slice_rows, s);
+    const Scale s = texture.rscale;
+    const uint32_t src_y = HostCoord(z * slice_rows, s.y);
     region.srcOffset = {0, int32_t(src_y), 0};
     region.dstOffset = {0, 0, int32_t(z)};
-    region.extent = {std::min(HostSize(texture.width, s), surface->image.host_width),
-                     std::min(HostSize(texture.height, s), surface->image.host_height - src_y), 1};
+    region.extent = {std::min(HostSize(texture.width, s.x), surface->image.host_width),
+                     std::min(HostSize(texture.height, s.y), surface->image.host_height - src_y), 1};
   }
   ++stats_.resolved_copies;
   {

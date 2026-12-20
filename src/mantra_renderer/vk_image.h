@@ -12,6 +12,26 @@ class VulkanDevice;
 
 namespace mantra {
 
+// Host pixels per guest pixel on each axis, in kScaleOne units (40 = the
+// game's own resolution). Render resolution width % and height % are
+// independent (launcher render_scale_x / render_scale_y).
+inline constexpr uint32_t kScaleOne = 40;
+struct Scale {
+  uint32_t x = kScaleOne;
+  uint32_t y = kScaleOne;
+  constexpr Scale() = default;
+  constexpr Scale(uint32_t sx, uint32_t sy) : x(sx), y(sy) {}
+  constexpr bool operator==(const Scale&) const = default;
+  constexpr bool Native() const { return x == kScaleOne && y == kScaleOne; }
+  // Smaller than the game's resolution on either axis (the presentation
+  // target then stays native: Sharp HUD).
+  constexpr bool Below() const { return x < kScaleOne || y < kScaleOne; }
+  constexpr bool Uniform() const { return x == y; }
+  double FactorX() const { return double(x) / kScaleOne; }
+  double FactorY() const { return double(y) / kScaleOne; }
+};
+inline constexpr Scale kNativeScale{};
+
 struct TrackedImage {
   VkImage image = VK_NULL_HANDLE;
   VkDeviceMemory memory = VK_NULL_HANDLE;
@@ -25,7 +45,7 @@ struct TrackedImage {
   uint32_t height = 0;
   uint32_t host_width = 0;
   uint32_t host_height = 0;
-  uint32_t rscale = 40;  // kScaleOne
+  Scale rscale;
   VkSampleCountFlagBits samples = VK_SAMPLE_COUNT_1_BIT;
 
   VkImageLayout layout = VK_IMAGE_LAYOUT_UNDEFINED;
@@ -43,7 +63,7 @@ bool CreateTrackedImage(const rex::ui::vulkan::VulkanDevice* device, VkFormat fo
                         VkImageAspectFlags aspect, uint32_t width, uint32_t height,
                         VkSampleCountFlagBits samples, VkImageUsageFlags usage,
                         const VkFormat* view_formats, uint32_t view_format_count,
-                        TrackedImage& out, uint32_t rscale = 40);
+                        TrackedImage& out, Scale rscale = kNativeScale);
 void DestroyTrackedImage(const rex::ui::vulkan::VulkanDevice* device, TrackedImage& image);
 
 // Device memory mantra holds (all dedicated allocations), for the periodic
@@ -69,34 +89,38 @@ void TransitionImage(const rex::ui::vulkan::VulkanDevice* device, VkCommandBuffe
                      TrackedImage& image, VkImageLayout layout, VkPipelineStageFlags stage,
                      VkAccessFlags access, bool discard = false);
 
-// Internal resolution: host pixels per guest pixel, in kScaleOne units
-// (kScaleOne = the game's 1280x720; 1/40 = 2.5% steps). From
-// MANTRA_RENDER_SCALE at start (a factor "1.5", or a target height "1080"),
-// then mantra_set_render_scale (render_scale.h); 2 (5%) to 160 (4x). A change takes
-// effect at the next frame (ApplyPendingRenderScale, at swap): render targets
-// are recreated at the new scale as they are next used.
-constexpr uint32_t kScaleOne = 40;
+// Internal resolution: host pixels per guest pixel, per axis, in kScaleOne
+// units (kScaleOne = the game's 1280x720; 1/40 = 2.5% steps). From
+// MANTRA_RENDER_SCALE at start (a factor "1.5", a target height "1080", or
+// "2x1" / "2560x720" for width x height), then mantra_set_render_scale_xy
+// (render_scale.h); 2 (5%) to 160 (4x) each. A change takes effect at the
+// next frame (ApplyPendingRenderScale, at swap): render targets are recreated
+// at the new scale as they are next used.
 constexpr uint32_t kMinScaleUnits = 2, kMaxScaleUnits = 160;
-uint32_t RenderScaleUnits();
+Scale RenderScaleUnits();
+// Unequal width and height scales need pixel shaders reading both
+// (shader cache v12+); with an older cache the height scale follows the width.
+void SetAnisotropicScaleSupported(bool supported);
 // Takes a pending mantra_set_render_scale; returns whether the scale changed.
 bool ApplyPendingRenderScale();
 // An image at `rscale` couldn't be made (out of GPU memory: 400% on a 4 GB
 // card): the render scale lowered by a quarter from the next frame, down to
 // 1x, instead of a black picture.
-void RenderScaleTooLarge(uint32_t rscale);
-// Guest -> host pixels (coordinates floor, sizes cover the whole guest size).
-inline uint32_t HostCoord(uint32_t guest, uint32_t rscale) { return guest * rscale / kScaleOne; }
-inline uint32_t HostSize(uint32_t guest, uint32_t rscale) { return (guest * rscale + kScaleOne - 1) / kScaleOne; }
+void RenderScaleTooLarge(Scale rscale);
+// Guest -> host pixels on one axis, `units` that axis's scale (coordinates
+// floor, sizes cover the whole guest size).
+inline uint32_t HostCoord(uint32_t guest, uint32_t units) { return guest * units / kScaleOne; }
+inline uint32_t HostSize(uint32_t guest, uint32_t units) { return (guest * units + kScaleOne - 1) / kScaleOne; }
 // A non-empty guest rect stays at least 1 host pixel wide and high: at low
 // scales (5%: 1/20) small rects would otherwise round to nothing, and a
 // zero-sized render area is invalid (Mali may fault on it). x0 < the image's
 // host size whenever the guest offset is inside the image, so x0 + 1 fits.
-inline VkRect2D HostRect(const VkRect2D& guest, uint32_t rscale) {
-  if (rscale == kScaleOne) return guest;
-  const uint32_t x0 = HostCoord(uint32_t(guest.offset.x), rscale);
-  const uint32_t y0 = HostCoord(uint32_t(guest.offset.y), rscale);
-  uint32_t x1 = HostCoord(uint32_t(guest.offset.x) + guest.extent.width, rscale);
-  uint32_t y1 = HostCoord(uint32_t(guest.offset.y) + guest.extent.height, rscale);
+inline VkRect2D HostRect(const VkRect2D& guest, Scale rscale) {
+  if (rscale.Native()) return guest;
+  const uint32_t x0 = HostCoord(uint32_t(guest.offset.x), rscale.x);
+  const uint32_t y0 = HostCoord(uint32_t(guest.offset.y), rscale.y);
+  uint32_t x1 = HostCoord(uint32_t(guest.offset.x) + guest.extent.width, rscale.x);
+  uint32_t y1 = HostCoord(uint32_t(guest.offset.y) + guest.extent.height, rscale.y);
   if (guest.extent.width && x1 <= x0) x1 = x0 + 1;
   if (guest.extent.height && y1 <= y0) y1 = y0 + 1;
   return {{int32_t(x0), int32_t(y0)}, {x1 - x0, y1 - y0}};

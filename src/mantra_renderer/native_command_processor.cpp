@@ -279,13 +279,15 @@ bool NativeCommandProcessor::SetupContext() {
   }
   const bool cache_loaded = !cache_path.empty() && shader_cache_.Load(cache_path);
   LogShaderCacheState(cache_loaded);
-  if (cache_loaded && mantra::RenderScaleUnits() != mantra::kScaleOne &&
-      shader_cache_.version() < 8) {
+  if (cache_loaded && !mantra::RenderScaleUnits().Native() && shader_cache_.version() < 8) {
     MANTRA_WARN("shader cache v{} predates the render scale: rebuild it (screen-space effects "
                 "will be misplaced)", shader_cache_.version());
   }
-  if (mantra::RenderScaleUnits() != mantra::kScaleOne) {
-    MANTRA_INFO("render scale {}x", double(mantra::RenderScaleUnits()) / mantra::kScaleOne);
+  // Pixel shaders read the vertical scale apart from v12 on.
+  mantra::SetAnisotropicScaleSupported(!cache_loaded || shader_cache_.version() >= 12);
+  if (!mantra::RenderScaleUnits().Native()) {
+    MANTRA_INFO("render scale {}x{}", mantra::RenderScaleUnits().FactorX(),
+                mantra::RenderScaleUnits().FactorY());
   }
   StartPipelineWarmUp();
   return true;
@@ -920,9 +922,10 @@ void NativeCommandProcessor::LogCrumbs(uint32_t slot_index, const char* label) {
         break;
       case CrumbKind::kPass:
         MANTRA_ERROR("    #{} pass rt base {} vkfmt {} colors {}{} area {}x{} images {}x{} scale "
-                     "{}/40",
+                     "{}x{}/40",
                      i, c.base, c.format, uint32_t(c.textures), (c.flags & kCrumbDepth) ? " +depth" : "",
-                     c.width, c.height, c.extra >> 16, c.extra & 0xFFFF, c.count);
+                     c.width, c.height, c.extra >> 16, c.extra & 0xFFFF, c.count & 0xFFFF,
+                     c.count >> 16);
         break;
       case CrumbKind::kResolve:
         MANTRA_ERROR("    #{} resolve src {} to {:08X}", i, c.format, c.base);
@@ -1038,8 +1041,9 @@ void NativeCommandProcessor::OnDeviceLost(const char* where, VkResult result,
   LogGpuMemory(true);
   const auto& g = guest_draw_stats_;
   MANTRA_ERROR("  totals: {} draws ({} rect lists on the CPU), {} render passes ({} split), render scale "
-               "{}/40, {} pipelines, {} textures loaded ({:.1f} MB)",
-               g.drawn, g.rect_fallback_draws, g.render_passes, g.pass_splits, mantra::RenderScaleUnits(),
+               "{}x{}/40, {} pipelines, {} textures loaded ({:.1f} MB)",
+               g.drawn, g.rect_fallback_draws, g.render_passes, g.pass_splits, mantra::RenderScaleUnits().x,
+               mantra::RenderScaleUnits().y,
                draw_pipelines_.size(), texture_cache_.stats().loads,
                texture_cache_.stats().load_bytes / 1048576.0);
   rex::FlushLogging();
@@ -1202,7 +1206,7 @@ void NativeCommandProcessor::DestroySwapResources() {
 }
 
 bool NativeCommandProcessor::EnsureSideImage(SideImage& side, VkFormat format, uint32_t width,
-                                             uint32_t height, uint32_t rscale) {
+                                             uint32_t height, mantra::Scale rscale) {
   if (side.view && side.image.format == format && side.image.width == width &&
       side.image.height == height && side.image.rscale == rscale) {
     return true;
@@ -1292,12 +1296,13 @@ void NativeCommandProcessor::SnapshotScene() {
   sides.mode = 3;
   sides.sample_mask = 0;  // the sides all blurred (what's there is black)
   for (int i = 0; i < 4; ++i) {
-    sides.band[i] = band[i] * float(rt->image.rscale) / float(mantra::kScaleOne);
+    sides.band[i] = band[i] * float(i & 1 ? rt->image.rscale.y : rt->image.rscale.x) /
+                    float(mantra::kScaleOne);
   }
   sides.band_scale = band_scale;
   rect.height = std::min<uint32_t>(
       rect.height,
-      uint32_t(std::ceil((band[3] + band[1]) * float(rt->image.rscale) / float(mantra::kScaleOne))));
+      uint32_t(std::ceil((band[3] + band[1]) * float(rt->image.rscale.y) / float(mantra::kScaleOne))));
   if (hud_layout_.BarsKept()) {
     // A movie's own bars, across the window: only its picture rows blurred
     // (CopyRect: guest pixels, as band).
@@ -2176,7 +2181,8 @@ void NativeCommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontb
     WritePipelineGuard(false);  // this driver got through the start
   }
   if (mantra::ApplyPendingRenderScale()) {
-    MANTRA_INFO("render scale {}x", double(mantra::RenderScaleUnits()) / mantra::kScaleOne);
+    MANTRA_INFO("render scale {}x{}", mantra::RenderScaleUnits().FactorX(),
+                mantra::RenderScaleUnits().FactorY());
   }
   last_color_rscale_ = mantra::RenderScaleUnits();
   g_guest_swaps.fetch_add(1, std::memory_order_relaxed);
@@ -2448,16 +2454,36 @@ bool NativeCommandProcessor::PresentResolvedSurface(mantra::ResolvedSurface& sur
   const uint32_t display_height = std::max(uint32_t(1), uint32_t(video_mode.display_height));
 
   // At the internal resolution: the presenter scales it to the window...
-  uint32_t output_width = mantra::HostSize(width, surface.image.rscale);
-  uint32_t output_height = mantra::HostSize(height, surface.image.rscale);
+  uint32_t output_width = mantra::HostSize(width, surface.image.rscale.x);
+  uint32_t output_height = mantra::HostSize(height, surface.image.rscale.y);
   mantra::NoteFrameSize(width, height);
+  // Integer scaling: enlarged here by whole multiples, centered in the
+  // window's picture (the presenter then shows it 1:1).
+  mantra::IntegerPlacement integer;
+  const bool integer_scaled =
+      surface.image.host_width >= output_width && surface.image.host_height >= output_height &&
+      mantra::IntegerTarget(width, height, output_width, output_height, integer);
+  if (integer_scaled) {
+    static std::atomic<uint64_t> last_sizes{0};
+    const uint64_t sizes = (uint64_t(output_width) << 48) | (uint64_t(output_height) << 32) |
+                           (uint64_t(integer.width) << 16) | integer.height;
+    if (last_sizes.exchange(sizes) != sizes) {
+      MANTRA_INFO("integer scaling: frame {}x{} at {}x{} = {}x{} in a {}x{} picture",
+                  output_width, output_height, integer.scale_x, integer.scale_y,
+                  integer.rect_width, integer.rect_height, integer.width, integer.height);
+    }
+  }
   // ...or, with an upscaler chosen and a larger window, enlarged to the
   // window by it here (the presenter then shows it 1:1, not its bilinear).
   VkImageView enlarged = VK_NULL_HANDLE;
   last_present_enlarged_ = false;
   uint32_t target_width, target_height;
-  if (mantra::CurrentUpscaler() != mantra::Upscaler::kBilinear &&
-      mantra::WindowTarget(output_width, output_height, target_width, target_height)) {
+  if (integer_scaled) {
+    output_width = integer.width;
+    output_height = integer.height;
+  } else if (mantra::CurrentUpscaler() != mantra::Upscaler::kBilinear &&
+             mantra::WindowTarget(width, height, output_width, output_height, target_width,
+                                  target_height)) {
     if (surface.image.host_width == output_width && surface.image.host_height == output_height) {
       mantra::UpscalePass::Source source;
       source.view = surface.view;
@@ -2514,14 +2540,28 @@ bool NativeCommandProcessor::PresentResolvedSurface(mantra::ResolvedSurface& sur
         }
         mantra::CopyRect rect;
         bool recorded;
-        if (enlarged) {
+        if (integer_scaled) {
+          // Nearest texel: destination pixel p reads source (p - x) / scale.
+          rect.x = int32_t(integer.x);
+          rect.y = int32_t(integer.y);
+          rect.width = integer.rect_width;
+          rect.height = integer.rect_height;
+          constants.src_ratio = 1.0f / float(integer.scale_x);
+          constants.src_ratio_y = 1.0f / float(integer.scale_y);
+          constants.src_offset[0] = -float(integer.x) / float(integer.scale_x);
+          constants.src_offset[1] = -float(integer.y) / float(integer.scale_y);
+          recorded = copy_pipelines_.RecordHost(
+              cmd, descriptor_pool, surface.view, false, vk_context.image_view(),
+              ui::vulkan::VulkanPresenter::kGuestOutputFormat, output_width, output_height, rect,
+              constants, VK_NULL_HANDLE, /*clear_outside=*/true);
+        } else if (enlarged) {
           rect.width = output_width;
           rect.height = output_height;
           recorded = copy_pipelines_.Record(cmd, descriptor_pool, enlarged, false,
                                             vk_context.image_view(),
                                             ui::vulkan::VulkanPresenter::kGuestOutputFormat,
                                             output_width, output_height, rect, constants,
-                                            mantra::kScaleOne, mantra::kScaleOne);
+                                            mantra::kNativeScale, mantra::kNativeScale);
         } else {
           rect.width = std::min(width, surface.image.width);
           rect.height = std::min(height, surface.image.height);
@@ -2646,8 +2686,8 @@ void NativeCommandProcessor::CaptureImage(mantra::TrackedImage& image, VkFormat 
                                           const std::string& name,
                                           const std::filesystem::path& out_path) {
   // Captures hold the image's real pixels (the render scale included).
-  width = mantra::HostSize(width, image.rscale);
-  height = mantra::HostSize(height, image.rscale);
+  width = mantra::HostSize(width, image.rscale.x);
+  height = mantra::HostSize(height, image.rscale.y);
   uint32_t texel_size;
   switch (format) {
     case VK_FORMAT_R8G8B8A8_UNORM:

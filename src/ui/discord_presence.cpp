@@ -1,0 +1,351 @@
+#include "discord_presence.h"
+
+#if !defined(__ANDROID__)
+
+#include <algorithm>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <ctime>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include <rex/logging.h>
+
+#include "../game/game_state.h"
+#include "../platform/platform.h"
+#include "../platform/stop_thread.h"
+#include "launcher_text.h"
+#include "save_data.h"
+
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <sys/socket.h>
+#include <sys/time.h>
+#include <sys/un.h>
+#include <unistd.h>
+#endif
+
+#ifndef ASURA_DISCORD_CLIENT_ID
+#define ASURA_DISCORD_CLIENT_ID ""
+#endif
+
+namespace asura::ui {
+namespace {
+
+// Discord's IPC: frames of {u32 opcode, u32 length} (little-endian) + JSON.
+enum Op : uint32_t { kHandshake = 0, kFrame = 1, kClose = 2 };
+
+class Connection {
+ public:
+  ~Connection() { Close(); }
+
+  bool Open() {
+    Close();
+#ifdef _WIN32
+    for (int i = 0; i < 10; ++i) {
+      const std::wstring name = L"\\\\.\\pipe\\discord-ipc-" + std::to_wstring(i);
+      pipe_ = CreateFileW(name.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
+                          0, nullptr);
+      if (pipe_ != INVALID_HANDLE_VALUE) return true;
+    }
+    pipe_ = INVALID_HANDLE_VALUE;
+    return false;
+#else
+    // Where the Discord app (native, Flatpak, Snap) puts its socket.
+    std::vector<std::string> dirs;
+    for (const char* var : {"XDG_RUNTIME_DIR", "TMPDIR", "TMP", "TEMP"}) {
+      if (const char* dir = std::getenv(var); dir && *dir) dirs.push_back(dir);
+    }
+    dirs.push_back("/tmp");
+    for (const std::string& dir : dirs) {
+      for (const char* sub : {"", "/app/com.discordapp.Discord", "/snap.discord",
+                              "/.flatpak/dev.vencord.Vesktop/xdg-run"}) {
+        for (int i = 0; i < 10; ++i) {
+          const std::string path = dir + sub + "/discord-ipc-" + std::to_string(i);
+          sockaddr_un addr{};
+          addr.sun_family = AF_UNIX;
+          if (path.size() >= sizeof(addr.sun_path)) continue;
+          std::memcpy(addr.sun_path, path.c_str(), path.size() + 1);
+          const int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+          if (fd < 0) return false;
+          if (connect(fd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) == 0) {
+            timeval timeout{2, 0};  // replies come at once; never hang on one
+            setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+            setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
+            fd_ = fd;
+            return true;
+          }
+          close(fd);
+        }
+      }
+    }
+    return false;
+#endif
+  }
+
+  void Close() {
+#ifdef _WIN32
+    if (pipe_ != INVALID_HANDLE_VALUE) CloseHandle(pipe_);
+    pipe_ = INVALID_HANDLE_VALUE;
+#else
+    if (fd_ >= 0) close(fd_);
+    fd_ = -1;
+#endif
+  }
+
+  bool Send(Op op, const std::string& json) {
+    std::string frame(8, '\0');
+    const uint32_t header[2] = {op, uint32_t(json.size())};
+    for (int i = 0; i < 8; ++i) frame[i] = char(header[i / 4] >> (8 * (i % 4)));
+    frame += json;
+    return Write(frame.data(), frame.size());
+  }
+
+  // The next frame (false: closed, or nothing within 2 s).
+  bool Receive(uint32_t* op, std::string* json) {
+    uint8_t header[8];
+    if (!Read(header, 8)) return false;
+    *op = uint32_t(header[0]) | uint32_t(header[1]) << 8 | uint32_t(header[2]) << 16 |
+          uint32_t(header[3]) << 24;
+    const uint32_t size = uint32_t(header[4]) | uint32_t(header[5]) << 8 |
+                          uint32_t(header[6]) << 16 | uint32_t(header[7]) << 24;
+    if (size > (1u << 20)) return false;
+    json->assign(size, '\0');
+    return Read(json->data(), size);
+  }
+
+ private:
+  bool Write(const char* data, size_t size) {
+#ifdef _WIN32
+    DWORD written = 0;
+    return pipe_ != INVALID_HANDLE_VALUE &&
+           WriteFile(pipe_, data, DWORD(size), &written, nullptr) && written == size;
+#else
+    while (size) {
+      const ssize_t n = send(fd_, data, size, MSG_NOSIGNAL);
+      if (n <= 0) return false;
+      data += n;
+      size -= size_t(n);
+    }
+    return true;
+#endif
+  }
+
+  bool Read(void* out, size_t size) {
+    auto* data = static_cast<char*>(out);
+#ifdef _WIN32
+    const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    while (size) {
+      DWORD available = 0;
+      if (pipe_ == INVALID_HANDLE_VALUE ||
+          !PeekNamedPipe(pipe_, nullptr, 0, nullptr, &available, nullptr)) {
+        return false;
+      }
+      if (!available) {
+        if (std::chrono::steady_clock::now() > until) return false;
+        Sleep(10);
+        continue;
+      }
+      DWORD read = 0;
+      if (!ReadFile(pipe_, data, DWORD((std::min)(size, size_t(available))), &read, nullptr) ||
+          !read) {
+        return false;
+      }
+      data += read;
+      size -= read;
+    }
+    return true;
+#else
+    while (size) {
+      const ssize_t n = recv(fd_, data, size, 0);
+      if (n <= 0) return false;
+      data += n;
+      size -= size_t(n);
+    }
+    return true;
+#endif
+  }
+
+#ifdef _WIN32
+  HANDLE pipe_ = INVALID_HANDLE_VALUE;
+#else
+  int fd_ = -1;
+#endif
+};
+
+std::string Json(const std::string& text) {
+  std::string out = "\"";
+  for (const char c : text) {
+    switch (c) {
+      case '"': out += "\\\""; break;
+      case '\\': out += "\\\\"; break;
+      case '\n': out += "\\n"; break;
+      default:
+        if (static_cast<unsigned char>(c) < 0x20) {
+          char escaped[8];
+          std::snprintf(escaped, sizeof(escaped), "\\u%04x", unsigned(static_cast<unsigned char>(c)));
+          out += escaped;
+        } else {
+          out += c;
+        }
+    }
+  }
+  return out + "\"";
+}
+
+// Discord limits both lines to 128 bytes: cut at a UTF-8 character.
+std::string Fit(std::string text) {
+  if (text.size() <= 128) return text;
+  size_t end = 125;
+  while (end && (static_cast<unsigned char>(text[end]) & 0xC0) == 0x80) --end;
+  return text.substr(0, end) + "...";
+}
+
+std::string Format(const char* format, const std::string& value) {
+  char text[256];
+  std::snprintf(text, sizeof(text), format, value.c_str());
+  return text;
+}
+
+struct Status {
+  std::string details, state;
+  bool operator==(const Status&) const = default;
+};
+
+Status Describe(const game::GameState& g, const std::filesystem::path& game_root,
+                uint32_t language) {
+  Status s;
+  switch (g.place) {
+    case game::Place::kStarting:
+      s.details = T("Starting the game");
+      break;
+    case game::Place::kMainMenu:
+      s.details = T("In the main menu");
+      break;
+    case game::Place::kEpisodeMenu:
+      s.details = T("Choosing an episode");
+      break;
+    case game::Place::kExtras:
+      s.details = T("Looking at the extras");
+      break;
+    case game::Place::kCredits:
+      s.details = T("Watching the credits");
+      break;
+    case game::Place::kEpisode: {
+      EpisodeInfo episode;
+      if (FindEpisode(game_root, language, g.stage, &episode) && !episode.number.empty()) {
+        std::string number = episode.number;  // "18_A" -> "18 A"
+        for (char& c : number) c = c == '_' ? ' ' : c;
+        s.details = Format(T("Episode %s"), number);
+        if (!episode.title.empty()) s.details += ": " + episode.title;
+      } else {
+        s.details = T("Playing an episode");
+      }
+      break;
+    }
+  }
+  if (g.options) {
+    s.state = T("In the options");
+  } else if (g.paused) {
+    s.state = T("Paused");
+  }
+  s.details = Fit(s.details);
+  s.state = Fit(s.state);
+  return s;
+}
+
+std::string ClientId() {
+  if (const char* id = std::getenv("ASURA_DISCORD_CLIENT_ID")) return id;
+  return ASURA_DISCORD_CLIENT_ID;
+}
+
+StopThread g_thread;
+
+void Run(StopToken stop, std::string client_id, std::filesystem::path game_root, uint32_t language) {
+  const int64_t started = int64_t(std::time(nullptr));
+  Connection connection;
+  bool connected = false;
+  Status shown;
+  bool any_shown = false;
+  uint32_t nonce = 0;
+  auto next_try = std::chrono::steady_clock::now();
+  while (!stop.stop_requested()) {
+    if (!connected && std::chrono::steady_clock::now() >= next_try) {
+      // Discord may start after the game: try again every 15 s.
+      next_try = std::chrono::steady_clock::now() + std::chrono::seconds(15);
+      uint32_t op = 0;
+      std::string reply;
+      if (connection.Open() &&
+          connection.Send(kHandshake, "{\"v\":1,\"client_id\":" + Json(client_id) + "}") &&
+          connection.Receive(&op, &reply) && op == kFrame &&
+          reply.find("\"READY\"") != std::string::npos) {
+        connected = true;
+        any_shown = false;
+        REXLOG_INFO("Discord: connected");
+      } else {
+        if (op == kClose) REXLOG_WARN("Discord: refused the application id: {}", reply);
+        connection.Close();
+      }
+    }
+    if (connected) {
+      const Status status = Describe(game::CurrentGameState(), game_root, language);
+      if (!any_shown || !(status == shown)) {
+        std::string activity = "{\"details\":" + Json(status.details);
+        if (!status.state.empty()) activity += ",\"state\":" + Json(status.state);
+        activity += ",\"timestamps\":{\"start\":" + std::to_string(started) + "}";
+        activity += ",\"assets\":{\"large_image\":\"icon\",\"large_text\":" +
+                    Json("Asura's Wrath Recompiled") + "}}";
+        const std::string command =
+            "{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":" + std::to_string(platform::ProcessId()) +
+            ",\"activity\":" + activity + "},\"nonce\":\"" + std::to_string(++nonce) + "\"}";
+        uint32_t op = 0;
+        std::string reply;
+        if (connection.Send(kFrame, command) && connection.Receive(&op, &reply) && op == kFrame) {
+          if (reply.find("\"ERROR\"") != std::string::npos) {
+            REXLOG_WARN("Discord: status refused: {}", reply);
+          }
+          shown = status;
+          any_shown = true;
+        } else {
+          REXLOG_INFO("Discord: disconnected");
+          connection.Close();
+          connected = false;
+        }
+      }
+    }
+    for (int i = 0; i < 20 && !stop.stop_requested(); ++i) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+  }
+  // Closing the connection clears the status.
+}
+
+}  // namespace
+
+void StartDiscordPresence(const std::filesystem::path& game_root, uint32_t language) {
+  const std::string client_id = ClientId();
+  if (client_id.empty()) {
+    REXLOG_INFO("Discord: no application id in this build: status off");
+    return;
+  }
+  g_thread = StopThread([client_id, game_root, language](StopToken stop) {
+    Run(stop, client_id, game_root, language);
+  });
+}
+
+void StopDiscordPresence() { g_thread.Stop(); }
+
+}  // namespace asura::ui
+
+#else  // Android: no Discord app to talk to.
+
+namespace asura::ui {
+void StartDiscordPresence(const std::filesystem::path&, uint32_t) {}
+void StopDiscordPresence() {}
+}  // namespace asura::ui
+
+#endif

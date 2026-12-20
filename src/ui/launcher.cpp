@@ -439,6 +439,7 @@ bool LauncherSettings::Load(const std::filesystem::path& path) {
     else if (key == "mute_background") mute_background = on;
     else if (key == "live_apply") live_apply = on;
     else if (key == "skip_intro") skip_intro = on;
+    else if (key == "discord_status") discord_status = on;
     else if (key == "no_letterbox") no_letterbox = on;
     else if (key == "smooth_cutscenes") smooth_cutscenes = on;
     else if (key == "native_video") native_video = on;
@@ -485,6 +486,11 @@ bool LauncherSettings::Load(const std::filesystem::path& path) {
       render_scale = std::clamp((std::atoi(value.c_str()) + 2) / 5 * 5, 5, 400);
       have_scale = true;
     }
+    else if (key == "render_scale_y") {
+      const int pct = std::atoi(value.c_str());
+      render_scale_y = pct > 0 ? std::clamp((pct + 2) / 5 * 5, 5, 400) : 0;
+    }
+    else if (key == "integer_scaling") integer_scaling = on;
     else if (key == "ui_zoom")
       ui_zoom = std::clamp((std::atoi(value.c_str()) + 5) / 10 * 10, 50, 200);
     else if (key == "texture_resolution")
@@ -603,6 +609,7 @@ std::string LauncherSettings::Serialize() const {
       << "\ntrace_button=" << input::MenuButtonsName(trace_button)
       << "\nmenu_back=" << (menu_back_twice ? "twice" : "once")
       << "\nshow_fps=" << show_fps << "\nfps_corner=" << fps_corner << "\nfps_cap=" << fps_cap << "\nrender_scale=" << render_scale
+      << "\nrender_scale_y=" << render_scale_y << "\ninteger_scaling=" << integer_scaling
       << "\nupscaler=" << kUpscalers[std::clamp(upscaler, 0, int(std::size(kUpscalers)) - 1)]
       << "\nsharpness=" << sharpness
       << "\ntexture_resolution=" << TextureResolutionName(texture_resolution) << "\ntoasts=" << toasts << "\ntoast_position=" << toast_position << "\ntoast_size=" << toast_size
@@ -611,7 +618,7 @@ std::string LauncherSettings::Serialize() const {
       << "\nui_zoom=" << ui_zoom
       << "\nhide_cursor=" << hide_cursor
       << "\nmute_background=" << mute_background << "\nlive_apply=" << live_apply
-      << "\nskip_intro=" << skip_intro
+      << "\nskip_intro=" << skip_intro << "\ndiscord_status=" << discord_status
       << "\nno_letterbox=" << no_letterbox << "\nsmooth_cutscenes=" << smooth_cutscenes
       << "\nnative_video=" << native_video
       << "\nnative_hud=" << native_hud << "\nmsaa=" << msaa << "\nfxaa=" << fxaa
@@ -637,25 +644,44 @@ std::string LauncherSettings::Serialize() const {
   return out.str();
 }
 
-// Changes mantra's render scale in the running game, through the loaded
-// plugin (a shared library; nothing happens if another renderer runs).
-static void RequestRenderScale(double factor) {
-  using SetScale = void (*)(double);
+// Changes mantra's render scale (width and height) in the running game,
+// through the loaded plugin (a shared library; nothing happens if another
+// renderer runs).
+static void RequestRenderScale(double factor_x, double factor_y) {
+  using SetScale = void (*)(double, double);
   static SetScale set = []() -> SetScale {
 #if defined(_WIN32)
     HMODULE module = GetModuleHandleA("rexgpu-mantra.dll");
-    return module ? reinterpret_cast<SetScale>(GetProcAddress(module, kMantraSetRenderScale))
+    return module ? reinterpret_cast<SetScale>(GetProcAddress(module, kMantraSetRenderScaleXy))
                   : nullptr;
 #else
     void* module = dlopen("librexgpu-mantra.so", RTLD_NOW | RTLD_NOLOAD);
-    return module ? reinterpret_cast<SetScale>(dlsym(module, kMantraSetRenderScale)) : nullptr;
+    return module ? reinterpret_cast<SetScale>(dlsym(module, kMantraSetRenderScaleXy)) : nullptr;
 #endif
   }();
   if (set) {
-    set(factor);
+    set(factor_x, factor_y);
   } else {
     REXLOG_WARN("launcher: mantra isn't loaded; the render scale applies on the next start");
   }
+}
+
+// Integer scaling in the running game, the same way (read from
+// MANTRA_INTEGER_SCALING when mantra starts).
+static void RequestIntegerScaling(bool on) {
+  using SetInteger = void (*)(int);
+  static SetInteger set = nullptr;
+  if (!set) {
+#if defined(_WIN32)
+    HMODULE module = GetModuleHandleA("rexgpu-mantra.dll");
+    set = module ? reinterpret_cast<SetInteger>(GetProcAddress(module, kMantraSetIntegerScaling))
+                 : nullptr;
+#else
+    void* module = dlopen("librexgpu-mantra.so", RTLD_NOW | RTLD_NOLOAD);
+    set = module ? reinterpret_cast<SetInteger>(dlsym(module, kMantraSetIntegerScaling)) : nullptr;
+#endif
+  }
+  if (set) set(on ? 1 : 0);
 }
 
 // The upscaler in the running game, the same way (read from MANTRA_UPSCALER
@@ -691,22 +717,23 @@ static void RequestUpscaler(int mode, int sharpness) {
   if (set) set(mode, sharpness / 100.0);
 }
 
-// Whether the running game's frame at `scale` would be enlarged to the window
-// (mantra_frame_enlarges): -1 unknown (no game, or nothing presented yet).
-static int FrameEnlarges(double scale) {
-  using Enlarges = int (*)(double);
+// Whether the running game's frame at `scale_x` x `scale_y` would be enlarged
+// to the window (mantra_frame_enlarges_xy): -1 unknown (no game, or nothing
+// presented yet).
+static int FrameEnlarges(double scale_x, double scale_y) {
+  using Enlarges = int (*)(double, double);
   static Enlarges get = nullptr;
   if (!get) {
 #if defined(_WIN32)
     HMODULE module = GetModuleHandleA("rexgpu-mantra.dll");
-    get = module ? reinterpret_cast<Enlarges>(GetProcAddress(module, kMantraFrameEnlarges))
+    get = module ? reinterpret_cast<Enlarges>(GetProcAddress(module, kMantraFrameEnlargesXy))
                  : nullptr;
 #else
     void* module = dlopen("librexgpu-mantra.so", RTLD_NOW | RTLD_NOLOAD);
-    get = module ? reinterpret_cast<Enlarges>(dlsym(module, kMantraFrameEnlarges)) : nullptr;
+    get = module ? reinterpret_cast<Enlarges>(dlsym(module, kMantraFrameEnlargesXy)) : nullptr;
 #endif
   }
-  return get ? get(scale) : -1;
+  return get ? get(scale_x, scale_y) : -1;
 }
 
 // MANTRA_RENDER_SCALE set before the launcher's settings were first applied
@@ -922,9 +949,14 @@ void ApplyLauncherDefaults(const LauncherSettings& s) {
   // process applies its start-up settings, and the game process (started by
   // Play) inherits the environment, so a stale value must not stay.
   if (!RenderScaleFromEnvironment()) {
-    platform::SetEnv("MANTRA_RENDER_SCALE", s.render_scale != 100
-                                                ? std::to_string(RenderScale(s)).c_str()
-                                                : nullptr);
+    // "1.5", or "2x1" with the width and height apart (vk_image.cpp).
+    std::string value;
+    if (RenderScaleYPercent(s) != s.render_scale) {
+      value = std::to_string(RenderScale(s)) + "x" + std::to_string(RenderScaleY(s));
+    } else if (s.render_scale != 100) {
+      value = std::to_string(RenderScale(s));
+    }
+    platform::SetEnv("MANTRA_RENDER_SCALE", value.empty() ? nullptr : value.c_str());
   }
   // Read when mantra starts, then RequestUpscaler. The shell's value wins.
   static const bool upscaler_from_shell =
@@ -933,6 +965,7 @@ void ApplyLauncherDefaults(const LauncherSettings& s) {
     platform::SetEnv("MANTRA_UPSCALER", std::to_string(s.upscaler).c_str());
     platform::SetEnv("MANTRA_SHARPNESS", std::to_string(s.sharpness).c_str());
     platform::SetEnv("MANTRA_FXAA", s.fxaa ? "1" : "0");
+    platform::SetEnv("MANTRA_INTEGER_SCALING", s.integer_scaling ? "1" : "0");
     platform::SetEnv("ASURA_UPSCALER_SET", "1");
   }
   // Read when mantra starts. The shell's value wins, as for the render scale.
@@ -993,7 +1026,8 @@ void ApplyEnvironment(const LauncherSettings& s) {
   static const bool native_hud_from_shell = std::getenv("MANTRA_NATIVE_HUD") != nullptr &&
                                             std::getenv("ASURA_NATIVE_HUD_SET") == nullptr;
   if (!native_hud_from_shell && !s.env.count("MANTRA_NATIVE_HUD")) {
-    platform::SetEnv("MANTRA_NATIVE_HUD", s.native_hud ? "1" : "0");
+    // Off with Integer scaling: the whole picture on one pixel grid.
+    platform::SetEnv("MANTRA_NATIVE_HUD", s.native_hud && !s.integer_scaling ? "1" : "0");
     platform::SetEnv("ASURA_NATIVE_HUD_SET", "1");
   }
   // Enhancements > Smooth edges, the same way (ASURA_MSAA_SET).
@@ -1105,10 +1139,11 @@ void ApplyLiveSettings(const LauncherSettings& s) {
   ApplyCameraSettings(s);
   // no_letterbox, smooth_cutscenes and native_video apply at start only (ApplyStartup):
   // NeedsRestart.
-  if (!RenderScaleFromEnvironment()) RequestRenderScale(RenderScale(s));
+  if (!RenderScaleFromEnvironment()) RequestRenderScale(RenderScale(s), RenderScaleY(s));
   if (std::getenv("ASURA_UPSCALER_SET")) {
     RequestUpscaler(s.upscaler, s.sharpness);
     RequestFxaa(s.fxaa);
+    RequestIntegerScaling(s.integer_scaling);
   }
   SetToastOptions(ToastOptionsFrom(s));
   SetFpsCorner(s.fps_corner);
@@ -1121,8 +1156,11 @@ bool NeedsRestart(const LauncherSettings& before, const LauncherSettings& after)
          (before.fullscreen && before.exclusive) != (after.fullscreen && after.exclusive) ||
          (before.aspect == AspectMode::kFill) != (after.aspect == AspectMode::kFill) ||
          before.no_letterbox != after.no_letterbox ||
-         before.smooth_cutscenes != after.smooth_cutscenes || before.native_video != after.native_video ||
-         before.native_hud != after.native_hud || before.msaa != after.msaa ||
+         before.smooth_cutscenes != after.smooth_cutscenes ||
+         before.discord_status != after.discord_status || before.native_video != after.native_video ||
+         (before.native_hud && !before.integer_scaling) !=
+             (after.native_hud && !after.integer_scaling) ||
+         before.msaa != after.msaa ||
          before.no_compression != after.no_compression || before.render_path != after.render_path ||
          !(before.graphics == after.graphics) || before.env != after.env;
 }
@@ -1274,16 +1312,23 @@ int StoppedBuildShaders() {
 
 // Whether the cache works with these settings. Shaders don't depend on the
 // settings themselves; only a render resolution other than the game's needs
-// a cache from version 8 on (older ones misplace screen-space effects).
+// a cache from version 8 on (older ones misplace screen-space effects), and
+// unequal width and height from version 12.
 ShaderCacheFit ShaderCacheFitFor(const LauncherSettings& s) {
   namespace sc = mantra::shader_cache;
   const uint32_t version = ShaderCacheVersion();
   if (version < sc::kMinVersion || version > sc::kVersion) return ShaderCacheFit::kMissing;
-  const uint32_t needed = s.render_scale != 100 ? 8 : sc::kMinVersion;
+  const uint32_t needed = RenderScaleYPercent(s) != s.render_scale ? 12
+                          : s.render_scale != 100                  ? 8
+                                                                   : sc::kMinVersion;
   return version < needed ? ShaderCacheFit::kOutdated : ShaderCacheFit::kReady;
 }
 
 double RenderScale(const LauncherSettings& s) { return s.render_scale / 100.0; }
+int RenderScaleYPercent(const LauncherSettings& s) {
+  return s.render_scale_y > 0 ? s.render_scale_y : s.render_scale;
+}
+double RenderScaleY(const LauncherSettings& s) { return RenderScaleYPercent(s) / 100.0; }
 
 bool HaveGameFonts() { return HaveExtractedUiFonts(); }
 
@@ -5709,25 +5754,42 @@ void LauncherDialog::DrawSettings(float scale) {
     }
   }
 
-  // mantra's internal resolution, % of the game's 1280x720; changes in game
-  // apply on Resume.
+  // mantra's internal resolution, % of the game's 1280x720: one value, or the
+  // width and height apart; changes in game apply on Resume.
   label(T("Render resolution"));
   {
     constexpr int kMin = 5, kMax = 400;
-    int value = std::clamp(settings_.render_scale, kMin, kMax);
-    const int height = (720 * value + 50) / 100, width = (1280 * value + 50) / 100;
-    std::string format =
-        "%d%%  (" + std::to_string(width) + " x " + std::to_string(height);
-    if (value == 100) format += std::string(", ") + T("the game's");
-    format += ")";
-    ImGui::SetNextItemWidth(FieldWidth(label_w, 360 * scale));
+    const bool separate = settings_.render_scale_y > 0;
+    const auto snap = [=](int value) { return std::clamp((value + 2) / 5 * 5, kMin, kMax); };
     ImGui::BeginDisabled(RenderScaleFromEnvironment());
-    if (ImGui::SliderInt("##render_scale", &value, kMin, kMax, format.c_str(),
-                         ImGuiSliderFlags_AlwaysClamp)) {
-      settings_.render_scale = std::clamp((value + 2) / 5 * 5, kMin, kMax);
-      changed = true;
+    // One slider: both axes' % (axis 0), or the width's (1) or height's (2).
+    const auto slider = [&](const char* id, int& setting, const char* prefix, int axis) {
+      int value = std::clamp(setting, kMin, kMax);
+      const int width = (1280 * value + 50) / 100, height = (720 * value + 50) / 100;
+      std::string format = std::string(prefix) + "%d%%  (";
+      if (axis == 0) {
+        format += std::to_string(width) + " x " + std::to_string(height);
+        if (value == 100) format += std::string(", ") + T("the game's");
+      } else {
+        format += std::to_string(axis == 1 ? width : height) + " px";
+      }
+      format += ")";
+      ImGui::SetNextItemWidth(FieldWidth(label_w, 360 * scale));
+      if (ImGui::SliderInt(id, &value, kMin, kMax, format.c_str(), ImGuiSliderFlags_AlwaysClamp)) {
+        setting = snap(value);
+        changed = true;
+      }
+    };
+    if (separate) {
+      slider("##render_scale", settings_.render_scale, (std::string(T("Width")) + "  ").c_str(),
+             1);
+      ColumnX(label_w);
+      slider("##render_scale_y", settings_.render_scale_y,
+             (std::string(T("Height")) + "  ").c_str(), 2);
+    } else {
+      slider("##render_scale", settings_.render_scale, "", 0);
     }
-    // Common scales one click away, under the slider.
+    // Common scales one click away, under the slider (both axes).
     bool first = true;
     for (int pct : {50, 75, 100, 150, 200}) {
       if (first) {
@@ -5738,8 +5800,15 @@ void LauncherDialog::DrawSettings(float scale) {
       }
       if (ImGui::SmallButton((std::to_string(pct) + "%##rs" + std::to_string(pct)).c_str())) {
         settings_.render_scale = pct;
+        if (separate) settings_.render_scale_y = pct;
         changed = true;
       }
+    }
+    ColumnX(label_w);
+    bool apart = separate;
+    if (ImGui::Checkbox(T("Separate width and height"), &apart)) {
+      settings_.render_scale_y = apart ? settings_.render_scale : 0;
+      changed = true;
     }
     ImGui::EndDisabled();
     hint(T("Lower is faster (menus and text stay sharp). Above 100% is sharper but slower."));
@@ -5750,10 +5819,12 @@ void LauncherDialog::DrawSettings(float scale) {
   // in game at once. Greyed out when there's nothing to enlarge: 100% or
   // more in a window no larger than the frame.
   {
-    bool can_enlarge = settings_.render_scale < 100;
+    const int scale_y = RenderScaleYPercent(settings_);
+    bool can_enlarge = settings_.render_scale < 100 || scale_y < 100;
     // In game: what the renderer does with the frame it presents (wider than
     // 1280 x scale in widescreen), so the choice is enabled whenever it applies.
-    const int enlarges = can_enlarge ? -1 : FrameEnlarges(settings_.render_scale / 100.0);
+    const int enlarges =
+        can_enlarge ? -1 : FrameEnlarges(settings_.render_scale / 100.0, scale_y / 100.0);
     if (enlarges >= 0) {
       can_enlarge = enlarges != 0;
     } else if (!can_enlarge) {
@@ -5763,10 +5834,20 @@ void LauncherDialog::DrawSettings(float scale) {
         wh = settings_.window_height > 0 ? uint32_t(settings_.window_height) : 720;
       }
       const uint32_t fw = 1280 * uint32_t(settings_.render_scale) / 100;
-      const uint32_t fh = 720 * uint32_t(settings_.render_scale) / 100;
+      const uint32_t fh = 720 * uint32_t(scale_y) / 100;
       // Unknown (fullscreen before the game): assume a larger screen.
       can_enlarge = !ww || !wh || ww >= fw + fw / 16 || wh >= fh + fh / 16;
     }
+    // Integer scaling: whole multiples, nearest texel; the upscaler then
+    // isn't used.
+    label(T("Integer scaling"));
+    if (ImGui::Checkbox(T("Enlarge by whole multiples only"), &settings_.integer_scaling)) {
+      changed = true;
+    }
+    hint(T("Pixel-perfect: the picture is enlarged to the window by 2x, 3x... only (the largest "
+           "that fits), with black around, every pixel a sharp square. Pairs with a lower Render "
+           "resolution. Sharp HUD is off with it, and the Upscaler isn't used."));
+    if (settings_.integer_scaling) can_enlarge = false;
     label(T("Upscaler"));
     ImGui::BeginDisabled(!can_enlarge);
     {
@@ -5787,12 +5868,16 @@ void LauncherDialog::DrawSettings(float scale) {
         }
         ImGui::EndCombo();
       }
-      hint(can_enlarge
-               ? T("How the smaller picture is enlarged to the window. Nearest keeps square pixels; "
-                   "Sharp bilinear keeps them crisp but even; Bicubic is sharper; FSR 1 "
-                   "and NIS keep edges sharp.")
-               : T("Nothing to enlarge: the picture is already as large as the window. Lower the "
-                   "Render resolution, or use a larger window, to use it."));
+      if (settings_.integer_scaling) {
+        hint(T("Not used with Integer scaling."));
+      } else {
+        hint(can_enlarge
+                 ? T("How the smaller picture is enlarged to the window. Nearest keeps square "
+                     "pixels; Sharp bilinear keeps them crisp but even; Bicubic is sharper; FSR 1 "
+                     "and NIS keep edges sharp.")
+                 : T("Nothing to enlarge: the picture is already as large as the window. Lower "
+                     "the Render resolution, or use a larger window, to use it."));
+      }
     }
     if (settings_.upscaler == 4 || settings_.upscaler == 6) {  // FSR 1, NIS
       label(T("Sharpening"));
@@ -5919,6 +6004,8 @@ void LauncherDialog::DrawSettings(float scale) {
     settings_.hud_area = defaults.hud_area;
     settings_.movie_sides = defaults.movie_sides;
     settings_.render_scale = defaults.render_scale;
+    settings_.render_scale_y = defaults.render_scale_y;
+    settings_.integer_scaling = defaults.integer_scaling;
     settings_.upscaler = defaults.upscaler;
     settings_.sharpness = defaults.sharpness;
     settings_.msaa = defaults.msaa;
@@ -6055,6 +6142,11 @@ void LauncherDialog::DrawSettings(float scale) {
   changed |= ImGui::Checkbox(T("Skip the logos at start"), &settings_.skip_intro);
   hint(T("Goes straight to the title screen, without the autosave notice."));
 
+  restart_label(T("Discord"));
+  changed |= ImGui::Checkbox(T("Show what I'm playing on Discord"), &settings_.discord_status);
+  hint(T("Your Discord status shows the menu or the episode you're in, when the Discord app is "
+         "running on this PC."));
+
   restart_label(T("Cutscenes"));
   changed |= ImGui::Checkbox(T("Remove the black bars"), &settings_.no_letterbox);
   hint(T("In-game cutscenes fill the whole screen, showing what the bars covered. The "
@@ -6078,9 +6170,13 @@ void LauncherDialog::DrawSettings(float scale) {
   hint(T("How strongly hits, explosions and rumbles shake the camera. 100% is the game's."));
 
   restart_label(T("HUD"));
+  ImGui::BeginDisabled(settings_.integer_scaling);
   changed |= ImGui::Checkbox(T("Sharp HUD at low render scale"), &settings_.native_hud);
-  hint(T("Draws the HUD at full resolution when the render scale is below 100%. Off: harder to "
-         "read, a bit faster."));
+  ImGui::EndDisabled();
+  hint(settings_.integer_scaling
+           ? T("Off with Integer scaling: the HUD gets the same pixels as the rest.")
+           : T("Draws the HUD at full resolution when the render scale is below 100%. Off: "
+               "harder to read, a bit faster."));
 
   restart_label(T("Rendering path"));
   ImGui::SetNextItemWidth(FieldWidth(label_w, 260 * scale));
@@ -6132,6 +6228,7 @@ void LauncherDialog::DrawSettings(float scale) {
     settings_.fps_corner = defaults.fps_corner;
     settings_.fps_cap = defaults.fps_cap;
     settings_.skip_intro = defaults.skip_intro;
+    settings_.discord_status = defaults.discord_status;
     settings_.no_letterbox = defaults.no_letterbox;
     settings_.smooth_cutscenes = defaults.smooth_cutscenes;
     settings_.native_video = defaults.native_video;

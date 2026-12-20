@@ -169,9 +169,11 @@ void AdaptInterface(TranslateResult& r) {
     }
   } else {
     // Render scale: SV_Position is in host pixels, the guest's vPos (UE3's
-    // screen-space lookups) is that divided by the scale.
+    // screen-space lookups) is that divided by the scale (per axis: the
+    // render resolution's width and height are set apart).
     static const std::regex kPixelPos(R"(iPos\.xy - 0\.5)");
-    hlsl = std::regex_replace(hlsl, kPixelPos, "iPos.xy * g_MantraPixelScaleInv - 0.5");
+    hlsl = std::regex_replace(hlsl, kPixelPos,
+                              "iPos.xy * float2(g_MantraPixelScaleInv, g_MantraPixelScaleInvY) - 0.5");
   }
 }
 

@@ -29,10 +29,10 @@ bool CreateTrackedImage(const vk::VulkanDevice* device, VkFormat format,
                         VkImageAspectFlags aspect, uint32_t width, uint32_t height,
                         VkSampleCountFlagBits samples, VkImageUsageFlags usage,
                         const VkFormat* view_formats, uint32_t view_format_count,
-                        TrackedImage& out, uint32_t rscale) {
+                        TrackedImage& out, Scale rscale) {
   const uint32_t guest_width = width, guest_height = height;
-  width = HostSize(width, rscale);
-  height = HostSize(height, rscale);
+  width = HostSize(width, rscale.x);
+  height = HostSize(height, rscale.y);
   VkImageCreateInfo info = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
   VkImageFormatListCreateInfo format_list = {VK_STRUCTURE_TYPE_IMAGE_FORMAT_LIST_CREATE_INFO};
   VkImageCompressionControlEXT compression = {VK_STRUCTURE_TYPE_IMAGE_COMPRESSION_CONTROL_EXT};
@@ -95,31 +95,68 @@ uint32_t ScaleUnitsFor(double factor) {
   if (!(factor > 0.0)) return kScaleOne;
   return uint32_t(std::clamp<long>(std::lround(factor * kScaleOne), kMinScaleUnits, kMaxScaleUnits));
 }
-// The scale in use (changed only on the GPU thread, at swap) and the one
-// SetRenderScale asked for (0: none pending).
-std::atomic<uint32_t> g_scale_units{[] {
+// A Scale packed in one word (x in the low half, y in the high; 0 = none).
+uint32_t Pack(Scale s) { return s.x | (s.y << 16); }
+Scale Unpack(uint32_t v) { return {v & 0xFFFF, v >> 16}; }
+// MANTRA_RENDER_SCALE: "1.5" (both axes), "1080" (a target height), "2x1"
+// (width x height factors) or "2560x1440" (a target size).
+Scale ScaleFromEnvironment() {
   const char* env = std::getenv("MANTRA_RENDER_SCALE");
-  if (!env || !*env) return kScaleOne;
-  double v = std::strtod(env, nullptr);
-  if (v >= 100.0) v /= 720.0;  // a target height
-  return ScaleUnitsFor(v);
-}()};
+  if (!env || !*env) return kNativeScale;
+  char* end = nullptr;
+  double x = std::strtod(env, &end);
+  double y = x;
+  if (end && (*end == 'x' || *end == 'X')) {
+    y = std::strtod(end + 1, nullptr);
+    if (x >= 100.0) x /= 1280.0;  // a target size
+    if (y >= 100.0) y /= 720.0;
+  } else if (x >= 100.0) {
+    x = y = x / 720.0;  // a target height
+  }
+  return {ScaleUnitsFor(x), ScaleUnitsFor(y)};
+}
+// The scale in use (changed only on the GPU thread, at swap), the one
+// mantra_set_render_scale_xy asked for (0: none pending), and whether the
+// pixel shaders can take unequal axes.
+const Scale g_env_scale = ScaleFromEnvironment();
+std::atomic<uint32_t> g_scale_units{Pack(g_env_scale)};
 std::atomic<uint32_t> g_pending_units{0};
+std::atomic<bool> g_anisotropic{true};
+// The scale asked for, last (mantra_set_render_scale_xy or the environment),
+// before an old shader cache made it uniform.
+std::atomic<uint32_t> g_requested{Pack(g_env_scale)};
+
+Scale Usable(Scale s) {
+  if (!g_anisotropic.load(std::memory_order_relaxed)) s.y = s.x;
+  return s;
+}
 }  // namespace
 
-uint32_t RenderScaleUnits() { return g_scale_units.load(std::memory_order_relaxed); }
+Scale RenderScaleUnits() { return Unpack(g_scale_units.load(std::memory_order_relaxed)); }
 
+void SetAnisotropicScaleSupported(bool supported) {
+  g_anisotropic = supported;
+  const Scale requested = Unpack(g_requested.load(std::memory_order_relaxed));
+  if (!supported && !requested.Uniform()) {
+    MANTRA_WARN("render resolution {}% x {}% needs a shader cache from version 12: using {}% x {}% "
+                "until the shader cache is rebuilt",
+                requested.x * 100 / kScaleOne, requested.y * 100 / kScaleOne,
+                requested.x * 100 / kScaleOne, requested.x * 100 / kScaleOne);
+  }
+  g_scale_units = Pack(Usable(RenderScaleUnits()));
+}
 
-void RenderScaleTooLarge(uint32_t rscale) {
-  const uint32_t current = g_scale_units.load(std::memory_order_relaxed);
+void RenderScaleTooLarge(Scale rscale) {
+  const Scale current = RenderScaleUnits();
   // Only for the scale in use (not a native image, nor one of an old scale).
-  if (rscale <= kScaleOne || rscale != current) return;
-  const uint32_t lower = std::max(kScaleOne, current * 3 / 4);
+  if (rscale.x * rscale.y <= kScaleOne * kScaleOne || rscale != current) return;
+  const Scale lower{std::max(std::min(kScaleOne, current.x), current.x * 3 / 4),
+                    std::max(std::min(kScaleOne, current.y), current.y * 3 / 4)};
   uint32_t pending = g_pending_units.load(std::memory_order_relaxed);
-  while (!pending || pending > lower) {
-    if (g_pending_units.compare_exchange_weak(pending, lower, std::memory_order_relaxed)) {
-      MANTRA_WARN("render scale {}x doesn't fit in GPU memory: lowered to {}x",
-                  double(current) / kScaleOne, double(lower) / kScaleOne);
+  while (!pending || Unpack(pending).x * Unpack(pending).y > lower.x * lower.y) {
+    if (g_pending_units.compare_exchange_weak(pending, Pack(lower), std::memory_order_relaxed)) {
+      MANTRA_WARN("render scale {}x{} doesn't fit in GPU memory: lowered to {}x{}",
+                  current.FactorX(), current.FactorY(), lower.FactorX(), lower.FactorY());
       return;
     }
   }
@@ -128,7 +165,8 @@ void RenderScaleTooLarge(uint32_t rscale) {
 bool ApplyPendingRenderScale() {
   const uint32_t pending = g_pending_units.exchange(0);
   if (!pending) return false;
-  return g_scale_units.exchange(pending) != pending;
+  const uint32_t usable = Pack(Usable(Unpack(pending)));
+  return g_scale_units.exchange(usable) != usable;
 }
 
 void DestroyTrackedImage(const vk::VulkanDevice* device, TrackedImage& image) {
@@ -236,6 +274,10 @@ void TransitionImage(const vk::VulkanDevice* device, VkCommandBuffer cmd, Tracke
 
 }  // namespace mantra
 
-void mantra_set_render_scale(double factor) {
-  mantra::g_pending_units = mantra::ScaleUnitsFor(factor);
+void mantra_set_render_scale(double factor) { mantra_set_render_scale_xy(factor, factor); }
+
+void mantra_set_render_scale_xy(double factor_x, double factor_y) {
+  const mantra::Scale s{mantra::ScaleUnitsFor(factor_x), mantra::ScaleUnitsFor(factor_y)};
+  mantra::g_requested = mantra::Pack(s);
+  mantra::g_pending_units = mantra::Pack(s);
 }

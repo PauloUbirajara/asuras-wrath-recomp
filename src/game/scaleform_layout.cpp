@@ -16,6 +16,7 @@
 // The game gives every movie a 1280x720 viewport, exact fit.
 #include "scaleform_layout.h"
 #include "cutscene_bars.h"
+#include "game_state.h"
 
 #include <algorithm>
 #include <atomic>
@@ -257,6 +258,32 @@ Movie& FindMovie(uint8_t* base, uint32_t root, uint32_t sprite, bool first_level
              m.name == "PauseMenu" || m.name == "GameOverMenu";
   m.backdrop = m.name == "PauseMenu" || m.name == "GameOverMenu";
   return m;
+}
+
+// The name of the movie `root` draws (its first level's), for game_state.h;
+// empty if unreadable. Cached by root and sprite.
+const std::string& DrawnMovieName(uint8_t* base, uint32_t root) {
+  static const std::string kNone;
+  struct Named {
+    uint32_t root = 0, sprite = 0;
+    std::string name;
+  };
+  static Named named[32];
+  static uint32_t next = 0;
+  if (!Readable(root, 160)) return kNone;
+  const uint32_t levels = Load32(base, root + 36), level_count = Load32(base, root + 40);
+  if (!level_count || level_count > 16 || !Readable(levels, 8)) return kNone;
+  const uint32_t sprite = Load32(base, levels + 4);
+  for (const Named& n : named) {
+    if (n.root == root && n.sprite == sprite) return n.name;
+  }
+  if (!Readable(sprite, 204)) return kNone;
+  Named& n = named[next++ % std::size(named)];
+  n.root = root;
+  n.sprite = sprite;
+  n.name = MovieName(base, sprite, 4);
+  n.name.erase(std::remove(n.name.begin(), n.name.end(), '"'), n.name.end());
+  return n.name;
 }
 
 // Where each element moved for this draw, to put back after it.
@@ -698,6 +725,9 @@ extern "C" REX_FUNC(sub_82A7BD88) {
       sub_82A81BD0(ctx, base);
       ctx = saved;
     }
+  }
+  if (const std::string& name = DrawnMovieName(base, root); !name.empty()) {
+    NoteMovieDrawn(name);
   }
   Moved moved[512];
   bool black;

@@ -89,8 +89,12 @@ void NoteFrameSize(uint32_t width, uint32_t height) {
 
 bool FxaaEnabled() { return g_fxaa.load(std::memory_order_relaxed); }
 
-bool WindowTarget(uint32_t width, uint32_t height, uint32_t& target_width,
-                  uint32_t& target_height) {
+namespace {
+// The window's picture for a frame of `width` x `height` guest pixels, as the
+// presentation mode shows it (fit, fill, stretched); false: the window's size
+// isn't known.
+bool WindowPicture(uint32_t width, uint32_t height, uint32_t& target_width,
+                   uint32_t& target_height) {
   const uint32_t ww = g_window_width.load(std::memory_order_relaxed);
   const uint32_t wh = g_window_height.load(std::memory_order_relaxed);
   if (!width || !height || !ww || !wh) {
@@ -103,14 +107,60 @@ bool WindowTarget(uint32_t width, uint32_t height, uint32_t& target_width,
     target_width = std::min(ww, kMax);
     target_height = std::min(wh, kMax);
   } else {
-    // Kept in shape: fit inside the window, or fill it (cropped).
+    // Kept in shape (the guest frame's: the render resolution's width and
+    // height may differ): fit inside the window, or fill it (cropped).
     const double sx = double(ww) / width, sy = double(wh) / height;
     const double s = aspect == Aspect::kFill ? std::max(sx, sy) : std::min(sx, sy);
     target_width = std::min(uint32_t(std::lround(width * s)), kMax);
     target_height = std::min(uint32_t(std::lround(height * s)), kMax);
   }
+  return true;
+}
+
+std::atomic<bool> g_integer{[] {
+  const char* env = std::getenv("MANTRA_INTEGER_SCALING");
+  return env && *env && *env != '0';
+}()};
+}  // namespace
+
+bool WindowTarget(uint32_t width, uint32_t height, uint32_t host_width, uint32_t host_height,
+                  uint32_t& target_width, uint32_t& target_height) {
+  if (!WindowPicture(width, height, target_width, target_height)) return false;
   // Only worth it when the window is clearly larger (never to shrink).
-  return target_width >= width + width / 16 || target_height >= height + height / 16;
+  return target_width >= host_width + host_width / 16 ||
+         target_height >= host_height + host_height / 16;
+}
+
+bool IntegerScaling() { return g_integer.load(std::memory_order_relaxed); }
+
+bool IntegerTarget(uint32_t width, uint32_t height, uint32_t host_width, uint32_t host_height,
+                   IntegerPlacement& out) {
+  if (!IntegerScaling() || !host_width || !host_height ||
+      !WindowPicture(width, height, out.width, out.height)) {
+    return false;
+  }
+  // Whole multiples per axis that fit the window's picture and keep its
+  // shape: equal unless the render resolution's width and height differ
+  // (50% x 25%: twice as many down as across). The largest pair whose shape
+  // is within 2% of the picture's (render sizes are rounded to whole pixels).
+  const double want = double(out.width) * host_height / (double(out.height) * host_width);
+  out.scale_x = out.scale_y = 0;
+  for (uint32_t kx = out.width / host_width; kx >= 1; --kx) {
+    const double ideal_y = kx / want;
+    const uint32_t ky = uint32_t(std::lround(ideal_y));
+    if (ky >= 1 && host_height * ky <= out.height &&
+        std::abs(ky - ideal_y) <= 0.02 * ideal_y) {
+      out.scale_x = kx;
+      out.scale_y = ky;
+      break;
+    }
+  }
+  if (!out.scale_x) return false;  // larger than the window, or no whole pair fits: as usual
+  out.rect_width = host_width * out.scale_x;
+  out.rect_height = host_height * out.scale_y;
+  out.x = (out.width - out.rect_width) / 2;
+  out.y = (out.height - out.rect_height) / 2;
+  return true;
 }
 
 Upscaler CurrentUpscaler() { return Upscaler(g_mode.load(std::memory_order_relaxed)); }
@@ -581,16 +631,29 @@ void mantra_set_window_size(uint32_t width, uint32_t height) {
 }
 
 int mantra_frame_enlarges(double render_scale) {
+  return mantra_frame_enlarges_xy(render_scale, render_scale);
+}
+
+int mantra_frame_enlarges_xy(double scale_x, double scale_y) {
   const uint32_t width = mantra::g_frame_width.load(std::memory_order_relaxed);
   const uint32_t height = mantra::g_frame_height.load(std::memory_order_relaxed);
-  if (!width || !height || !(render_scale > 0.0)) return -1;
-  const uint32_t units = uint32_t(std::clamp<long>(std::lround(render_scale * mantra::kScaleOne),
-                                                   mantra::kMinScaleUnits, mantra::kMaxScaleUnits));
+  if (!width || !height || !(scale_x > 0.0) || !(scale_y > 0.0)) return -1;
+  const auto units = [](double factor) {
+    return uint32_t(std::clamp<long>(std::lround(factor * mantra::kScaleOne),
+                                     mantra::kMinScaleUnits, mantra::kMaxScaleUnits));
+  };
   uint32_t target_width, target_height;
-  return mantra::WindowTarget(mantra::HostSize(width, units), mantra::HostSize(height, units),
-                              target_width, target_height)
+  return mantra::WindowTarget(width, height, mantra::HostSize(width, units(scale_x)),
+                              mantra::HostSize(height, units(scale_y)), target_width,
+                              target_height)
              ? 1
              : 0;
+}
+
+void mantra_set_integer_scaling(int on) {
+  if (mantra::g_integer.exchange(on != 0) != (on != 0)) {
+    MANTRA_INFO("integer scaling {}", on ? "on" : "off");
+  }
 }
 
 void mantra_set_upscaler(int mode, double sharpness) {

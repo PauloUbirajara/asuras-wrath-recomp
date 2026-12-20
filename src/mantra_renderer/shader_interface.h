@@ -64,6 +64,10 @@ struct SharedConstants {
   // vertex fetches (e.g. .yx for 16:16 floats, .zyxw for D3DCOLOR); the
   // translation reads the input with the container's swizzle.
   uint32_t input_remap[16] = {};
+  // mantra: 1 / the vertical render scale (pixel_scale_inv: horizontal);
+  // pixel shaders from cache v12 read it, older ones use pixel_scale_inv for
+  // both axes (then the scale is kept uniform: SetAnisotropicScaleSupported).
+  float pixel_scale_inv_y = 1.0f;
 };
 static_assert(offsetof(SharedConstants, booleans) == 256);
 static_assert(offsetof(SharedConstants, half_pixel_offset) == 264);
@@ -76,6 +80,7 @@ static_assert(offsetof(SharedConstants, input_remap_mask) == 300);
 static_assert(offsetof(SharedConstants, input_remap) == 320);
 static_assert(offsetof(SharedConstants, ndc_offset) == 304);
 static_assert(offsetof(SharedConstants, pixel_scale_inv) == 316);
+static_assert(offsetof(SharedConstants, pixel_scale_inv_y) == 384);
 
 class ShaderInterface {
  public:

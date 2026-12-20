@@ -101,6 +101,7 @@ struct LauncherSettings {
   int fps_corner = 0;                        // 0 top left, 1 top right, 2 bottom left, 3 bottom right
   int fps_cap = 30;                          // frame rate limit, 30 = the game's, 0 = unlimited
   bool skip_intro = false;                   // skip the logos and the autosave notice at start
+  bool discord_status = false;               // Discord shows where the player is (ui/discord_presence.h)
   bool no_letterbox = false;                 // realtime cutscenes without black bars (game/cutscene_bars.h)
   bool smooth_cutscenes = true;              // even cutscene camera motion above 30 fps (game/matinee_curves.h)
   bool native_hud = true;                    // HUD at full resolution below 1x render scale (MANTRA_NATIVE_HUD)
@@ -117,8 +118,14 @@ struct LauncherSettings {
   bool hide_cursor = true;                   // mouse cursor hides while it isn't moving, in game
   bool mute_background = false;              // no sound while the window isn't focused
   bool live_apply = false;                   // in game: changes apply as they're made, not on Resume
-  // Internal resolution, % of the game's 1280x720 (5..400, steps of 5).
+  // Internal resolution, % of the game's 1280x720 (5..400, steps of 5): the
+  // width's, and the height's too unless render_scale_y is set (> 0: Separate
+  // width and height).
   int render_scale = 100;
+  int render_scale_y = 0;
+  // The presented frame enlarged by whole multiples only (2x, 3x...), black
+  // around (mantra_set_integer_scaling).
+  bool integer_scaling = false;
   // Below 100%: how the picture is enlarged (kUpscalers, mantra_set_upscaler's
   // order) and FSR 1 sharpening after it, 0 (off) to 100.
   int upscaler = 0;
@@ -192,8 +199,12 @@ void SetGameWindowSize(uint32_t width, uint32_t height);
 // Whether the shader cache works with the given settings.
 enum class ShaderCacheFit { kReady, kMissing, kOutdated };
 ShaderCacheFit ShaderCacheFitFor(const LauncherSettings& s);
-// The render scale mantra uses, as a factor (1 = the game's 1280x720).
+// The render scale mantra uses, as a factor (1 = the game's 1280x720): the
+// width's and the height's.
 double RenderScale(const LauncherSettings& s);
+double RenderScaleY(const LauncherSettings& s);
+// Render resolution height % (render_scale_y, or the width's when not set apart).
+int RenderScaleYPercent(const LauncherSettings& s);
 bool NeedsRestart(const LauncherSettings& before, const LauncherSettings& after);
 // Settings > Advanced: sets the variables in this process (the game Play
 // starts inherits them). One removed since the last call gets back the value

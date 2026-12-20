@@ -70,6 +70,9 @@
 #include "ui/launcher.h"
 #include "ui/launcher_text.h"
 #include "ui/beside_launcher.h"
+#include "ui/recomp_launcher.h"
+#include "ui/discord_presence.h"
+#include "game/game_state.h"
 #include "ui/notice_toast.h"
 #include "ui/window_icon.h"
 
@@ -363,6 +366,11 @@ class AsuraWrathApp : public rex::ReXApp {
     asura::game::ApplyGraphicsEffects(runtime(), game_options, launcher_settings_.language);
     asura::game::ApplyButtonPrompts(runtime(), launcher_settings_.button_prompts);
     asura::game::FixGameToc(runtime());  // after all the replacements
+    // Where the player is, for Discord's status (game/game_state.h).
+    asura::game::WatchMapLoads(runtime());
+    if (launcher_settings_.discord_status) {
+      asura::ui::StartDiscordPresence(runtime()->game_data_root(), launcher_settings_.language);
+    }
     UseProfileAchievements();
     StartMemoryLog();
   }
@@ -584,6 +592,11 @@ class AsuraWrathApp : public rex::ReXApp {
     }
     MoveLegacyCache();
     user_data_root_path_ = paths.user_data_root;
+    // --prepare (RecompLauncher's setup step, ui/recomp_launcher.h): extracts
+    // a --game disc image and builds the shader cache, then exits.
+    if (asura::ui::PrepareRequested()) {
+      std::exit(asura::ui::RunPrepare());
+    }
     // ASURA_INSTALL_DLC=<package file or folder>: installs the add-ons in it
     // (as Game data > DLC does) and exits. For scripts and tests.
     if (const char* dlc = std::getenv("ASURA_INSTALL_DLC"); dlc && *dlc) {
@@ -613,6 +626,14 @@ class AsuraWrathApp : public rex::ReXApp {
     }
     // Report an issue > Logs > Detailed logs (off: the default level stays).
     if (launcher_settings_.detailed_logs) asura::ui::ApplyDetailedLogs(true);
+    // --game=<folder or .iso> (ui/recomp_launcher.h): as --game_data_root
+    // (an image through the copy --prepare extracted).
+    if (rex::cvar::GetFlagSource("game_data_root") == rex::cvar::Source::kDefault) {
+      if (const auto game = asura::ui::GameArgumentFolder(); !game.empty()) {
+        rex::cvar::SetFlagFromCommandLine("game_data_root", game.string());
+        paths.game_data_root = game;
+      }
+    }
     if (rex::cvar::GetFlagSource("game_data_root") == rex::cvar::Source::kDefault) {
       if (launcher_settings_.game_data.empty()) {
         // First start: an "extracted" folder in the working directory or

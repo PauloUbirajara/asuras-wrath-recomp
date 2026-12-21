@@ -48,8 +48,6 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
-#else
-#include <dlfcn.h>
 #endif
 
 #include "../game/frame_rate.h"
@@ -660,21 +658,21 @@ std::string LauncherSettings::Serialize() const {
   return out.str();
 }
 
+// A function of the loaded mantra plugin (a shared library), or null when
+// another renderer runs (or the game hasn't started it yet).
+template <typename F>
+static F MantraFunction(const char* symbol) {
+  return reinterpret_cast<F>(platform::LoadedLibrarySymbol("rexgpu-mantra", symbol));
+}
+
 // Changes mantra's render scale (width and height) in the running game,
 // through the loaded plugin (a shared library; nothing happens if another
 // renderer runs).
 static void RequestRenderScale(double factor_x, double factor_y) {
   using SetScale = void (*)(double, double);
-  static SetScale set = []() -> SetScale {
-#if defined(_WIN32)
-    HMODULE module = GetModuleHandleA("rexgpu-mantra.dll");
-    return module ? reinterpret_cast<SetScale>(GetProcAddress(module, kMantraSetRenderScaleXy))
-                  : nullptr;
-#else
-    void* module = dlopen("librexgpu-mantra.so", RTLD_NOW | RTLD_NOLOAD);
-    return module ? reinterpret_cast<SetScale>(dlsym(module, kMantraSetRenderScaleXy)) : nullptr;
-#endif
-  }();
+  static SetScale set = nullptr;
+  if (!set) set = MantraFunction<SetScale>(kMantraSetRenderScaleXy);
+
   if (set) {
     set(factor_x, factor_y);
   } else {
@@ -687,16 +685,7 @@ static void RequestRenderScale(double factor_x, double factor_y) {
 static void RequestIntegerScaling(bool on) {
   using SetInteger = void (*)(int);
   static SetInteger set = nullptr;
-  if (!set) {
-#if defined(_WIN32)
-    HMODULE module = GetModuleHandleA("rexgpu-mantra.dll");
-    set = module ? reinterpret_cast<SetInteger>(GetProcAddress(module, kMantraSetIntegerScaling))
-                 : nullptr;
-#else
-    void* module = dlopen("librexgpu-mantra.so", RTLD_NOW | RTLD_NOLOAD);
-    set = module ? reinterpret_cast<SetInteger>(dlsym(module, kMantraSetIntegerScaling)) : nullptr;
-#endif
-  }
+  if (!set) set = MantraFunction<SetInteger>(kMantraSetIntegerScaling);
   if (set) set(on ? 1 : 0);
 }
 
@@ -705,31 +694,14 @@ static void RequestIntegerScaling(bool on) {
 static void RequestFxaa(bool on) {
   using SetFxaa = void (*)(int);
   static SetFxaa set = nullptr;
-  if (!set) {
-#if defined(_WIN32)
-    HMODULE module = GetModuleHandleA("rexgpu-mantra.dll");
-    set = module ? reinterpret_cast<SetFxaa>(GetProcAddress(module, kMantraSetFxaa)) : nullptr;
-#else
-    void* module = dlopen("librexgpu-mantra.so", RTLD_NOW | RTLD_NOLOAD);
-    set = module ? reinterpret_cast<SetFxaa>(dlsym(module, kMantraSetFxaa)) : nullptr;
-#endif
-  }
+  if (!set) set = MantraFunction<SetFxaa>(kMantraSetFxaa);
   if (set) set(on ? 1 : 0);
 }
 
 static void RequestUpscaler(int mode, int sharpness) {
   using SetUpscaler = void (*)(int, double);
   static SetUpscaler set = nullptr;
-  if (!set) {
-#if defined(_WIN32)
-    HMODULE module = GetModuleHandleA("rexgpu-mantra.dll");
-    set = module ? reinterpret_cast<SetUpscaler>(GetProcAddress(module, kMantraSetUpscaler))
-                 : nullptr;
-#else
-    void* module = dlopen("librexgpu-mantra.so", RTLD_NOW | RTLD_NOLOAD);
-    set = module ? reinterpret_cast<SetUpscaler>(dlsym(module, kMantraSetUpscaler)) : nullptr;
-#endif
-  }
+  if (!set) set = MantraFunction<SetUpscaler>(kMantraSetUpscaler);
   if (set) set(mode, sharpness / 100.0);
 }
 
@@ -739,16 +711,7 @@ static void RequestUpscaler(int mode, int sharpness) {
 static int FrameEnlarges(double scale_x, double scale_y) {
   using Enlarges = int (*)(double, double);
   static Enlarges get = nullptr;
-  if (!get) {
-#if defined(_WIN32)
-    HMODULE module = GetModuleHandleA("rexgpu-mantra.dll");
-    get = module ? reinterpret_cast<Enlarges>(GetProcAddress(module, kMantraFrameEnlargesXy))
-                 : nullptr;
-#else
-    void* module = dlopen("librexgpu-mantra.so", RTLD_NOW | RTLD_NOLOAD);
-    get = module ? reinterpret_cast<Enlarges>(dlsym(module, kMantraFrameEnlargesXy)) : nullptr;
-#endif
-  }
+  if (!get) get = MantraFunction<Enlarges>(kMantraFrameEnlargesXy);
   return get ? get(scale_x, scale_y) : -1;
 }
 
@@ -778,13 +741,7 @@ void UpdatePresentation() {
   using SetPresentation = void (*)(int, int, double);
   static std::atomic<SetPresentation> set{nullptr};
   if (!set.load()) {
-#if defined(_WIN32)
-    HMODULE module = GetModuleHandleA("rexgpu-mantra.dll");
-    if (module) set = reinterpret_cast<SetPresentation>(GetProcAddress(module, kMantraSetPresentation));
-#else
-    void* module = dlopen("librexgpu-mantra.so", RTLD_NOW | RTLD_NOLOAD);
-    if (module) set = reinterpret_cast<SetPresentation>(dlsym(module, kMantraSetPresentation));
-#endif
+    set = MantraFunction<SetPresentation>(kMantraSetPresentation);
   }
   const uint32_t w = g_window_width.load(), h = g_window_height.load();
   if (SetPresentation f = set.load()) {
@@ -794,13 +751,7 @@ void UpdatePresentation() {
   using SetWindowSize = void (*)(uint32_t, uint32_t);
   static std::atomic<SetWindowSize> set_size{nullptr};
   if (!set_size.load()) {
-#if defined(_WIN32)
-    HMODULE module = GetModuleHandleA("rexgpu-mantra.dll");
-    if (module) set_size = reinterpret_cast<SetWindowSize>(GetProcAddress(module, kMantraSetWindowSize));
-#else
-    void* module = dlopen("librexgpu-mantra.so", RTLD_NOW | RTLD_NOLOAD);
-    if (module) set_size = reinterpret_cast<SetWindowSize>(dlsym(module, kMantraSetWindowSize));
-#endif
+    set_size = MantraFunction<SetWindowSize>(kMantraSetWindowSize);
   }
   if (SetWindowSize f = set_size.load(); f && w && h) f(w, h);
 }
@@ -845,13 +796,7 @@ void UpdateWidescreen() {
   static std::atomic<SetMovieSides> set_sides{nullptr};
   static std::atomic<void (*)(double)> show_framed{nullptr};
   if (!set.load() || !set_sides.load() || !show_framed.load()) {
-#if defined(_WIN32)
-    HMODULE module = GetModuleHandleA("rexgpu-mantra.dll");
-    auto find = [&](const char* name) { return module ? (void*)GetProcAddress(module, name) : nullptr; };
-#else
-    void* module = dlopen("librexgpu-mantra.so", RTLD_NOW | RTLD_NOLOAD);
-    auto find = [&](const char* name) { return module ? dlsym(module, name) : nullptr; };
-#endif
+    auto find = [](const char* name) { return platform::LoadedLibrarySymbol("rexgpu-mantra", name); };
     set = reinterpret_cast<SetWidescreen>(find(kMantraSetWidescreen));
     set_sides = reinterpret_cast<SetMovieSides>(find(kMantraSetMovieSides));
     show_framed = reinterpret_cast<void (*)(double)>(find(kMantraShowFramed));
@@ -1851,18 +1796,20 @@ LauncherDialog::~LauncherDialog() {
   if (nav_subsystem_) SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
 }
 
-const LauncherDialog::Image* LauncherDialog::PadArtFile(const char* file) {
+const LauncherDialog::Image* LauncherDialog::PadArtFile(const PadStyle& style, const char* file) {
   if (!file) return nullptr;
-  auto it = pad_art_.find(file);
+  const std::string key = std::string(style.ArtFolder()) + "/" + file;
+  auto it = pad_art_.find(key);
   if (it == pad_art_.end()) {
-    it = pad_art_.emplace(file, LoadImage(platform::ExePath().parent_path() / "assets" / "buttons" /
-                                          "touch" / (std::string(file) + ".png"))).first;
+    it = pad_art_.emplace(key, LoadImage(platform::ExePath().parent_path() / "assets" / "buttons" /
+                                         style.ArtFolder() / (std::string(file) + ".png"))).first;
   }
   return it->second.texture ? &it->second : nullptr;
 }
 
 const LauncherDialog::Image* LauncherDialog::PadArt(int control) {
-  return PadArtFile(PadStyleFor(settings_.button_prompts == game::kButtonsPs3).Art(control));
+  const PadStyle& style = PadStyleFor(settings_.button_prompts == game::kButtonsPs3);
+  return PadArtFile(style, style.Art(control));
 }
 
 LauncherDialog::Image LauncherDialog::LoadImage(const std::filesystem::path& path, bool repeat) {
@@ -2333,9 +2280,8 @@ void LauncherDialog::FeedGamepadNav(ImGuiIO& io) {
   // last; LT / RT: the previous / next page (as the sidebar lists them),
   // stopping at the first and last too. Either puts the cursor on the new
   // tab's or page's first item (focus_panel_).
-  constexpr Page kPages[] = {Page::kSaves, Page::kControls, Page::kAchievements,
-                             Page::kSettings, Page::kReport, Page::kAbout};
-  const int pages = int(std::size(kPages));
+  const auto& pages_list = Pages();
+  const int pages = int(pages_list.size());
   const int tab_step = ((pressed >> SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) & 1) -
                        ((pressed >> SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) & 1);
   const int page_step = ((pressed >> kNavRightTrigger) & 1) - ((pressed >> kNavLeftTrigger) & 1);
@@ -2353,10 +2299,10 @@ void LauncherDialog::FeedGamepadNav(ImGuiIO& io) {
     }
     if (page_step) {
       int at = 0;
-      while (at < pages && kPages[at] != page_) ++at;
+      while (at < pages && pages_list[at]->Id() != page_) ++at;
       const int next = std::clamp(at + page_step, 0, pages - 1);
       if (next != at) {
-        SelectPage(kPages[next]);
+        SelectPage(pages_list[next]->Id());
         enter_tab_edge_ = 1;
         focus_panel_ = nav_->MovesFocus();
       }
@@ -2370,14 +2316,52 @@ void LauncherDialog::FeedGamepadNav(ImGuiIO& io) {
   if (back && !other_popup && !ImGui::IsAnyItemActive()) Back();
 }
 
-void LauncherDialog::NavTab(int id) {
-  switch (page_) {
-    case Page::kSettings: settings_tab_request_ = id; break;
-    case Page::kSaves: saves_tab_request_ = id; break;
-    case Page::kControls: controls_tab_request_ = id; break;
-    case Page::kReport: report_tab_request_ = id; break;
-    default: break;
+void LauncherDialog::NavTab(int id) { CurrentPage().RequestTab(*this, id); }
+
+// The launcher's pages: each its own LauncherPage, drawn by its LauncherDialog
+// member and keeping its tab request in another.
+class LauncherDialog::DialogPage final : public LauncherPage {
+ public:
+  constexpr DialogPage(Page id, const char* title, void (LauncherDialog::*draw)(float),
+                       int LauncherDialog::*tab_request)
+      : id_(id), title_(title), draw_(draw), tab_request_(tab_request) {}
+  Page Id() const override { return id_; }
+  const char* Title() const override { return title_; }
+  bool Tabbed() const override { return tab_request_ != nullptr; }
+  void Draw(LauncherDialog& dialog, float scale) const override { (dialog.*draw_)(scale); }
+  void RequestTab(LauncherDialog& dialog, int tab) const override {
+    if (tab_request_) dialog.*tab_request_ = tab;
   }
+
+ private:
+  Page id_;
+  const char* title_;
+  void (LauncherDialog::*draw_)(float);
+  int LauncherDialog::*tab_request_;  // null: no tabs
+};
+
+const std::vector<const LauncherDialog::LauncherPage*>& LauncherDialog::Pages() {
+  static const DialogPage kSaves(Page::kSaves, "Game data", &LauncherDialog::DrawSaves,
+                                 &LauncherDialog::saves_tab_request_);
+  static const DialogPage kControls(Page::kControls, "Controls", &LauncherDialog::DrawControls,
+                                    &LauncherDialog::controls_tab_request_);
+  static const DialogPage kAchievements(Page::kAchievements, "Achievements",
+                                        &LauncherDialog::DrawAchievements, nullptr);
+  static const DialogPage kSettings(Page::kSettings, "Settings", &LauncherDialog::DrawSettings,
+                                    &LauncherDialog::settings_tab_request_);
+  static const DialogPage kReport(Page::kReport, "Report an issue", &LauncherDialog::DrawReport,
+                                  &LauncherDialog::report_tab_request_);
+  static const DialogPage kAbout(Page::kAbout, "About", &LauncherDialog::DrawAbout, nullptr);
+  static const std::vector<const LauncherPage*> pages = {&kSaves,    &kControls, &kAchievements,
+                                                         &kSettings, &kReport,   &kAbout};
+  return pages;
+}
+
+const LauncherDialog::LauncherPage& LauncherDialog::CurrentPage() const {
+  for (const LauncherPage* page : Pages()) {
+    if (page->Id() == page_) return *page;
+  }
+  return *Pages().front();
 }
 
 // With focus_panel_ set: the cursor goes to the first item drawn after this
@@ -3011,12 +2995,8 @@ void LauncherDialog::DrawSidebar(const ImVec2& pos, const ImVec2& size, float sc
   if (menu_open) {
     const float menu_w = ImGui::GetContentRegionAvail().x;
     bool first_item = true;
-    for (const Item& item : {Item{"Game data", Page::kSaves},
-                             Item{"Controls", Page::kControls},
-                             Item{"Achievements", Page::kAchievements},
-                             Item{"Settings", Page::kSettings},
-                             Item{"Report an issue", Page::kReport},
-                             Item{"About", Page::kAbout}}) {
+    for (const LauncherPage* page : Pages()) {
+      const Item item{page->Title(), page->Id()};
       if (!first_item) ImGui::SetCursorPosY(ImGui::GetCursorPosY() + gap - ImGui::GetStyle().ItemSpacing.y);
       first_item = false;
       ImGui::PushID(item.label);
@@ -3336,15 +3316,7 @@ float LauncherDialog::DrawPanel(const ImVec2& pos, const ImVec2& size, float sca
   // The page title, centered in the top band.
   const float pad = 36 * scale;
   {
-    const char* title = "";
-    switch (page_) {
-      case Page::kControls: title = T("Controls"); break;
-      case Page::kAchievements: title = T("Achievements"); break;
-      case Page::kSaves: title = T("Game data"); break;
-      case Page::kSettings: title = T("Settings"); break;
-      case Page::kReport: title = T("Report an issue"); break;
-      case Page::kAbout: title = T("About"); break;
-    }
+    const char* title = T(CurrentPage().Title());
     ImFont* font = HeadingFont() ? HeadingFont() : ImGui::GetFont();
     const float title_size = std::min(28.0f * scale, band * 0.6f);
     const ImVec2 ts = font->CalcTextSizeA(title_size, FLT_MAX, 0, title);
@@ -3402,18 +3374,8 @@ float LauncherDialog::DrawPanel(const ImVec2& pos, const ImVec2& size, float sca
     page_tab_shown_ = -1;
     page_tabs_of_ = page_;
     // Pages without tabs take the cursor at once; the others in their tab.
-    if (page_ != Page::kControls && page_ != Page::kSaves && page_ != Page::kSettings &&
-        page_ != Page::kReport) {
-      FocusPanelHere();
-    }
-    switch (page_) {
-      case Page::kControls: DrawControls(scale); break;
-      case Page::kAchievements: DrawAchievements(scale); break;
-      case Page::kSaves: DrawSaves(scale); break;
-      case Page::kSettings: DrawSettings(scale); break;
-      case Page::kReport: DrawReport(scale); break;
-      case Page::kAbout: DrawAbout(scale); break;
-    }
+    if (!CurrentPage().Tabbed()) FocusPanelHere();
+    CurrentPage().Draw(*this, scale);
   }
   ImGui::EndChild();
   ImGui::PopFont();
@@ -3692,7 +3654,7 @@ void LauncherDialog::DrawControls(float scale) {
       if (controls_tab_request_ < 0 || controls_tab_request_ == 3) FocusPanelHere();
       if (!setup_) setup_ = std::make_unique<ControllerSetup>();
       ImGui::Spacing();
-      setup_->SetPlayStation(settings_.button_prompts == game::kButtonsPs3);
+      setup_->SetStyle(PadStyleFor(settings_.button_prompts == game::kButtonsPs3));
       if (ImGui::BeginChild("##tab_body", ImVec2(0, 0), ImGuiChildFlags_NavFlattened)) {
         setup_->Draw(scale);
       }
@@ -4048,7 +4010,7 @@ void LauncherDialog::DrawController(float scale, bool test) {
     // Its name under it: the art, else the text.
     const float lh = ImGui::GetTextLineHeight() * 1.25f;
     const ImVec2 la(x + col_w * 0.5f - lh, b.y + 2 * vs), lb(x + col_w * 0.5f + lh, b.y + 2 * vs + lh);
-    if (!draw_art(PadArtFile(g_pad_style->TriggerArt(right)), la, lb,
+    if (!draw_art(PadArtFile(*g_pad_style, g_pad_style->TriggerArt(right)), la, lb,
                   value > rex::input::X_INPUT_GAMEPAD_TRIGGER_THRESHOLD)) {
       const ImVec2 ts = ImGui::CalcTextSize(label);
       draw->AddText(ImVec2(bx + (bar_w - ts.x) * 0.5f, b.y + 4 * vs), line, label);
@@ -4106,10 +4068,10 @@ void LauncherDialog::DrawController(float scale, bool test) {
       const float half = step + cell * 0.5f;
       const ImVec2 a(dx - half, y1 - half), b(dx + half, y1 + half);
       constexpr int kDirs[4] = {input::kPadUp, input::kPadDown, input::kPadLeft, input::kPadRight};
-      if (draw_art(PadArtFile(g_pad_style->DpadArt(-1)), a, b, false)) {
+      if (draw_art(PadArtFile(*g_pad_style, g_pad_style->DpadArt(-1)), a, b, false)) {
         for (int d = 0; d < 4; ++d) {
           if (input::PadDown(mapped, kDirs[d])) {
-            draw_art(PadArtFile(g_pad_style->DpadArt(d)), a, b, true, false);
+            draw_art(PadArtFile(*g_pad_style, g_pad_style->DpadArt(d)), a, b, true, false);
           }
         }
       } else {
@@ -4128,7 +4090,7 @@ void LauncherDialog::DrawController(float scale, bool test) {
     {
       const bool down = (uint16_t(raw.buttons) & rex::input::X_INPUT_GAMEPAD_GUIDE) != 0;
       const float gy = y1 - chip_h * 0.5f;
-      if (draw_art(PadArtFile(g_pad_style->GuideArt()), ImVec2(mx - chip_w * 0.5f, gy),
+      if (draw_art(PadArtFile(*g_pad_style, g_pad_style->GuideArt()), ImVec2(mx - chip_w * 0.5f, gy),
                    ImVec2(mx + chip_w * 0.5f, gy + chip_h), down)) {
         // The PS button's art is a plain round button: its name on it.
         if (g_pad_style->PlayStation()) {

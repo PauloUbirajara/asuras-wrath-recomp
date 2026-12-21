@@ -2824,63 +2824,94 @@ constexpr std::pair<const char*, const char*> kRussian[] = {
      "Ваш статус в Discord показывает меню или эпизод, в котором вы находитесь, если приложение Discord запущено на этом ПК."},
 };
 
+// One implementation per kind of table; LanguageFor picks the language's.
+class Language {
+ public:
+  virtual ~Language() = default;
+  // `english` in this language, else `english` itself.
+  virtual const char* Text(const char* english) const = 0;
+};
+
+class English final : public Language {
+ public:
+  const char* Text(const char* english) const override { return english; }
+};
+
+// The game's languages: a column of kEntries.
+class GameLanguage final : public Language {
+ public:
+  explicit constexpr GameLanguage(const char* Entry::*column) : column_(column) {}
+  const char* Text(const char* english) const override {
+    static const auto table = [] {
+      std::unordered_map<std::string_view, const Entry*> map;
+      for (const Entry& e : kEntries) map.emplace(e.en, &e);
+      return map;
+    }();
+    const auto it = table.find(english);
+    if (it == table.end()) return english;
+    const char* text = it->second->*column_;
+    return text && *text ? text : english;
+  }
+
+ private:
+  const char* Entry::*column_;
+};
+
+// A fan translation's own (English, translation) list.
+class PairLanguage final : public Language {
+ public:
+  template <size_t N>
+  explicit PairLanguage(const std::pair<const char*, const char*> (&pairs)[N]) {
+    for (const auto& [en, text] : pairs) map_.emplace(en, text);
+  }
+  const char* Text(const char* english) const override {
+    const auto it = map_.find(english);
+    return it == map_.end() ? english : it->second;
+  }
+
+ private:
+  std::unordered_map<std::string_view, const char*> map_;
+};
+
+// launcher.cfg's language= (XLanguage, or a fan translation's, translation.h).
+const Language& LanguageFor(uint32_t language) {
+  static const English english;
+  static const GameLanguage japanese(&Entry::ja), german(&Entry::de), french(&Entry::fr),
+      spanish(&Entry::es), italian(&Entry::it);
+  switch (language) {
+    case 2: return japanese;
+    case 3: return german;
+    case 4: return french;
+    case 5: return spanish;
+    case 6: return italian;
+    case 9:   // kLanguagePortugueseBrazil
+    case 13: {  // kLanguagePortugueseBrazilHand: the launcher's text is the same
+      static const PairLanguage portuguese(kPortugueseBrazil);
+      return portuguese;
+    }
+    case 12: {  // kLanguageRussian
+      static const PairLanguage russian(kRussian);
+      return russian;
+    }
+    default: return english;
+  }
+}
+
 std::atomic<uint32_t> g_language{1};
-
-const std::unordered_map<std::string_view, const char*>& PortugueseTable() {
-  static const auto table = [] {
-    std::unordered_map<std::string_view, const char*> map;
-    for (const auto& [en, pt] : kPortugueseBrazil) map.emplace(en, pt);
-    return map;
-  }();
-  return table;
-}
-
-const std::unordered_map<std::string_view, const char*>& RussianTable() {
-  static const auto table = [] {
-    std::unordered_map<std::string_view, const char*> map;
-    for (const auto& [en, ru] : kRussian) map.emplace(en, ru);
-    return map;
-  }();
-  return table;
-}
-
-const std::unordered_map<std::string_view, const Entry*>& Table() {
-  static const auto table = [] {
-    std::unordered_map<std::string_view, const Entry*> map;
-    for (const Entry& e : kEntries) map.emplace(e.en, &e);
-    return map;
-  }();
-  return table;
-}
+std::atomic<const Language*> g_text{nullptr};
 
 }  // namespace
 
-void SetLauncherLanguage(uint32_t language) { g_language = language; }
+void SetLauncherLanguage(uint32_t language) {
+  g_text = &LanguageFor(language);
+  g_language = language;
+}
 uint32_t LauncherLanguage() { return g_language; }
 
 const char* T(const char* english) {
-  const uint32_t language = g_language;
-  if ((language == 9 || language == 13) && english) {  // kLanguagePortugueseBrazil(Hand)
-    const auto& table = PortugueseTable();
-    const auto it = table.find(english);
-    return it == table.end() ? english : it->second;
-  }
-  if (language == 12 && english) {  // kLanguageRussian
-    const auto& table = RussianTable();
-    const auto it = table.find(english);
-    return it == table.end() ? english : it->second;
-  }
-  if (language <= 1 || language > 6 || !english) return english;
-  const auto& table = Table();
-  const auto it = table.find(english);
-  if (it == table.end()) return english;
-  const Entry& e = *it->second;
-  const char* text = language == 2   ? e.ja
-                     : language == 3 ? e.de
-                     : language == 4 ? e.fr
-                     : language == 5 ? e.es
-                                     : e.it;
-  return text && *text ? text : english;
+  if (!english) return english;
+  const Language* language = g_text.load();
+  return language ? language->Text(english) : english;
 }
 
 const char* TPad(const char* english) {

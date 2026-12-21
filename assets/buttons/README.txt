@@ -1,0 +1,20 @@
+Button art.
+
+ps3/          The game's own PlayStation 3 glyphs (Controls > Extras > Button prompts),
+              see src/game/button_prompts.cpp.
+
+xbox/         The launcher's controller art (Controls > Controller > Test the controller),
+playstation/  one folder per button family (src/ui/pad_style.h). From Kenney's Input
+              Prompts pack, CC0 (www.kenney.nl); most are the Android touch controls'
+              own (android/app/src/main/res/drawable-nodpi/touch_*.png; PlayStation
+              ones made by tools/make_ps_buttons.py). Android keeps them flat with
+              prefixes, as its res/ folders can't have subfolders.
+
+Desktop only, from the pack's Double folders:
+  xbox/dpad.png, xbox/dpad_{up,down,left,right}.png   xbox_dpad_none, xbox_dpad_*_outline
+  playstation/dpad.png, playstation/dpad_*.png        playstation_dpad_none, playstation_dpad_*_outline
+  xbox/guide.png                                      xbox_guide_outline
+  playstation/home.png                                Generic: generic_button_circle_outline (the
+                                                      pack has no PS button; the launcher writes
+                                                      "PS" on it)
+  playstation/l3.png, playstation/r3.png              playstation_button_l3/r3_outline

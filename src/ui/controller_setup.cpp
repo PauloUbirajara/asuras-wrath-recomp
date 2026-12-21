@@ -26,25 +26,6 @@ struct Step {
   Kind kind;
 };
 
-// With PlayStation 3 button prompts: the rows' and prompts' PlayStation
-// names, in kStepList order (null: as above).
-struct PsStep {
-  const char* label;
-  const char* prompt;
-};
-constexpr PsStep kPsSteps[] = {
-    {"Cross", "Press Cross (the bottom face button)"},
-    {"Circle", "Press Circle (the right face button)"},
-    {"Square", "Press Square (the left face button)"},
-    {"Triangle", "Press Triangle (the top face button)"},
-    {"L1", nullptr}, {"R1", nullptr}, {"L2", nullptr}, {"R2", nullptr},
-    {"Select", nullptr}, {nullptr, nullptr}, {"L3", nullptr}, {"R3", nullptr},
-    {nullptr, nullptr}, {nullptr, nullptr}, {nullptr, nullptr}, {nullptr, nullptr},
-    {nullptr, nullptr}, {nullptr, nullptr}, {nullptr, nullptr}, {nullptr, nullptr},
-    {nullptr, nullptr}, {nullptr, nullptr}, {nullptr, nullptr}, {nullptr, nullptr},
-    {"PS", "Press the PS button"},
-};
-
 constexpr Step kStepList[] = {
     {"a", "A", "Press A (the bottom face button)", Kind::kButton},
     {"b", "B", "Press B (the right face button)", Kind::kButton},
@@ -75,37 +56,19 @@ constexpr Step kStepList[] = {
 };
 static_assert(std::size(kStepList) == ControllerSetup::kSteps);
 
-// The control's names on each family of controller, for the listening
-// dialog (null: the prompt says it all, as for the D-pad and sticks).
-struct Names {
-  const char* xbox;
-  const char* playstation;
-};
-constexpr Names kNames[] = {
-    {"A", "Cross"}, {"B", "Circle"}, {"X", "Square"}, {"Y", "Triangle"},
-    {"LB", "L1"}, {"RB", "R1"}, {"LT", "L2"}, {"RT", "R2"},
-    {"View / Back", "Share / Select"}, {"Menu / Start", "Options / Start"},
-    {"LS", "L3"}, {"RS", "R3"},
-    {nullptr, nullptr}, {nullptr, nullptr}, {nullptr, nullptr}, {nullptr, nullptr},
-    {nullptr, nullptr}, {nullptr, nullptr}, {nullptr, nullptr}, {nullptr, nullptr},
-    {nullptr, nullptr}, {nullptr, nullptr}, {nullptr, nullptr}, {nullptr, nullptr},
-    {"Xbox button", "PS button"},
-};
-static_assert(std::size(kNames) == ControllerSetup::kSteps);
-
 constexpr int kPressed = 16384;  // an axis this far from rest counts
 constexpr int kLetGo = 8000;     // and back within this, let go
 
 }  // namespace
 
 const char* ControllerSetup::StepLabel(int s) const {
-  if (ps_ && s < int(std::size(kPsSteps)) && kPsSteps[s].label) return kPsSteps[s].label;
-  return kStepList[s].label;
+  const char* own = style_->Rename(kStepList[s].label);
+  return own ? own : kStepList[s].label;
 }
 
 const char* ControllerSetup::StepPrompt(int s) const {
-  if (ps_ && s < int(std::size(kPsSteps)) && kPsSteps[s].prompt) return kPsSteps[s].prompt;
-  return kStepList[s].prompt;
+  const char* own = style_->PressPrompt(kStepList[s].label);
+  return own ? own : kStepList[s].prompt;
 }
 
 namespace {
@@ -432,10 +395,13 @@ void ControllerSetup::DrawListenDialog(float scale) {
       ImGui::PushFont(nullptr, ImGui::GetFontSize() * 1.5f);
       ImGui::TextUnformatted(T(StepPrompt(step)));
       ImGui::PopFont();
-      if (const Names& n = kNames[step]; n.xbox) {
+      // Both families' names: the controller may be either.
+      const char* xbox = PadStyleFor(false).PrintedName(kStepList[step].label);
+      const char* ps = PadStyleFor(true).PrintedName(kStepList[step].label);
+      if (xbox && ps) {
         ImGui::PushFont(nullptr, ImGui::GetFontSize() * 1.15f);
         ImGui::TextColored(ImVec4(1.0f, 0.78f, 0.55f, 1.0f), "Xbox: %s    PlayStation: %s",
-                           T(n.xbox), T(n.playstation));
+                           T(xbox), T(ps));
         ImGui::PopFont();
       }
       ImGui::Spacing();

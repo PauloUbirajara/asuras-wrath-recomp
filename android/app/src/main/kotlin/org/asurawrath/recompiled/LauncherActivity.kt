@@ -660,7 +660,7 @@ open class LauncherActivity : AppCompatActivity() {
         Section.CONTROLLER -> if (::remap.isInitialized) getString(R.string.summary_controller, remap.menuLabel(PadState.menuButtons(config)))
             else getString(R.string.menu_button)
         Section.EXTRAS -> getString(R.string.summary_extras,
-            if (ButtonNames.playStation(config)) "PlayStation 3" else "Xbox 360",
+            PadStyle.of(config).title,
             PadState.NAMES.filter { it in turboSet() }.joinToString(", ") { it.uppercase() }
                 .ifEmpty { getString(R.string.turbo_off) })
         Section.TOUCH -> touchSummary()
@@ -2703,18 +2703,18 @@ open class LauncherActivity : AppCompatActivity() {
 
     /** The buttons' names on the Controller page: Xbox 360 or PlayStation 3 (Button prompts). */
     private fun showButtonNames() {
-        val ps = ButtonNames.playStation(config)
-        val short = ButtonNames.short(this, ps)
+        val style = PadStyle.of(config)
+        val short = style.short(this)
         findViewById<PadTestView>(R.id.pad_test).apply {
             labels = short
-            playStation = ps
+            this.style = style
             invalidate()
         }
         // Turbo ticks: A B X Y LB RB, PadState's first six.
         turboChips.forEachIndexed { i, (id, _) -> findViewById<CompoundButton>(id).text = short[i] }
-        if (::remap.isInitialized) remap.setPlayStation(ps)
+        if (::remap.isInitialized) remap.setStyle(style)
         showMenuButton()
-        if (::setup.isInitialized) setup.setPlayStation(ps)
+        if (::setup.isInitialized) setup.setStyle(style)
     }
 
     private fun showVibration(value: Int) {

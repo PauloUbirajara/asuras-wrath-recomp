@@ -40,7 +40,7 @@ class ListenOverlay(private val activity: Activity) {
             button == GUIDE_NAMES -> context.getString(R.string.listen_names,
                 context.getString(R.string.listen_xbox_button), context.getString(R.string.listen_ps_button))
             button in 0 until 12 -> context.getString(R.string.listen_names,
-                ButtonNames.short(context, false)[button], ButtonNames.short(context, true)[button])
+                PadStyle.XboxPadStyle.short(context)[button], PadStyle.PlayStationPadStyle.short(context)[button])
             else -> null  // the d-pad and sticks: the prompt says it all
         }
     }

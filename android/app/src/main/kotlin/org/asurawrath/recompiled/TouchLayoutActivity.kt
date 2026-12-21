@@ -235,7 +235,7 @@ class TouchLayoutActivity : AppCompatActivity() {
         else -> {
             // PadState order: a b x y lb rb lt rt back start.
             val i = listOf("a", "b", "x", "y", "lb", "rb", "lt", "rt", "back", "start").indexOf(c.id)
-            if (i >= 0) ButtonNames.short(this, ButtonNames.playStation(config))[i] else c.id.uppercase()
+            if (i >= 0) PadStyle.of(config).short(this)[i] else c.id.uppercase()
         }
     }
 

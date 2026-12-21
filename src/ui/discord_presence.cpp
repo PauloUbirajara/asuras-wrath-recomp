@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <memory>
 #include <string>
 #include <thread>
 #include <vector>
@@ -40,13 +41,26 @@ namespace {
 // Discord's IPC: frames of {u32 opcode, u32 length} (little-endian) + JSON.
 enum Op : uint32_t { kHandshake = 0, kFrame = 1, kClose = 2 };
 
-class Connection {
+// The byte stream to the Discord app: a named pipe on Windows, a Unix
+// socket elsewhere. One implementation per system; MakeTransport picks it.
+class Transport {
  public:
-  ~Connection() { Close(); }
+  virtual ~Transport() = default;
+  // Connects to the first Discord found.
+  virtual bool Open() = 0;
+  virtual void Close() = 0;
+  virtual bool Write(const char* data, size_t size) = 0;
+  // Exactly `size` bytes (false: closed, or nothing within 2 s).
+  virtual bool Read(char* data, size_t size) = 0;
+};
 
-  bool Open() {
-    Close();
 #ifdef _WIN32
+class PipeTransport final : public Transport {
+ public:
+  ~PipeTransport() override { Close(); }
+
+  bool Open() override {
+    Close();
     for (int i = 0; i < 10; ++i) {
       const std::wstring name = L"\\\\.\\pipe\\discord-ipc-" + std::to_wstring(i);
       pipe_ = CreateFileW(name.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
@@ -55,7 +69,54 @@ class Connection {
     }
     pipe_ = INVALID_HANDLE_VALUE;
     return false;
+  }
+
+  void Close() override {
+    if (pipe_ != INVALID_HANDLE_VALUE) CloseHandle(pipe_);
+    pipe_ = INVALID_HANDLE_VALUE;
+  }
+
+  bool Write(const char* data, size_t size) override {
+    DWORD written = 0;
+    return pipe_ != INVALID_HANDLE_VALUE &&
+           WriteFile(pipe_, data, DWORD(size), &written, nullptr) && written == size;
+  }
+
+  bool Read(char* data, size_t size) override {
+    const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    while (size) {
+      DWORD available = 0;
+      if (pipe_ == INVALID_HANDLE_VALUE ||
+          !PeekNamedPipe(pipe_, nullptr, 0, nullptr, &available, nullptr)) {
+        return false;
+      }
+      if (!available) {
+        if (std::chrono::steady_clock::now() > until) return false;
+        Sleep(10);
+        continue;
+      }
+      DWORD read = 0;
+      if (!ReadFile(pipe_, data, DWORD((std::min)(size, size_t(available))), &read, nullptr) ||
+          !read) {
+        return false;
+      }
+      data += read;
+      size -= read;
+    }
+    return true;
+  }
+
+ private:
+  HANDLE pipe_ = INVALID_HANDLE_VALUE;
+};
+using SystemTransport = PipeTransport;
 #else
+class SocketTransport final : public Transport {
+ public:
+  ~SocketTransport() override { Close(); }
+
+  bool Open() override {
+    Close();
     // Where the Discord app (native, Flatpak, Snap) puts its socket.
     std::vector<std::string> dirs;
     for (const char* var : {"XDG_RUNTIME_DIR", "TMPDIR", "TMP", "TEMP"}) {
@@ -85,47 +146,14 @@ class Connection {
       }
     }
     return false;
-#endif
   }
 
-  void Close() {
-#ifdef _WIN32
-    if (pipe_ != INVALID_HANDLE_VALUE) CloseHandle(pipe_);
-    pipe_ = INVALID_HANDLE_VALUE;
-#else
+  void Close() override {
     if (fd_ >= 0) close(fd_);
     fd_ = -1;
-#endif
   }
 
-  bool Send(Op op, const std::string& json) {
-    std::string frame(8, '\0');
-    const uint32_t header[2] = {op, uint32_t(json.size())};
-    for (int i = 0; i < 8; ++i) frame[i] = char(header[i / 4] >> (8 * (i % 4)));
-    frame += json;
-    return Write(frame.data(), frame.size());
-  }
-
-  // The next frame (false: closed, or nothing within 2 s).
-  bool Receive(uint32_t* op, std::string* json) {
-    uint8_t header[8];
-    if (!Read(header, 8)) return false;
-    *op = uint32_t(header[0]) | uint32_t(header[1]) << 8 | uint32_t(header[2]) << 16 |
-          uint32_t(header[3]) << 24;
-    const uint32_t size = uint32_t(header[4]) | uint32_t(header[5]) << 8 |
-                          uint32_t(header[6]) << 16 | uint32_t(header[7]) << 24;
-    if (size > (1u << 20)) return false;
-    json->assign(size, '\0');
-    return Read(json->data(), size);
-  }
-
- private:
-  bool Write(const char* data, size_t size) {
-#ifdef _WIN32
-    DWORD written = 0;
-    return pipe_ != INVALID_HANDLE_VALUE &&
-           WriteFile(pipe_, data, DWORD(size), &written, nullptr) && written == size;
-#else
+  bool Write(const char* data, size_t size) override {
     while (size) {
       const ssize_t n = send(fd_, data, size, MSG_NOSIGNAL);
       if (n <= 0) return false;
@@ -133,34 +161,9 @@ class Connection {
       size -= size_t(n);
     }
     return true;
-#endif
   }
 
-  bool Read(void* out, size_t size) {
-    auto* data = static_cast<char*>(out);
-#ifdef _WIN32
-    const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(2);
-    while (size) {
-      DWORD available = 0;
-      if (pipe_ == INVALID_HANDLE_VALUE ||
-          !PeekNamedPipe(pipe_, nullptr, 0, nullptr, &available, nullptr)) {
-        return false;
-      }
-      if (!available) {
-        if (std::chrono::steady_clock::now() > until) return false;
-        Sleep(10);
-        continue;
-      }
-      DWORD read = 0;
-      if (!ReadFile(pipe_, data, DWORD((std::min)(size, size_t(available))), &read, nullptr) ||
-          !read) {
-        return false;
-      }
-      data += read;
-      size -= read;
-    }
-    return true;
-#else
+  bool Read(char* data, size_t size) override {
     while (size) {
       const ssize_t n = recv(fd_, data, size, 0);
       if (n <= 0) return false;
@@ -168,14 +171,42 @@ class Connection {
       size -= size_t(n);
     }
     return true;
-#endif
   }
 
-#ifdef _WIN32
-  HANDLE pipe_ = INVALID_HANDLE_VALUE;
-#else
+ private:
   int fd_ = -1;
+};
+using SystemTransport = SocketTransport;
 #endif
+
+// Discord's IPC framing over the system's transport.
+class Connection {
+ public:
+  bool Open() { return transport_->Open(); }
+  void Close() { transport_->Close(); }
+
+  bool Send(Op op, const std::string& json) {
+    std::string frame(8, '\0');
+    const uint32_t header[2] = {op, uint32_t(json.size())};
+    for (int i = 0; i < 8; ++i) frame[i] = char(header[i / 4] >> (8 * (i % 4)));
+    frame += json;
+    return transport_->Write(frame.data(), frame.size());
+  }
+
+  // The next frame (false: closed, or nothing within 2 s).
+  bool Receive(uint32_t* op, std::string* json) {
+    char header[8];
+    if (!transport_->Read(header, 8)) return false;
+    auto byte = [&](int i) { return uint32_t(uint8_t(header[i])); };
+    *op = byte(0) | byte(1) << 8 | byte(2) << 16 | byte(3) << 24;
+    const uint32_t size = byte(4) | byte(5) << 8 | byte(6) << 16 | byte(7) << 24;
+    if (size > (1u << 20)) return false;
+    json->assign(size, '\0');
+    return transport_->Read(json->data(), size);
+  }
+
+ private:
+  std::unique_ptr<Transport> transport_ = std::make_unique<SystemTransport>();
 };
 
 // The downloadable episodes by stage (their maps are BC-S<stage>); "L1": Lost Episode 1.

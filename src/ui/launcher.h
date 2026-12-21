@@ -311,6 +311,21 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
 
  private:
   enum class Page { kSaves, kControls, kAchievements, kSettings, kReport, kAbout };
+  // A page of the launcher: its title (the sidebar's too), how it's drawn and
+  // which tab LB / RB asked for. Pages() lists them in the sidebar's order.
+  class LauncherPage {
+   public:
+    virtual ~LauncherPage() = default;
+    virtual Page Id() const = 0;
+    virtual const char* Title() const = 0;  // English; T() translates
+    // With tabs, the cursor goes into the page from its tab; else at once.
+    virtual bool Tabbed() const = 0;
+    virtual void Draw(LauncherDialog& dialog, float scale) const = 0;
+    virtual void RequestTab(LauncherDialog& dialog, int tab) const = 0;
+  };
+  class DialogPage;
+  static const std::vector<const LauncherPage*>& Pages();
+  const LauncherPage& CurrentPage() const;
   struct Image {
     std::unique_ptr<rex::ui::ImmediateTexture> texture;
     float width = 0, height = 0;
@@ -411,10 +426,11 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   };
 
   Image LoadImage(const std::filesystem::path& path, bool repeat = false);
-  // A control's art in the controller test (assets/buttons/touch, the touch
+  // A control's art in the controller test (assets/buttons/<family>, the touch
   // controls' own; Xbox or PlayStation as the button prompts). Null: none.
   const Image* PadArt(int control);
-  const Image* PadArtFile(const char* file);  // in assets/buttons/touch, without .png
+  // A file in the family's art folder (pad_style.h), without .png.
+  const Image* PadArtFile(const class PadStyle& style, const char* file);
   std::map<std::string, Image> pad_art_;  // by file name, loaded once (empty: missing)
   void StartAssetJob();
   void ScanSaves();

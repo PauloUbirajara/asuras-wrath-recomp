@@ -4,8 +4,9 @@
 // prompts). One implementation per family; PadStyleFor picks it.
 //   Names are English (T() translates the words; L1, Select... are printed
 //   on the pad and stay as they are).
-//   Art is a file name in assets/buttons/touch (the touch controls' Kenney
-//   art, see its README), without ".png"; null when the family has none.
+//   Art is a file name in the family's folder, assets/buttons/<ArtFolder()>
+//   (Kenney's art, see assets/buttons/README.txt), without ".png"; null when
+//   the family has none.
 
 #include <string_view>
 
@@ -25,7 +26,14 @@ class PadStyle {
   virtual const char* BackButton() const = 0;
   virtual const char* LeftTrigger() const = 0;
   virtual const char* RightTrigger() const = 0;
+  // Controls > Setup. The control (by its Xbox row name, "A", "Back"...) as
+  // this family's pads print it, for the "press it now" dialog; null for the
+  // D-pad and sticks (the prompt says it all).
+  virtual const char* PrintedName(std::string_view xbox) const = 0;
+  // The prompt asking for it, when this family words it its own way, else null.
+  virtual const char* PressPrompt(std::string_view xbox) const = 0;
 
+  virtual const char* ArtFolder() const = 0;
   // Art: a control's, the Guide button's, and the D-pad's (direction 0 up,
   // 1 down, 2 left, 3 right; -1 none pressed).
   virtual const char* Art(int control) const = 0;
@@ -43,6 +51,9 @@ class XboxPadStyle final : public PadStyle {
   const char* BackButton() const override { return "B"; }
   const char* LeftTrigger() const override { return "LT"; }
   const char* RightTrigger() const override { return "RT"; }
+  const char* PrintedName(std::string_view xbox) const override;
+  const char* PressPrompt(std::string_view) const override { return nullptr; }
+  const char* ArtFolder() const override { return "xbox"; }
   const char* Art(int control) const override;
   const char* GuideArt() const override { return "guide"; }
   const char* TriggerArt(bool right) const override { return right ? "rt" : "lt"; }
@@ -58,10 +69,13 @@ class PlayStationPadStyle final : public PadStyle {
   const char* BackButton() const override { return "Circle"; }
   const char* LeftTrigger() const override { return "L2"; }
   const char* RightTrigger() const override { return "R2"; }
+  const char* PrintedName(std::string_view xbox) const override;
+  const char* PressPrompt(std::string_view xbox) const override;
+  const char* ArtFolder() const override { return "playstation"; }
   const char* Art(int control) const override;
   // Not in the art pack (the PS logo): a plain round button, "PS" drawn on it.
-  const char* GuideArt() const override { return "ps_home"; }
-  const char* TriggerArt(bool right) const override { return right ? "ps_r2" : "ps_l2"; }
+  const char* GuideArt() const override { return "home"; }
+  const char* TriggerArt(bool right) const override { return right ? "r2" : "l2"; }
   const char* DpadArt(int direction) const override;
 };
 

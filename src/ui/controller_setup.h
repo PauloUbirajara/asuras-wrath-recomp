@@ -16,6 +16,8 @@
 
 #include <SDL3/SDL_joystick.h>
 
+#include "pad_style.h"
+
 namespace asura::ui {
 
 class ControllerSetup {
@@ -28,7 +30,8 @@ class ControllerSetup {
   // The tab's contents.
   void Draw(float scale);
   // PlayStation 3 button prompts chosen: the PlayStation names.
-  void SetPlayStation(bool ps) { ps_ = ps; }
+  // Whose names the rows and prompts use (pad_style.h).
+  void SetStyle(const PadStyle& style) { style_ = &style; }
   // Escape / Back: stops listening. True if it was.
   bool Back();
   bool Listening() const { return listening_ >= 0; }
@@ -62,7 +65,7 @@ class ControllerSetup {
   std::array<std::string, kSteps> inputs_;  // per step: "b0", "h0.1", "+a2", "a5", "" unset
   std::string extra_;                       // the mapping's other fields (guide, platform, ...)
   int listening_ = -1;                      // the step listened for
-  bool ps_ = false;                         // PlayStation names
+  const PadStyle* style_ = &PadStyleFor(false);
   const char* StepLabel(int step) const;    // English; T() translates
   const char* StepPrompt(int step) const;
   bool sequence_ = false;                   // Start setup: then the next step

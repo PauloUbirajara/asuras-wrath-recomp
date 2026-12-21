@@ -100,24 +100,19 @@ class ControllerSetup(
     )
     private val labels = context.resources.getStringArray(R.array.setup_labels).toList()
     private val GUIDE = steps.size - 1
-    private var prompts = context.resources.getStringArray(R.array.setup_prompts).toList()
+    private var prompts = PadStyle.XboxPadStyle.setupPrompts(context)
     private val rows = Rows(context, views.rows, labels, { listen(it, sequence = false) })
     private var names = labels  // the rows' names (PlayStation ones with its prompts)
 
-    /** Xbox 360 or PlayStation 3 names (Button prompts): the first rows and face-button prompts. */
-    fun setPlayStation(ps: Boolean) {
-        val all = context.resources.getStringArray(R.array.setup_prompts).toMutableList()
-        val long = ButtonNames.long(context, ps)
+    /** Whose names (Button prompts): the first rows and the prompts the family words its own way. */
+    fun setStyle(style: PadStyle) {
+        val long = style.long(context)
         val shown = labels.toMutableList()
         for (i in long.indices) shown[i] = long[i]
-        shown[GUIDE] = if (ps) "PS" else labels[GUIDE]
+        if (style.playStation) shown[GUIDE] = style.guide(context)
         shown.forEachIndexed { i, name -> rows.label(i, name) }
         names = shown
-        if (ps) {
-            context.resources.getStringArray(R.array.setup_prompts_ps).forEachIndexed { i, p -> all[i] = p }
-            all[GUIDE] = context.getString(R.string.setup_prompt_ps_button)
-        }
-        prompts = all
+        prompts = style.setupPrompts(context)
     }
 
     private val raw = SdlPad.Raw()
@@ -360,19 +355,19 @@ class ButtonRemap(
     private val overlay: ListenOverlay,
     private val onChanged: () -> Unit,
 ) {
-    private var short = ButtonNames.short(context, false)
-    private var names = ButtonNames.long(context, false)
-    private var ps = false
+    private var style: PadStyle = PadStyle.XboxPadStyle
+    private var short = style.short(context)
+    private var names = style.long(context)
     // The controls, then MENU: the in-game menu's buttons (menu_button=), pressed together.
     private val rows = Rows(context, list, names + context.getString(R.string.menu_row), ::listen) { target ->
         if (target == MENU) setMenu(0) else setSource(target, target)
     }
 
-    /** Xbox 360 or PlayStation 3 names (Button prompts). */
-    fun setPlayStation(ps: Boolean) {
-        this.ps = ps
-        short = ButtonNames.short(context, ps)
-        names = ButtonNames.long(context, ps)
+    /** Whose names (Button prompts). */
+    fun setStyle(style: PadStyle) {
+        this.style = style
+        short = style.short(context)
+        names = style.long(context)
         names.forEachIndexed { i, name -> rows.label(i, name) }
         show()
     }
@@ -381,7 +376,7 @@ class ButtonRemap(
     fun menuLabel(mask: Int): String {
         if (mask == 0) return context.getString(R.string.menu_off)
         val parts = ArrayList<String>()
-        if (mask and (1 shl PadState.GUIDE) != 0) parts += if (ps) "PS" else context.getString(R.string.menu_guide)
+        if (mask and (1 shl PadState.GUIDE) != 0) parts += style.guide(context)
         for (c in 0 until PadState.COUNT) if (mask and (1 shl c) != 0) parts += short[c]
         return parts.joinToString(" + ")
     }

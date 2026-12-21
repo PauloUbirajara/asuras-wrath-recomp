@@ -290,8 +290,9 @@ class PadTestView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     var deadzoneRight = 0f
     /** Chip labels, in PadState order. */
     var labels = arrayOf("A", "B", "X", "Y", "LB", "RB", "LT", "RT", "Back", "Start", "LS", "RS", "Up", "Down", "Left", "Right")
-    /** PlayStation prompts: the face buttons as shapes, Guide as PS. */
-    var playStation = false
+    /** Whose prompts (PlayStation: the face buttons as shapes, Guide as PS). */
+    var style: PadStyle = PadStyle.XboxPadStyle
+    private val playStation get() = style.playStation
 
     private val density = resources.displayMetrics.density
     private val scaled = resources.displayMetrics.scaledDensity
@@ -482,7 +483,7 @@ class PadTestView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         val midChip = (midW - 2 * chipGap) / 3
         val midTop = gridTop + cell + chipGap
         val middle = listOf(labels[PadState.BACK] to mappedDown(PadState.BACK),
-            (if (playStation) "PS" else "Guide") to state.down(PadState.GUIDE),
+            style.guide(context) to state.down(PadState.GUIDE),
             labels[PadState.START] to mappedDown(PadState.START))
         middle.forEachIndexed { i, (label, down) ->
             val l = midLeft + i * (midChip + chipGap)

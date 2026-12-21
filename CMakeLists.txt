@@ -75,6 +75,7 @@ set(ASURAWRATH_SOURCES
     src/game/lzx_guard.cpp
     src/game/cutscene_bars.cpp
     src/game/scaleform_layout.cpp
+    src/game/scaleform_pointer.cpp
     src/game/camera.cpp
     src/game/matinee_curves.cpp
     src/game/translation.cpp
@@ -82,6 +83,7 @@ set(ASURAWRATH_SOURCES
     src/platform/gpu_driver.cpp
     src/input/controller_mappings.cpp
     src/input/pad_remap.cpp
+    src/input/menu_gestures.cpp
     ${ASURA_PLATFORM_SOURCES}
     src/ui/about_info.cpp
     src/ui/game_assets.cpp

@@ -6,7 +6,8 @@
 //
 // Each entry is <seconds since the driver was added>:<action>. A button action
 // presses it for 0.15 s: A B X Y START BACK UP DOWN LEFT RIGHT LB RB LT RT
-// LS RS. LSUP<n>: left stick pushed up n% for 3 s. TRACE touches $MANTRA_TRACE_TRIGGER (the renderer traces the next
+// LS RS. TAP<x>/<y>: a tap on the game's menus at x%, y% of the picture;
+// SWIPEUP/DOWN/LEFT/RIGHT, HOLD: menu gestures (ASURA_MENU_GESTURES=1). LSUP<n>: left stick pushed up n% for 3 s. TRACE touches $MANTRA_TRACE_TRIGGER (the renderer traces the next
 // frame). The device is synthetic, so it drives player 1 alongside any real pad.
 
 #include <chrono>
@@ -14,9 +15,13 @@
 #include <cstring>
 #include <fstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include <rex/input/input_driver.h>
+
+#include "../game/scaleform_pointer.h"
+#include "../input/menu_gestures.h"
 #include <rex/logging.h>
 
 namespace asura::debug {
@@ -57,8 +62,16 @@ class ScriptInputDriver : public rex::input::InputDriver {
         event.left_x = int(32767 * (percent ? percent : 100) / 100) * (left ? -1 : 1);
         event.seconds = 3;
       }
+      // TAP<x>/<y>: a tap on the game's picture, x and y in % (TAP50/40).
+      if (event.action.rfind("TAP", 0) == 0) {
+        char* rest = nullptr;
+        event.tap_x = std::strtod(event.action.c_str() + 3, &rest) / 100.0;
+        event.tap_y = rest && *rest == '/' ? std::strtod(rest + 1, nullptr) / 100.0 : 0.5;
+      }
+      const bool gesture = event.action.rfind("TAP", 0) == 0 || event.action.rfind("SWIPE", 0) == 0 ||
+                           event.action == "HOLD";
       if (!event.buttons && !event.trigger && !event.stick && !event.left_y && !event.left_x &&
-          event.action != "TRACE") {
+          event.action != "TRACE" && !gesture) {
         REXLOG_WARN("ASURA_INPUT_SCRIPT: unknown action '{}'", event.action);
         continue;
       }
@@ -90,6 +103,31 @@ class ScriptInputDriver : public rex::input::InputDriver {
     int16_t rx = 0, ly = 0, lx = 0;
     for (Event& e : events_) {
       if (now < e.time) continue;
+      if (e.action.rfind("TAP", 0) == 0) {
+        if (!e.done) {
+          e.done = true;
+          using asura::game::PointerAction;
+          asura::game::PostPicturePointer(PointerAction::kMove, e.tap_x, e.tap_y);
+          asura::game::PostPicturePointer(PointerAction::kDown, e.tap_x, e.tap_y);
+          asura::game::PostPicturePointer(PointerAction::kUp, e.tap_x, e.tap_y);
+          Gesture(e.tap_x * 1280, e.tap_y * 720, e.tap_x * 1280, e.tap_y * 720, false);
+          REXLOG_INFO("ASURA_INPUT_SCRIPT: tap at {:.0f}%, {:.0f}%", e.tap_x * 100, e.tap_y * 100);
+        }
+        continue;
+      }
+      // SWIPEUP / SWIPEDOWN / SWIPELEFT / SWIPERIGHT, HOLD (a long press):
+      // the menu gestures (input/menu_gestures.h), mid-screen.
+      if (e.action.rfind("SWIPE", 0) == 0 || e.action == "HOLD") {
+        if (!e.done) {
+          e.done = true;
+          const std::string dir = e.action.size() > 5 ? e.action.substr(5) : std::string();
+          const float dx = dir == "LEFT" ? -100.0f : dir == "RIGHT" ? 100.0f : 0.0f;
+          const float dy = dir == "UP" ? -100.0f : dir == "DOWN" ? 100.0f : 0.0f;
+          Gesture(640, 360, 640 + dx, 360 + dy, e.action == "HOLD");
+          REXLOG_INFO("ASURA_INPUT_SCRIPT: {}", e.action);
+        }
+        continue;
+      }
       if (e.action == "TRACE") {
         if (!e.done) {
           e.done = true;
@@ -153,6 +191,22 @@ class ScriptInputDriver : public rex::input::InputDriver {
   }
 
  private:
+  // A finger down at (x0, y0), moved to (x1, y1), up (after 0.6 s if `hold`),
+  // in a 1280x720 window.
+  static void Gesture(float x0, float y0, float x1, float y1, bool hold) {
+    using asura::input::GestureAction;
+    asura::input::MenuGesture(GestureAction::kDown, x0, y0, 1280, 720);
+    asura::input::MenuGesture(GestureAction::kMove, x1, y1, 1280, 720);
+    if (!hold) {
+      asura::input::MenuGesture(GestureAction::kUp, x1, y1, 1280, 720);
+      return;
+    }
+    // Released later, off the game's thread (this runs in its input poll).
+    std::thread([x1, y1] {
+      std::this_thread::sleep_for(std::chrono::milliseconds(600));
+      asura::input::MenuGesture(GestureAction::kUp, x1, y1, 1280, 720);
+    }).detach();
+  }
   struct Event {
     double time = 0;
     std::string action;
@@ -162,6 +216,7 @@ class ScriptInputDriver : public rex::input::InputDriver {
     int left_y = 0;
     int left_x = 0;
     double seconds = 0;
+    double tap_x = 0, tap_y = 0;  // TAP
     bool done = false;
   };
   static constexpr double kPressSeconds = 0.15;

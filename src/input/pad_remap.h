@@ -76,6 +76,12 @@ std::unique_ptr<rex::system::IInputSystem> CreateInputSystem(bool tool_mode);
 // Android's touch controls (TouchControlsView.kt): a synthetic pad fed with
 // the controls held (bit = PadControl) and the sticks (-1..1, up positive).
 void SetTouchPad(uint32_t controls, float lx, float ly, float rx, float ry);
+// A press of `control` on the touch pad for about 0.12 s, as the game sees it
+// (not remapped): the menu gestures (menu_gestures.h).
+void PressTouchControl(int control);
+// The touch pad is in use: on Android, and on the desktop with
+// ASURA_MENU_GESTURES=1 (for testing).
+bool TouchPadWanted();
 // While the game's own menu is open the controls hide (it takes touches).
 void SetTouchControlsSuspended(bool suspended);
 bool TouchControlsSuspended();

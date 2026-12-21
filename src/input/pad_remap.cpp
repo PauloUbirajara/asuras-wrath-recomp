@@ -1,9 +1,11 @@
 #include "pad_remap.h"
+#include "../game/scaleform_pointer.h"
 
 #include <algorithm>
 #include <map>
 #include <atomic>
 #include <chrono>
+#include <cstdlib>
 #include <cstring>
 #include <mutex>
 #include <vector>
@@ -220,6 +222,8 @@ class RemappedPadDriver final : public InputDriver {
 std::atomic<uint32_t> g_touch_controls{0};
 std::atomic<uint64_t> g_touch_sticks{0};  // lx, ly, rx, ry: int16 each
 std::atomic<bool> g_touch_suspended{false};
+// PressTouchControl: when each control's press ends (steady_clock ticks; 0 none).
+std::atomic<int64_t> g_touch_pulse[kPadControlCount];
 
 // The touch controls as a pad: synthetic, so it feeds player 1 alongside any
 // real one, with the same remap and Turbo.
@@ -239,8 +243,15 @@ class TouchPadDriver final : public InputDriver {
     if (!out) return X_ERROR_SUCCESS;
     const uint32_t controls = g_touch_controls.load(std::memory_order_relaxed);
     const uint64_t sticks = g_touch_sticks.load(std::memory_order_relaxed);
+    // Presses (menu gestures) are what the game sees, after the remap.
+    uint32_t pulses = 0;
+    const int64_t now = std::chrono::steady_clock::now().time_since_epoch().count();
+    for (int c = 0; c < kPadControlCount; ++c) {
+      if (g_touch_pulse[c].load(std::memory_order_relaxed) > now) pulses |= 1u << c;
+    }
     std::memset(out, 0, sizeof(*out));
-    const uint64_t state = uint64_t(controls) ^ (sticks * 0x9E3779B97F4A7C15ull);
+    const uint64_t state =
+        (uint64_t(controls) | uint64_t(pulses) << 16) ^ (sticks * 0x9E3779B97F4A7C15ull);
     if (state != last_state_) {
       last_state_ = state;
       ++packet_;
@@ -261,6 +272,12 @@ class TouchPadDriver final : public InputDriver {
     const PadMap map = GetPadMap();
     if (map != IdentityPadMap()) RemapPad(pad, map);
     if (const uint32_t turbo = g_turbo.load(std::memory_order_relaxed)) ApplyTurbo(pad, turbo);
+    for (int c = 0; c < kPadControlCount; ++c) {
+      if (!(pulses & (1u << c))) continue;
+      pad.buttons = uint16_t(pad.buttons | kBits[c]);
+      if (c == kPadLT) pad.left_trigger = 255;
+      if (c == kPadRT) pad.right_trigger = 255;
+    }
     return X_ERROR_SUCCESS;
   }
   X_RESULT GetDeviceCapabilities(DeviceId id, uint32_t, X_INPUT_CAPABILITIES* caps) override {
@@ -297,6 +314,20 @@ void SetTouchPad(uint32_t controls, float lx, float ly, float rx, float ry) {
   g_touch_controls.store(controls & ((1u << kPadControlCount) - 1), std::memory_order_relaxed);
   g_touch_sticks.store(axis(lx) | axis(ly) << 16 | axis(rx) << 32 | axis(ry) << 48,
                        std::memory_order_relaxed);
+}
+void PressTouchControl(int control) {
+  if (control < 0 || control >= kPadControlCount) return;
+  const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(120);
+  g_touch_pulse[control].store(until.time_since_epoch().count(), std::memory_order_relaxed);
+}
+bool TouchPadWanted() {
+#ifdef __ANDROID__
+  return true;
+#else
+  // Desktop: for testing the menu gestures (ASURA_MENU_GESTURES=1).
+  const char* env = std::getenv("ASURA_MENU_GESTURES");
+  return env && *env == '1';
+#endif
 }
 void SetTouchControlsSuspended(bool suspended) { g_touch_suspended = suspended; }
 void SetPadsToMenu(bool menu) {
@@ -409,9 +440,7 @@ std::unique_ptr<rex::system::IInputSystem> CreateInputSystem(bool tool_mode) {
       auto pads = std::make_unique<RemappedPadDriver>();
       if (pads->Setup() == X_STATUS_SUCCESS) input->AddDriver(std::move(pads));
     }
-#ifdef __ANDROID__
-    input->AddDriver(std::make_unique<TouchPadDriver>());
-#endif
+    if (TouchPadWanted()) input->AddDriver(std::make_unique<TouchPadDriver>());
     auto mnk = std::make_unique<mnk::MnkInputDriver>(nullptr, 0);
     if (mnk->Setup() == X_STATUS_SUCCESS) input->AddDriver(std::move(mnk));
   }
@@ -433,10 +462,11 @@ extern "C" JNIEXPORT void JNICALL Java_org_asurawrath_recompiled_GameActivity_na
     JNIEnv*, jclass, jint controls, jfloat lx, jfloat ly, jfloat rx, jfloat ry) {
   asura::input::SetTouchPad(uint32_t(controls), lx, ly, rx, ry);
 }
-// GameActivity.nativeTouchSuspended: the game's own (ImGui) menu is open and
+// GameActivity.nativeTouchSuspended: the launcher (ImGui) is open over the
+// game, or one of the game's menus is up (game/scaleform_pointer.h): either
 // takes touches as the mouse, so the controls step aside.
 extern "C" JNIEXPORT jboolean JNICALL Java_org_asurawrath_recompiled_GameActivity_nativeTouchSuspended(
     JNIEnv*, jclass) {
-  return asura::input::TouchControlsSuspended() ? JNI_TRUE : JNI_FALSE;
+  return asura::input::TouchControlsSuspended() || asura::game::MenuOnScreen() ? JNI_TRUE : JNI_FALSE;
 }
 #endif

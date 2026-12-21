@@ -647,9 +647,9 @@ open class LauncherActivity : AppCompatActivity() {
         val p = Page.entries.firstOrNull { it.name == state?.getString(KEY_PAGE) } ?: Page.GAME
         val s = Section.entries.firstOrNull { it.name == state?.getString(KEY_SECTION) }
         showPage(p, s)
-        // Opened by default (the launcher's start, and Back in game): Play or
-        // Resume first; a page picked from it closes it.
-        if (state?.getBoolean(KEY_DRAWER, true) != false) drawer?.openDrawer(GravityCompat.START, false)
+        // Opened by default at the launcher's start (Play first; a page picked
+        // from it closes it). Over the game it waits for the menu button.
+        if (state?.getBoolean(KEY_DRAWER, !inGame) == true) drawer?.openDrawer(GravityCompat.START, false)
     }
 
     /** Shows a page: its section `s`, else its list (or its own view). */

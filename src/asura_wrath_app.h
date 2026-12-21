@@ -53,6 +53,7 @@
 #include "debug/script_input.h"
 #include "game/frame_rate.h"
 #include "game/scaleform_layout.h"
+#include "game/scaleform_pointer.h"
 #include "game/game_files.h"
 #include "game/skip_intro.h"
 #include "game/translation.h"
@@ -61,6 +62,7 @@
 #include "game/graphics_effects.h"
 #include "input/controller_mappings.h"
 #include "input/pad_remap.h"
+#include "input/menu_gestures.h"
 #include "ui/about_info.h"
 #include "ui/dlc.h"
 #include "ui/game_assets.h"
@@ -495,6 +497,7 @@ class AsuraWrathApp : public rex::ReXApp {
   }
   void OnShutdown() override {
     asura::game::StopFrameRateHook();
+    menu_pointer_.reset();
     fps_counter_.reset();
     trace_watcher_ = {};  // stops and joins
     window_watcher_ = {};
@@ -771,10 +774,50 @@ class AsuraWrathApp : public rex::ReXApp {
     asura::input::SetTouchControlsSuspended(launcher_ != nullptr);
     asura::input::SetPadsToMenu(launcher_ != nullptr && game_running_);
     if (!window() || !game_running_) return;
+    if (!menu_pointer_) {
+      menu_pointer_ = std::make_unique<MenuPointer>(window(), [this] { return launcher_ == nullptr; });
+    }
     window()->SetCursorVisibility(launcher_settings_.hide_cursor && !launcher_
                                       ? rex::ui::Window::CursorVisibility::kAutoHidden
                                       : rex::ui::Window::CursorVisibility::kVisible);
   }
+
+  // Clicks and taps on the game's menus (game/scaleform_pointer.h), while
+  // the launcher isn't open over the game. Android's touches come as the mouse.
+  class MenuPointer final : public rex::ui::WindowInputListener {
+   public:
+    MenuPointer(rex::ui::Window* window, std::function<bool()> active)
+        : window_(window), active_(std::move(active)) {
+      window_->AddInputListener(this, 0);
+    }
+    ~MenuPointer() override { window_->RemoveInputListener(this); }
+    void OnMouseDown(rex::ui::MouseEvent& e) override {
+      if (e.button() != rex::ui::MouseEvent::Button::kLeft || !active_()) return;
+      down_ = true;
+      Post(asura::game::PointerAction::kDown, asura::input::GestureAction::kDown, e);
+    }
+    void OnMouseMove(rex::ui::MouseEvent& e) override {
+      if (active_()) Post(asura::game::PointerAction::kMove, asura::input::GestureAction::kMove, e);
+    }
+    void OnMouseUp(rex::ui::MouseEvent& e) override {
+      if (e.button() != rex::ui::MouseEvent::Button::kLeft || !down_) return;
+      down_ = false;
+      Post(asura::game::PointerAction::kUp, asura::input::GestureAction::kUp, e);
+    }
+
+   private:
+    void Post(asura::game::PointerAction action, asura::input::GestureAction gesture,
+              const rex::ui::MouseEvent& e) {
+      const int width = int(window_->GetActualPhysicalWidth());
+      const int height = int(window_->GetActualPhysicalHeight());
+      asura::game::PostMenuPointer(action, e.x(), e.y(), width, height);
+      asura::input::MenuGesture(gesture, float(e.x()), float(e.y()), width, height);
+    }
+    rex::ui::Window* window_;
+    std::function<bool()> active_;
+    bool down_ = false;
+  };
+  std::unique_ptr<MenuPointer> menu_pointer_;
 
   // Enhancements > Sound: mute while the window isn't focused (audio_mute is
   // read per audio buffer), unless the config file or command line set it.

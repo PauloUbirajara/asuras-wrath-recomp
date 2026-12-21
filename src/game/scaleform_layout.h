@@ -14,6 +14,11 @@
 //   - everything else (centred text, the gauge across the top, a menu):
 //     kept in the middle.
 
+#include <cstdint>
+#include <string>
+
+struct PPCContext;
+
 namespace rex::memory {
 class Memory;
 }
@@ -32,4 +37,15 @@ void SetScaleformLayout(double pixel_aspect, double hud_area);
 // black bars baked in its picture, or -1 to cut off what is drawn beyond the
 // picture, for blurred sides).
 void SetEyecatchSides(int sides, void (*show)(double bars));
+
+// For scaleform_pointer.cpp: guest memory checks, a movie's name (its first
+// level's; empty if unreadable), whether it's a HUD movie, and the guest
+// pixel's shape as shown (1 = the picture is 16:9).
+bool ScaleformReadable(uint32_t address, uint32_t size);
+std::string ScaleformMovieName(uint8_t* base, uint32_t root);
+// An element's bounds in its parent's space (pixels: x0, y0, x1, y1), by its
+// own GetBounds (a guest call).
+bool ScaleformBounds(PPCContext& ctx, uint8_t* base, uint32_t ch, float out[4]);
+bool ScaleformHudMovie(const std::string& name);
+double ScaleformPixelAspect();
 }  // namespace asura::game

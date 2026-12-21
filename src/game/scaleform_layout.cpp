@@ -25,6 +25,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <mutex>
 #include <string>
 
 #include <rex/logging.h>
@@ -262,7 +263,10 @@ Movie& FindMovie(uint8_t* base, uint32_t root, uint32_t sprite, bool first_level
 
 // The name of the movie `root` draws (its first level's), for game_state.h;
 // empty if unreadable. Cached by root and sprite.
-const std::string& DrawnMovieName(uint8_t* base, uint32_t root) {
+// Called from the game thread (Advance) and the render thread (Display).
+std::string DrawnMovieName(uint8_t* base, uint32_t root) {
+  static std::mutex mutex;
+  std::lock_guard lock(mutex);
   static const std::string kNone;
   struct Named {
     uint32_t root = 0, sprite = 0;
@@ -684,6 +688,19 @@ int Layout(PPCContext& ctx, uint8_t* base, uint32_t root, Moved* moved, int capa
 }  // namespace
 
 void SetScaleformMemory(rex::memory::Memory* memory) { g_memory = memory; }
+
+bool ScaleformReadable(uint32_t address, uint32_t size) { return Readable(address, size); }
+
+std::string ScaleformMovieName(uint8_t* base, uint32_t root) { return DrawnMovieName(base, root); }
+bool ScaleformBounds(PPCContext& ctx, uint8_t* base, uint32_t ch, float out[4]) {
+  if (!Bounds(ctx, base, ch, out)) return false;
+  for (int i = 0; i < 4; ++i) out[i] /= kTwips;
+  return true;
+}
+
+bool ScaleformHudMovie(const std::string& name) { return HudMovie(name); }
+
+double ScaleformPixelAspect() { return g_pixel_aspect.load(std::memory_order_relaxed); }
 
 void SetEyecatchSides(int sides, void (*show)(double bars)) {
   g_eyecatch_sides = std::clamp(sides, 0, 3);

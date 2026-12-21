@@ -16,8 +16,9 @@ import com.google.android.material.slider.Slider
 /**
  * Controls › Touch controls › Edit layout: the touch controls full screen,
  * as over the game (landscape, the screen padding too). Drag one to move it;
- * the sliders set the picked one's size, opacity, touch zone and where that
- * zone sits (moved off the drawn control). The editor's
+ * its corner handle sizes it and the dot on its ring its touch zone; the
+ * sliders set its opacity and where that zone sits (moved off the drawn
+ * control). The editor's
  * panel moves by its handle, and goes see-through while a control is dragged
  * under it. Saved to launcher.cfg
  * (touch_layout) when leaving (Done or Back); Reset puts the picked one back
@@ -53,6 +54,10 @@ class TouchLayoutActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_HORIZONTAL
             setBackgroundResource(R.drawable.row_background)
             setPadding((14 * dp).toInt(), (10 * dp).toInt(), (14 * dp).toInt(), (10 * dp).toInt())
+            // Its own: a touch on it (beside the handle, between sliders) never
+            // reaches the controls under it.
+            isClickable = true
+            setOnTouchListener { _, _ -> true }
         }
         // Its handle: drag it to move the panel out of the way.
         val handle = HandleView(this).apply {
@@ -65,19 +70,9 @@ class TouchLayoutActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
         }
         bar.addView(picked)
-        val slider = Slider(this).apply {
-            valueFrom = TouchControlsView.MIN_SCALE.toFloat()
-            valueTo = TouchControlsView.MAX_SCALE.toFloat()
-            stepSize = 10f
-            value = 100f
-            isEnabled = false
-            labelBehavior = com.google.android.material.slider.LabelFormatter.LABEL_GONE
-            addOnChangeListener { _, v, fromUser ->
-                if (fromUser) controls.setSelectedScale(v.toInt())
-                controls.selected?.let { picked.text = getString(R.string.touch_layout_size, name(it), v.toInt()) }
-            }
-        }
-        bar.addView(slider, LinearLayout.LayoutParams((220 * dp).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT))
+        // The picked one's size and touch zone (set by dragging its handles).
+        fun describe(c: TouchControlsView.Control) = getString(R.string.touch_layout_size, name(c), Math.round(c.scale * 100)) +
+            "  ·  " + getString(R.string.touch_layout_size, getString(R.string.touch_zone), c.zone)
         val opacityLabel = TextView(this).apply {
             setTextAppearance(R.style.Text_Paper_Body)
             gravity = Gravity.CENTER
@@ -97,25 +92,6 @@ class TouchLayoutActivity : AppCompatActivity() {
         }
         bar.addView(opacity, LinearLayout.LayoutParams((220 * dp).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT))
         opacityLabel.text = getString(R.string.touch_layout_size, getString(R.string.touch_opacity), opacity.value.toInt())
-        val zoneLabel = TextView(this).apply {
-            setTextAppearance(R.style.Text_Paper_Body)
-            gravity = Gravity.CENTER
-        }
-        bar.addView(zoneLabel)
-        val zone = Slider(this).apply {
-            valueFrom = TouchControlsView.MIN_ZONE.toFloat()
-            valueTo = TouchControlsView.MAX_ZONE.toFloat()
-            stepSize = 10f
-            value = TouchControlsView.DEFAULT_ZONE.toFloat()
-            isEnabled = false
-            labelBehavior = com.google.android.material.slider.LabelFormatter.LABEL_GONE
-            addOnChangeListener { _, v, fromUser ->
-                if (fromUser) controls.setSelectedZone(v.toInt())
-                zoneLabel.text = getString(R.string.touch_layout_size, getString(R.string.touch_zone), v.toInt())
-            }
-        }
-        bar.addView(zone, LinearLayout.LayoutParams((220 * dp).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT))
-        zoneLabel.text = getString(R.string.touch_layout_size, getString(R.string.touch_zone), zone.value.toInt())
         // The zone moved off the control: drawn where dropped, pressed there.
         val offsetLabels = Array(2) {
             TextView(this).apply { setTextAppearance(R.style.Text_Paper_Body); gravity = Gravity.CENTER }
@@ -157,17 +133,13 @@ class TouchLayoutActivity : AppCompatActivity() {
             Gravity.CENTER))
         LauncherArt.applyFonts(bar)
 
+        controls.onResize = { c -> picked.text = describe(c) }
         controls.onSelect = { c ->
-            slider.isEnabled = true
-            slider.value = (Math.round(c.scale * 10) * 10).toFloat().coerceIn(slider.valueFrom, slider.valueTo)
-            picked.text = getString(R.string.touch_layout_size, name(c), slider.value.toInt())
+            picked.text = describe(c)
             opacity.isEnabled = true
             reset.isEnabled = true
             opacity.value = (c.opacity / 5 * 5).toFloat().coerceIn(opacity.valueFrom, opacity.valueTo)
             opacityLabel.text = getString(R.string.touch_layout_size, getString(R.string.touch_opacity), opacity.value.toInt())
-            zone.isEnabled = true
-            zone.value = (c.zone / 10 * 10).toFloat().coerceIn(zone.valueFrom, zone.valueTo)
-            zoneLabel.text = getString(R.string.touch_layout_size, getString(R.string.touch_zone), zone.value.toInt())
             for ((axis, v) in listOf(c.zoneDx, c.zoneDy).withIndex()) {
                 offsets[axis].isEnabled = true
                 offsets[axis].value = (v / 5 * 5).toFloat().coerceIn(offsets[axis].valueFrom, offsets[axis].valueTo)

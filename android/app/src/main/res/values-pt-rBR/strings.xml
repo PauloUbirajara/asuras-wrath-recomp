@@ -454,7 +454,7 @@
     <string name="touch_layout_edit">Editar layout</string>
     <string name="touch_layout_reset">Restaurar</string>
     <string name="touch_layout_done">Pronto</string>
-    <string name="touch_layout_pick">Toque em um controle para escolhê-lo, arraste-o para movê-lo.</string>
+    <string name="touch_layout_pick">Toque em um controle para escolhê-lo, arraste-o para movê-lo. Arraste o quadrado para mudar o tamanho, e o ponto no anel para a área de toque.</string>
     <string name="touch_layout_size">%1$s: %2$d%%</string>
     <string name="touch_layout_default">Padrão</string>
     <string name="touch_left_stick">Analógico esquerdo</string>

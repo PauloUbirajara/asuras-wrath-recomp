@@ -415,7 +415,7 @@
     <string name="touch_layout_edit">Modifier la disposition</string>
     <string name="touch_layout_reset">Rétablir</string>
     <string name="touch_layout_done">Terminé</string>
-    <string name="touch_layout_pick">Touchez une commande pour la choisir, faites-la glisser pour la déplacer.</string>
+    <string name="touch_layout_pick">Touchez une commande pour la choisir, faites-la glisser pour la déplacer. Faites glisser le carré pour la taille, le point sur l\'anneau pour la zone tactile.</string>
     <string name="touch_layout_size">%1$s : %2$d %%</string>
     <string name="touch_layout_default">Par défaut</string>
     <string name="touch_left_stick">Stick gauche</string>

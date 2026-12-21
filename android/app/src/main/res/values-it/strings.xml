@@ -415,7 +415,7 @@
     <string name="touch_layout_edit">Modifica disposizione</string>
     <string name="touch_layout_reset">Ripristina</string>
     <string name="touch_layout_done">Fatto</string>
-    <string name="touch_layout_pick">Tocca un comando per sceglierlo, trascinalo per spostarlo.</string>
+    <string name="touch_layout_pick">Tocca un comando per sceglierlo, trascinalo per spostarlo. Trascina il quadrato per la dimensione, il punto sull\'anello per la zona di tocco.</string>
     <string name="touch_layout_size">%1$s: %2$d%%</string>
     <string name="touch_layout_default">Predefinita</string>
     <string name="touch_left_stick">Levetta sinistra</string>

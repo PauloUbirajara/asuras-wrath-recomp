@@ -83,7 +83,30 @@ class ControllerSetup(
     class Views(val pad: TextView, val start: View, val forget: View, val prompt: TextView,
                 val skip: View, val stop: View, val message: TextView, val rows: LinearLayout)
 
-    private enum class Kind { BUTTON, TRIGGER, STICK }
+    /** What a step listens for: which input counts, and how an axis is written. */
+    private enum class Kind {
+        BUTTON {
+            override fun pick(button: String?, axis: String?, wait: (String) -> String?) = button ?: axis
+        },
+        STICK {
+            override fun pick(button: String?, axis: String?, wait: (String) -> String?) = axis ?: button
+        },
+        TRIGGER {
+            // A trigger resting at one end: the whole axis.
+            override fun axisName(i: Int, rest: Float, value: Float) = when {
+                rest < -PRESSED -> "a$i"
+                rest > PRESSED -> "a$i~"
+                else -> super.axisName(i, rest, value)
+            }
+            // A trigger may also send a button: wait a moment for its axis.
+            override fun pick(button: String?, axis: String?, wait: (String) -> String?) = axis ?: button?.let(wait)
+        };
+
+        /** Axis i moved from rest to value: a half axis, by the way it went. */
+        open fun axisName(i: Int, rest: Float, value: Float) = (if (value > rest) "+a" else "-a") + i
+        /** The input got, from the button held and the axis moved most (null: none yet). */
+        abstract fun pick(button: String?, axis: String?, wait: (String) -> String?): String?
+    }
     private class Step(val field: String, val kind: Kind)
 
     private val steps = listOf(
@@ -251,20 +274,11 @@ class ControllerSetup(
             val moved = abs(raw.axes[i] - r)
             if (moved <= best) continue
             best = moved
-            axis = when {
-                kind == Kind.TRIGGER && r < -PRESSED -> "a$i"  // a trigger resting at one end: the whole axis
-                kind == Kind.TRIGGER && r > PRESSED -> "a$i~"
-                else -> (if (raw.axes[i] > r) "+a" else "-a") + i
-            }
+            axis = kind.axisName(i, r, raw.axes[i])
         }
-        val got = when (kind) {
-            Kind.BUTTON -> button ?: axis
-            Kind.STICK -> axis ?: button
-            Kind.TRIGGER -> axis ?: button?.let { b ->
-                // A trigger may also send a button: wait a moment for its axis.
-                if (pending == null) { pending = b; pendingSince = now; null }
-                else if (now - pendingSince > 200) pending else null
-            }
+        val got = kind.pick(button, axis) { b ->
+            if (pending == null) { pending = b; pendingSince = now; null }
+            else if (now - pendingSince > 200) pending else null
         } ?: return
         set(listening, got)
         if (sequence && listening + 1 < steps.size) {

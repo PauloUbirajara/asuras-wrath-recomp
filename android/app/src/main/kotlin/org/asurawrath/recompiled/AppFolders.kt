@@ -34,12 +34,7 @@ class AppFolders(private val context: Context) {
 
     /** A fan translation's unpacked files (src/ui/translation.h), null if `language` isn't one. */
     fun translation(language: Int): File? =
-        when (language) {
-            LANGUAGE_PT_BR -> File(root, "assets/translations/pt-BR")
-            LANGUAGE_RU -> File(root, "assets/translations/ru")
-            LANGUAGE_PT_BR_HAND -> File(root, "assets/translations/pt-BR-hand")
-            else -> null
-        }
+        Translation.of(language)?.let { File(root, "assets/translations/${it.folder}") }
 
     /**
      * Folders, the environment the native code reads, and the unpacked art.

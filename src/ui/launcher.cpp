@@ -1768,6 +1768,9 @@ void LauncherDialog::SetInGame(std::function<bool(const LauncherSettings&)> need
   in_game_needs_restart_ = std::move(needs_restart);
   on_resume_ = std::move(on_resume);
   on_change_ = std::move(on_change);
+  // Over the game the drawer starts closed: the home screen's menu is for
+  // starting it, and the page under it is what was opened for.
+  drawer_open_ = false;
   opened_settings_ = settings_;
   opened_serialized_ = settings_.Serialize();
   live_applied_ = opened_serialized_;

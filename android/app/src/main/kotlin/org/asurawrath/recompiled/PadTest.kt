@@ -292,7 +292,9 @@ class PadTestView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     var labels = arrayOf("A", "B", "X", "Y", "LB", "RB", "LT", "RT", "Back", "Start", "LS", "RS", "Up", "Down", "Left", "Right")
     /** Whose prompts (PlayStation: the face buttons as shapes, Guide as PS). */
     var style: PadStyle = PadStyle.XboxPadStyle
+        set(value) { field = value; invalidate() }
     private val playStation get() = style.playStation
+    private val art = HashMap<Int, android.graphics.drawable.Drawable>()
 
     private val density = resources.displayMetrics.density
     private val scaled = resources.displayMetrics.scaledDensity
@@ -376,6 +378,34 @@ class PadTestView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         text.textSize = size
     }
 
+    /**
+     * A control's key: its Kenney art (the family's, PadStyle.testArt) on the
+     * key, else its label; dimmed while up.
+     */
+    private fun artKey(canvas: Canvas, down: Boolean, control: Int, label: String?) {
+        val id = style.testArt(control)
+        val d = if (id == 0) null else art.getOrPut(id) { ContextCompat.getDrawable(context, id)!!.mutate() }
+        if (d == null) {
+            key(canvas, down, label)
+            return
+        }
+        key(canvas, down, null)
+        val size = min(rect.width(), rect.height()) * 0.9f
+        val l = (rect.centerX() - size / 2).toInt()
+        val t = (rect.centerY() - size / 2).toInt()
+        d.setBounds(l, t, l + size.toInt(), t + size.toInt())
+        d.alpha = if (down) 255 else 200
+        d.draw(canvas)
+        if (control == PadState.GUIDE && playStation) {
+            // The ring's "PS".
+            val old = text.textSize
+            text.textSize = size * 0.28f
+            text.color = if (down) light else line
+            canvas.drawText("PS", rect.centerX() - text.measureText("PS") / 2, rect.centerY() + text.textSize * 0.35f, text)
+            text.textSize = old
+        }
+    }
+
     /** The symbol of a d-pad direction (an arrow head) or PlayStation face button. */
     private fun symbol(canvas: Canvas, down: Boolean, control: Int) {
         val c = if (down) light else line
@@ -422,7 +452,7 @@ class PadTestView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         shoulders.forEachIndexed { i, c ->
             val left = i * (shoulderW + chipGap)
             rect.set(left, shoulderTop, left + shoulderW, shoulderTop + chipH)
-            key(canvas, mappedDown(c), labels[c])
+            artKey(canvas, mappedDown(c), c, labels[c])
         }
 
         val sticksW = 2 * barW + 4 * radius + 3 * gap
@@ -474,21 +504,25 @@ class PadTestView @JvmOverloads constructor(context: Context, attrs: AttributeSe
                 PadState.RIGHT to (1 to 2), PadState.DOWN to (2 to 1))) {
             at(rc.first, rc.second)
             val down = mappedDown(c)
-            key(canvas, down, null)
-            symbol(canvas, down, c)
+            if (style.testArt(c) != 0) {
+                artKey(canvas, down, c, null)
+            } else {
+                key(canvas, down, null)
+                symbol(canvas, down, c)
+            }
         }
         // Select, Guide / PS, Start: the middle row over columns 3-7.
         val midLeft = gridLeft + 3 * (cell + chipGap)
         val midW = 5 * cell + 4 * chipGap
         val midChip = (midW - 2 * chipGap) / 3
         val midTop = gridTop + cell + chipGap
-        val middle = listOf(labels[PadState.BACK] to mappedDown(PadState.BACK),
-            style.guide(context) to state.down(PadState.GUIDE),
-            labels[PadState.START] to mappedDown(PadState.START))
-        middle.forEachIndexed { i, (label, down) ->
+        val middle = listOf(Triple(PadState.BACK, labels[PadState.BACK], mappedDown(PadState.BACK)),
+            Triple(PadState.GUIDE, style.guide(context), state.down(PadState.GUIDE)),
+            Triple(PadState.START, labels[PadState.START], mappedDown(PadState.START)))
+        middle.forEachIndexed { i, (control, label, down) ->
             val l = midLeft + i * (midChip + chipGap)
             rect.set(l, midTop, l + midChip, midTop + cell)
-            key(canvas, down, label)
+            artKey(canvas, down, control, label)
         }
         // Face diamond (columns 8-10): Y / Triangle top, X / Square left,
         // B / Circle right, A / Cross bottom.
@@ -496,11 +530,11 @@ class PadTestView @JvmOverloads constructor(context: Context, attrs: AttributeSe
                 PadState.B to (1 to 10), PadState.A to (2 to 9))) {
             at(rc.first, rc.second)
             val down = mappedDown(c)
-            if (playStation) {
+            if (style.testArt(c) == 0 && playStation) {
                 key(canvas, down, null)
                 symbol(canvas, down, c)
             } else {
-                key(canvas, down, labels[c])
+                artKey(canvas, down, c, labels[c])
             }
         }
     }

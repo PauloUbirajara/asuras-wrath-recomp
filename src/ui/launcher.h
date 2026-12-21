@@ -481,7 +481,7 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   // opened by a menu button in the panel's top band.
   void DrawCompact(const ImVec2& display, float scale);
   bool MenuButton(const ImVec2& at, float size, float scale);
-  bool drawer_open_ = true;        // open at first: the home screen, Play one click away
+  bool drawer_open_ = true;        // open at first on the home screen (closed over the game)
   float drawer_t_ = 0.0f;           // 0 closed .. 1 open (slides)
   bool first_layout_ = true;
   bool sidebar_notice_ = false;     // the sidebar shows a notice (last frame)

@@ -26,11 +26,26 @@ sealed interface PadStyle {
     /** A touch control's art (TouchControlsView ids), 0 for none. */
     fun touchArt(id: String): Int
 
+    /** The d-pad's art: up, down, left, right. */
+    val dpadArt: IntArray
+    /** The Guide / PS button's art. */
+    val guideArt: Int
+
+    /** Controls › Test's art for a PadState control (or PadState.GUIDE), 0 for none. */
+    fun testArt(control: Int): Int = when (control) {
+        in 0 until TOUCH_IDS.size -> touchArt(TOUCH_IDS[control])
+        in PadState.UP..PadState.RIGHT -> dpadArt[control - PadState.UP]
+        PadState.GUIDE -> guideArt
+        else -> 0
+    }
+
     /** Row names, in PadState order (setup_labels; the family's short names where they differ). */
     fun long(context: Context): List<String> =
         context.resources.getStringArray(R.array.setup_labels).take(PadState.COUNT)
 
     companion object {
+        /** The touch controls' ids, in PadState order (A .. RS). */
+        private val TOUCH_IDS = arrayOf("a", "b", "x", "y", "lb", "rb", "lt", "rt", "back", "start", "ls", "rs")
         fun of(config: LauncherConfig): PadStyle = of(config["button_prompts"] == "ps3")
         fun of(playStation: Boolean): PadStyle = if (playStation) PlayStationPadStyle else XboxPadStyle
 
@@ -42,6 +57,9 @@ sealed interface PadStyle {
     object XboxPadStyle : PadStyle {
         override val playStation = false
         override val title = "Xbox 360"
+        override val dpadArt = intArrayOf(R.drawable.pad_dpad_up, R.drawable.pad_dpad_down,
+            R.drawable.pad_dpad_left, R.drawable.pad_dpad_right)
+        override val guideArt = R.drawable.pad_guide
         override fun short(context: Context) =
             arrayOf("A", "B", "X", "Y", "LB", "RB", "LT", "RT", "Back", "Start", "LS", "RS") + directions(context)
         override fun guide(context: Context): String = context.getString(R.string.menu_guide)
@@ -67,6 +85,10 @@ sealed interface PadStyle {
     object PlayStationPadStyle : PadStyle {
         override val playStation = true
         override val title = "PlayStation 3"
+        override val dpadArt = intArrayOf(R.drawable.pad_ps_dpad_up, R.drawable.pad_ps_dpad_down,
+            R.drawable.pad_ps_dpad_left, R.drawable.pad_ps_dpad_right)
+        /** A plain ring (Kenney's pack has no PS button): PadTestView writes "PS" on it. */
+        override val guideArt = R.drawable.pad_ps_home
         override fun short(context: Context) = arrayOf(
             context.getString(R.string.ps_cross), context.getString(R.string.ps_circle),
             context.getString(R.string.ps_square), context.getString(R.string.ps_triangle),

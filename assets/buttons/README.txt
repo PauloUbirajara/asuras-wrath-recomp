@@ -10,7 +10,11 @@ playstation/  one folder per button family (src/ui/pad_style.h). From Kenney's I
               ones made by tools/make_ps_buttons.py). Android keeps them flat with
               prefixes, as its res/ folders can't have subfolders.
 
-Desktop only, from the pack's Double folders:
+Android's controller test (Controls > Test) also has the d-pad, Guide and
+PS ones, as drawable-nodpi/pad_dpad_*.png, pad_guide.png, pad_ps_dpad_*.png
+and pad_ps_home.png.
+
+Not in the touch controls, from the pack's Double folders:
   xbox/dpad.png, xbox/dpad_{up,down,left,right}.png   xbox_dpad_none, xbox_dpad_*_outline
   playstation/dpad.png, playstation/dpad_*.png        playstation_dpad_none, playstation_dpad_*_outline
   xbox/guide.png                                      xbox_guide_outline

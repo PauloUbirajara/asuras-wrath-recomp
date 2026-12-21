@@ -108,28 +108,168 @@ open class LauncherActivity : AppCompatActivity() {
     /** Closing only to open again (a new zoom): the game behind the in-game menu stays paused. */
     protected var relaunching = false
 
-    /** A section of a page: its view, its name; `enabled` false: listed, greyed (not on Android yet). */
+    /**
+     * A section of a page: its view, its name; `enabled` false: listed, greyed
+     * (not on Android yet). Each says what its list row reads and what it
+     * reloads when shown (and when the settings are bound again, unless
+     * [refreshOnBind] is false).
+     */
     private enum class Section(val view: Int, val title: Int, val enabled: Boolean = true) {
-        FOLDERS(R.id.section_folders, R.string.section_folders),
-        DLC(R.id.section_dlc, R.string.section_dlc),
-        SHADERS(R.id.section_shaders, R.string.section_shaders),
-        SAVES(R.id.section_saves, R.string.section_saves),
-        REPORT(R.id.section_report, R.string.section_report),
-        LOGS(R.id.section_logs, R.string.section_logs),
-        TRACES(R.id.section_traces, R.string.section_traces),
-        PROGRESS(R.id.section_progress, R.string.section_progress),
-        TEST(R.id.section_test, R.string.section_test),
-        CONTROLLER(R.id.section_controller, R.string.section_controller),
-        TOUCH(R.id.section_touch, R.string.section_touch),
-        SETUP(R.id.section_setup, R.string.section_setup),
-        EXTRAS(R.id.section_extras, R.string.section_extras),
-        SYSTEM(R.id.section_system, R.string.section_system),
-        DISPLAY(R.id.section_display, R.string.section_display),
-        GRAPHICS(R.id.section_graphics, R.string.section_graphics),
-        ENHANCEMENTS(R.id.section_enhancements, R.string.section_enhancements),
-        GPU(R.id.section_gpu, R.string.gpu_driver),  // Android only; listed where GpuDrivers.supported
-        BACKUP(R.id.section_backup, R.string.section_backup),
-        ADVANCED(R.id.section_advanced, R.string.section_advanced),
+        FOLDERS(R.id.section_folders, R.string.section_folders) {
+            override fun summary(a: LauncherActivity) = with(a) {
+                if (!filesChosen()) getString(R.string.files_not_chosen_short) else gameFolder()?.let {
+                    if (gameFound()) getString(R.string.summary_game, it.name) else getString(R.string.game_missing_short)
+                } ?: getString(R.string.game_not_chosen)
+            }
+        },
+        DLC(R.id.section_dlc, R.string.section_dlc) {
+            override fun summary(a: LauncherActivity) = with(a) {
+                if (DlcInstallService.status.state == JobState.RUNNING) {
+                    DlcInstallService.statusText(this, DlcInstallService.status)
+                } else {
+                    Dlc.scan(folders.files(config)).let { all ->
+                        getString(R.string.dlc_summary, all.count { it.state == Dlc.State.INSTALLED }, all.size)
+                    }
+                }
+            }
+            override fun refresh(a: LauncherActivity) = a.refreshDlc()
+            override val refreshOnBind get() = false
+        },
+        SHADERS(R.id.section_shaders, R.string.section_shaders) {
+            override fun summary(a: LauncherActivity) = with(a) {
+                if (ShaderBuildService.status.state == JobState.RUNNING) {
+                    ShaderBuildService.statusText(this, ShaderBuildService.status)
+                } else {
+                    shaderText(shaderState(folders.shaderCache(config)))
+                }
+            }
+        },
+        SAVES(R.id.section_saves, R.string.section_saves) {
+            override fun summary(a: LauncherActivity) = with(a) {
+                scanSaves().maxByOrNull { it.modified }?.let {
+                    getString(R.string.summary_saves, DateFormat.getDateFormat(this).format(it.modified) + " " +
+                        DateFormat.getTimeFormat(this).format(it.modified))
+                } ?: getString(R.string.saves_none_short)
+            }
+            override fun refresh(a: LauncherActivity) = a.refreshSaves()
+        },
+        REPORT(R.id.section_report, R.string.section_report) {
+            override fun summary(a: LauncherActivity) = with(a) {
+                getString(R.string.summary_report)
+            }
+            override fun refresh(a: LauncherActivity) = a.refreshReport()
+        },
+        LOGS(R.id.section_logs, R.string.section_logs) {
+            override fun summary(a: LauncherActivity) = with(a) {
+                logFiles().size.let { resources.getQuantityString(R.plurals.summary_logs, it, it) }
+            }
+            override fun refresh(a: LauncherActivity) = a.refreshLogs()
+        },
+        TRACES(R.id.section_traces, R.string.section_traces) {
+            override fun summary(a: LauncherActivity) = with(a) {
+                traceFiles().size.let {
+                    if (it == 0) getString(R.string.traces_none) else resources.getQuantityString(R.plurals.summary_traces, it, it)
+                }
+            }
+            override fun refresh(a: LauncherActivity) = a.refreshTraces()
+        },
+        PROGRESS(R.id.section_progress, R.string.section_progress) {
+            override fun summary(a: LauncherActivity) = with(a) {
+                shownProgress()?.let { progress ->
+                    val (cleared, total) = episodeCount(progress, episodes())
+                    if (total > 0) getString(R.string.episodes_cleared, cleared, total)
+                    else getString(R.string.battle_points_value, progress.battlePoints)
+                } ?: getString(R.string.saves_none_short)
+            }
+            override fun refresh(a: LauncherActivity) = a.refreshProgress()
+        },
+        TEST(R.id.section_test, R.string.section_test) {
+            override fun summary(a: LauncherActivity) = with(a) {
+                PadState.connectedPad()?.let { getString(R.string.pad_connected, it.name) }
+                    ?: getString(R.string.pad_none_short)
+            }
+            override fun refresh(a: LauncherActivity) = a.refreshPad()
+        },
+        CONTROLLER(R.id.section_controller, R.string.section_controller) {
+            override fun summary(a: LauncherActivity) = with(a) {
+                if (a::remap.isInitialized) getString(R.string.summary_controller, remap.menuLabel(PadState.menuButtons(config)))
+                    else getString(R.string.menu_button)
+            }
+        },
+        TOUCH(R.id.section_touch, R.string.section_touch) {
+            override fun summary(a: LauncherActivity) = with(a) {
+                touchSummary()
+            }
+        },
+        SETUP(R.id.section_setup, R.string.section_setup) {
+            override fun summary(a: LauncherActivity) = with(a) {
+                setups.count().let {
+                    if (it == 0) getString(R.string.setup_none) else resources.getQuantityString(R.plurals.setup_some, it, it)
+                }
+            }
+            override fun refresh(a: LauncherActivity) = a.setup.refresh()
+        },
+        EXTRAS(R.id.section_extras, R.string.section_extras) {
+            override fun summary(a: LauncherActivity) = with(a) {
+                getString(R.string.summary_extras,
+                    PadStyle.of(config).title,
+                    PadState.NAMES.filter { it in turboSet() }.joinToString(", ") { it.uppercase() }
+                        .ifEmpty { getString(R.string.turbo_off) })
+            }
+        },
+        SYSTEM(R.id.section_system, R.string.section_system) {
+            override fun summary(a: LauncherActivity) = with(a) {
+                languageName()
+            }
+        },
+        DISPLAY(R.id.section_display, R.string.section_display) {
+            override fun summary(a: LauncherActivity) = with(a) {
+                getString(R.string.summary_display, config.int("render_scale", 100),
+                    getString(aspectName(config["aspect"] ?: "widescreen")))
+            }
+        },
+        GRAPHICS(R.id.section_graphics, R.string.section_graphics) {
+            override fun summary(a: LauncherActivity) = with(a) {
+                graphicsSummary()
+            }
+        },
+        ENHANCEMENTS(R.id.section_enhancements, R.string.section_enhancements) {
+            override fun summary(a: LauncherActivity) = with(a) {
+                config.int("fps_cap", 30).let {
+                    getString(R.string.summary_enhancements, if (it == 0) getString(R.string.fps_unlimited) else it.toString())
+                }
+            }
+        },
+        GPU(R.id.section_gpu, R.string.gpu_driver) {  // Android only; listed where GpuDrivers.supported
+            override fun summary(a: LauncherActivity) = with(a) {
+                currentDriverLabel()
+            }
+        },
+        BACKUP(R.id.section_backup, R.string.section_backup) {
+            override fun summary(a: LauncherActivity) = with(a) {
+                getString(R.string.summary_backup)
+            }
+            override fun refresh(a: LauncherActivity) = a.refreshBackup()
+            override val refreshOnBind get() = false
+        },
+        ADVANCED(R.id.section_advanced, R.string.section_advanced) {
+            override fun summary(a: LauncherActivity) = with(a) {
+                config.withPrefix(ENV_PREFIX).size.let {
+                    if (it == 0) getString(R.string.summary_advanced_none)
+                    else resources.getQuantityString(R.plurals.summary_advanced, it, it)
+                }
+            }
+            override fun refresh(a: LauncherActivity) = a.refreshEnv()
+            override val refreshOnBind get() = false
+        },
+        ;
+
+        /** Its line in the page's list. */
+        abstract fun summary(a: LauncherActivity): String?
+        /** Shown: what it shows read again. */
+        open fun refresh(a: LauncherActivity) {}
+        /** Read again too when the settings are bound again. */
+        open val refreshOnBind get() = true
     }
 
     private enum class Page(val menu: Int, val title: Int, val sections: List<Section>, val view: Int = 0) {
@@ -254,7 +394,7 @@ open class LauncherActivity : AppCompatActivity() {
         }
         findViewById<Button>(R.id.game_choose).setOnClickListener { choose(pickGame) }
         findViewById<Button>(R.id.game_extract_iso).setOnClickListener {
-            if (IsoExtractService.status.state == IsoExtractService.State.RUNNING) {
+            if (IsoExtractService.status.state == JobState.RUNNING) {
                 IsoExtractService.stop(this)
             } else if (filesReady()) {
                 // Some providers don't type .iso files; the service checks the image itself.
@@ -270,7 +410,7 @@ open class LauncherActivity : AppCompatActivity() {
         }
         findViewById<Button>(R.id.save_import).setOnClickListener { if (filesReady()) pickSave.launch(null) }
         findViewById<Button>(R.id.shaders_build).setOnClickListener {
-            if (ShaderBuildService.status.state == ShaderBuildService.State.RUNNING) {
+            if (ShaderBuildService.status.state == JobState.RUNNING) {
                 ShaderBuildService.stop(this)
             } else {
                 // DLC added since the build: only its shaders are translated.
@@ -279,12 +419,12 @@ open class LauncherActivity : AppCompatActivity() {
         }
         findViewById<Button>(R.id.shaders_add_missing).setOnClickListener {
             // Keeps the cache; translates only what the game met that it lacks.
-            if (ShaderBuildService.status.state != ShaderBuildService.State.RUNNING) {
+            if (ShaderBuildService.status.state != JobState.RUNNING) {
                 buildShaders(fresh = false, update = true, requestedOnly = true)
             }
         }
         findViewById<Button>(R.id.dlc_add).setOnClickListener {
-            if (DlcInstallService.status.state == DlcInstallService.State.RUNNING) {
+            if (DlcInstallService.status.state == JobState.RUNNING) {
                 DlcInstallService.stop(this)
             } else if (filesReady()) {
                 // The packages have no type; .zip files hold them.
@@ -305,14 +445,14 @@ open class LauncherActivity : AppCompatActivity() {
         checkDebugRun()
         ShaderBuildService.listener = { status ->
             showShaderBuild(status)
-            if (status.state != ShaderBuildService.State.RUNNING) {
+            if (status.state != JobState.RUNNING) {
                 refresh()
                 playIfBuilt(status)
             }
         }
         DlcInstallService.listener = { status ->
             showDlcInstall(status)
-            if (status.state != DlcInstallService.State.RUNNING) {
+            if (status.state != JobState.RUNNING) {
                 if (section == Section.DLC) refreshDlc()
                 summaries[Section.DLC]?.text = summary(Section.DLC)
                 // Added content brings shaders of its own: add them to the
@@ -320,7 +460,7 @@ open class LauncherActivity : AppCompatActivity() {
                 // the status stays as it ended).
                 if (status !== dlcHandled && status.installed > 0) {
                     dlcHandled = status
-                    if (config.bool("dlc_shaders", false) && dlcShadersMissing() && ShaderBuildService.status.state != ShaderBuildService.State.RUNNING) {
+                    if (config.bool("dlc_shaders", false) && dlcShadersMissing() && ShaderBuildService.status.state != JobState.RUNNING) {
                         buildShaders(fresh = false, update = true)
                     }
                 }
@@ -329,7 +469,7 @@ open class LauncherActivity : AppCompatActivity() {
         }
         BackupService.listener = { status ->
             showBackup(status)
-            if (status.state != BackupService.State.RUNNING && status !== BackupService.handled) {
+            if (status.state != JobState.RUNNING && status !== BackupService.handled) {
                 BackupService.handled = status
                 if (status.restoring) finishRestore(status)
                 backupSizes = null
@@ -340,14 +480,14 @@ open class LauncherActivity : AppCompatActivity() {
         BackupService.listener?.invoke(BackupService.status)
         IsoExtractService.listener = { status ->
             showIsoExtract(status)
-            if (status.state == IsoExtractService.State.DONE && status.out.isNotEmpty()) {
+            if (status.state == JobState.DONE && status.out.isNotEmpty()) {
                 // The new folder is the game (once: the status stays DONE).
                 if (config["game_data"] != status.out) {
                     config["game_data"] = status.out
                     save()
                 }
             }
-            if (status.state != IsoExtractService.State.RUNNING) refresh()
+            if (status.state != JobState.RUNNING) refresh()
         }
         (getSystemService(Context.INPUT_SERVICE) as InputManager).registerInputDeviceListener(inputListener, null)
         // The game may have changed the settings (its in-game menu).
@@ -438,9 +578,7 @@ open class LauncherActivity : AppCompatActivity() {
     private val languages = listOf(
         3 to ("Deutsch" to "de"), 1 to ("English" to "en"), 5 to ("Español" to "es"),
         4 to ("Français" to "fr"), 6 to ("Italiano" to "it"),
-        AppFolders.LANGUAGE_PT_BR to ("Português (Brasil) - joao13" to "pt-BR"),
-        AppFolders.LANGUAGE_PT_BR_HAND to ("Português (Brasil) - tradução própria" to "pt-BR"),
-        AppFolders.LANGUAGE_RU to ("Русский - void2012" to "ru"),
+        *Translation.ALL.map { it.language to (it.name to it.locale) }.toTypedArray(),
         2 to ("日本語" to "ja"),
     )
 
@@ -542,19 +680,7 @@ open class LauncherActivity : AppCompatActivity() {
         findViewById<View>(R.id.crumb_scroll).scrollTo(0, 0)
         findViewById<NestedScrollView>(R.id.panel_scroll).scrollTo(0, 0)
         drawer?.closeDrawer(GravityCompat.START)
-        when (section) {
-            Section.SAVES -> refreshSaves()
-            Section.DLC -> refreshDlc()
-            Section.PROGRESS -> refreshProgress()
-            Section.REPORT -> refreshReport()
-            Section.LOGS -> refreshLogs()
-            Section.TRACES -> refreshTraces()
-            Section.TEST -> refreshPad()
-            Section.SETUP -> setup.refresh()
-            Section.ADVANCED -> refreshEnv()
-            Section.BACKUP -> refreshBackup()
-            else -> if (p == Page.ACHIEVEMENTS) refreshAchievements()
-        }
+        section?.refresh(this) ?: run { if (p == Page.ACHIEVEMENTS) refreshAchievements() }
     }
 
     private fun selectable() = TypedValue().let {
@@ -625,62 +751,7 @@ open class LauncherActivity : AppCompatActivity() {
     }
 
     /** A section's line in the list. */
-    private fun summary(s: Section): String? = when (s) {
-        Section.FOLDERS -> if (!filesChosen()) getString(R.string.files_not_chosen_short) else gameFolder()?.let {
-            if (gameFound()) getString(R.string.summary_game, it.name) else getString(R.string.game_missing_short)
-        } ?: getString(R.string.game_not_chosen)
-        Section.SHADERS -> if (ShaderBuildService.status.state == ShaderBuildService.State.RUNNING) {
-            ShaderBuildService.statusText(this, ShaderBuildService.status)
-        } else {
-            shaderText(shaderState(folders.shaderCache(config)))
-        }
-        Section.DLC -> if (DlcInstallService.status.state == DlcInstallService.State.RUNNING) {
-            DlcInstallService.statusText(this, DlcInstallService.status)
-        } else {
-            Dlc.scan(folders.files(config)).let { all ->
-                getString(R.string.dlc_summary, all.count { it.state == Dlc.State.INSTALLED }, all.size)
-            }
-        }
-        Section.SAVES -> scanSaves().maxByOrNull { it.modified }?.let {
-            getString(R.string.summary_saves, DateFormat.getDateFormat(this).format(it.modified) + " " +
-                DateFormat.getTimeFormat(this).format(it.modified))
-        } ?: getString(R.string.saves_none_short)
-        Section.REPORT -> getString(R.string.summary_report)
-        Section.LOGS -> logFiles().size.let { resources.getQuantityString(R.plurals.summary_logs, it, it) }
-        Section.TRACES -> traceFiles().size.let {
-            if (it == 0) getString(R.string.traces_none) else resources.getQuantityString(R.plurals.summary_traces, it, it)
-        }
-        Section.PROGRESS -> shownProgress()?.let { progress ->
-            val (cleared, total) = episodeCount(progress, episodes())
-            if (total > 0) getString(R.string.episodes_cleared, cleared, total)
-            else getString(R.string.battle_points_value, progress.battlePoints)
-        } ?: getString(R.string.saves_none_short)
-        Section.TEST -> PadState.connectedPad()?.let { getString(R.string.pad_connected, it.name) }
-            ?: getString(R.string.pad_none_short)
-        Section.CONTROLLER -> if (::remap.isInitialized) getString(R.string.summary_controller, remap.menuLabel(PadState.menuButtons(config)))
-            else getString(R.string.menu_button)
-        Section.EXTRAS -> getString(R.string.summary_extras,
-            PadStyle.of(config).title,
-            PadState.NAMES.filter { it in turboSet() }.joinToString(", ") { it.uppercase() }
-                .ifEmpty { getString(R.string.turbo_off) })
-        Section.TOUCH -> touchSummary()
-        Section.SETUP -> setups.count().let {
-            if (it == 0) getString(R.string.setup_none) else resources.getQuantityString(R.plurals.setup_some, it, it)
-        }
-        Section.SYSTEM -> languageName()
-        Section.DISPLAY -> getString(R.string.summary_display, config.int("render_scale", 100),
-            getString(aspectName(config["aspect"] ?: "widescreen")))
-        Section.GRAPHICS -> graphicsSummary()
-        Section.GPU -> currentDriverLabel()
-        Section.BACKUP -> getString(R.string.summary_backup)
-        Section.ADVANCED -> config.withPrefix(ENV_PREFIX).size.let {
-            if (it == 0) getString(R.string.summary_advanced_none)
-            else resources.getQuantityString(R.plurals.summary_advanced, it, it)
-        }
-        Section.ENHANCEMENTS -> config.int("fps_cap", 30).let {
-            getString(R.string.summary_enhancements, if (it == 0) getString(R.string.fps_unlimited) else it.toString())
-        }
-    }
+    private fun summary(s: Section): String? = s.summary(this)
 
     private fun percent(fraction: Double) = (fraction * 100 + 0.5).toInt()
 
@@ -1111,10 +1182,10 @@ open class LauncherActivity : AppCompatActivity() {
     }
 
     private fun busyWithFiles() = inGame ||
-        ShaderBuildService.status.state == ShaderBuildService.State.RUNNING ||
-        IsoExtractService.status.state == IsoExtractService.State.RUNNING ||
-        DlcInstallService.status.state == DlcInstallService.State.RUNNING ||
-        BackupService.status.state == BackupService.State.RUNNING
+        ShaderBuildService.status.state == JobState.RUNNING ||
+        IsoExtractService.status.state == JobState.RUNNING ||
+        DlcInstallService.status.state == JobState.RUNNING ||
+        BackupService.status.state == JobState.RUNNING
 
     private fun moveFiles(old: File, new: File, then: () -> Unit) {
         val bar = com.google.android.material.progressindicator.LinearProgressIndicator(this).apply {
@@ -1241,7 +1312,7 @@ open class LauncherActivity : AppCompatActivity() {
     /** Starts the build (a stopped one continues unless `fresh`; `update`: only shaders not in the cache). */
     private fun buildShaders(fresh: Boolean, update: Boolean = false, requestedOnly: Boolean = false) {
         if (!filesReady()) return
-        if (IsoExtractService.status.state == IsoExtractService.State.RUNNING) {
+        if (IsoExtractService.status.state == JobState.RUNNING) {
             toast(IsoExtractService.statusText(this, IsoExtractService.status))
             return
         }
@@ -1270,7 +1341,7 @@ open class LauncherActivity : AppCompatActivity() {
      * the image (as the desktop launcher does), with IsoExtractService.
      */
     private fun extractIso(uri: Uri) {
-        if (ShaderBuildService.status.state == ShaderBuildService.State.RUNNING) {
+        if (ShaderBuildService.status.state == JobState.RUNNING) {
             toast(getString(R.string.shaders_building))
             return
         }
@@ -1288,7 +1359,7 @@ open class LauncherActivity : AppCompatActivity() {
     }
 
     private fun showIsoExtract(s: IsoExtractService.Status) {
-        val running = s.state == IsoExtractService.State.RUNNING
+        val running = s.state == JobState.RUNNING
         val progress = findViewById<LinearProgressIndicator>(R.id.iso_progress)
         progress.isVisible = running
         if (running && s.totalBytes > 0) {
@@ -1311,7 +1382,7 @@ open class LauncherActivity : AppCompatActivity() {
 
     /** The build's progress line and buttons (as the desktop launcher's). */
     private fun showShaderBuild(s: ShaderBuildService.Status) {
-        val running = s.state == ShaderBuildService.State.RUNNING
+        val running = s.state == JobState.RUNNING
         val progress = findViewById<LinearProgressIndicator>(R.id.shaders_progress)
         progress.isVisible = running
         when {
@@ -1394,7 +1465,7 @@ open class LauncherActivity : AppCompatActivity() {
 
     private fun addDlc(uris: List<Uri>) {
         if (inGame) return  // the game reads the folder
-        if (ShaderBuildService.status.state == ShaderBuildService.State.RUNNING) {
+        if (ShaderBuildService.status.state == JobState.RUNNING) {
             toast(getString(R.string.shaders_building))
             return
         }
@@ -1454,7 +1525,7 @@ open class LauncherActivity : AppCompatActivity() {
     }
 
     private fun showDlcInstall(s: DlcInstallService.Status) {
-        val running = s.state == DlcInstallService.State.RUNNING
+        val running = s.state == JobState.RUNNING
         val progress = findViewById<LinearProgressIndicator>(R.id.dlc_progress)
         progress.isVisible = running
         if (running && s.totalBytes > 0) {
@@ -1480,7 +1551,7 @@ open class LauncherActivity : AppCompatActivity() {
         showDlcInstall(DlcInstallService.status)
         val list = findViewById<LinearLayout>(R.id.dlc_list)
         list.removeAllViews()
-        val running = DlcInstallService.status.state == DlcInstallService.State.RUNNING
+        val running = DlcInstallService.status.state == JobState.RUNNING
         for (d in Dlc.scan(files)) {
             val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             card.addView(TextView(this).apply { setTextAppearance(R.style.Text_Paper_Heading); text = d.name })
@@ -2232,7 +2303,28 @@ open class LauncherActivity : AppCompatActivity() {
     // --- Report an issue › Report -------------------------------------------
 
     // Logs and traces: last, all, none, or the picked ones (file names).
-    private enum class ReportMode { LAST, ALL, NONE, CUSTOM }
+    /** Which logs (or traces) go in the report: each says which files, and its hint. */
+    private enum class ReportMode {
+        LAST {
+            override fun chosen(files: List<File>, picked: Set<String>) = files.take(1)
+            override fun hint(c: Context, last: Int, picked: Set<String>) = c.getString(last)
+        },
+        ALL {
+            override fun chosen(files: List<File>, picked: Set<String>) = files
+        },
+        NONE {
+            override fun chosen(files: List<File>, picked: Set<String>) = emptyList<File>()
+        },
+        CUSTOM {
+            override fun chosen(files: List<File>, picked: Set<String>) = files.filter { it.name in picked }
+            override fun hint(c: Context, last: Int, picked: Set<String>) = c.getString(R.string.report_picked, picked.size)
+        };
+
+        /** The files to send, newest first in [files]; [picked]: those ticked. */
+        abstract fun chosen(files: List<File>, picked: Set<String>): List<File>
+        /** The line under the choice ([last]: what the Last one says); empty for none. */
+        open fun hint(c: Context, last: Int, picked: Set<String>) = ""
+    }
     private var reportLogs = ReportMode.LAST
     private var reportTraces = ReportMode.LAST
     private val pickedLogs = HashSet<String>()
@@ -2292,11 +2384,7 @@ open class LauncherActivity : AppCompatActivity() {
             findViewById<MaterialSwitch>(R.id.report_detailed_logs).isChecked = config.bool("detailed_logs", false)
             fun hint(view: Int, mode: ReportMode, last: Int, picked: Set<String>) {
                 findViewById<TextView>(view).apply {
-                    text = when (mode) {
-                        ReportMode.LAST -> getString(last)
-                        ReportMode.CUSTOM -> getString(R.string.report_picked, picked.size)
-                        else -> ""
-                    }
+                    text = mode.hint(this@LauncherActivity, last, picked)
                     isVisible = text.isNotEmpty()
                 }
             }
@@ -2312,12 +2400,7 @@ open class LauncherActivity : AppCompatActivity() {
         findViewById<Button>(R.id.report_make).isEnabled = !reportRunning
     }
 
-    private fun chosen(files: List<File>, mode: ReportMode, picked: Set<String>): List<File> = when (mode) {
-        ReportMode.LAST -> files.take(1)
-        ReportMode.ALL -> files
-        ReportMode.NONE -> emptyList()
-        ReportMode.CUSTOM -> files.filter { it.name in picked }
-    }
+    private fun chosen(files: List<File>, mode: ReportMode, picked: Set<String>) = mode.chosen(files, picked)
 
     /** As the desktop's Make the report: <Files>/reports/asura_wrath_report_<date>.zip. */
     private fun makeReport() {
@@ -2926,12 +3009,7 @@ open class LauncherActivity : AppCompatActivity() {
 
     // The fan translation's credit under the language (Settings › System).
     private fun showLanguageCredit() {
-        val credit = when (config.int("language", 1)) {
-            AppFolders.LANGUAGE_PT_BR -> R.string.language_credit_ptbr
-            AppFolders.LANGUAGE_RU -> R.string.language_credit_ru
-            AppFolders.LANGUAGE_PT_BR_HAND -> R.string.language_credit_ptbr_hand
-            else -> 0
-        }
+        val credit = Translation.of(config.int("language", 1))?.credit ?: 0
         findViewById<TextView>(R.id.language_credit).apply {
             isVisible = credit != 0
             if (credit != 0) setText(credit)
@@ -2958,7 +3036,7 @@ open class LauncherActivity : AppCompatActivity() {
         findViewById<Button>(R.id.gpu_driver_choose).setOnClickListener { chooseDriver() }
         findViewById<Button>(R.id.backup_export).setOnClickListener {
             when {
-                BackupService.status.state == BackupService.State.RUNNING -> BackupService.stop(this)
+                BackupService.status.state == JobState.RUNNING -> BackupService.stop(this)
                 // Always a .zip, the settings alone too (Import still takes an older version's .cfg).
                 else -> exportBackupTo.launch("asura_wrath_backup.zip")
             }
@@ -3506,16 +3584,10 @@ open class LauncherActivity : AppCompatActivity() {
             }
             val turbo = turboSet()
             for ((id, name) in turboChips) findViewById<CompoundButton>(id).isChecked = name in turbo
-            when (section) {
-                null -> if (page.sections.isNotEmpty()) showList()
-                Section.SAVES -> refreshSaves()
-                Section.PROGRESS -> refreshProgress()
-                Section.REPORT -> refreshReport()
-                Section.LOGS -> refreshLogs()
-                Section.TRACES -> refreshTraces()
-                Section.TEST -> refreshPad()
-                Section.SETUP -> setup.refresh()
-                else -> if (page == Page.ACHIEVEMENTS) refreshAchievements()
+            val shown = section
+            when {
+                shown == null -> if (page.sections.isNotEmpty()) showList() else if (page == Page.ACHIEVEMENTS) refreshAchievements()
+                shown.refreshOnBind -> shown.refresh(this)
             }
         } finally {
             binding = false
@@ -3702,12 +3774,12 @@ open class LauncherActivity : AppCompatActivity() {
 
     private fun play() {
         if (!filesReady()) return
-        if (IsoExtractService.status.state == IsoExtractService.State.RUNNING) {
+        if (IsoExtractService.status.state == JobState.RUNNING) {
             toast(IsoExtractService.statusText(this, IsoExtractService.status))
             return
         }
         // The game reads the cache at start; the build is still writing it.
-        if (ShaderBuildService.status.state == ShaderBuildService.State.RUNNING) {
+        if (ShaderBuildService.status.state == JobState.RUNNING) {
             toast(getString(R.string.shaders_building))
             return
         }
@@ -3748,9 +3820,9 @@ open class LauncherActivity : AppCompatActivity() {
     private var playAfterBuild = false
 
     private fun playIfBuilt(status: ShaderBuildService.Status) {
-        if (!playAfterBuild || status.state == ShaderBuildService.State.RUNNING) return
+        if (!playAfterBuild || status.state == JobState.RUNNING) return
         playAfterBuild = false
-        if (status.state == ShaderBuildService.State.DONE && !inGame &&
+        if (status.state == JobState.DONE && !inGame &&
             shaderState(folders.shaderCache(config)).first == ShaderState.READY
         ) {
             startGame()
@@ -4150,7 +4222,7 @@ open class LauncherActivity : AppCompatActivity() {
                 }
             }.start()
         }
-        val running = BackupService.status.state == BackupService.State.RUNNING
+        val running = BackupService.status.state == JobState.RUNNING
         partBoxes(findViewById(R.id.backup_parts), backupParts, backupSizes, null, !running) { showBackupTotals() }
         showRestore()
         showBackupTotals()
@@ -4161,7 +4233,7 @@ open class LauncherActivity : AppCompatActivity() {
     private fun showBackupTotals() {
         findViewById<TextView>(R.id.backup_total).text = getString(R.string.backup_size,
             backupSizes?.let { total(it, backupParts) } ?: getString(R.string.backup_measuring))
-        val running = BackupService.status.state == BackupService.State.RUNNING
+        val running = BackupService.status.state == JobState.RUNNING
         findViewById<Button>(R.id.backup_export).isEnabled = running || backupParts.isNotEmpty()
         findViewById<View>(R.id.backup_restore).findViewWithTag<TextView>("restore_total")?.text =
             getString(R.string.backup_to_restore, total(restoreSizes, restoreParts))
@@ -4174,7 +4246,7 @@ open class LauncherActivity : AppCompatActivity() {
         val panel = findViewById<LinearLayout>(R.id.backup_restore)
         panel.removeAllViews()
         val uri = restoreUri
-        val running = BackupService.status.state == BackupService.State.RUNNING
+        val running = BackupService.status.state == JobState.RUNNING
         panel.isVisible = uri != null && !(running && BackupService.status.restoring)
         if (uri == null) return
         panel.addView(TextView(this).apply {
@@ -4210,7 +4282,7 @@ open class LauncherActivity : AppCompatActivity() {
 
     private fun showBackup(s: BackupService.Status) {
         if (findViewById<View>(R.id.section_backup) == null) return
-        val running = s.state == BackupService.State.RUNNING
+        val running = s.state == JobState.RUNNING
         val progress = findViewById<LinearProgressIndicator>(R.id.backup_progress)
         progress.isVisible = running
         if (running && s.totalBytes > 0) {
@@ -4240,7 +4312,7 @@ open class LauncherActivity : AppCompatActivity() {
     }
 
     private fun exportBackup(uri: Uri) {
-        if (BackupService.status.state == BackupService.State.RUNNING) return
+        if (BackupService.status.state == JobState.RUNNING) return
         config.save()
         askNotifications()
         BackupService.export(this, uri, backupParts.toSet(), folders.files(config),
@@ -4279,7 +4351,7 @@ open class LauncherActivity : AppCompatActivity() {
 
     private fun startRestore() {
         val uri = restoreUri ?: return
-        if (inGame || BackupService.status.state == BackupService.State.RUNNING) return
+        if (inGame || BackupService.status.state == JobState.RUNNING) return
         if (!filesReady()) return
         askNotifications()
         val parts = restoreParts.filter { (restoreSizes.files[it] ?: 0L) > 0 }.toSet()
@@ -4292,7 +4364,7 @@ open class LauncherActivity : AppCompatActivity() {
     /** After a restore: the game folder pointed at the game, the settings merged like an import. */
     private fun finishRestore(s: BackupService.Status) {
         val settings = File(s.settingsFile)
-        if (s.state == BackupService.State.DONE) {
+        if (s.state == JobState.DONE) {
             restoreUri = null
             val game = File(s.gameDir)
             if (BackupService.Part.GAME in s.parts && File(game, "default.xex").isFile &&

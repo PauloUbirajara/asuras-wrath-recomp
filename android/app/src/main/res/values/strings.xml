@@ -423,6 +423,10 @@
     <string name="touch_status_pad">A controller is connected.</string>
     <string name="touch_status_none">No controller connected.</string>
     <string name="touch_opacity">Opacity</string>
+    <string name="touch_zone">Touch zone</string>
+    <string name="touch_zone_x">Zone left/right</string>
+    <string name="touch_zone_y">Zone up/down</string>
+    <string name="touch_layout_move">Move this panel</string>
     <string name="touch_hide_with_pad">Hide them while a controller is connected</string>
     <string name="section_setup">Controller setup</string>
     <string name="setup_none">Not set up: SDL\'s own mapping</string>
@@ -732,4 +736,7 @@
     <string name="fxaa">FXAA</string>
     <string name="fxaa_hint">Smooths jagged edges in the finished picture, cheaply: useful at a lower Render resolution or with Smooth edges off. Softens the picture a little, text included.</string>
     <string name="upscaler_nothing">Nothing to enlarge: the picture is already as large as the screen. Lower the Render resolution to use it.</string>
+    <string name="pad_test_open">Test the controller</string>
+    <string name="pad_test_open_hint">Shows every button and stick as the game sees them, with the stick deadzones and vibration to set.</string>
+    <string name="pad_test_title">Controller test</string>
 </resources>

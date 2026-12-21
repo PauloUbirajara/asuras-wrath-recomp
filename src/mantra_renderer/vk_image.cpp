@@ -149,11 +149,12 @@ void SetAnisotropicScaleSupported(bool supported) {
 void RenderScaleTooLarge(Scale rscale) {
   const Scale current = RenderScaleUnits();
   // Only for the scale in use (not a native image, nor one of an old scale).
-  if (rscale.x * rscale.y <= kScaleOne * kScaleOne || rscale != current) return;
+  if (uint64_t(rscale.x) * rscale.y <= uint64_t(kScaleOne) * kScaleOne || rscale != current) return;
   const Scale lower{std::max(std::min(kScaleOne, current.x), current.x * 3 / 4),
                     std::max(std::min(kScaleOne, current.y), current.y * 3 / 4)};
   uint32_t pending = g_pending_units.load(std::memory_order_relaxed);
-  while (!pending || Unpack(pending).x * Unpack(pending).y > lower.x * lower.y) {
+  while (!pending ||
+         uint64_t(Unpack(pending).x) * Unpack(pending).y > uint64_t(lower.x) * lower.y) {
     if (g_pending_units.compare_exchange_weak(pending, Pack(lower), std::memory_order_relaxed)) {
       MANTRA_WARN("render scale {}x{} doesn't fit in GPU memory: lowered to {}x{}",
                   current.FactorX(), current.FactorY(), lower.FactorX(), lower.FactorY());

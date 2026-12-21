@@ -326,8 +326,27 @@ class PadTestView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         chipH = 34 * density
         chipGap = 6 * density
         cell = min(44 * density, (w - 10 * chipGap) / 11)
-        val h = 3 * cell + 2 * chipGap + gap + chipH + gap * 0.5f + radius * 2 + text.textSize + 10 * density
+        var h = 3 * cell + 2 * chipGap + gap + chipH + gap * 0.5f + radius * 2 + text.textSize + 10 * density
+        // No taller than the page shows at once (a phone in landscape): the
+        // whole controller on screen, without scrolling.
+        val room = visibleRoom() - 48 * density  // the controller's name above, the margins
+        val fixed = text.textSize + 10 * density
+        if (room > fixed && h > room) {
+            val k = max(0.4f, (room - fixed) / (h - fixed))
+            radius *= k; cell *= k; chipH *= k; chipGap *= k; gap *= k; barW *= k
+            h = 3 * cell + 2 * chipGap + gap + chipH + gap * 0.5f + radius * 2 + fixed
+        }
         setMeasuredDimension(w.toInt(), h.toInt())
+    }
+
+    /** The height of the scrolling page around this view (else the screen's). */
+    private fun visibleRoom(): Float {
+        var p = parent
+        while (p != null) {
+            if (p is androidx.core.widget.NestedScrollView && p.height > 0) return p.height.toFloat()
+            p = p.parent
+        }
+        return resources.displayMetrics.heightPixels * 0.75f
     }
 
     private fun mappedDown(target: Int): Boolean = state.down(map[target])

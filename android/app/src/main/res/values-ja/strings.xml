@@ -376,6 +376,10 @@
     <string name="touch_status_pad">コントローラーが接続されています。</string>
     <string name="touch_status_none">コントローラーは接続されていません。</string>
     <string name="touch_opacity">不透明度</string>
+    <string name="touch_zone">タッチ範囲</string>
+    <string name="touch_zone_x">判定位置 左右</string>
+    <string name="touch_zone_y">判定位置 上下</string>
+    <string name="touch_layout_move">このパネルを移動</string>
     <string name="touch_hide_with_pad">コントローラー接続中は隠す</string>
     <string name="section_setup">コントローラー設定</string>
     <string name="setup_none">未設定: SDL の標準割り当て</string>
@@ -679,4 +683,7 @@
     <string name="fxaa">FXAA</string>
     <string name="fxaa_hint">完成した画像のギザギザを軽い負荷で滑らかにします。低いレンダー解像度や「エッジを滑らかに」オフのときに役立ちます。文字も含め、画像が少し柔らかくなります。</string>
     <string name="upscaler_nothing">拡大するものがありません：画像はすでに画面と同じ大きさです。使うにはレンダー解像度を下げてください。</string>
+    <string name="pad_test_open">コントローラーをテスト</string>
+    <string name="pad_test_open_hint">ゲームが受け取るとおりにボタンとスティックを表示し、スティックのデッドゾーンと振動を設定できます。</string>
+    <string name="pad_test_title">コントローラーテスト</string>
 </resources>

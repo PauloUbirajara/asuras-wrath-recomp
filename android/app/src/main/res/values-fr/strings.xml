@@ -379,6 +379,10 @@
     <string name="touch_status_pad">Une manette est connectée.</string>
     <string name="touch_status_none">Aucune manette connectée.</string>
     <string name="touch_opacity">Opacité</string>
+    <string name="touch_zone">Zone tactile</string>
+    <string name="touch_zone_x">Zone gauche/droite</string>
+    <string name="touch_zone_y">Zone haut/bas</string>
+    <string name="touch_layout_move">Déplacer ce panneau</string>
     <string name="touch_hide_with_pad">Les masquer quand une manette est connectée</string>
     <string name="section_setup">Configurer la manette</string>
     <string name="setup_none">Non configurée : correspondance de SDL</string>
@@ -688,4 +692,7 @@
     <string name="fxaa">FXAA</string>
     <string name="fxaa_hint">Adoucit les bords crénelés de l\'image finale, à faible coût : utile avec une résolution de rendu plus basse ou sans lissage des bords. Rend l\'image un peu plus douce, texte compris.</string>
     <string name="upscaler_nothing">Rien à agrandir : l\'image est déjà aussi grande que l\'écran. Baissez la résolution de rendu pour l\'utiliser.</string>
+    <string name="pad_test_open">Tester la manette</string>
+    <string name="pad_test_open_hint">Affiche chaque bouton et stick tels que le jeu les voit, avec les zones mortes des sticks et la vibration à régler.</string>
+    <string name="pad_test_title">Test de la manette</string>
 </resources>

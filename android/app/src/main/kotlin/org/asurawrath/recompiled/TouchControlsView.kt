@@ -32,9 +32,12 @@ import kotlin.math.min
  *   touch_show            1: shown over the game (default)
  *   touch_hide_with_pad   1: hidden while a controller is connected (default)
  *   touch_layout          moved, resized or see-through ones (TouchLayoutActivity):
- *                         id:x:y:size[:opacity];... (x, y the centre as a
- *                         fraction of the screen, size percent, 100: buttons
- *                         64 dp, sticks 132 dp; opacity percent, left out at 50)
+ *                         id:x:y:size[:opacity[:zone[:dx:dy]]];... (x, y the centre as
+ *                         a fraction of the screen, size percent, 100: buttons
+ *                         64 dp, sticks 132 dp; opacity percent, left out at 50;
+ *                         zone: how far from it a touch still counts, percent,
+ *                         left out at 100; dx, dy: the zone moved off the
+ *                         drawn control, percent of its width, + right / down)
  *   touch_size            older launchers: one size and one opacity for all,
  *   touch_opacity         percent; read into each control's, dropped when the
  *                         layout is saved
@@ -74,11 +77,16 @@ class TouchControlsView(context: Context, private val editing: Boolean = false) 
             if (id != 0) BitmapFactory.decodeResource(context.resources, id) else null
         var fx = defaultX; var fy = defaultY; var scale = 1f
         var opacity = DEFAULT_OPACITY   // percent
+        var zone = DEFAULT_ZONE         // its touch zone, percent of the usual
+        var zoneDx = 0; var zoneDy = 0  // the zone moved off it, percent of its width
         val rect = RectF()          // where it's drawn (a stick: its ring's bounds)
         var pressed = false
         var x = 0f; var y = 0f      // a stick: -1..1, screen axes (y down)
         var pointer = -1
         val radius get() = rect.width() / 2
+        // The centre of its touch zone (a stick: its neutral point too).
+        val zoneX get() = rect.centerX() + rect.width() * zoneDx / 100f
+        val zoneY get() = rect.centerY() + rect.width() * zoneDy / 100f
     }
 
     val controls = listOf(
@@ -152,6 +160,8 @@ class TouchControlsView(context: Context, private val editing: Boolean = false) 
     var selected: Control? = null
         private set
     var onSelect: ((Control) -> Unit)? = null
+    /** Editing: the picked control moved (its bounds, in this view), or let go (null). */
+    var onDrag: ((RectF?) -> Unit)? = null
     private var dragDx = 0f
     private var dragDy = 0f
 
@@ -196,15 +206,20 @@ class TouchControlsView(context: Context, private val editing: Boolean = false) 
      * folded into each control's (an entry's own opacity wins).
      */
     private fun readLayout(text: String, allSize: Float = 1f, allOpacity: Int = DEFAULT_OPACITY) {
-        for (c in controls) { c.fx = c.defaultX; c.fy = c.defaultY; c.scale = 1f; c.opacity = allOpacity }
+        for (c in controls) { c.fx = c.defaultX; c.fy = c.defaultY; c.scale = 1f; c.opacity = allOpacity; c.zone = DEFAULT_ZONE; c.zoneDx = 0; c.zoneDy = 0 }
         for (entry in text.split(';')) {
             val parts = entry.split(':')
-            if (parts.size != 4 && parts.size != 5) continue
+            if (parts.size !in 4..8) continue
             val c = controls.firstOrNull { it.id == parts[0].trim() } ?: continue
             c.fx = parts[1].toFloatOrNull()?.coerceIn(0f, 1f) ?: continue
             c.fy = parts[2].toFloatOrNull()?.coerceIn(0f, 1f) ?: continue
             c.scale = (parts[3].toIntOrNull() ?: 100).coerceIn(MIN_SCALE, MAX_SCALE) / 100f
-            if (parts.size == 5) c.opacity = (parts[4].toIntOrNull() ?: allOpacity).coerceIn(MIN_OPACITY, 100)
+            if (parts.size >= 5) c.opacity = (parts[4].toIntOrNull() ?: allOpacity).coerceIn(MIN_OPACITY, 100)
+            if (parts.size >= 6) c.zone = (parts[5].toIntOrNull() ?: DEFAULT_ZONE).coerceIn(MIN_ZONE, MAX_ZONE)
+            if (parts.size >= 8) {
+                c.zoneDx = (parts[6].toIntOrNull() ?: 0).coerceIn(-MAX_ZONE_OFFSET, MAX_ZONE_OFFSET)
+                c.zoneDy = (parts[7].toIntOrNull() ?: 0).coerceIn(-MAX_ZONE_OFFSET, MAX_ZONE_OFFSET)
+            }
         }
         if (allSize != 1f) {
             for (c in controls) {
@@ -215,16 +230,23 @@ class TouchControlsView(context: Context, private val editing: Boolean = false) 
 
     /** touch_layout for the controls not at their defaults ("" when none is). */
     fun layoutText(): String = controls.filter { c ->
-        c.fx != c.defaultX || c.fy != c.defaultY || c.scale != 1f || c.opacity != DEFAULT_OPACITY
+        c.fx != c.defaultX || c.fy != c.defaultY || c.scale != 1f || c.opacity != DEFAULT_OPACITY ||
+            c.zone != DEFAULT_ZONE || c.zoneDx != 0 || c.zoneDy != 0
     }.joinToString(";") { c ->
         String.format(Locale.ROOT, "%s:%.4f:%.4f:%d", c.id, c.fx, c.fy, Math.round(c.scale * 100)) +
-            if (c.opacity != DEFAULT_OPACITY) ":${c.opacity}" else ""
+            when {
+                c.zoneDx != 0 || c.zoneDy != 0 -> ":${c.opacity}:${c.zone}:${c.zoneDx}:${c.zoneDy}"
+                c.zone != DEFAULT_ZONE -> ":${c.opacity}:${c.zone}"
+                c.opacity != DEFAULT_OPACITY -> ":${c.opacity}"
+                else -> ""
+            }
     }
 
     /** Editing: the picked control back to its default place, size and opacity. */
     fun resetSelected() {
         val c = selected ?: return
-        c.fx = c.defaultX; c.fy = c.defaultY; c.scale = 1f; c.opacity = DEFAULT_OPACITY
+        c.fx = c.defaultX; c.fy = c.defaultY; c.scale = 1f; c.opacity = DEFAULT_OPACITY; c.zone = DEFAULT_ZONE
+        c.zoneDx = 0; c.zoneDy = 0
         layoutControls(width, height)
         invalidate()
         onSelect?.invoke(c)
@@ -242,6 +264,21 @@ class TouchControlsView(context: Context, private val editing: Boolean = false) 
     fun setSelectedOpacity(percent: Int) {
         val c = selected ?: return
         c.opacity = percent.coerceIn(MIN_OPACITY, 100)
+        invalidate()
+    }
+
+    /** Editing: the picked control's touch zone (percent of the usual). */
+    fun setSelectedZone(percent: Int) {
+        val c = selected ?: return
+        c.zone = percent.coerceIn(MIN_ZONE, MAX_ZONE)
+        invalidate()
+    }
+
+    /** Editing: the picked control's touch zone moved off it (percent of its width). */
+    fun setSelectedZoneOffset(dx: Int, dy: Int) {
+        val c = selected ?: return
+        c.zoneDx = dx.coerceIn(-MAX_ZONE_OFFSET, MAX_ZONE_OFFSET)
+        c.zoneDy = dy.coerceIn(-MAX_ZONE_OFFSET, MAX_ZONE_OFFSET)
         invalidate()
     }
 
@@ -385,9 +422,13 @@ class TouchControlsView(context: Context, private val editing: Boolean = false) 
         if (editing) {
             zoneRing.strokeWidth = 1.5f * resources.displayMetrics.density
             for (b in buttons) {
-                if (b.pad < 0) continue
                 pressZone(b, zone)
+                zoneRing.color = if (b === selected) 0xCCE0642E.toInt() else 0x66FFFFFF
                 canvas.drawCircle(zone[0], zone[1], zone[2], zoneRing)
+            }
+            for (s in sticks) {
+                zoneRing.color = if (s === selected) 0xCCE0642E.toInt() else 0x66FFFFFF
+                canvas.drawCircle(s.zoneX, s.zoneY, stickReach(s), zoneRing)
             }
         }
         selected?.let { c ->
@@ -455,7 +496,7 @@ class TouchControlsView(context: Context, private val editing: Boolean = false) 
     }
 
     private fun onTraceControl(x: Float, y: Float) =
-        hypot(x - trace.rect.centerX(), y - trace.rect.centerY()) <= trace.radius * 1.3f
+        hypot(x - trace.zoneX, y - trace.zoneY) <= trace.radius * 1.3f * trace.zone / 100f
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (editing) return edit(event)
@@ -499,8 +540,10 @@ class TouchControlsView(context: Context, private val editing: Boolean = false) 
                     c.fx = ((event.x + dragDx - area.left) / area.width()).coerceIn(0f, 1f)
                     c.fy = ((event.y + dragDy - area.top) / area.height()).coerceIn(0f, 1f)
                     layoutControls(width, height)
+                    onDrag?.invoke(c.rect)
                 }
             }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> onDrag?.invoke(null)
         }
         invalidate()
         return true
@@ -519,7 +562,7 @@ class TouchControlsView(context: Context, private val editing: Boolean = false) 
             return
         }
         // Hide toggles the others (a tap; nothing reaches the game).
-        if (hypot(x - hide.rect.centerX(), y - hide.rect.centerY()) <= hide.radius * 1.3f) {
+        if (hypot(x - hide.zoneX, y - hide.zoneY) <= hide.radius * 1.3f * hide.zone / 100f) {
             hiddenByUser = true
             hiddenSince = android.os.SystemClock.uptimeMillis()
             hiddenAt = hiddenSince
@@ -527,9 +570,9 @@ class TouchControlsView(context: Context, private val editing: Boolean = false) 
             return
         }
         if (hiddenByUser) return
-        // A stick takes a touch anywhere near it (half again its size).
+        // A stick takes a touch anywhere near it (half again its size, by its zone).
         for (s in sticks) {
-            if (s.pointer < 0 && hypot(x - s.rect.centerX(), y - s.rect.centerY()) <= s.radius * 1.5f) {
+            if (s.pointer < 0 && hypot(x - s.zoneX, y - s.zoneY) <= stickReach(s)) {
                 s.pointer = id
                 aim(s, x, y)
                 return
@@ -581,17 +624,26 @@ class TouchControlsView(context: Context, private val editing: Boolean = false) 
      */
     private fun pressZone(b: Control, out: FloatArray) {
         val w = b.rect.width()
+        val k = b.zone / 100f
+        if (b.pad < 0) {  // Hide, Trace
+            out[0] = b.zoneX
+            out[1] = b.zoneY
+            out[2] = b.radius * 1.3f * k
+            return
+        }
         if (b.pad == Pad.LB || b.pad == Pad.RB || b.pad == Pad.LT || b.pad == Pad.RT) {
             val outward = if (b.rect.centerX() < area.centerX()) -1f else 1f
-            out[0] = b.rect.centerX() + outward * w * 0.12f
-            out[1] = b.rect.centerY() + w * 0.18f
-            out[2] = w * 0.8f
+            out[0] = b.zoneX + outward * w * 0.12f
+            out[1] = b.zoneY + w * 0.18f
+            out[2] = w * 0.8f * k
         } else {
-            out[0] = b.rect.centerX()
-            out[1] = b.rect.centerY()
-            out[2] = w * 0.65f
+            out[0] = b.zoneX
+            out[1] = b.zoneY
+            out[2] = w * 0.65f * k
         }
     }
+
+    private fun stickReach(s: Control) = s.radius * 1.5f * s.zone / 100f
     private val zone = FloatArray(3)
 
     private fun buttonAt(x: Float, y: Float): Control? {
@@ -612,8 +664,9 @@ class TouchControlsView(context: Context, private val editing: Boolean = false) 
     }
 
     private fun aim(s: Control, x: Float, y: Float) {
-        var dx = (x - s.rect.centerX()) / s.radius
-        var dy = (y - s.rect.centerY()) / s.radius
+        // From its zone's centre: moved off the stick, that's where it rests.
+        var dx = (x - s.zoneX) / s.radius
+        var dy = (y - s.zoneY) / s.radius
         val length = hypot(dx, dy)
         if (length > 1f) {
             dx /= length
@@ -664,6 +717,10 @@ class TouchControlsView(context: Context, private val editing: Boolean = false) 
         const val MAX_SCALE = 250
         const val MIN_OPACITY = 10
         const val DEFAULT_OPACITY = 50
+        const val MIN_ZONE = 50
+        const val MAX_ZONE = 200
+        const val MAX_ZONE_OFFSET = 100  // percent of the control's width
+        const val DEFAULT_ZONE = 100
         /** The launcher.cfg keys the layout editor saves (its Reset clears them). */
         val LAYOUT_KEYS = listOf("touch_layout", "touch_size", "touch_opacity")
 

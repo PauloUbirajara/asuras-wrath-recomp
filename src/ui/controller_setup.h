@@ -32,6 +32,10 @@ class ControllerSetup {
   // Escape / Back: stops listening. True if it was.
   bool Back();
   bool Listening() const { return listening_ >= 0; }
+  // Listening, or showing the answer just set (half a second, then until the
+  // controller is let go): the menu doesn't get the controller meanwhile, so
+  // the button just pressed doesn't click what the cursor is on.
+  bool Busy() const { return Listening() || shown_set_; }
 
   static constexpr int kSteps = 25;
   static constexpr int kListenSeconds = 10;
@@ -63,6 +67,9 @@ class ControllerSetup {
   const char* StepPrompt(int step) const;
   bool sequence_ = false;                   // Start setup: then the next step
   uint64_t listen_since_ = 0;
+  uint64_t gap_until_ = 0;
+  bool shown_set_ = false;                  // the "Set" dialog after the last answer
+  uint64_t shown_set_until_ = 0;                  // after an answer: nothing read until then
   bool armed_ = false;                      // everything let go since listening began
   std::string pending_button_;              // a trigger's button, kept briefly for an axis
   uint64_t pending_since_ = 0;

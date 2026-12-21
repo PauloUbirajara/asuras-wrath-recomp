@@ -460,13 +460,12 @@ open class LauncherActivity : AppCompatActivity() {
 
     private fun setUpPages(savedInstanceState: Bundle?) {
         drawer = findViewById(R.id.drawer)
-        // The drawer is 300dp; past 85% of the screen (a large zoom on a
-        // phone) it fills the screen instead: DrawerLayout would let a fixed
-        // width run off it. Again on each rotation.
+        // The drawer is the home screen (Play one tap away): it fills the
+        // screen. DrawerLayout's MATCH_PARENT keeps a 64dp margin, so the width
+        // is set. Again on each rotation.
         drawer?.addOnLayoutChangeListener { d, left, _, right, _, oldLeft, _, oldRight, _ ->
             if (right - left == oldRight - oldLeft) return@addOnLayoutChangeListener
-            val wanted = (300 * resources.displayMetrics.density).toInt()
-            val width = if (wanted > d.width * 0.85f) d.width else wanted  // (MATCH_PARENT keeps a 64dp margin)
+            val width = d.width
             val sidebar = findViewById<View>(R.id.sidebar)
             if (sidebar.layoutParams.width != width) {
                 d.post { sidebar.layoutParams = sidebar.layoutParams.apply { this.width = width } }
@@ -484,6 +483,7 @@ open class LauncherActivity : AppCompatActivity() {
             override fun handleOnBackPressed() {
                 val d = drawer
                 when {
+                    padTestShown -> showPadTest(false)
                     d != null && d.isDrawerOpen(GravityCompat.START) -> d.closeDrawer(GravityCompat.START)
                     // Listening for a control (its dialog): Back stops it, staying on the page.
                     ::setup.isInitialized && setup.isListening -> setup.pause()
@@ -509,11 +509,14 @@ open class LauncherActivity : AppCompatActivity() {
         val p = Page.entries.firstOrNull { it.name == state?.getString(KEY_PAGE) } ?: Page.GAME
         val s = Section.entries.firstOrNull { it.name == state?.getString(KEY_SECTION) }
         showPage(p, s)
-        if (state?.getBoolean(KEY_DRAWER) == true) drawer?.openDrawer(GravityCompat.START, false)
+        // Opened by default (the launcher's start, and Back in game): Play or
+        // Resume first; a page picked from it closes it.
+        if (state?.getBoolean(KEY_DRAWER, true) != false) drawer?.openDrawer(GravityCompat.START, false)
     }
 
     /** Shows a page: its section `s`, else its list (or its own view). */
     private fun showPage(p: Page, s: Section? = null) {
+        showPadTest(false)
         if (inGame) setOverlay(false)
         // Listening for a control stops with its section.
         setup.pause()
@@ -2673,6 +2676,9 @@ open class LauncherActivity : AppCompatActivity() {
             save()
         }
         findViewById<PadTestView>(R.id.pad_test).state = pad
+        // Controls › Test: the test in its dialog (pad_test_dialog.xml).
+        findViewById<Button>(R.id.pad_test_open).setOnClickListener { showPadTest(true) }
+        findViewById<Button>(R.id.pad_test_close).setOnClickListener { showPadTest(false) }
         showButtonNames()
         findViewById<Slider>(R.id.vibration).addOnChangeListener { _, value, fromUser ->
             showVibration(value.toInt())
@@ -2741,7 +2747,23 @@ open class LauncherActivity : AppCompatActivity() {
         if (section == Section.SETUP) setup.refresh()
     }
 
-    private fun testing() = section == Section.TEST
+    /** Controls › Test's dialog shown: it has the controller. */
+    private var padTestShown = false
+
+    private fun showPadTest(show: Boolean) {
+        if (padTestShown == show) return
+        padTestShown = show
+        findViewById<View>(R.id.pad_test_dialog).isVisible = show
+        if (show) {
+            refreshPad()
+            findViewById<View>(R.id.pad_test_scroll).scrollTo(0, 0)
+            findViewById<View>(R.id.pad_test).requestLayout()  // fits the dialog's height
+        } else {
+            findViewById<View>(R.id.pad_test_open).requestFocus()
+        }
+    }
+
+    private fun testing() = section == Section.TEST && padTestShown
 
     // The controller goes to the test view (and is kept from moving the
     // focus or going Back while it shows).
@@ -2769,6 +2791,10 @@ open class LauncherActivity : AppCompatActivity() {
                 event.eventTime - event.downTime >= 1000) {
                 heldBackLeft = true
                 pad.onKey(KeyEvent.changeAction(event, KeyEvent.ACTION_UP))  // not held in the test
+                if (testing()) {
+                    showPadTest(false)  // the dialog closes; the section stays
+                    return true
+                }
                 showPage(page)
                 findViewById<LinearLayout>(R.id.section_list).getChildAt(0)?.requestFocus()
                 return true

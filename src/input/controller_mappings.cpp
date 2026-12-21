@@ -67,6 +67,17 @@ std::string Utf8(const std::filesystem::path& path) {
   return std::string(text.begin(), text.end());
 }
 
+// The player's Setup lines as SDL's mappings hint, which SDL reads each time
+// its gamepad subsystem starts: kept as the file is, or a restart (leaving
+// Controls > Setup) brings back the setup as it was at launch. g_mutex held.
+void SetHintFromFile() {
+  std::string own;
+  for (const auto& line : ReadLines()) {
+    if (line.rfind('#', 0) != 0) own += line + '\n';
+  }
+  SDL_SetHint(SDL_HINT_GAMECONTROLLERCONFIG, own.empty() ? nullptr : own.c_str());
+}
+
 }  // namespace
 
 // SDL loads, when its gamepad subsystem starts, the mappings file (the
@@ -84,11 +95,7 @@ void SetControllerMappingsFile(const std::filesystem::path& file) {
   if (std::filesystem::is_regular_file(db, ec)) {
     SDL_SetHint(SDL_HINT_GAMECONTROLLERCONFIG_FILE, Utf8(db).c_str());
   }
-  std::string own;
-  for (const auto& line : ReadLines()) {
-    if (line.rfind('#', 0) != 0) own += line + '\n';
-  }
-  if (!own.empty()) SDL_SetHint(SDL_HINT_GAMECONTROLLERCONFIG, own.c_str());
+  SetHintFromFile();
   // The SDK's own file (default "gamecontrollerdb.txt", relative to the working
   // directory) would load after these and replace the player's mappings.
   if (rex::cvar::GetFlagSource("hid_mappings_file") == rex::cvar::Source::kDefault) {
@@ -118,6 +125,7 @@ bool SaveControllerMapping(const std::string& guid, const std::string& mapping) 
       REXLOG_WARN("Controller setup: cannot write {}", Utf8(g_file));
       return false;
     }
+    SetHintFromFile();
   }
   if (SDL_AddGamepadMapping(mapping.c_str()) < 0) {
     REXLOG_WARN("Controller setup: SDL refused the mapping {}: {}", mapping, SDL_GetError());
@@ -133,7 +141,9 @@ bool RemoveControllerMapping(const std::string& guid) {
   for (auto& line : ReadLines()) {
     if (!IsModel(line, guid)) lines.push_back(std::move(line));
   }
-  return WriteLines(lines);
+  if (!WriteLines(lines)) return false;
+  SetHintFromFile();
+  return true;
 }
 
 namespace {

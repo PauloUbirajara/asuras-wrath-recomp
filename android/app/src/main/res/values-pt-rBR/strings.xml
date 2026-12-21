@@ -417,6 +417,10 @@
     <string name="touch_status_pad">Um controle está conectado.</string>
     <string name="touch_status_none">Nenhum controle conectado.</string>
     <string name="touch_opacity">Opacidade</string>
+    <string name="touch_zone">Área de toque</string>
+    <string name="touch_zone_x">Zona esq./dir.</string>
+    <string name="touch_zone_y">Zona cima/baixo</string>
+    <string name="touch_layout_move">Mover este painel</string>
     <string name="touch_hide_with_pad">Escondê-los enquanto um controle estiver conectado</string>
     <string name="section_setup">Configuração do controle</string>
     <string name="setup_none">Não configurado: mapeamento do próprio SDL</string>
@@ -728,4 +732,7 @@
     <string name="fxaa">FXAA</string>
     <string name="fxaa_hint">Suaviza as bordas serrilhadas da imagem final, com pouco custo: útil com uma resolução de renderização menor ou sem suavizar bordas. Deixa a imagem um pouco mais suave, inclusive o texto.</string>
     <string name="upscaler_nothing">Nada para ampliar: a imagem já é do tamanho da tela. Diminua a resolução de renderização para usá-lo.</string>
+    <string name="pad_test_open">Testar o controle</string>
+    <string name="pad_test_open_hint">Mostra cada botão e analógico como o jogo os vê, com as zonas mortas dos analógicos e a vibração para ajustar.</string>
+    <string name="pad_test_title">Teste do controle</string>
 </resources>

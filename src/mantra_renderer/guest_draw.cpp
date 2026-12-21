@@ -982,7 +982,7 @@ bool NativeCommandProcessor::BeginDrawRendering(VkCommandBuffer cmd, uint32_t co
     crumb.format = color_count && color_rts[0] ? uint32_t(colors[0].host_format) : 0;
     crumb.flags = depth_rt ? kCrumbDepth : 0;
     crumb.textures = uint8_t(color_count);  // color attachments
-    crumb.count = pass_rscale.x | (pass_rscale.y << 16);  // render scale units (40 = 1x), x | y << 16
+    crumb.count = pass_rscale.x | (pass_rscale.y << 16);  // render scale units (kScaleOne = 1x), x | y << 16
     crumb.width = uint16_t(std::min(pass.area.extent.width, 0xFFFFu));
     crumb.height = uint16_t(std::min(pass.area.extent.height, 0xFFFFu));
     crumb.extra = (std::min(pass.extent.width, 0xFFFFu) << 16) | std::min(pass.extent.height, 0xFFFFu);

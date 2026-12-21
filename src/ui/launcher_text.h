@@ -16,4 +16,8 @@ uint32_t LauncherLanguage();
 // specifiers in the same order.
 const char* T(const char* english);
 
+// T(english), and for the shoulder buttons and triggers ("Left trigger") the
+// buttons' codes too: "Left trigger (LT / L2)".
+const char* TPad(const char* english);
+
 }  // namespace asura::ui

@@ -379,6 +379,10 @@
     <string name="touch_status_pad">Ein Controller ist verbunden.</string>
     <string name="touch_status_none">Kein Controller verbunden.</string>
     <string name="touch_opacity">Deckkraft</string>
+    <string name="touch_zone">Berührungsbereich</string>
+    <string name="touch_zone_x">Zone links/rechts</string>
+    <string name="touch_zone_y">Zone oben/unten</string>
+    <string name="touch_layout_move">Dieses Feld verschieben</string>
     <string name="touch_hide_with_pad">Ausblenden, solange ein Controller verbunden ist</string>
     <string name="section_setup">Controller einrichten</string>
     <string name="setup_none">Nicht eingerichtet: SDL-Standardbelegung</string>
@@ -687,4 +691,7 @@
     <string name="fxaa">FXAA</string>
     <string name="fxaa_hint">Glättet gezackte Kanten im fertigen Bild, mit wenig Aufwand: nützlich bei niedrigerer Renderauflösung oder ohne Kantenglättung. Macht das Bild etwas weicher, auch Text.</string>
     <string name="upscaler_nothing">Nichts zu vergrößern: Das Bild ist schon so groß wie der Bildschirm. Zum Verwenden die Renderauflösung senken.</string>
+    <string name="pad_test_open">Controller testen</string>
+    <string name="pad_test_open_hint">Zeigt jede Taste und jeden Stick so, wie das Spiel sie sieht, mit den Stick-Totzonen und der Vibration zum Einstellen.</string>
+    <string name="pad_test_title">Controller-Test</string>
 </resources>

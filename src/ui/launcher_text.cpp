@@ -1,6 +1,9 @@
 #include "launcher_text.h"
 
 #include <atomic>
+#include <map>
+#include <mutex>
+#include <string>
 #include <string_view>
 #include <unordered_map>
 #include <utility>
@@ -695,6 +698,23 @@ constexpr Entry kEntries[] = {
      "Icone dei pulsanti"},
     {"Cross", "バツ", "Kreuz", "Croix", "Equis", "Croce"},
     {"Circle", "マル", "Kreis", "Rond", "Círculo", "Cerchio"},
+    {"Test the controller", "コントローラーをテスト", "Controller testen", "Tester la manette", "Probar el mando", "Prova il controller"},
+    {"Test the buttons again", "ボタンを再テスト", "Tasten erneut testen", "Tester à nouveau les boutons", "Probar los botones de nuevo", "Prova di nuovo i pulsanti"},
+    {"The controller moves the menu meanwhile.", "その間はコントローラーでメニューを操作できます。", "Der Controller bedient solange das Menü.", "La manette contrôle le menu en attendant.", "Mientras tanto, el mando maneja el menú.", "Nel frattempo il controller muove il menu."},
+    {"Menu navigation", "メニュー操作", "Menüsteuerung", "Navigation du menu", "Navegación del menú", "Navigazione del menu"},
+    {"Cursor speed", "カーソルの速さ", "Cursorgeschwindigkeit", "Vitesse du curseur", "Velocidad del cursor", "Velocità del cursore"},
+    {"Focus (item to item)", "フォーカス（項目ごと）", "Fokus (Element für Element)", "Focus (élément par élément)", "Foco (elemento a elemento)", "Focus (voce per voce)"},
+    {"Cursor", "カーソル", "Cursor", "Curseur", "Cursor", "Cursore"},
+    {"The left stick moves a cursor, A clicks, the right stick scrolls.", "左スティックでカーソル移動、Aでクリック、右スティックでスクロール。", "Linker Stick bewegt einen Cursor, A klickt, rechter Stick scrollt.", "Le stick gauche déplace un curseur, A clique, le stick droit fait défiler.", "El stick izquierdo mueve un cursor, A hace clic, el derecho desplaza.", "Lo stick sinistro muove un cursore, A clicca, il destro scorre."},
+    {"The D-pad or left stick moves between items, A presses.", "十字キーか左スティックで項目間を移動、Aで決定。", "Steuerkreuz oder linker Stick wechselt zwischen Elementen, A drückt.", "La croix ou le stick gauche passe d'un élément à l'autre, A valide.", "La cruceta o el stick izquierdo cambia de elemento, A pulsa.", "Croce o stick sinistro passano da una voce all'altra, A preme."},
+    {"(renders at %s)", "(%s で描画)", "(gerendert mit %s)", "(rendu en %s)", "(se renderiza a %s)", "(renderizzato a %s)"},
+    {"Controller test", "コントローラーテスト", "Controller-Test", "Test de la manette", "Prueba del mando", "Test del controller"},
+    {"Shows every button and stick as the game sees them, with the stick deadzones and vibration to set.",
+     "ゲームが受け取るとおりにボタンとスティックを表示し、スティックのデッドゾーンと振動を設定できます。",
+     "Zeigt jede Taste und jeden Stick so, wie das Spiel sie sieht, mit den Stick-Totzonen und der Vibration zum Einstellen.",
+     "Affiche chaque bouton et stick tels que le jeu les voit, avec les zones mortes des sticks et la vibration à régler.",
+     "Muestra cada botón y stick como los ve el juego, con las zonas muertas de los sticks y la vibración para ajustar.",
+     "Mostra ogni tasto e stick come li vede il gioco, con le zone morte degli stick e la vibrazione da regolare."},
     {"Hold %s for a second to use the menu with the controller again.", "%sを1秒長押しすると、コントローラーでメニューを操作できるようになります。",
      "Halte %s eine Sekunde gedrückt, um das Menü wieder mit dem Controller zu bedienen.",
      "Maintenez %s une seconde pour utiliser à nouveau le menu à la manette.",
@@ -1489,8 +1509,8 @@ constexpr std::pair<const char*, const char*> kPortugueseBrazil[] = {
     {"Console", "Console"},
     {"Left trigger", "Gatilho esquerdo"},
     {"Right trigger", "Gatilho direito"},
-    {"Left shoulder", "Botão de ombro esquerdo"},
-    {"Right shoulder", "Botão de ombro direito"},
+    {"Left shoulder", "Gatilho superior esquerdo"},
+    {"Right shoulder", "Gatilho superior direito"},
     {"Left stick up", "Analógico esquerdo para cima"},
     {"Left stick down", "Analógico esquerdo para baixo"},
     {"Left stick left", "Analógico esquerdo para a esquerda"},
@@ -1760,6 +1780,18 @@ constexpr std::pair<const char*, const char*> kPortugueseBrazil[] = {
     {"Button prompts", "Ícones dos botões"},
     {"Cross", "Xis"},
     {"Circle", "Círculo"},
+    {"Test the controller", "Testar o controle"},
+    {"Test the buttons again", "Testar os botões de novo"},
+    {"The controller moves the menu meanwhile.", "Enquanto isso, o controle navega no menu."},
+    {"Menu navigation", "Navegação do menu"},
+    {"Cursor speed", "Velocidade do cursor"},
+    {"Focus (item to item)", "Foco (item a item)"},
+    {"Cursor", "Cursor"},
+    {"The left stick moves a cursor, A clicks, the right stick scrolls.", "O analógico esquerdo move um cursor, A clica, o direito rola."},
+    {"The D-pad or left stick moves between items, A presses.", "O direcional ou analógico esquerdo passa entre itens, A pressiona."},
+    {"(renders at %s)", "(renderiza em %s)"},
+    {"Controller test", "Teste do controle"},
+    {"Shows every button and stick as the game sees them, with the stick deadzones and vibration to set.", "Mostra cada botão e analógico como o jogo os vê, com as zonas mortas dos analógicos e a vibração para ajustar."},
     {"Hold %s for a second to use the menu with the controller again.", "Segure %s por um segundo para voltar a usar o menu com o controle."},
     {"Square", "Quadrado"},
     {"Triangle", "Triângulo"},
@@ -1858,8 +1890,8 @@ constexpr std::pair<const char*, const char*> kPortugueseBrazil[] = {
     {"Press Circle (the right face button)", "Pressione Círculo (o botão frontal da direita)"},
     {"Press Square (the left face button)", "Pressione Quadrado (o botão frontal da esquerda)"},
     {"Press Triangle (the top face button)", "Pressione Triângulo (o botão frontal de cima)"},
-    {"Press the left bumper (LB / L1)", "Pressione o botão de ombro esquerdo (LB / L1)"},
-    {"Press the right bumper (RB / R1)", "Pressione o botão de ombro direito (RB / R1)"},
+    {"Press the left bumper (LB / L1)", "Pressione o gatilho superior esquerdo (LB / L1)"},
+    {"Press the right bumper (RB / R1)", "Pressione o gatilho superior direito (RB / R1)"},
     {"Pull the left trigger (LT / L2)", "Puxe o gatilho esquerdo (LT / L2)"},
     {"Pull the right trigger (RT / R2)", "Puxe o gatilho direito (RT / R2)"},
     {"Press Back (Select, View, Share)", "Pressione Back (Select, View, Share)"},
@@ -2447,6 +2479,18 @@ constexpr std::pair<const char*, const char*> kRussian[] = {
     {"Button prompts", "Значки кнопок"},
     {"Cross", "Крест"},
     {"Circle", "Круг"},
+    {"Test the controller", "Проверить контроллер"},
+    {"Test the buttons again", "Проверить кнопки снова"},
+    {"The controller moves the menu meanwhile.", "Пока что контроллер управляет меню."},
+    {"Menu navigation", "Навигация по меню"},
+    {"Cursor speed", "Скорость курсора"},
+    {"Focus (item to item)", "Фокус (по элементам)"},
+    {"Cursor", "Курсор"},
+    {"The left stick moves a cursor, A clicks, the right stick scrolls.", "Левый стик двигает курсор, A — щелчок, правый стик прокручивает."},
+    {"The D-pad or left stick moves between items, A presses.", "Крестовина или левый стик переходят между элементами, A — нажатие."},
+    {"(renders at %s)", "(рендер в %s)"},
+    {"Controller test", "Проверка контроллера"},
+    {"Shows every button and stick as the game sees them, with the stick deadzones and vibration to set.", "Показывает каждую кнопку и стик так, как их видит игра, с настройкой мёртвых зон стиков и вибрации."},
     {"Hold %s for a second to use the menu with the controller again.", "Удерживайте %s секунду, чтобы снова управлять меню с контроллера."},
     {"Square", "Квадрат"},
     {"Triangle", "Треугольник"},
@@ -2837,6 +2881,26 @@ const char* T(const char* english) {
                      : language == 5 ? e.es
                                      : e.it;
   return text && *text ? text : english;
+}
+
+const char* TPad(const char* english) {
+  static constexpr std::pair<std::string_view, const char*> kCodes[] = {
+      {"Left shoulder", "LB / L1"}, {"Right shoulder", "RB / R1"},
+      {"Left trigger", "LT / L2"},  {"Right trigger", "RT / R2"},
+  };
+  const char* text = T(english);
+  if (!english) return text;
+  for (const auto& [name, codes] : kCodes) {
+    if (name != english) continue;
+    // One string per name and language, kept for good.
+    static std::map<std::string, std::string> cache;
+    static std::mutex mutex;
+    std::lock_guard lock(mutex);
+    std::string& full = cache[text];
+    if (full.empty()) full = std::string(text) + " (" + codes + ")";
+    return full.c_str();
+  }
+  return text;
 }
 
 }  // namespace asura::ui

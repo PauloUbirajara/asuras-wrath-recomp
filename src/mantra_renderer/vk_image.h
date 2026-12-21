@@ -12,10 +12,13 @@ class VulkanDevice;
 
 namespace mantra {
 
-// Host pixels per guest pixel on each axis, in kScaleOne units (40 = the
-// game's own resolution). Render resolution width % and height % are
-// independent (launcher render_scale_x / render_scale_y).
-inline constexpr uint32_t kScaleOne = 40;
+// Host pixels per guest pixel on each axis, in kScaleOne units (kScaleOne =
+// the game's own resolution). Render resolution width % and height % are
+// independent (launcher render_scale_x / render_scale_y). 11520 is the least
+// common multiple of 1280 and 720: every whole width and height of the
+// 1280x720 frame is a whole number of units (3392 x 2400: 30528 x 38400), so
+// a size typed in pixels renders at exactly that size.
+inline constexpr uint32_t kScaleOne = 11520;
 struct Scale {
   uint32_t x = kScaleOne;
   uint32_t y = kScaleOne;
@@ -90,13 +93,14 @@ void TransitionImage(const rex::ui::vulkan::VulkanDevice* device, VkCommandBuffe
                      VkAccessFlags access, bool discard = false);
 
 // Internal resolution: host pixels per guest pixel, per axis, in kScaleOne
-// units (kScaleOne = the game's 1280x720; 1/40 = 2.5% steps). From
+// units (kScaleOne = the game's 1280x720; 9 units a pixel across, 16 down). From
 // MANTRA_RENDER_SCALE at start (a factor "1.5", a target height "1080", or
 // "2x1" / "2560x720" for width x height), then mantra_set_render_scale_xy
-// (render_scale.h); 2 (5%) to 160 (4x) each. A change takes effect at the
+// (render_scale.h); 5% to 4x each. A change takes effect at the
 // next frame (ApplyPendingRenderScale, at swap): render targets are recreated
 // at the new scale as they are next used.
-constexpr uint32_t kMinScaleUnits = 2, kMaxScaleUnits = 160;
+constexpr uint32_t kMinScaleUnits = kScaleOne / 20, kMaxScaleUnits = kScaleOne * 4;
+static_assert(kMaxScaleUnits <= 0xFFFF, "a scale's units are packed in 16 bits (vk_image.cpp Pack)");
 Scale RenderScaleUnits();
 // Unequal width and height scales need pixel shaders reading both
 // (shader cache v12+); with an older cache the height scale follows the width.
@@ -109,8 +113,12 @@ bool ApplyPendingRenderScale();
 void RenderScaleTooLarge(Scale rscale);
 // Guest -> host pixels on one axis, `units` that axis's scale (coordinates
 // floor, sizes cover the whole guest size).
-inline uint32_t HostCoord(uint32_t guest, uint32_t units) { return guest * units / kScaleOne; }
-inline uint32_t HostSize(uint32_t guest, uint32_t units) { return (guest * units + kScaleOne - 1) / kScaleOne; }
+inline uint32_t HostCoord(uint32_t guest, uint32_t units) {
+  return uint32_t(uint64_t(guest) * units / kScaleOne);
+}
+inline uint32_t HostSize(uint32_t guest, uint32_t units) {
+  return uint32_t((uint64_t(guest) * units + kScaleOne - 1) / kScaleOne);
+}
 // A non-empty guest rect stays at least 1 host pixel wide and high: at low
 // scales (5%: 1/20) small rects would otherwise round to nothing, and a
 // zero-sized render area is invalid (Mali may fault on it). x0 < the image's

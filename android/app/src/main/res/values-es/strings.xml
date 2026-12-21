@@ -379,6 +379,10 @@
     <string name="touch_status_pad">Hay un mando conectado.</string>
     <string name="touch_status_none">No hay ningún mando conectado.</string>
     <string name="touch_opacity">Opacidad</string>
+    <string name="touch_zone">Zona táctil</string>
+    <string name="touch_zone_x">Zona izq./der.</string>
+    <string name="touch_zone_y">Zona arriba/abajo</string>
+    <string name="touch_layout_move">Mover este panel</string>
     <string name="touch_hide_with_pad">Ocultarlos si hay un mando conectado</string>
     <string name="section_setup">Configurar el mando</string>
     <string name="setup_none">Sin configurar: asignación propia de SDL</string>
@@ -688,4 +692,7 @@
     <string name="fxaa">FXAA</string>
     <string name="fxaa_hint">Suaviza los bordes dentados de la imagen final con poco coste: útil con una resolución de renderizado más baja o sin suavizado de bordes. Suaviza un poco la imagen, texto incluido.</string>
     <string name="upscaler_nothing">Nada que ampliar: la imagen ya es tan grande como la pantalla. Baja la resolución de renderizado para usarlo.</string>
+    <string name="pad_test_open">Probar el mando</string>
+    <string name="pad_test_open_hint">Muestra cada botón y stick como los ve el juego, con las zonas muertas de los sticks y la vibración para ajustar.</string>
+    <string name="pad_test_title">Prueba del mando</string>
 </resources>

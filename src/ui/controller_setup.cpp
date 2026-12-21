@@ -221,6 +221,8 @@ void ControllerSetup::Load() {
 
 void ControllerSetup::Listen(int step, bool sequence) {
   listening_ = step;
+  gap_until_ = 0;
+  shown_set_ = false;
   sequence_ = sequence;
   listen_since_ = SDL_GetTicks();
   armed_ = false;
@@ -256,6 +258,13 @@ void ControllerSetup::Set(int step, const std::string& input) {
 
 void ControllerSetup::Capture() {
   const uint64_t now = SDL_GetTicks();
+  // A second between answers: a stick still swinging back (or a trigger
+  // letting go) isn't taken as the next control. Its 10 s start after.
+  if (now < gap_until_) {
+    listen_since_ = now;
+    armed_ = false;
+    return;
+  }
   if (now - listen_since_ > uint64_t(kListenSeconds) * 1000) {
     listening_ = -1;
     sequence_ = false;
@@ -324,14 +333,17 @@ void ControllerSetup::Capture() {
   if (got.empty()) return;
   const int step = listening_;
   Set(step, got);
-  last_set_ = std::string(T(StepLabel(step))) + ": " + Describe(got);
+  last_set_ = std::string(TPad(StepLabel(step))) + ": " + Describe(got);
   last_set_at_ = now;
   if (sequence_ && step + 1 < kSteps) {
     Listen(step + 1, true);
+    gap_until_ = now + 1000;
   } else {
     if (sequence_) message_ = T("Done: every control is set.");
     listening_ = -1;
     sequence_ = false;
+    shown_set_ = true;
+    shown_set_until_ = now + 500;
   }
 }
 
@@ -362,6 +374,7 @@ std::string ControllerSetup::Mapping() const {
 }
 
 bool ControllerSetup::Back() {
+  shown_set_ = false;
   if (listening_ < 0) return false;
   listening_ = -1;
   sequence_ = false;
@@ -373,7 +386,7 @@ bool ControllerSetup::Back() {
 // controller must be let go of first. Closes itself when listening ends.
 void ControllerSetup::DrawListenDialog(float scale) {
   constexpr const char* kId = "##setup_listen";
-  if (Listening() && !ImGui::IsPopupOpen(kId)) ImGui::OpenPopup(kId);
+  if (Busy() && !ImGui::IsPopupOpen(kId)) ImGui::OpenPopup(kId);
   const ImGuiViewport* viewport = ImGui::GetMainViewport();
   ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
   ImGui::SetNextWindowSize(ImVec2(std::min(560 * scale, viewport->Size.x * 0.9f), 0));
@@ -394,15 +407,26 @@ void ControllerSetup::DrawListenDialog(float scale) {
   if (ImGui::BeginPopupModal(kId, nullptr,
                              ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove |
                                  ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoResize)) {
-    if (!Listening()) {
+    if (!Busy()) {
       ImGui::CloseCurrentPopup();
+    } else if (!Listening()) {
+      // The answer just set, a moment, before the menu has the controller again.
+      ImGui::PushFont(nullptr, ImGui::GetFontSize() * 1.5f);
+      ImGui::TextColored(ImVec4(0.45f, 0.85f, 0.45f, 1.0f), T("Set %s"), last_set_.c_str());
+      ImGui::PopFont();
+      ImGui::Spacing();
+      if (SDL_GetTicks() >= shown_set_until_) {
+        ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f), "%s", T("Let go of everything first."));
+      } else {
+        ImGui::TextUnformatted("");
+      }
     } else {
       const int step = listening_;
       ImGui::PushTextWrapPos(0);
       if (sequence_) {
         ImGui::TextDisabled(T("Step %d of %d"), step + 1, kSteps);
       } else {
-        ImGui::TextDisabled("%s", T(StepLabel(step)));
+        ImGui::TextDisabled("%s", TPad(StepLabel(step)));
       }
       ImGui::Spacing();
       ImGui::PushFont(nullptr, ImGui::GetFontSize() * 1.5f);
@@ -513,6 +537,10 @@ void ControllerSetup::Draw(float scale) {
   ImGui::Spacing();
 
   if (Listening() && joystick_) Capture();
+  // The "Set" dialog: half a second, then until everything is let go.
+  if (shown_set_ && (!joystick_ || (SDL_GetTicks() >= shown_set_until_ && Released()))) {
+    shown_set_ = false;
+  }
 
   DrawListenDialog(scale);
   if (Listening()) {
@@ -540,7 +568,7 @@ void ControllerSetup::Draw(float scale) {
       ImGui::TableNextRow();
       ImGui::TableNextColumn();
       ImGui::AlignTextToFramePadding();
-      ImGui::TextUnformatted(T(StepLabel(s)));
+      ImGui::TextUnformatted(TPad(StepLabel(s)));
       ImGui::TableNextColumn();
       if (s == listening_) {
         ImGui::TextUnformatted("...");

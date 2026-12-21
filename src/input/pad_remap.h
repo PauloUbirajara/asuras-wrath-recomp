@@ -62,7 +62,7 @@ constexpr uint16_t kMenuPresets[] = {0, 0x0400 /* guide */, 0x0020 | 0x0010 /* b
 uint16_t PadControlBit(int control);
 void SetMenuButtonHandler(std::function<void()> handler);
 // Trace button: the same for "trace the next frame" (launcher.cfg
-// trace_button=; none by default).
+// trace_button=; the launcher's default is back+start).
 void SetTraceButtons(uint16_t buttons);
 void SetTraceButtonHandler(std::function<void()> handler);
 

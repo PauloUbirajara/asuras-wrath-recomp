@@ -385,6 +385,10 @@
     <string name="touch_status_pad">Контроллер подключён.</string>
     <string name="touch_status_none">Контроллер не подключён.</string>
     <string name="touch_opacity">Непрозрачность</string>
+    <string name="touch_zone">Зона касания</string>
+    <string name="touch_zone_x">Зона влево/вправо</string>
+    <string name="touch_zone_y">Зона вверх/вниз</string>
+    <string name="touch_layout_move">Переместить панель</string>
     <string name="touch_hide_with_pad">Скрывать, пока подключён контроллер</string>
     <string name="section_setup">Настройка контроллера</string>
     <string name="setup_none">Не настроен: раскладка SDL</string>
@@ -707,4 +711,7 @@
     <string name="fxaa">FXAA</string>
     <string name="fxaa_hint">Сглаживает зубчатые края готовой картинки почти без затрат: полезно при пониженном разрешении рендера или без сглаживания краёв. Слегка смягчает картинку, включая текст.</string>
     <string name="upscaler_nothing">Нечего увеличивать: картинка уже размером с экран. Чтобы использовать, понизьте разрешение рендера.</string>
+    <string name="pad_test_open">Проверить контроллер</string>
+    <string name="pad_test_open_hint">Показывает каждую кнопку и стик так, как их видит игра, с настройкой мёртвых зон стиков и вибрации.</string>
+    <string name="pad_test_title">Проверка контроллера</string>
 </resources>

@@ -70,6 +70,8 @@
 #include "game_font.h"
 #include "game_toast.h"
 #include "notice_toast.h"
+#include "launcher_nav.h"
+#include "pad_style.h"
 #include "launcher_text.h"
 #include "translation.h"
 
@@ -436,6 +438,8 @@ bool LauncherSettings::Load(const std::filesystem::path& path) {
     else if (key == "show_fps") show_fps = on;
     else if (key == "fps_corner") fps_corner = std::clamp(std::atoi(value.c_str()), 0, 3);
     else if (key == "hide_cursor") hide_cursor = on;
+    else if (key == "pad_nav") pad_nav = std::clamp(std::atoi(value.c_str()), 0, 1);
+    else if (key == "pad_cursor_speed") pad_cursor_speed = std::clamp(std::atoi(value.c_str()), 25, 300);
     else if (key == "mute_background") mute_background = on;
     else if (key == "live_apply") live_apply = on;
     else if (key == "skip_intro") skip_intro = on;
@@ -483,12 +487,21 @@ bool LauncherSettings::Load(const std::filesystem::path& path) {
     else if (key == "fps_cap") fps_cap = std::clamp(std::atoi(value.c_str()), 0, 999);
     else if (key == "render_height") render_height = std::clamp(std::atoi(value.c_str()), 360, 2880);
     else if (key == "render_scale") {
-      render_scale = std::clamp((std::atoi(value.c_str()) + 2) / 5 * 5, 5, 400);
+      render_scale = std::clamp(std::atoi(value.c_str()), 5, 400);  // any %: typed sizes
       have_scale = true;
+    }
+    else if (key == "render_size") {
+      int w = 0, h = 0;
+      if (std::sscanf(value.c_str(), "%dx%d", &w, &h) == 2 && w > 0 && h > 0) {
+        render_px_w = std::clamp(w, 64, 5120);  // 5%..400% of 1280x720
+        render_px_h = std::clamp(h, 36, 2880);
+      } else {
+        render_px_w = render_px_h = 0;
+      }
     }
     else if (key == "render_scale_y") {
       const int pct = std::atoi(value.c_str());
-      render_scale_y = pct > 0 ? std::clamp((pct + 2) / 5 * 5, 5, 400) : 0;
+      render_scale_y = pct > 0 ? std::clamp(pct, 5, 400) : 0;
     }
     else if (key == "integer_scaling") integer_scaling = on;
     else if (key == "ui_zoom")
@@ -609,14 +622,17 @@ std::string LauncherSettings::Serialize() const {
       << "\ntrace_button=" << input::MenuButtonsName(trace_button)
       << "\nmenu_back=" << (menu_back_twice ? "twice" : "once")
       << "\nshow_fps=" << show_fps << "\nfps_corner=" << fps_corner << "\nfps_cap=" << fps_cap << "\nrender_scale=" << render_scale
-      << "\nrender_scale_y=" << render_scale_y << "\ninteger_scaling=" << integer_scaling
+      << "\nrender_scale_y=" << render_scale_y
+      << "\nrender_size=" << render_px_w << "x" << render_px_h
+      << "\ninteger_scaling=" << integer_scaling
       << "\nupscaler=" << kUpscalers[std::clamp(upscaler, 0, int(std::size(kUpscalers)) - 1)]
       << "\nsharpness=" << sharpness
       << "\ntexture_resolution=" << TextureResolutionName(texture_resolution) << "\ntoasts=" << toasts << "\ntoast_position=" << toast_position << "\ntoast_size=" << toast_size
       << "\ntoast_seconds=" << toast_seconds << "\ntrace_picture=" << trace_picture
       << "\ntrace_notice=" << trace_notice << "\ntrace_notice_position=" << trace_notice_position
       << "\nui_zoom=" << ui_zoom
-      << "\nhide_cursor=" << hide_cursor
+      << "\nhide_cursor=" << hide_cursor << "\npad_nav=" << pad_nav
+      << "\npad_cursor_speed=" << pad_cursor_speed
       << "\nmute_background=" << mute_background << "\nlive_apply=" << live_apply
       << "\nskip_intro=" << skip_intro << "\ndiscord_status=" << discord_status
       << "\nno_letterbox=" << no_letterbox << "\nsmooth_cutscenes=" << smooth_cutscenes
@@ -951,7 +967,10 @@ void ApplyLauncherDefaults(const LauncherSettings& s) {
   if (!RenderScaleFromEnvironment()) {
     // "1.5", or "2x1" with the width and height apart (vk_image.cpp).
     std::string value;
-    if (RenderScaleYPercent(s) != s.render_scale) {
+    if (s.render_px_w > 0) {
+      // A target size (vk_image.cpp): exact, where factors would be rounded.
+      value = std::to_string(s.render_px_w) + "x" + std::to_string(s.render_px_h);
+    } else if (RenderScaleYPercent(s) != s.render_scale) {
       value = std::to_string(RenderScale(s)) + "x" + std::to_string(RenderScaleY(s));
     } else if (s.render_scale != 100) {
       value = std::to_string(RenderScale(s));
@@ -1318,17 +1337,25 @@ ShaderCacheFit ShaderCacheFitFor(const LauncherSettings& s) {
   namespace sc = mantra::shader_cache;
   const uint32_t version = ShaderCacheVersion();
   if (version < sc::kMinVersion || version > sc::kVersion) return ShaderCacheFit::kMissing;
-  const uint32_t needed = RenderScaleYPercent(s) != s.render_scale ? 12
-                          : s.render_scale != 100                  ? 8
+  const bool apart = s.render_px_w > 0 ? s.render_px_w * 720 != s.render_px_h * 1280
+                                        : RenderScaleYPercent(s) != s.render_scale;
+  const bool scaled = s.render_px_w > 0 ? s.render_px_w != 1280 || s.render_px_h != 720
+                                         : s.render_scale != 100;
+  const uint32_t needed = apart    ? 12
+                          : scaled ? 8
                                                                    : sc::kMinVersion;
   return version < needed ? ShaderCacheFit::kOutdated : ShaderCacheFit::kReady;
 }
 
-double RenderScale(const LauncherSettings& s) { return s.render_scale / 100.0; }
+double RenderScale(const LauncherSettings& s) {
+  return s.render_px_w > 0 ? s.render_px_w / 1280.0 : s.render_scale / 100.0;
+}
 int RenderScaleYPercent(const LauncherSettings& s) {
   return s.render_scale_y > 0 ? s.render_scale_y : s.render_scale;
 }
-double RenderScaleY(const LauncherSettings& s) { return RenderScaleYPercent(s) / 100.0; }
+double RenderScaleY(const LauncherSettings& s) {
+  return s.render_px_h > 0 ? s.render_px_h / 720.0 : RenderScaleYPercent(s) / 100.0;
+}
 
 bool HaveGameFonts() { return HaveExtractedUiFonts(); }
 
@@ -1824,6 +1851,20 @@ LauncherDialog::~LauncherDialog() {
   if (nav_subsystem_) SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
 }
 
+const LauncherDialog::Image* LauncherDialog::PadArtFile(const char* file) {
+  if (!file) return nullptr;
+  auto it = pad_art_.find(file);
+  if (it == pad_art_.end()) {
+    it = pad_art_.emplace(file, LoadImage(platform::ExePath().parent_path() / "assets" / "buttons" /
+                                          "touch" / (std::string(file) + ".png"))).first;
+  }
+  return it->second.texture ? &it->second : nullptr;
+}
+
+const LauncherDialog::Image* LauncherDialog::PadArt(int control) {
+  return PadArtFile(PadStyleFor(settings_.button_prompts == game::kButtonsPs3).Art(control));
+}
+
 LauncherDialog::Image LauncherDialog::LoadImage(const std::filesystem::path& path, bool repeat) {
   Image image;
   std::ifstream file(path, std::ios::binary);
@@ -2208,7 +2249,7 @@ void LauncherDialog::FeedGamepadNav(ImGuiIO& io) {
   // Every connected controller (the game's SDL driver opened some already).
   int count = 0;
   uint32_t buttons = 0;
-  float lx = 0, ly = 0;
+  float lx = 0, ly = 0, rx = 0, ry = 0;
   if (SDL_JoystickID* ids = SDL_GetGamepads(&count)) {
     for (int i = 0; i < count; ++i) {
       SDL_Gamepad* pad = SDL_GetGamepadFromID(ids[i]);
@@ -2223,6 +2264,9 @@ void LauncherDialog::FeedGamepadNav(ImGuiIO& io) {
       const float x = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX) / 32767.0f;
       const float y = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTY) / 32767.0f;
       if (x * x + y * y > lx * lx + ly * ly) lx = x, ly = y;
+      const float x2 = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHTX) / 32767.0f;
+      const float y2 = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHTY) / 32767.0f;
+      if (x2 * x2 + y2 * y2 > rx * rx + ry * ry) rx = x2, ry = y2;
     }
     SDL_free(ids);
   }
@@ -2230,13 +2274,23 @@ void LauncherDialog::FeedGamepadNav(ImGuiIO& io) {
   // button), as does binding one: nothing goes to the navigation, but B (or
   // Circle) held for a second goes back to the Controller tab, which navigates.
   // The game Play started (its own window) has the controller too.
-  const bool listening = page_ == Page::kControls && (controls_tab_ == 0 || controls_tab_ == 3) &&
+  // The test takes it only once started from its button: landing on the tab
+  // leaves the controller to the menu.
+  if (page_ != Page::kControls || controls_tab_ != 0) pad_test_dialog_ = pad_test_on_ = false;
+  const bool listening = page_ == Page::kControls &&
+                         ((controls_tab_ == 0 && pad_test_on_) ||
+                          (controls_tab_ == 3 && setup_ && setup_->Busy())) &&
                          pad_capture_ < 0;
   const auto now = std::chrono::steady_clock::now();
   if (listening && (buttons >> SDL_GAMEPAD_BUTTON_EAST) & 1) {
     if (nav_back_since_ == std::chrono::steady_clock::time_point{}) nav_back_since_ = now;
     if (now - nav_back_since_ > std::chrono::milliseconds(1000)) {
-      controls_tab_request_ = 1;
+      // The test stops (its dialog stays open); Setup stops listening.
+      if (controls_tab_ == 0) {
+        pad_test_on_ = false;
+      } else {
+        setup_->Back();
+      }
       nav_wait_release_ = true;
       nav_back_since_ = {};
     }
@@ -2246,32 +2300,27 @@ void LauncherDialog::FeedGamepadNav(ImGuiIO& io) {
   if (nav_wait_release_ && !buttons) nav_wait_release_ = false;
   if (listening || nav_wait_release_ || pad_capture_ >= 0 || game_.Running()) {
     nav_held_ = buttons;  // pressed before: not a press once navigation is back
-    buttons = 0, lx = ly = 0;
-  }
-  io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
-  if (count > 0) {
-    io.BackendFlags |= ImGuiBackendFlags_HasGamepad;
+    nav_blocked_ = buttons;
+    buttons = 0, lx = ly = rx = ry = 0;
   } else {
-    io.BackendFlags &= ~ImGuiBackendFlags_HasGamepad;
+    // A button still held from then (the A just bound in Setup) reaches the
+    // menu only once let go and pressed again: else its release clicks what
+    // the cursor is on (Setup's Set, listening again).
+    nav_blocked_ &= buttons;
+    buttons &= ~nav_blocked_;
   }
-  auto down = [&](SDL_GamepadButton b) { return (buttons >> b) & 1; };
-  io.AddKeyEvent(ImGuiKey_GamepadDpadUp, down(SDL_GAMEPAD_BUTTON_DPAD_UP));
-  io.AddKeyEvent(ImGuiKey_GamepadDpadDown, down(SDL_GAMEPAD_BUTTON_DPAD_DOWN));
-  io.AddKeyEvent(ImGuiKey_GamepadDpadLeft, down(SDL_GAMEPAD_BUTTON_DPAD_LEFT));
-  io.AddKeyEvent(ImGuiKey_GamepadDpadRight, down(SDL_GAMEPAD_BUTTON_DPAD_RIGHT));
-  io.AddKeyEvent(ImGuiKey_GamepadFaceDown, down(SDL_GAMEPAD_BUTTON_SOUTH));
-  io.AddKeyEvent(ImGuiKey_GamepadFaceRight, down(SDL_GAMEPAD_BUTTON_EAST));
-  // X (Square) isn't given to ImGui: held, it opens ImGui's window switcher
-  // (ImGuiKey_NavGamepadMenu), and the launcher has no use for its menu layer.
-  io.AddKeyEvent(ImGuiKey_GamepadFaceLeft, false);
-  ImGui::GetCurrentContext()->ConfigNavWindowingWithGamepad = false;
-  io.AddKeyEvent(ImGuiKey_GamepadFaceUp, down(SDL_GAMEPAD_BUTTON_NORTH));
-  constexpr float kDead = 0.35f;
-  auto stick = [&](float v) { return v > kDead ? (v - kDead) / (1 - kDead) : 0.0f; };
-  io.AddKeyAnalogEvent(ImGuiKey_GamepadLStickLeft, lx < -kDead, stick(-lx));
-  io.AddKeyAnalogEvent(ImGuiKey_GamepadLStickRight, lx > kDead, stick(lx));
-  io.AddKeyAnalogEvent(ImGuiKey_GamepadLStickUp, ly < -kDead, stick(-ly));
-  io.AddKeyAnalogEvent(ImGuiKey_GamepadLStickDown, ly > kDead, stick(ly));
+  // The navigation chosen in Controls > Controller (launcher_nav.h).
+  const bool want_cursor = settings_.pad_nav == 1;
+  if (!nav_ || nav_cursor_ != want_cursor) {
+    nav_ = MakeControllerNav(want_cursor);
+    nav_cursor_ = want_cursor;
+  }
+  nav_->SetSpeed(0.5f * float(settings_.pad_cursor_speed) / 100.0f);
+  NavInput in;
+  in.buttons = buttons;
+  in.lx = lx, in.ly = ly, in.rx = rx, in.ry = ry;
+  if (nav_->Feed(io, in)) last_input_ = std::chrono::steady_clock::now();
+  if (count == 0) io.BackendFlags &= ~ImGuiBackendFlags_HasGamepad;
   const uint32_t pressed = buttons & ~nav_held_;
   nav_held_ = buttons;
   if (pressed) last_input_ = std::chrono::steady_clock::now();
@@ -2298,7 +2347,7 @@ void LauncherDialog::FeedGamepadNav(ImGuiIO& io) {
         const int next_tab = std::clamp(at_tab + tab_step, 0, int(page_tabs_.size()) - 1);
         if (next_tab != at_tab) {
           NavTab(page_tabs_[next_tab]);
-          focus_panel_ = true;
+          focus_panel_ = nav_->MovesFocus();
         }
       }
     }
@@ -2309,7 +2358,7 @@ void LauncherDialog::FeedGamepadNav(ImGuiIO& io) {
       if (next != at) {
         SelectPage(kPages[next]);
         enter_tab_edge_ = 1;
-        focus_panel_ = true;
+        focus_panel_ = nav_->MovesFocus();
       }
     }
   }
@@ -2326,6 +2375,7 @@ void LauncherDialog::NavTab(int id) {
     case Page::kSettings: settings_tab_request_ = id; break;
     case Page::kSaves: saves_tab_request_ = id; break;
     case Page::kControls: controls_tab_request_ = id; break;
+    case Page::kReport: report_tab_request_ = id; break;
     default: break;
   }
 }
@@ -2444,6 +2494,7 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
   }
   LimitFrameRate(io);
   FeedGamepadNav(io);
+  if (nav_) nav_->Draw();
   ApplyPicked();
   // Got going with these settings (an import's guard, see launcher.h).
   if (!started_checked_ && ImGui::GetTime() - started_at_ > 3.0) {
@@ -2521,7 +2572,14 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
   const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
                                  ImGuiWindowFlags_NoSavedSettings |
                                  ImGuiWindowFlags_NoBringToFrontOnFocus;
-  if (!compact) drawer_open_ = false, drawer_t_ = 0.0f;
+  // Wide: the sidebar is always shown. A drawer opened by default only
+  // takes effect when the first frame is narrow.
+  if (!compact) {
+    drawer_open_ = false, drawer_t_ = 0.0f;
+  } else if (std::exchange(first_layout_, false) && drawer_open_) {
+    drawer_t_ = 1.0f;  // shown at once, not sliding in
+  }
+  first_layout_ = false;
   if (ImGui::Begin("##asura_launcher", nullptr, flags)) {
     if (compact) {
       // The panel has the window; the menu button sits in its top band,
@@ -2590,7 +2648,8 @@ void LauncherDialog::DrawCompact(const ImVec2& display, float scale) {
   drawer_t_ = drawer_t_ < target ? std::min(target, drawer_t_ + step)
                                  : std::max(target, drawer_t_ - step);
   const float ease = 1.0f - (1.0f - drawer_t_) * (1.0f - drawer_t_);
-  const float w = std::floor(std::min(display.x * 0.82f, 320.0f * scale));
+  // The whole screen: the drawer is the home screen (Play or Resume first).
+  const float w = std::floor(display.x);
   const bool shown = drawer_t_ > 0.0f;
   // Closed: only the sidebar's own rectangle, just left of the screen.
   ImGui::SetNextWindowPos(shown ? ImVec2(0, 0) : ImVec2(-w, 0), ImGuiCond_Always);
@@ -3343,7 +3402,8 @@ float LauncherDialog::DrawPanel(const ImVec2& pos, const ImVec2& size, float sca
     page_tab_shown_ = -1;
     page_tabs_of_ = page_;
     // Pages without tabs take the cursor at once; the others in their tab.
-    if (page_ != Page::kControls && page_ != Page::kSaves && page_ != Page::kSettings) {
+    if (page_ != Page::kControls && page_ != Page::kSaves && page_ != Page::kSettings &&
+        page_ != Page::kReport) {
       FocusPanelHere();
     }
     switch (page_) {
@@ -3398,47 +3458,31 @@ constexpr const char* kPadLabels[input::kPadControlCount] = {
     "Back",       "Start",       "Left stick press", "Right stick press",
     "D-pad up",   "D-pad down",  "D-pad left", "D-pad right",
 };
-// Short names on the live view and the rebind buttons.
-constexpr const char* kPadShort[input::kPadControlCount] = {
-    "A",  "B",  "X",  "Y",  "LB", "RB", "LT", "RT",
-    "Back", "Start", "LS", "RS", "Up", "Down", "Left", "Right",
-};
 
-// PlayStation 3 button prompts chosen (Controls > Controller): the buttons
-// go by their PlayStation names. Set as the Controls pages draw.
-bool g_ps_names = false;
+// The button prompts chosen (Controls > Controller): the buttons go by that
+// family's names and art (pad_style.h). Set as the Controls pages draw.
+const PadStyle* g_pad_style = &PadStyleFor(false);
 
-// The PlayStation name for an Xbox one (short or long), or null.
+// The family's name for one written the Xbox way (short or long), or null.
 const char* PsName(std::string_view xbox) {
-  static constexpr std::pair<std::string_view, const char*> kNames[] = {
-      {"A", "Cross"},           {"B", "Circle"},           {"X", "Square"},
-      {"Y", "Triangle"},        {"LB", "L1"},              {"RB", "R1"},
-      {"LT", "L2"},             {"RT", "R2"},              {"Back", "Select"},
-      {"LS", "L3"},             {"RS", "R3"},              {"Left shoulder", "L1"},
-      {"Right shoulder", "R1"}, {"Left trigger", "L2"},    {"Right trigger", "R2"},
-      {"Left stick press", "L3"}, {"Right stick press", "R3"},
-  };
-  if (!g_ps_names) return nullptr;
-  for (const auto& [from, to] : kNames) {
-    if (from == xbox) {
-      // Cross, Circle... are words; L1, Select... are printed on the pad.
-      return std::string_view(to).size() > 3 && std::string_view(to) != "Select" ? T(to) : to;
-    }
-  }
-  return nullptr;
+  const char* to = g_pad_style->Rename(xbox);
+  if (!to) return nullptr;
+  // Cross, Circle... are words; L1, Select... are printed on the pad.
+  return std::string_view(to).size() > 3 && std::string_view(to) != "Select" ? T(to) : to;
 }
 
 // A button's label: its PlayStation name when those are chosen, else `xbox`
 // translated.
 const char* ButtonLabel(const char* xbox) {
   const char* ps = PsName(xbox);
-  return ps ? ps : T(xbox);
+  return ps ? ps : TPad(xbox);
 }
 
 const char* PadShort(int control) {
-  if (const char* ps = PsName(kPadShort[control])) return ps;
+  const char* xbox = PadStyleFor(false).Short(control);
+  if (const char* ps = PsName(xbox)) return ps;
   // Back/Start/LB... are printed on the pad; the d-pad directions are words.
-  return control >= input::kPadUp ? T(kPadShort[control]) : kPadShort[control];
+  return control >= input::kPadUp ? T(xbox) : xbox;
 }
 
 // The menu button's buttons (input::SetMenuButtons): "Back + Start", "Off".
@@ -3449,7 +3493,7 @@ std::string MenuLabel(uint16_t buttons) {
     if (!out.empty()) out += " + ";
     out += name;
   };
-  if (buttons & rex::input::X_INPUT_GAMEPAD_GUIDE) add(g_ps_names ? "PS" : T("Guide"));
+  if (buttons & rex::input::X_INPUT_GAMEPAD_GUIDE) add(g_pad_style->PlayStation() ? g_pad_style->Guide() : T(g_pad_style->Guide()));
   for (int c = 0; c < input::kPadControlCount; ++c) {
     if (input::PadControlBit(c) & buttons) add(PadShort(c));
   }
@@ -3607,7 +3651,7 @@ void LauncherDialog::DrawControls(float scale) {
   if (ImGui::BeginTabBar("##controls_tabs")) {
     // Test: the live view. Controller: bindings, deadzones, vibration.
     for (int tab = 0; tab < 2; ++tab) {
-      if (tab == 1) page_tabs_.push_back(tab);  // Test and Setup take the controller: not stepped to
+      page_tabs_.push_back(tab);  // Test takes the controller only once started
       if (!ImGui::BeginTabItem(T(tab == 0 ? "Test" : "Controller"), nullptr,
                                controls_tab_request_ == tab ? ImGuiTabItemFlags_SetSelected : 0)) {
         continue;
@@ -3634,20 +3678,22 @@ void LauncherDialog::DrawControls(float scale) {
       ImGui::EndTabItem();
     }
     // Setup: maps a controller SDL reads wrongly (controller_setup.h). It
-    // holds the controller open while shown.
-    if (ImGui::BeginTabItem(T("Setup"))) {
+    // takes the controller only while asking for a button, so LB / RB reach
+    // it like the other tabs.
+    page_tabs_.push_back(3);
+    if (ImGui::BeginTabItem(T("Setup"), nullptr,
+                            controls_tab_request_ == 3 ? ImGuiTabItemFlags_SetSelected : 0)) {
       if (controls_tab_ != 3) {
         pad_capture_ = -1;
         capture_flag_.clear();
         ClosePad();
       }
       controls_tab_ = 3;
+      if (controls_tab_request_ < 0 || controls_tab_request_ == 3) FocusPanelHere();
       if (!setup_) setup_ = std::make_unique<ControllerSetup>();
       ImGui::Spacing();
       setup_->SetPlayStation(settings_.button_prompts == game::kButtonsPs3);
       if (ImGui::BeginChild("##tab_body", ImVec2(0, 0), ImGuiChildFlags_NavFlattened)) {
-        HintText(T("Hold %s for a second to use the menu with the controller again."),
-                 settings_.button_prompts == game::kButtonsPs3 ? T("Circle") : "B");
         setup_->Draw(scale);
       }
       ImGui::EndChild();
@@ -3677,7 +3723,7 @@ void LauncherDialog::DrawControls(float scale) {
 }
 
 void LauncherDialog::DrawControlExtras(float scale) {
-  g_ps_names = settings_.button_prompts == game::kButtonsPs3;
+  g_pad_style = &PadStyleFor(settings_.button_prompts == game::kButtonsPs3);
   const float label_w = StackedColumn(220 * scale, 400 * scale);
 
   // The game's button glyphs: Xbox 360 or PlayStation 3 (game/button_prompts.h).
@@ -3741,7 +3787,7 @@ void LauncherDialog::DrawControlExtras(float scale) {
 }
 
 void LauncherDialog::DrawController(float scale, bool test) {
-  g_ps_names = settings_.button_prompts == game::kButtonsPs3;
+  g_pad_style = &PadStyleFor(settings_.button_prompts == game::kButtonsPs3);
   using rex::input::X_INPUT_GAMEPAD;
   X_INPUT_GAMEPAD raw = {};
   const bool connected = ReadPad(&raw);
@@ -3754,10 +3800,48 @@ void LauncherDialog::DrawController(float scale, bool test) {
   } else {
     HintText("%s", T("No controller found. Connect one to test it here."));
   }
-  // The controller is all the test's: how to get the menu back.
-  if (test && connected) {
-    HintText(T("Hold %s for a second to use the menu with the controller again."),
-             g_ps_names ? T("Circle") : "B");
+  // How the controller moves through this menu (launcher_nav.h).
+  if (!test) {
+    ImGui::Spacing();
+    const float label_w = StackedColumn(220 * scale, 400 * scale);
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(T("Menu navigation"));
+    LabelGap(label_w);
+    ImGui::SetNextItemWidth(FieldWidth(label_w, 260 * scale));
+    const char* kNav[] = {T("Focus (item to item)"), T("Cursor")};
+    const int current = std::clamp(settings_.pad_nav, 0, 1);
+    if (ImGui::BeginCombo("##pad_nav", kNav[current])) {
+      for (int i = 0; i < 2; ++i) {
+        if (ImGui::Selectable(kNav[i], current == i) && current != i) {
+          settings_.pad_nav = i;
+          SaveSettings();
+        }
+      }
+      ImGui::EndCombo();
+    }
+    HintText("%s", settings_.pad_nav == 1
+                       ? T("The left stick moves a cursor, A clicks, the right stick scrolls.")
+                       : T("The D-pad or left stick moves between items, A presses."));
+    if (settings_.pad_nav == 1) {
+      ImGui::Spacing();
+      ImGui::AlignTextToFramePadding();
+      ImGui::TextUnformatted(T("Cursor speed"));
+      LabelGap(label_w);
+      ImGui::SetNextItemWidth(FieldWidth(label_w, 260 * scale));
+      ImGui::SliderInt("##pad_cursor_speed", &settings_.pad_cursor_speed, 25, 300, "%d%%",
+                       ImGuiSliderFlags_AlwaysClamp);
+      if (ImGui::IsItemDeactivatedAfterEdit()) SaveSettings();
+    }
+    ImGui::Spacing();
+  }
+  // The test, the deadzones and vibration are in a dialog: the tab only
+  // opens it, so landing on the tab leaves the controller to the menu.
+  if (test) {
+    if (ImGui::Button(T("Test the controller"))) pad_test_dialog_ = pad_test_on_ = true;
+    ImGui::PushTextWrapPos(0);
+    HintText("%s", T("Shows every button and stick as the game sees them, with the stick "
+                     "deadzones and vibration to set."));
+    ImGui::PopTextWrapPos();
   }
 
   // Rebinding: the first control pressed after the click.
@@ -3791,13 +3875,80 @@ void LauncherDialog::DrawController(float scale, bool test) {
     }
   }
 
-  ImDrawList* draw = ImGui::GetWindowDrawList();
-  const ImU32 line = U32(kPanelText), accent = U32(kAccent), field = U32(kField);
-  const ImU32 dim = IM_COL32(0, 0, 0, 40);
+  ImDrawList* draw = ImGui::GetWindowDrawList();  // the dialog's, for the test
+  ImU32 line = U32(kPanelText), accent = U32(kAccent), field = U32(kField);
+  ImU32 dim = IM_COL32(0, 0, 0, 40);
   if (test) {
+  if (pad_test_dialog_ && !ImGui::IsPopupOpen("##pad_test")) ImGui::OpenPopup("##pad_test");
+  const ImGuiViewport* viewport = ImGui::GetMainViewport();
+  ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+  ImGui::SetNextWindowSize(ImVec2(std::min(1180 * scale, viewport->Size.x * 0.94f),
+                                  std::min(960 * scale, viewport->Size.y * 0.94f)),
+                           ImGuiCond_Always);
+  // Dark, as Controls > Setup's "press it now" dialog: light text, dark
+  // fields and buttons, an accent border.
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(22 * scale, 18 * scale));
+  ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 2.0f * scale);
+  const ImVec4 kDarkText(0.96f, 0.94f, 0.90f, 1.0f), kDarkField(0.24f, 0.22f, 0.21f, 1.0f);
+  ImGui::PushStyleColor(ImGuiCol_PopupBg, ImVec4(0.11f, 0.10f, 0.10f, 0.98f));
+  ImGui::PushStyleColor(ImGuiCol_ModalWindowDimBg, ImVec4(0, 0, 0, 0.60f));
+  ImGui::PushStyleColor(ImGuiCol_Text, kDarkText);
+  ImGui::PushStyleColor(ImGuiCol_TextDisabled, ImVec4(0.74f, 0.71f, 0.66f, 1.0f));
+  ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.80f, 0.33f, 0.18f, 0.9f));
+  ImGui::PushStyleColor(ImGuiCol_FrameBg, kDarkField);
+  ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, ImVec4(0.32f, 0.29f, 0.27f, 1.0f));
+  ImGui::PushStyleColor(ImGuiCol_FrameBgActive, ImVec4(0.38f, 0.34f, 0.31f, 1.0f));
+  ImGui::PushStyleColor(ImGuiCol_SliderGrab, ImVec4(0.80f, 0.33f, 0.18f, 1.0f));
+  ImGui::PushStyleColor(ImGuiCol_SliderGrabActive, ImVec4(0.90f, 0.42f, 0.26f, 1.0f));
+  ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.30f, 0.27f, 0.25f, 1.0f));
+  ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.42f, 0.37f, 0.33f, 1.0f));
+  ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.80f, 0.33f, 0.18f, 1.0f));
+  constexpr int kDarkColors = 13;
+  const bool open = ImGui::BeginPopupModal("##pad_test", nullptr,
+                                           ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove |
+                                               ImGuiWindowFlags_NoResize);
+  if (!open) {
+    ImGui::PopStyleColor(kDarkColors);
+    ImGui::PopStyleVar(2);
+    pad_test_dialog_ = pad_test_on_ = false;  // closed some other way
+    return;
+  }
+  // Closed by Esc or Close below. Holding B only gives the controller back
+  // to the menu: the dialog stays, its sliders usable.
+  if (!pad_test_dialog_ || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+    pad_test_dialog_ = pad_test_on_ = false;
+    ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+    ImGui::PopStyleColor(kDarkColors);
+    ImGui::PopStyleVar(2);
+    return;
+  }
+  draw = ImGui::GetWindowDrawList();
+  line = U32(kDarkText), field = U32(kDarkField), dim = IM_COL32(255, 255, 255, 30);
+  {
+    ImGui::PushFont(HeadingFont(), ImGui::GetFontSize() * 1.5f);
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(T("Controller test"));
+    ImGui::PopFont();
+    // Close, at the band's right.
+    const float close_w = ButtonWidth(T("Close"));
+    ImGui::SameLine(ImGui::GetContentRegionMax().x - close_w);
+    if (ImGui::Button(T("Close"))) pad_test_dialog_ = pad_test_on_ = false;
+    if (!connected) {
+      HintText("%s", T("No controller found. Connect one to test it here."));
+    } else if (pad_test_on_) {
+      HintText(T("Hold %s for a second to use the menu with the controller again."),
+               g_pad_style->PlayStation() ? T(g_pad_style->BackButton()) : g_pad_style->BackButton());
+    } else {
+      if (ImGui::Button(T("Test the buttons again"))) pad_test_on_ = true;
+      ImGui::SameLine();
+      HintText("%s", T("The controller moves the menu meanwhile."));
+    }
+  }
   // Live view: triggers, sticks (deadzone shaded) and what the game sees.
-  // Drawn at `vs`: the page's scale, smaller when the view is wider than the
-  // page (a narrow window or a large zoom), text included.
+  // Drawn at `vs`: as large as the dialog holds (up to twice the page's
+  // scale), smaller than the page's when it's narrow (a phone, a large zoom);
+  // its text at the page's size or smaller.
   float vs = scale;
   {
     const float radius = 46, bar_w = 16, gap = 24, chip_w = 58, chip_gap = 6;
@@ -3805,13 +3956,30 @@ void LauncherDialog::DrawController(float scale, bool test) {
     const float grid_w = 2 * cell + 4 * step + 1.5f * gap + 3 * chip_w + 2 * chip_gap;
     const float sticks_w = 2 * std::max(bar_w, chip_w) + 4 * radius + 3 * gap;
     const float avail = ImGui::GetContentRegionAvail().x;
-    vs = std::min(scale, avail / std::max(grid_w, sticks_w));
+    vs = std::min(scale * 2.0f, avail / std::max(grid_w, sticks_w));
+    // And short enough for the whole test to show without scrolling (phones,
+    // a landscape Deck): the view, then its hint and the three rows below.
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const float below = 3 * ImGui::GetFrameHeightWithSpacing() +
+                        2 * ImGui::GetTextLineHeightWithSpacing() + 3 * style.ItemSpacing.y;
+    const float view_h_at_1 = 3 * cell + 2 * chip_gap + 12 + 26 + 8 + radius * 2 + 6 +
+                              ImGui::GetTextLineHeight() / scale;
+    const float avail_h = ImGui::GetContentRegionAvail().y - below - style.ItemSpacing.y;
+    if (avail_h > 0) vs = std::max(std::min(vs, avail_h / view_h_at_1), scale * 0.5f);
   }
-  ImGui::PushFont(nullptr, ImGui::GetFontSize() * vs / scale);
+  ImGui::PushFont(nullptr, ImGui::GetFontSize() * std::min(vs, scale) / scale);
   ImGui::Spacing();
-  const ImVec2 origin = ImGui::GetCursorScreenPos();
   const float radius = 46 * vs, bar_w = 16 * vs, gap = 24 * vs;
   const float chip_w = 58 * vs, chip_h = 26 * vs, chip_gap = 6 * vs;
+  {
+    // Centred in the dialog.
+    const float c = (radius * 2 - 2 * chip_gap) / 3, st = c + chip_gap;
+    const float w = std::max(2 * c + 4 * st + 1.5f * gap + 3 * chip_w + 2 * chip_gap,
+                             2 * std::max(bar_w, chip_w) + 4 * radius + 3 * gap);
+    ImGui::SetCursorPosX(ImGui::GetCursorPosX() +
+                         std::max(0.0f, (ImGui::GetContentRegionAvail().x - w) * 0.5f));
+  }
+  const ImVec2 origin = ImGui::GetCursorScreenPos();
   // Top to bottom: the buttons laid out as on a controller (a 3-row grid),
   // the shoulder and stick buttons, then their triggers and sticks. The
   // grid and the sticks are centred on each other.
@@ -3827,8 +3995,35 @@ void LauncherDialog::DrawController(float scale, bool test) {
   const float view_h = grid_h + 12 * vs + chip_h + 8 * vs + radius * 2 +
                        ImGui::GetTextLineHeight() + 6 * vs;
   ImGui::Dummy(ImVec2(0, view_h));
-  auto chip = [&](float cx, float y, const char* label, bool down) {
+  // A control's art (PadArt) fitted in a..b by its visible part: lit on the
+  // accent while down, dimmer while not. False: no art (drawn as text).
+  // `backdrop`: the accent behind it while down; else (the D-pad's pressed
+  // arms, drawn over its picture) the art itself in the accent.
+  auto draw_art = [&](const Image* image, ImVec2 a, ImVec2 b, bool down, bool backdrop = true) {
+    if (!image) return false;
+    const float vw = image->width * (image->uv1.x - image->uv0.x);
+    const float vh = image->height * (image->uv1.y - image->uv0.y);
+    if (vw <= 0 || vh <= 0) return false;
+    const float k = std::min((b.x - a.x) / vw, (b.y - a.y) / vh);
+    const ImVec2 c((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f);
+    const ImVec2 p0(c.x - vw * k * 0.5f, c.y - vh * k * 0.5f), p1(c.x + vw * k * 0.5f, c.y + vh * k * 0.5f);
+    if (down && backdrop) {
+      const float round = std::min(p1.x - p0.x, p1.y - p0.y) * 0.5f;
+      draw->AddRectFilled(p0, p1, accent, round);
+    }
+    const ImU32 tint = !down ? IM_COL32(255, 255, 255, 150)
+                       : backdrop ? IM_COL32(255, 255, 255, 255)
+                                  : accent;
+    draw->AddImage(reinterpret_cast<ImTextureID>(image->texture.get()), p0, p1, image->uv0,
+                   image->uv1, tint);
+    return true;
+  };
+  auto art = [&](int control, ImVec2 a, ImVec2 b, bool down) {
+    return draw_art(PadArt(control), a, b, down);
+  };
+  auto chip = [&](float cx, float y, const char* label, bool down, int control = -1) {
     const ImVec2 a(cx - chip_w * 0.5f, y), b(cx + chip_w * 0.5f, y + chip_h);
+    if (control >= 0 && art(control, a, b, down)) return;
     draw->AddRectFilled(a, b, down ? accent : field, 4 * vs);
     draw->AddRect(a, b, line, 4 * vs);
     const ImVec2 ts = ImGui::CalcTextSize(label);
@@ -3836,9 +4031,11 @@ void LauncherDialog::DrawController(float scale, bool test) {
                   down ? IM_COL32(250, 246, 238, 255) : line, label);
   };
   // Buttons as the game sees them (after the remap).
-  auto pad_chip = [&](float cx, float y, int c) { chip(cx, y, PadShort(c), input::PadDown(mapped, c)); };
+  auto pad_chip = [&](float cx, float y, int c) {
+    chip(cx, y, PadShort(c), input::PadDown(mapped, c), c);
+  };
   float x = origin.x + (view_w - sticks_w) * 0.5f;
-  auto trigger = [&](uint8_t value, const char* label, int shoulder) {
+  auto trigger = [&](uint8_t value, const char* label, int shoulder, bool right) {
     const float col_w = std::max(bar_w, chip_w);
     const float bx = x + (col_w - bar_w) * 0.5f;
     pad_chip(x + col_w * 0.5f, shoulder_y, shoulder);
@@ -3848,8 +4045,14 @@ void LauncherDialog::DrawController(float scale, bool test) {
     draw->AddRectFilled(ImVec2(a.x, b.y - fill), b,
                         value > rex::input::X_INPUT_GAMEPAD_TRIGGER_THRESHOLD ? accent : dim);
     draw->AddRect(a, b, line);
-    const ImVec2 ts = ImGui::CalcTextSize(label);
-    draw->AddText(ImVec2(bx + (bar_w - ts.x) * 0.5f, b.y + 4 * vs), line, label);
+    // Its name under it: the art, else the text.
+    const float lh = ImGui::GetTextLineHeight() * 1.25f;
+    const ImVec2 la(x + col_w * 0.5f - lh, b.y + 2 * vs), lb(x + col_w * 0.5f + lh, b.y + 2 * vs + lh);
+    if (!draw_art(PadArtFile(g_pad_style->TriggerArt(right)), la, lb,
+                  value > rex::input::X_INPUT_GAMEPAD_TRIGGER_THRESHOLD)) {
+      const ImVec2 ts = ImGui::CalcTextSize(label);
+      draw->AddText(ImVec2(bx + (bar_w - ts.x) * 0.5f, b.y + 4 * vs), line, label);
+    }
     x += col_w + gap;
   };
   auto stick = [&](int16_t sx, int16_t sy, double deadzone, const char* label, int press) {
@@ -3867,10 +4070,10 @@ void LauncherDialog::DrawController(float scale, bool test) {
     draw->AddText(ImVec2(x, top + radius * 2 + 4 * vs), line, text);
     x += radius * 2 + gap;
   };
-  trigger(mapped.left_trigger, g_ps_names ? "L2" : "LT", input::kPadLB);
+  trigger(mapped.left_trigger, g_pad_style->LeftTrigger(), input::kPadLB, false);
   stick(raw.thumb_lx, raw.thumb_ly, settings_.deadzone_left, "L", input::kPadLS);
   stick(raw.thumb_rx, raw.thumb_ry, settings_.deadzone_right, "R", input::kPadRS);
-  trigger(mapped.right_trigger, g_ps_names ? "R2" : "RT", input::kPadRB);
+  trigger(mapped.right_trigger, g_pad_style->RightTrigger(), input::kPadRB, true);
   // The other buttons laid out as on a controller, in the 3-row grid on top:
   // the d-pad's diamond, Back / Guide / Start, the face buttons' diamond.
   {
@@ -3898,19 +4101,50 @@ void LauncherDialog::DrawController(float scale, bool test) {
     const float y1 = origin.y + step + cell * 0.5f;  // the middle row
     // D-pad.
     const float dx = grid_x + cell * 0.5f + step;  // its centre column
-    arrow_key(dx, y1 - step, input::kPadUp, 0, -1);
-    arrow_key(dx - step, y1, input::kPadLeft, -1, 0);
-    arrow_key(dx + step, y1, input::kPadRight, 1, 0);
-    arrow_key(dx, y1 + step, input::kPadDown, 0, 1);
+    // Its picture, the pressed arms over it in the accent; else 4 arrow keys.
+    {
+      const float half = step + cell * 0.5f;
+      const ImVec2 a(dx - half, y1 - half), b(dx + half, y1 + half);
+      constexpr int kDirs[4] = {input::kPadUp, input::kPadDown, input::kPadLeft, input::kPadRight};
+      if (draw_art(PadArtFile(g_pad_style->DpadArt(-1)), a, b, false)) {
+        for (int d = 0; d < 4; ++d) {
+          if (input::PadDown(mapped, kDirs[d])) {
+            draw_art(PadArtFile(g_pad_style->DpadArt(d)), a, b, true, false);
+          }
+        }
+      } else {
+        arrow_key(dx, y1 - step, input::kPadUp, 0, -1);
+        arrow_key(dx - step, y1, input::kPadLeft, -1, 0);
+        arrow_key(dx + step, y1, input::kPadRight, 1, 0);
+        arrow_key(dx, y1 + step, input::kPadDown, 0, 1);
+      }
+    }
     // Back, Guide, Start.
     float mx = dx + step + cell * 0.5f + gap * 0.75f + chip_w * 0.5f;
-    chip(mx, y1 - chip_h * 0.5f, PadShort(input::kPadBack), input::PadDown(mapped, input::kPadBack));
+    chip(mx, y1 - chip_h * 0.5f, PadShort(input::kPadBack), input::PadDown(mapped, input::kPadBack),
+         input::kPadBack);
     mx += chip_w + chip_gap;
     // Guide never reaches the game: as the controller has it (the menu button can use it).
-    chip(mx, y1 - chip_h * 0.5f, g_ps_names ? "PS" : T("Guide"),
-         (uint16_t(raw.buttons) & rex::input::X_INPUT_GAMEPAD_GUIDE) != 0);
+    {
+      const bool down = (uint16_t(raw.buttons) & rex::input::X_INPUT_GAMEPAD_GUIDE) != 0;
+      const float gy = y1 - chip_h * 0.5f;
+      if (draw_art(PadArtFile(g_pad_style->GuideArt()), ImVec2(mx - chip_w * 0.5f, gy),
+                   ImVec2(mx + chip_w * 0.5f, gy + chip_h), down)) {
+        // The PS button's art is a plain round button: its name on it.
+        if (g_pad_style->PlayStation()) {
+          const ImVec2 ts = ImGui::CalcTextSize(g_pad_style->Guide());
+          draw->AddText(ImVec2(mx - ts.x * 0.5f, gy + (chip_h - ts.y) * 0.5f),
+                        down ? IM_COL32(255, 255, 255, 255) : IM_COL32(255, 255, 255, 150),
+                        g_pad_style->Guide());
+        }
+      } else {
+        chip(mx, gy, g_pad_style->PlayStation() ? g_pad_style->Guide() : T(g_pad_style->Guide()),
+             down);
+      }
+    }
     mx += chip_w + chip_gap;
-    chip(mx, y1 - chip_h * 0.5f, PadShort(input::kPadStart), input::PadDown(mapped, input::kPadStart));
+    chip(mx, y1 - chip_h * 0.5f, PadShort(input::kPadStart), input::PadDown(mapped, input::kPadStart),
+         input::kPadStart);
     // Face buttons: PlayStation shapes, or the Xbox letters.
     const float fx = mx + chip_w * 0.5f + gap * 0.75f + cell * 0.5f + step;
     struct Face {
@@ -3920,7 +4154,12 @@ void LauncherDialog::DrawController(float scale, bool test) {
     const Face faces[] = {{input::kPadY, fx, y1 - step}, {input::kPadX, fx - step, y1},
                           {input::kPadB, fx + step, y1}, {input::kPadA, fx, y1 + step}};
     for (const Face& f : faces) {
-      if (!g_ps_names) {
+      const float half = cell * 0.5f;
+      if (art(f.control, ImVec2(f.x - half, f.y - half), ImVec2(f.x + half, f.y + half),
+              input::PadDown(mapped, f.control))) {
+        continue;
+      }
+      if (!g_pad_style->PlayStation()) {
         label_key(f.x, f.y, f.control, PadShort(f.control));
         continue;
       }
@@ -3997,6 +4236,9 @@ void LauncherDialog::DrawController(float scale, bool test) {
     ImGui::SetTooltip("%s", T("Vibrates the controller at this strength."));
   }
 
+  ImGui::EndPopup();
+  ImGui::PopStyleColor(kDarkColors);
+  ImGui::PopStyleVar(2);
   return;
   }
 
@@ -4170,7 +4412,7 @@ void LauncherDialog::DrawController(float scale, bool test) {
 }
 
 void LauncherDialog::DrawKeyboard(float scale) {
-  g_ps_names = settings_.button_prompts == game::kButtonsPs3;
+  g_pad_style = &PadStyleFor(settings_.button_prompts == game::kButtonsPs3);
   ImGui::BeginDisabled(SetElsewhere("mnk_mode"));
   if (ImGui::Checkbox(T("Play with the keyboard"), &settings_.keyboard)) {
     capture_flag_.clear();
@@ -5765,7 +6007,10 @@ void LauncherDialog::DrawSettings(float scale) {
     // One slider: both axes' % (axis 0), or the width's (1) or height's (2).
     const auto slider = [&](const char* id, int& setting, const char* prefix, int axis) {
       int value = std::clamp(setting, kMin, kMax);
-      const int width = (1280 * value + 50) / 100, height = (720 * value + 50) / 100;
+      // A typed size: its pixels (the % is rounded).
+      const bool typed = settings_.render_px_w > 0;
+      const int width = typed ? settings_.render_px_w : (1280 * value + 50) / 100;
+      const int height = typed ? settings_.render_px_h : (720 * value + 50) / 100;
       std::string format = std::string(prefix) + "%d%%  (";
       if (axis == 0) {
         format += std::to_string(width) + " x " + std::to_string(height);
@@ -5777,6 +6022,7 @@ void LauncherDialog::DrawSettings(float scale) {
       ImGui::SetNextItemWidth(FieldWidth(label_w, 360 * scale));
       if (ImGui::SliderInt(id, &value, kMin, kMax, format.c_str(), ImGuiSliderFlags_AlwaysClamp)) {
         setting = snap(value);
+        settings_.render_px_w = settings_.render_px_h = 0;  // the %s again
         changed = true;
       }
     };
@@ -5788,6 +6034,43 @@ void LauncherDialog::DrawSettings(float scale) {
              (std::string(T("Height")) + "  ").c_str(), 2);
     } else {
       slider("##render_scale", settings_.render_scale, "", 0);
+    }
+    // A size typed in pixels (numbers only): rendered at exactly that size
+    // (render_size); the sliders show its % rounded, apart when they differ.
+    {
+      static int typed_w = 0, typed_h = 0;
+      const int pct_y = RenderScaleYPercent(settings_);
+      if (!ImGui::IsAnyItemActive() || !typed_w) {
+        typed_w = settings_.render_px_w > 0 ? settings_.render_px_w
+                                            : (1280 * settings_.render_scale + 50) / 100;
+        typed_h = settings_.render_px_h > 0 ? settings_.render_px_h : (720 * pct_y + 50) / 100;
+      }
+      ColumnX(label_w);
+      bool commit = false;
+      const float box = 90 * scale;
+      ImGui::SetNextItemWidth(box);
+      ImGui::InputInt("##render_px_w", &typed_w, 0, 0, ImGuiInputTextFlags_CharsDecimal);
+      commit |= ImGui::IsItemDeactivatedAfterEdit();
+      ImGui::SameLine();
+      ImGui::TextUnformatted("x");
+      ImGui::SameLine();
+      ImGui::SetNextItemWidth(box);
+      ImGui::InputInt("##render_px_h", &typed_h, 0, 0, ImGuiInputTextFlags_CharsDecimal);
+      commit |= ImGui::IsItemDeactivatedAfterEdit();
+      ImGui::SameLine();
+      ImGui::TextUnformatted("px");
+      if (commit) {
+        typed_w = std::clamp(typed_w, 1280 * kMin / 100, 1280 * kMax / 100);
+        typed_h = std::clamp(typed_h, 720 * kMin / 100, 720 * kMax / 100);
+        const int px = std::clamp((typed_w * 100 + 640) / 1280, kMin, kMax);
+        const int py = std::clamp((typed_h * 100 + 360) / 720, kMin, kMax);
+        settings_.render_scale = px;
+        settings_.render_scale_y = py != px || typed_w * 720 != typed_h * 1280 ? py : 0;
+        const bool exact = typed_w * 100 == 1280 * px && typed_h * 100 == 720 * py;
+        settings_.render_px_w = exact ? 0 : typed_w;  // a whole %: kept as one
+        settings_.render_px_h = exact ? 0 : typed_h;
+        changed = true;
+      }
     }
     // Common scales one click away, under the slider (both axes).
     bool first = true;
@@ -5801,6 +6084,7 @@ void LauncherDialog::DrawSettings(float scale) {
       if (ImGui::SmallButton((std::to_string(pct) + "%##rs" + std::to_string(pct)).c_str())) {
         settings_.render_scale = pct;
         if (separate) settings_.render_scale_y = pct;
+        settings_.render_px_w = settings_.render_px_h = 0;
         changed = true;
       }
     }
@@ -5808,6 +6092,7 @@ void LauncherDialog::DrawSettings(float scale) {
     bool apart = separate;
     if (ImGui::Checkbox(T("Separate width and height"), &apart)) {
       settings_.render_scale_y = apart ? settings_.render_scale : 0;
+      settings_.render_px_w = settings_.render_px_h = 0;
       changed = true;
     }
     ImGui::EndDisabled();
@@ -5819,12 +6104,11 @@ void LauncherDialog::DrawSettings(float scale) {
   // in game at once. Greyed out when there's nothing to enlarge: 100% or
   // more in a window no larger than the frame.
   {
-    const int scale_y = RenderScaleYPercent(settings_);
-    bool can_enlarge = settings_.render_scale < 100 || scale_y < 100;
+    bool can_enlarge = RenderScale(settings_) < 1.0 || RenderScaleY(settings_) < 1.0;
     // In game: what the renderer does with the frame it presents (wider than
     // 1280 x scale in widescreen), so the choice is enabled whenever it applies.
     const int enlarges =
-        can_enlarge ? -1 : FrameEnlarges(settings_.render_scale / 100.0, scale_y / 100.0);
+        can_enlarge ? -1 : FrameEnlarges(RenderScale(settings_), RenderScaleY(settings_));
     if (enlarges >= 0) {
       can_enlarge = enlarges != 0;
     } else if (!can_enlarge) {
@@ -5833,8 +6117,8 @@ void LauncherDialog::DrawSettings(float scale) {
         ww = settings_.window_width > 0 ? uint32_t(settings_.window_width) : 1280;
         wh = settings_.window_height > 0 ? uint32_t(settings_.window_height) : 720;
       }
-      const uint32_t fw = 1280 * uint32_t(settings_.render_scale) / 100;
-      const uint32_t fh = 720 * uint32_t(scale_y) / 100;
+      const uint32_t fw = uint32_t(std::lround(1280 * RenderScale(settings_)));
+      const uint32_t fh = uint32_t(std::lround(720 * RenderScaleY(settings_)));
       // Unknown (fullscreen before the game): assume a larger screen.
       can_enlarge = !ww || !wh || ww >= fw + fw / 16 || wh >= fh + fh / 16;
     }
@@ -6005,6 +6289,8 @@ void LauncherDialog::DrawSettings(float scale) {
     settings_.movie_sides = defaults.movie_sides;
     settings_.render_scale = defaults.render_scale;
     settings_.render_scale_y = defaults.render_scale_y;
+    settings_.render_px_w = defaults.render_px_w;
+    settings_.render_px_h = defaults.render_px_h;
     settings_.integer_scaling = defaults.integer_scaling;
     settings_.upscaler = defaults.upscaler;
     settings_.sharpness = defaults.sharpness;
@@ -7682,24 +7968,23 @@ void LauncherDialog::DrawDebugRunSummary(float scale) {
 // frame trace (was Report an issue > Traces).
 void LauncherDialog::DrawReport(float scale) {
   if (!ImGui::BeginTabBar("##report_tabs")) return;
-  if (ImGui::BeginTabItem(T("Report"))) {
+  // Its tabs, for LB / RB as on the other pages.
+  auto tab = [&](const char* name, int index, void (LauncherDialog::*body)(float)) {
+    const ImGuiTabItemFlags flags =
+        report_tab_request_ == index ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None;
+    page_tabs_.push_back(index);
+    if (!ImGui::BeginTabItem(name, nullptr, flags)) return;
+    page_tab_shown_ = index;
+    if (report_tab_request_ < 0 || report_tab_request_ == index) FocusPanelHere();
+    if (report_tab_request_ == index) report_tab_request_ = -1;
     ImGui::Spacing();
-    if (ImGui::BeginChild("##tab_body", ImVec2(0, 0), ImGuiChildFlags_NavFlattened)) DrawReportBundle(scale);
+    if (ImGui::BeginChild("##tab_body", ImVec2(0, 0), ImGuiChildFlags_NavFlattened)) (this->*body)(scale);
     ImGui::EndChild();
     ImGui::EndTabItem();
-  }
-  if (ImGui::BeginTabItem(T("Logs"))) {
-    ImGui::Spacing();
-    if (ImGui::BeginChild("##tab_body", ImVec2(0, 0), ImGuiChildFlags_NavFlattened)) DrawLogs(scale);
-    ImGui::EndChild();
-    ImGui::EndTabItem();
-  }
-  if (ImGui::BeginTabItem(T("Traces"))) {
-    ImGui::Spacing();
-    if (ImGui::BeginChild("##tab_body", ImVec2(0, 0), ImGuiChildFlags_NavFlattened)) DrawTraces(scale);
-    ImGui::EndChild();
-    ImGui::EndTabItem();
-  }
+  };
+  tab(T("Report"), 0, &LauncherDialog::DrawReportBundle);
+  tab(T("Logs"), 1, &LauncherDialog::DrawLogs);
+  tab(T("Traces"), 2, &LauncherDialog::DrawTraces);
   ImGui::EndTabBar();
 }
 

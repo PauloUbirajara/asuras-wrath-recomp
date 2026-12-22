@@ -3,6 +3,11 @@ Button art.
 ps3/          The game's own PlayStation 3 glyphs (Controls > Extras > Button prompts),
               see src/game/button_prompts.cpp.
 
+keyboard/     The keys drawn over the game's prompts while the keyboard is in use
+              (src/game/button_prompts.cpp), one per key name of the binds (Space.png,
+              LMB.png; Mouse.png is mouse movement). From Kenney's Input Prompts pack,
+              Keyboard & Mouse/Double, CC0 (www.kenney.nl).
+
 xbox/         The launcher's controller art (Controls > Controller > Test the controller),
 playstation/  one folder per button family (src/ui/pad_style.h). From Kenney's Input
               Prompts pack, CC0 (www.kenney.nl); most are the Android touch controls'

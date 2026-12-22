@@ -52,8 +52,10 @@
 
 #include "../game/frame_rate.h"
 #include "fps_counter.h"
+#include "../input/keyboard_mouse.h"
 #include "../input/pad_remap.h"
 #include "../mantra_renderer/render_scale.h"
+#include "../game/button_prompts.h"
 #include "../game/camera.h"
 #include "../game/scaleform_layout.h"
 #include "../game/button_prompts.h"
@@ -255,9 +257,21 @@ std::string FlagDefault(std::string_view name) {
 // launcher has the settings) and the console (a debugging tool; players
 // opened it by accident), which have none. The console can still get a key
 // in Controls › Keyboard.
-std::string BindDefault(std::string_view name) {
+// The keyboard's binds and mouse default to common PC game keys, by mode
+// (input/keyboard_mouse.cpp DefaultKeys); the mouse mode is on by default.
+std::string BindDefault(std::string_view name, bool mouse) {
   if (name == "bind_debug_overlay" || name == "bind_settings" || name == "bind_console") return {};
+  if (name == "mnk_mouse") return "true";
+  if (const char* keys = input::DefaultKeys(std::string(name).c_str(), mouse)) return keys;
   return FlagDefault(name);
+}
+std::string BindDefault(std::string_view name) {
+  return BindDefault(name, FlagValue("mnk_mouse") == "true");
+}
+// Keyboard and mouse (launcher.cfg's mnk_mouse, on unless set off).
+bool MouseMode(const LauncherSettings& s) {
+  const auto it = s.binds.find("mnk_mouse");
+  return it == s.binds.end() || it->second == "true";
 }
 
 
@@ -756,6 +770,51 @@ void UpdatePresentation() {
   if (SetWindowSize f = set_size.load(); f && w && h) f(w, h);
 }
 
+// Integer scaling: the render resolution and whole multiples the renderer
+// picks for the game's screen (upscale_pass.cpp IntegerFitScale: the
+// picture / N, N from the asked-for resolution). False: integer scaling is
+// off.
+bool IntegerFit(const LauncherSettings& s, int& width, int& height, int& nx, int& ny) {
+  if (!s.integer_scaling) return false;
+  int ww = int(g_window_width.load()), wh = int(g_window_height.load());
+  if (!ww || !wh) {  // before the game: the window, or the screen borderless
+    ww = s.window_width > 0 ? s.window_width : 1280;
+    wh = s.window_height > 0 ? s.window_height : 720;
+    if (s.fullscreen && !s.exclusive) {
+      int count = 0;
+      SDL_DisplayID* displays = SDL_GetDisplays(&count);
+      const SDL_DisplayID display = s.monitor > 0 && s.monitor <= count && displays
+                                        ? displays[s.monitor - 1]
+                                        : SDL_GetPrimaryDisplay();
+      SDL_free(displays);
+      if (const SDL_DisplayMode* mode = SDL_GetDesktopDisplayMode(display)) {
+        ww = mode->w;
+        wh = mode->h;
+      }
+    }
+  }
+  // The picture in the window (upscale_pass.cpp WindowPicture), and the
+  // frame's width in game pixels (wider than 1280 in widescreen).
+  int pw = ww, ph = wh, frame_w = 1280;
+  if (s.aspect == AspectMode::kWidescreen) {
+    frame_w = std::max(1280, int(std::lround(720.0 * ww / wh)));
+  } else if (s.aspect != AspectMode::kStretch) {
+    const double sx = ww / 1280.0, sy = wh / 720.0;
+    const double k = s.aspect == AspectMode::kFill ? std::max(sx, sy) : std::min(sx, sy);
+    pw = int(std::lround(1280 * k));
+    ph = int(std::lround(720 * k));
+  }
+  const double fx = RenderScale(s), fy = RenderScaleY(s);
+  const auto multiple = [](int picture, int guest, double factor) {
+    return std::max(1, int(std::lround(picture / (guest * factor))));
+  };
+  ny = multiple(ph, 720, fy);
+  nx = std::abs(fx - fy) < 1e-9 ? ny : multiple(pw, frame_w, fx);
+  width = pw / nx;
+  height = ph / ny;
+  return true;
+}
+
 void ApplyPresentation(const LauncherSettings& s) {
   g_present_aspect = s.aspect == AspectMode::kFill         ? 1
                      : s.aspect == AspectMode::kStretch    ? 2
@@ -875,6 +934,14 @@ void ApplyLauncherDefaults(const LauncherSettings& s) {
     SetIfUnset("present_safe_area_y", "1");
   }
   for (const auto& [flag, value] : s.binds) SetIfUnset(flag, value);
+  // The launcher's own defaults for what launcher.cfg leaves out.
+  {
+    const bool mouse = MouseMode(s);
+    if (!s.binds.count("mnk_mouse")) SetIfUnset("mnk_mouse", "true");
+    for (const BindRow& row : kBindRows) {
+      if (!s.binds.count(row.flag)) SetIfUnset(row.flag, BindDefault(row.flag, mouse));
+    }
+  }
   // The SDK's performance overlay gets no key (its F3 traces a frame), even
   // from an older launcher.cfg or the config TOML: it would take the key
   // first (the SDK runs the first bind that matches). Nor does its settings
@@ -1091,6 +1158,13 @@ void ApplyWindowSettings(const LauncherSettings& s) {
 void ApplyLiveSettings(const LauncherSettings& s) {
   SetLive("mnk_mode", s.keyboard ? "true" : "false");
   for (const auto& [flag, value] : s.binds) SetLive(flag, value);
+  {
+    const bool mouse = MouseMode(s);
+    if (!s.binds.count("mnk_mouse")) SetLive("mnk_mouse", "true");
+    for (const BindRow& row : kBindRows) {
+      if (!s.binds.count(row.flag)) SetLive(row.flag, BindDefault(row.flag, mouse));
+    }
+  }
   SetLive("left_stick_deadzone_percentage", std::to_string(s.deadzone_left));
   SetLive("right_stick_deadzone_percentage", std::to_string(s.deadzone_right));
   input::SetPadMap(PadMapFrom(s));
@@ -1112,6 +1186,7 @@ void ApplyLiveSettings(const LauncherSettings& s) {
   SetToastOptions(ToastOptionsFrom(s));
   SetFpsCorner(s.fps_corner);
   SetTraceOptions({s.trace_notice, s.trace_notice_position, s.trace_picture});
+  asura::game::RefreshKeyboardPrompts();  // the keys drawn follow the binds
 }
 
 bool NeedsRestart(const LauncherSettings& before, const LauncherSettings& after) {
@@ -4388,10 +4463,45 @@ void LauncherDialog::DrawKeyboard(float scale) {
 
   {
     ImGui::BeginDisabled(!settings_.keyboard);
-    bool mouse = FlagValue("mnk_mouse") == "true";
+    // Two modes: their default keys differ (the mouse buttons, the camera).
+    // Keys left at the old mode's defaults take the new mode's.
+    const bool mouse = FlagValue("mnk_mouse") == "true";
     ImGui::BeginDisabled(SetElsewhere("mnk_mouse"));
-    if (ImGui::Checkbox(T("Mouse moves the camera"), &mouse)) {
-      SetBind("mnk_mouse", mouse ? "true" : "false");
+    int mode = mouse ? 1 : 0;
+    const bool picked = ImGui::RadioButton(T("Keyboard only"), &mode, 0);
+    ImGui::SameLine();
+    if ((ImGui::RadioButton(T("Keyboard and mouse"), &mode, 1) || picked) && (mode == 1) != mouse) {
+      std::vector<const char*> follow;
+      for (const BindRow& row : kBindRows) {
+        if (FlagValue(row.flag) == BindDefault(row.flag, mouse)) follow.push_back(row.flag);
+      }
+      SetBind("mnk_mouse", mode == 1 ? "true" : "false");
+      for (const char* flag : follow) SetBind(flag, BindDefault(flag, mode == 1));
+    }
+    ImGui::EndDisabled();
+    ImGui::BeginDisabled(!mouse);
+    {
+      // 100% = the desktop's own mouse speed.
+      double value = 1.0;
+      try {
+        value = std::stod(FlagValue("mnk_sensitivity"));
+      } catch (...) {
+      }
+      int percent = int(std::lround(value * 100.0));
+      ImGui::BeginDisabled(SetElsewhere("mnk_sensitivity"));
+      ImGui::SetNextItemWidth(260 * scale);
+      if (ImGui::SliderInt(T("Mouse sensitivity"), &percent, 10, 400, "%d%%",
+                           ImGuiSliderFlags_AlwaysClamp)) {
+        SetBind("mnk_sensitivity", percent == 100 ? BindDefault("mnk_sensitivity")
+                                                  : std::to_string(percent / 100.0));
+      }
+      ImGui::EndDisabled();
+      bool smooth = FlagValue("mnk_mouse_smoothing") == "true";
+      ImGui::BeginDisabled(SetElsewhere("mnk_mouse_smoothing"));
+      if (ImGui::Checkbox(T("Smooth the mouse"), &smooth)) {
+        SetBind("mnk_mouse_smoothing", smooth ? "true" : "false");
+      }
+      ImGui::EndDisabled();
     }
     ImGui::EndDisabled();
     LockedNote("mnk_mouse");
@@ -4466,9 +4576,11 @@ void LauncherDialog::DrawKeyboard(float scale) {
     }
   }
   if (ResetButton("keys")) {
+    SetBind("mnk_mouse", BindDefault("mnk_mouse"));
+    SetBind("mnk_sensitivity", BindDefault("mnk_sensitivity"));
+    SetBind("mnk_mouse_smoothing", BindDefault("mnk_mouse_smoothing"));
     for (const BindRow& row : kBindRows) SetBind(row.flag, BindDefault(row.flag));
     for (const BindRow& row : kOverlayRows) SetBind(row.flag, BindDefault(row.flag));
-    SetBind("mnk_mouse", FlagDefault("mnk_mouse"));
     settings_.keyboard = false;
     capture_flag_.clear();
     SaveSettings();
@@ -5976,8 +6088,18 @@ void LauncherDialog::DrawSettings(float scale) {
       const bool typed = settings_.render_px_w > 0;
       const int width = typed ? settings_.render_px_w : (1280 * value + 50) / 100;
       const int height = typed ? settings_.render_px_h : (720 * value + 50) / 100;
+      // Integer scaling: the resolution it moves to, and its multiple.
+      int fit_w, fit_h, nx, ny;
+      const bool fit = IntegerFit(settings_, fit_w, fit_h, nx, ny);
       std::string format = std::string(prefix) + "%d%%  (";
-      if (axis == 0) {
+      if (fit) {
+        format += axis == 0   ? std::to_string(fit_w) + " x " + std::to_string(fit_h)
+                  : axis == 1 ? std::to_string(fit_w) + " px"
+                              : std::to_string(fit_h) + " px";
+        // The multiple: "3x", or across x down when they differ ("3x5").
+        format += ", " + (axis == 0 && nx != ny ? std::to_string(nx) + "x" + std::to_string(ny)
+                                                : std::to_string(axis == 1 ? nx : ny) + "x");
+      } else if (axis == 0) {
         format += std::to_string(width) + " x " + std::to_string(height);
         if (value == 100) format += std::string(", ") + T("the game's");
       } else {
@@ -6093,9 +6215,10 @@ void LauncherDialog::DrawSettings(float scale) {
     if (ImGui::Checkbox(T("Enlarge by whole multiples only"), &settings_.integer_scaling)) {
       changed = true;
     }
-    hint(T("Pixel-perfect: the picture is enlarged to the window by 2x, 3x... only (the largest "
-           "that fits), with black around, every pixel a sharp square. Pairs with a lower Render "
-           "resolution. Sharp HUD is off with it, and the Upscaler isn't used."));
+    hint(T("Pixel-perfect: the Render resolution moves to the nearest that fills the window by "
+           "a whole multiple (50% in 1920 x 1080: 640 x 360, shown 3x), every pixel a sharp "
+           "square. Black only around a few leftover pixels. Sharp HUD is off with it, and the "
+           "Upscaler isn't used."));
     if (settings_.integer_scaling) can_enlarge = false;
     label(T("Upscaler"));
     ImGui::BeginDisabled(!can_enlarge);

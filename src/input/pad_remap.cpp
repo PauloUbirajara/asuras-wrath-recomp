@@ -1,4 +1,6 @@
 #include "pad_remap.h"
+#include "active_device.h"
+#include "keyboard_mouse.h"
 #include "../game/scaleform_pointer.h"
 
 #include <algorithm>
@@ -166,6 +168,14 @@ uint8_t Value(const X_INPUT_GAMEPAD& pad, int control) {
 }
 
 // The SDK's SDL driver with its pads' buttons remapped.
+// A press, or a stick pushed past a third: the controller is in use.
+bool Active(const X_INPUT_GAMEPAD& pad) {
+  constexpr int kPush = 32767 / 3;
+  return pad.buttons || pad.left_trigger > 64 || pad.right_trigger > 64 ||
+         std::abs(int(pad.thumb_lx)) > kPush || std::abs(int(pad.thumb_ly)) > kPush ||
+         std::abs(int(pad.thumb_rx)) > kPush || std::abs(int(pad.thumb_ry)) > kPush;
+}
+
 class RemappedPadDriver final : public InputDriver {
  public:
   RemappedPadDriver() : InputDriver(nullptr, 0), inner_(std::make_unique<sdl::SDLInputDriver>(nullptr, 0)) {
@@ -177,6 +187,7 @@ class RemappedPadDriver final : public InputDriver {
   X_RESULT GetDeviceState(DeviceId id, X_INPUT_STATE* out_state) override {
     const X_RESULT result = inner_->GetDeviceState(id, out_state);
     if (result == X_ERROR_SUCCESS && out_state) {
+      if (Active(out_state->gamepad)) NoteInputDevice(InputDevice::kController);
       {
         std::lock_guard lock(watch_mutex_);
         menu_watch_[id].Filter(out_state->gamepad);
@@ -441,7 +452,7 @@ std::unique_ptr<rex::system::IInputSystem> CreateInputSystem(bool tool_mode) {
       if (pads->Setup() == X_STATUS_SUCCESS) input->AddDriver(std::move(pads));
     }
     if (TouchPadWanted()) input->AddDriver(std::make_unique<TouchPadDriver>());
-    auto mnk = std::make_unique<mnk::MnkInputDriver>(nullptr, 0);
+    auto mnk = CreateKeyboardMouseDriver();
     if (mnk->Setup() == X_STATUS_SUCCESS) input->AddDriver(std::move(mnk));
   }
   input->AddDriver(std::make_unique<nop::NopInputDriver>(nullptr, tool_mode ? 0 : 1));

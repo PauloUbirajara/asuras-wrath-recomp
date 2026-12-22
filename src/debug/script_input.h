@@ -11,6 +11,7 @@
 // frame). The device is synthetic, so it drives player 1 alongside any real pad.
 
 #include <chrono>
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
@@ -21,7 +22,9 @@
 #include <rex/input/input_driver.h>
 
 #include "../game/scaleform_pointer.h"
+#include "../input/active_device.h"
 #include "../input/menu_gestures.h"
+#include "../input/keyboard_mouse.h"
 #include <rex/logging.h>
 
 namespace asura::debug {
@@ -69,7 +72,7 @@ class ScriptInputDriver : public rex::input::InputDriver {
         event.tap_y = rest && *rest == '/' ? std::strtod(rest + 1, nullptr) / 100.0 : 0.5;
       }
       const bool gesture = event.action.rfind("TAP", 0) == 0 || event.action.rfind("SWIPE", 0) == 0 ||
-                           event.action == "HOLD";
+                           event.action == "HOLD" || event.action.rfind("KEY", 0) == 0;
       if (!event.buttons && !event.trigger && !event.stick && !event.left_y && !event.left_x &&
           event.action != "TRACE" && !gesture) {
         REXLOG_WARN("ASURA_INPUT_SCRIPT: unknown action '{}'", event.action);
@@ -106,12 +109,29 @@ class ScriptInputDriver : public rex::input::InputDriver {
       if (e.action.rfind("TAP", 0) == 0) {
         if (!e.done) {
           e.done = true;
-          using asura::game::PointerAction;
-          asura::game::PostPicturePointer(PointerAction::kMove, e.tap_x, e.tap_y);
-          asura::game::PostPicturePointer(PointerAction::kDown, e.tap_x, e.tap_y);
-          asura::game::PostPicturePointer(PointerAction::kUp, e.tap_x, e.tap_y);
           Gesture(e.tap_x * 1280, e.tap_y * 720, e.tap_x * 1280, e.tap_y * 720, false);
           REXLOG_INFO("ASURA_INPUT_SCRIPT: tap at {:.0f}%, {:.0f}%", e.tap_x * 100, e.tap_y * 100);
+        }
+        continue;
+      }
+      // KEY<keys>: keys held together for 0.3 s (KEYShift+W), or <ms> with
+      // KEY<keys>/<ms>, as typed in the window (input/keyboard_mouse.h;
+      // needs the keyboard on).
+      if (e.action.rfind("KEY", 0) == 0) {
+        if (!e.done) {
+          e.done = true;
+          std::string keys = e.action.substr(3);
+          int ms = 300;
+          if (const size_t slash = keys.find('/'); slash != std::string::npos) {
+            ms = std::max(1, std::atoi(keys.c_str() + slash + 1));
+            keys.resize(slash);
+          }
+          asura::input::DebugKeys(keys, true);
+          std::thread([keys, ms] {
+            std::this_thread::sleep_for(std::chrono::milliseconds(ms));
+            asura::input::DebugKeys(keys, false);
+          }).detach();
+          REXLOG_INFO("ASURA_INPUT_SCRIPT: keys {}", keys);
         }
         continue;
       }
@@ -156,6 +176,10 @@ class ScriptInputDriver : public rex::input::InputDriver {
       if (state != last_state_) {
         last_state_ = state;
         ++packet_;
+      }
+      // Scripted pad presses count as the controller (the prompts follow).
+      if (buttons || lt > 64 || rt > 64) {
+        asura::input::NoteInputDevice(asura::input::InputDevice::kController);
       }
       out->packet_number = packet_;
       out->gamepad.buttons = buttons;

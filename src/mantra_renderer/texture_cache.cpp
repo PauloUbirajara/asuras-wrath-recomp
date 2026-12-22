@@ -1,5 +1,6 @@
 #include "texture_cache.h"
 #include "texture_decode_bc.h"
+#include "texture_swap.h"
 #include "buffer_cache.h"
 #include "mantra_log.h"
 #include "render_targets.h"
@@ -849,6 +850,12 @@ TextureCache::Binding TextureCache::Get(const xenos::xe_gpu_texture_fetch_t& fet
       redrop = true;
     }
   }
+  // texture_swap's set or state changed.
+  if (from_memory && texture.swap_candidate &&
+      texture.swap_generation != texture_swap::Generation()) {
+    MANTRA_DEBUG("texture {:08X}: swap set changed; reloading", texture.base_start);
+    stale = true;
+  }
   if (!from_resolve && (stale || cpu_written || redrop || !from_memory)) {
     if (from_memory) {
       ++stats_.reloads;
@@ -1064,6 +1071,25 @@ bool TextureCache::LoadFromMemory(Texture& texture, uint64_t previously_used,
   if ((base_length && !base_src) || (mip_length && !mip_src)) {
     ++stats_.failures;
     return false;
+  }
+  // texture_swap: a one-level DXT5 texture of a swap's size may be one of
+  // its originals (any small one before the first set: it reloads when one
+  // comes).
+  texture.swap_generation = texture_swap::Generation();
+  texture.swap_candidate = false;
+  if (fetch.format == xenos::TextureFormat::k_DXT4_5 && swap_base_length && mip_max == 0) {
+    const auto swaps = texture_swap::Current();
+    texture.swap_candidate = !swaps && base_length <= (64u << 10);
+    for (size_t i = 0; swaps && i < swaps->entries.size(); ++i) {
+      const texture_swap::Entry& e = swaps->entries[i];
+      if (e.width != width || e.height != height || e.original.size() != base_length) continue;
+      texture.swap_candidate = true;
+      if (swaps->active && std::memcmp(base_src, e.original.data(), base_length) == 0) {
+        base_src = e.replacement.data();
+        MANTRA_DEBUG("texture {:08X}: swapped ({}x{})", base_address, width, height);
+        break;
+      }
+    }
   }
   {
     // 256 KB chunks over both ranges, split among the helpers.

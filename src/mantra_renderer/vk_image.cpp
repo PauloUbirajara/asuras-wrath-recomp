@@ -163,6 +163,18 @@ void RenderScaleTooLarge(Scale rscale) {
   }
 }
 
+namespace {
+std::atomic<uint32_t> g_fitted{0};  // SetFittedRenderScale's (0: none)
+}  // namespace
+
+Scale RequestedRenderScale() { return Unpack(g_requested.load(std::memory_order_relaxed)); }
+
+void SetFittedRenderScale(Scale fitted) {
+  const uint32_t packed = fitted.x && fitted.y ? Pack(fitted) : 0;
+  if (g_fitted.exchange(packed) == packed) return;
+  g_pending_units = packed ? packed : g_requested.load(std::memory_order_relaxed);
+}
+
 bool ApplyPendingRenderScale() {
   const uint32_t pending = g_pending_units.exchange(0);
   if (!pending) return false;
@@ -281,4 +293,5 @@ void mantra_set_render_scale_xy(double factor_x, double factor_y) {
   const mantra::Scale s{mantra::ScaleUnitsFor(factor_x), mantra::ScaleUnitsFor(factor_y)};
   mantra::g_requested = mantra::Pack(s);
   mantra::g_pending_units = mantra::Pack(s);
+  mantra::g_fitted = 0;  // integer scaling fits the new one at the next frame
 }

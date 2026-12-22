@@ -192,6 +192,22 @@ void NoteMovieDrawn(const std::string& name) {
   if (name.find("Option") != std::string::npos) g_options_seen = Now();
 }
 
+namespace {
+std::atomic<int64_t> g_qte_seen{0};  // Clock ticks, 0 = never
+}  // namespace
+
+void NoteQtePrompts(int count) {
+  static std::atomic<int> last{0};
+  if (last.exchange(count) != count) REXLOG_DEBUG("Game state: {} QTE prompts", count);
+  if (count > 0) g_qte_seen = Now();
+}
+
+bool QtePromptShown() {
+  const int64_t at = g_qte_seen.load();
+  return at &&
+         Now() - at < std::chrono::duration_cast<Clock::duration>(std::chrono::milliseconds(250)).count();
+}
+
 GameState CurrentGameState() {
   GameState state;
   {

@@ -166,6 +166,11 @@ class TextureCache {
     // bind counter for spacing the rechecks.
     uint64_t content_hash = 0;
     uint32_t hash_check_counter = 0;
+    // Might be one of texture_swap's originals (a DXT5 one-level texture of
+    // a swap's size), and the swap generation it was loaded at: a change
+    // reloads it.
+    bool swap_candidate = false;
+    uint32_t swap_generation = 0;
     // Data the CPU rewrites every frame (video frames) is not page-watched:
     // each write would fault, and the SDK's fault path is slow. Such a texture
     // is hashed once per submission instead, and watched again after it stays

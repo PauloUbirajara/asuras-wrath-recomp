@@ -107,6 +107,12 @@ Scale RenderScaleUnits();
 void SetAnisotropicScaleSupported(bool supported);
 // Takes a pending mantra_set_render_scale; returns whether the scale changed.
 bool ApplyPendingRenderScale();
+// The scale last asked for (mantra_set_render_scale_xy or the environment).
+Scale RequestedRenderScale();
+// Integer scaling: the scale used in place of the requested one, so the
+// frame fills the window by whole multiples (upscale_pass.h IntegerFitScale);
+// Scale{0, 0}: none (the requested one again). From the next frame.
+void SetFittedRenderScale(Scale fitted);
 // An image at `rscale` couldn't be made (out of GPU memory: 400% on a 4 GB
 // card): the render scale lowered by a quarter from the next frame, down to
 // 1x, instead of a black picture.

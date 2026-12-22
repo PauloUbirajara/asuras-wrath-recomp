@@ -22,6 +22,9 @@ void PostPicturePointer(PointerAction action, double x, double y);
 // presses Up/Down until its cursor is on that row, then A; elsewhere, A.
 // Thread-safe; acted on by the game thread.
 void PostMenuTap(int x, int y, int width, int height);
+// The same for a pointer resting over a menu (desktop mouse hover): moves the
+// cursor to the row under it, without A; elsewhere nothing.
+void PostMenuHover(int x, int y, int width, int height);
 
 // A menu movie (pause, options, title, episode select, ...) was drawn in the
 // last half second: taps belong to it, not to the touch controls.

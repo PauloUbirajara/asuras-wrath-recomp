@@ -39,4 +39,10 @@ void NoteMovieDrawn(const std::string& name);
 
 GameState CurrentGameState();
 
+// QTE prompts (the Buttons movie's mc_ButtonBase clips) on screen, counted
+// each time that movie is drawn (scaleform_layout.cpp's Display hook).
+void NoteQtePrompts(int count);
+// A QTE prompt shown within the last ~0.25 s (any thread).
+bool QtePromptShown();
+
 }  // namespace asura::game

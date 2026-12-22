@@ -2453,6 +2453,22 @@ bool NativeCommandProcessor::PresentResolvedSurface(mantra::ResolvedSurface& sur
   const uint32_t display_width = std::max(uint32_t(1), uint32_t(video_mode.display_width));
   const uint32_t display_height = std::max(uint32_t(1), uint32_t(video_mode.display_height));
 
+  // Integer scaling: the render resolution follows the window (its picture
+  // / a whole multiple), from the next frame.
+  {
+    mantra::Scale fit{0, 0};
+    uint32_t nx = 0, ny = 0;
+    if (!mantra::IntegerFitScale(width, height, mantra::RequestedRenderScale(), fit, nx, ny)) {
+      fit = {0, 0};
+    }
+    static std::atomic<uint32_t> last_fit{0};
+    const uint32_t packed = fit.x | (fit.y << 16);
+    if (last_fit.exchange(packed) != packed && fit.x) {
+      MANTRA_INFO("integer scaling: render resolution {}x{} for {}x{} multiples",
+                  mantra::HostSize(width, fit.x), mantra::HostSize(height, fit.y), nx, ny);
+    }
+    mantra::SetFittedRenderScale(fit);
+  }
   // At the internal resolution: the presenter scales it to the window...
   uint32_t output_width = mantra::HostSize(width, surface.image.rscale.x);
   uint32_t output_height = mantra::HostSize(height, surface.image.rscale.y);

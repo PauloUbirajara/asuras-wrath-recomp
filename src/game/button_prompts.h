@@ -38,4 +38,13 @@ std::filesystem::path Ps3ButtonImages();
 // Call in OnPreLaunchModule, before FixGameToc.
 void ApplyButtonPrompts(rex::Runtime* runtime, uint32_t prompts);
 
+// Keyboard prompts: while the keyboard is in use (input/active_device.h) the
+// prompts (the help bar's atlas, the HUD's LB, the QTE buttons) show the keys
+// bound to their buttons (assets/buttons/keyboard), drawn over the game's art
+// in the background, and swapped in by the renderer by content
+// (mantra_set_texture_swaps). Call after ApplyButtonPrompts.
+void StartKeyboardPrompts(rex::Runtime* runtime, uint32_t prompts);
+// The binds changed: redraws the keys (in the background).
+void RefreshKeyboardPrompts();
+
 }  // namespace asura::game

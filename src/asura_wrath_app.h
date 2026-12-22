@@ -60,6 +60,7 @@
 #include "game/button_prompts.h"
 #include "game/package_unpack.h"
 #include "game/graphics_effects.h"
+#include "input/keyboard_mouse.h"
 #include "input/controller_mappings.h"
 #include "input/pad_remap.h"
 #include "input/menu_gestures.h"
@@ -367,6 +368,7 @@ class AsuraWrathApp : public rex::ReXApp {
     game_options.stick_deadzone[1] = float(std::clamp(launcher_settings_.deadzone_right, 0.0, 0.9));
     asura::game::ApplyGraphicsEffects(runtime(), game_options, launcher_settings_.language);
     asura::game::ApplyButtonPrompts(runtime(), launcher_settings_.button_prompts);
+    asura::game::StartKeyboardPrompts(runtime(), launcher_settings_.button_prompts);
     asura::game::FixGameToc(runtime());  // after all the replacements
     // Where the player is, for Discord's status (game/game_state.h).
     asura::game::WatchMapLoads(runtime());
@@ -670,8 +672,19 @@ class AsuraWrathApp : public rex::ReXApp {
     asura::ui::ApplyWindowIcon();
     // Esc in game: the launcher over the running game. Registered before the
     // saved keys are applied, so a rebound key sticks.
-    rex::ui::RegisterBind("bind_launcher", "Escape", "Open the launcher (in game)",
-                          [this] { ToggleLauncherInGame(); });
+    // While the keyboard plays and a game bind shares its key (Esc is also
+    // Start, the pause menu), a tap is that bind and a hold of 2 s opens it
+    // (input/keyboard_mouse.h); in the launcher, Esc goes back.
+    rex::ui::RegisterBind("bind_launcher", "Escape", "Open the launcher (in game)", [this] {
+      const bool typing = ImGui::GetCurrentContext() && ImGui::GetIO().WantTextInput;
+      if (game_running_ && !typing && asura::input::TakeLauncherKey(launcher_ != nullptr)) return;
+      ToggleLauncherInGame();
+    });
+    asura::input::SetLauncherOpener([this] {
+      app_context().CallInUIThreadDeferred([this] {
+        if (!launcher_) ToggleLauncherInGame();
+      });
+    });
     // Android's Back (and a keyboard's Back key): Esc's job, without being a
     // rebindable key. SDL calls the watch on the thread that queues the event
     // (Android's UI thread), so the work goes to this app's UI thread.

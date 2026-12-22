@@ -84,6 +84,7 @@ add_library(rexgpu-mantra SHARED
     guest_draw.cpp
     texture_cache.cpp
     texture_decode_bc.cpp
+    texture_swap.cpp
     memexport.cpp
     movie_frame.cpp
     hud_layout.cpp

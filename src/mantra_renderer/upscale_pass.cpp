@@ -133,6 +133,25 @@ bool WindowTarget(uint32_t width, uint32_t height, uint32_t host_width, uint32_t
 
 bool IntegerScaling() { return g_integer.load(std::memory_order_relaxed); }
 
+bool IntegerFitScale(uint32_t width, uint32_t height, Scale requested, Scale& out,
+                     uint32_t& multiple_x, uint32_t& multiple_y) {
+  uint32_t pw, ph;
+  if (!IntegerScaling() || !WindowPicture(width, height, pw, ph)) return false;
+  const auto multiple = [](uint32_t picture, uint32_t guest, double factor) {
+    return uint32_t(std::max(1L, std::lround(picture / (guest * factor))));
+  };
+  // One N for both (from the height: the window's height is the game's 720
+  // in widescreen too), square pixels; apart when asked apart.
+  multiple_y = multiple(ph, height, requested.FactorY());
+  multiple_x = requested.Uniform() ? multiple_y : multiple(pw, width, requested.FactorX());
+  const auto units = [](uint32_t picture, uint32_t n, uint32_t guest) {
+    return uint32_t(std::clamp<uint64_t>(uint64_t(picture / n) * kScaleOne / guest,
+                                         kMinScaleUnits, kMaxScaleUnits));
+  };
+  out = Scale{units(pw, multiple_x, width), units(ph, multiple_y, height)};
+  return true;
+}
+
 bool IntegerTarget(uint32_t width, uint32_t height, uint32_t host_width, uint32_t host_height,
                    IntegerPlacement& out) {
   if (!IntegerScaling() || !host_width || !host_height ||

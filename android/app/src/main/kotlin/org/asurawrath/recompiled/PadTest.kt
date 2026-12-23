@@ -6,7 +6,6 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.os.Build
 import android.os.VibrationEffect
-import android.os.Vibrator
 import android.util.AttributeSet
 import android.view.InputDevice
 import android.view.KeyEvent
@@ -153,17 +152,34 @@ class PadState {
         return true
     }
 
-    /** Vibrates the controller at `percent` (100: half power, as a strong rumble from the game). */
+    /**
+     * Vibrates the controller at `percent` (100: half power, as a strong
+     * rumble from the game): every motor at once (the default vibrator is
+     * one of them, on some controllers a weak one or none). The one in use,
+     * or else any controller with motors (a controller's buttons and its
+     * motors can be different devices).
+     */
     fun vibrate(percent: Int): Boolean {
-        val d = device ?: connectedPad() ?: return false
-        val vibrator: Vibrator = if (Build.VERSION.SDK_INT >= 31) d.vibratorManager.defaultVibrator
-        else @Suppress("DEPRECATION") d.vibrator
-        if (!vibrator.hasVibrator()) return false
+        val pads = (listOfNotNull(device, connectedPad()) +
+            InputDevice.getDeviceIds().asSequence().mapNotNull(InputDevice::getDevice).filter(::isPad)).distinctBy { it.id }
         val amplitude = min(255, 128 * percent / 100).coerceAtLeast(1)
-        vibrator.vibrate(
-            VibrationEffect.createOneShot(600, if (vibrator.hasAmplitudeControl()) amplitude else VibrationEffect.DEFAULT_AMPLITUDE),
-        )
-        return true
+        for (d in pads) {
+            if (Build.VERSION.SDK_INT >= 31) {
+                val manager = d.vibratorManager
+                val ids = manager.vibratorIds
+                if (ids.isEmpty()) continue
+                val strength = if (ids.all { manager.getVibrator(it).hasAmplitudeControl() }) amplitude else VibrationEffect.DEFAULT_AMPLITUDE
+                manager.vibrate(android.os.CombinedVibration.createParallel(VibrationEffect.createOneShot(600, strength)))
+                return true
+            }
+            @Suppress("DEPRECATION") val vibrator = d.vibrator
+            if (!vibrator.hasVibrator()) continue
+            vibrator.vibrate(
+                VibrationEffect.createOneShot(600, if (vibrator.hasAmplitudeControl()) amplitude else VibrationEffect.DEFAULT_AMPLITUDE),
+            )
+            return true
+        }
+        return false
     }
 
     companion object {

@@ -159,6 +159,7 @@
     <string name="pad_none_short">No controller found</string>
     <string name="pad_test_hint">The buttons light up as the game sees them, after the remap; the shaded circles are the stick deadzones.</string>
     <string name="pad_hold_back">Hold B (Circle) for a second to use the menu with the controller again.</string>
+    <string name="pad_test_hold_back">Hold B (Circle) for a second to use the cursor again (the test stays open); tap the controller to test it again.</string>
     <string name="pad_up">Up</string>
     <string name="pad_down">Down</string>
     <string name="pad_left">Left</string>
@@ -174,12 +175,14 @@
     <!-- Settings › System -->
     <string name="language">Language</string>
     <string name="theme">Theme</string>
-    <string name="pad_nav">Menu navigation</string>
-    <string name="pad_nav_focus">Focus (item to item)</string>
-    <string name="pad_nav_cursor">Cursor</string>
-    <string name="pad_nav_focus_hint">The D-pad or left stick moves between items, A presses.</string>
-    <string name="pad_nav_cursor_hint">The left stick moves a cursor, A taps, the right stick scrolls.</string>
+    <string name="pad_cursor">Controller cursor</string>
+    <string name="pad_cursor_game">The game\'s</string>
+    <string name="pad_cursor_ring">Ring</string>
+    <string name="pad_cursor_arrow">Arrow</string>
+    <string name="pad_cursor_hint">The left stick moves the cursor, A taps, the right stick scrolls.</string>
+    <string name="pad_cursor_hint_no_art">The left stick moves the cursor, A taps, the right stick scrolls. The game\'s cursor shows once the game folder is set (an arrow until then).</string>
     <string name="pad_cursor_speed">Cursor speed: %1$d%%</string>
+    <string name="pad_cursor_size">Cursor size: %1$d%%</string>
     <string name="theme_dark">Dark</string>
     <string name="theme_parchment">Parchment (menu in a drawer)</string>
     <string name="theme_light">Light</string>

@@ -2,43 +2,12 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 
 #include <SDL3/SDL_gamepad.h>
 #include <imgui_internal.h>
 
 namespace asura::ui {
-
-std::unique_ptr<ControllerNav> MakeControllerNav(bool cursor) {
-  if (cursor) return std::make_unique<CursorNav>();
-  return std::make_unique<FocusNav>();
-}
-
-// --- Focus ---------------------------------------------------------------------
-
-bool FocusNav::Feed(ImGuiIO& io, const NavInput& in) {
-  io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
-  io.BackendFlags |= ImGuiBackendFlags_HasGamepad;
-  io.ConfigInputTrickleEventQueue = true;  // as ImGui has it (the cursor turns it off)
-  auto down = [&](SDL_GamepadButton b) { return in.Down(b); };
-  io.AddKeyEvent(ImGuiKey_GamepadDpadUp, down(SDL_GAMEPAD_BUTTON_DPAD_UP));
-  io.AddKeyEvent(ImGuiKey_GamepadDpadDown, down(SDL_GAMEPAD_BUTTON_DPAD_DOWN));
-  io.AddKeyEvent(ImGuiKey_GamepadDpadLeft, down(SDL_GAMEPAD_BUTTON_DPAD_LEFT));
-  io.AddKeyEvent(ImGuiKey_GamepadDpadRight, down(SDL_GAMEPAD_BUTTON_DPAD_RIGHT));
-  io.AddKeyEvent(ImGuiKey_GamepadFaceDown, down(SDL_GAMEPAD_BUTTON_SOUTH));
-  io.AddKeyEvent(ImGuiKey_GamepadFaceRight, down(SDL_GAMEPAD_BUTTON_EAST));
-  // X (Square) isn't given to ImGui: held, it opens ImGui's window switcher
-  // (ImGuiKey_NavGamepadMenu), and the launcher has no use for its menu layer.
-  io.AddKeyEvent(ImGuiKey_GamepadFaceLeft, false);
-  ImGui::GetCurrentContext()->ConfigNavWindowingWithGamepad = false;
-  io.AddKeyEvent(ImGuiKey_GamepadFaceUp, down(SDL_GAMEPAD_BUTTON_NORTH));
-  constexpr float kDead = 0.35f;
-  auto stick = [&](float v) { return v > kDead ? (v - kDead) / (1 - kDead) : 0.0f; };
-  io.AddKeyAnalogEvent(ImGuiKey_GamepadLStickLeft, in.lx < -kDead, stick(-in.lx));
-  io.AddKeyAnalogEvent(ImGuiKey_GamepadLStickRight, in.lx > kDead, stick(in.lx));
-  io.AddKeyAnalogEvent(ImGuiKey_GamepadLStickUp, in.ly < -kDead, stick(-in.ly));
-  io.AddKeyAnalogEvent(ImGuiKey_GamepadLStickDown, in.ly > kDead, stick(in.ly));
-  return in.buttons != 0;
-}
 
 // --- Cursor --------------------------------------------------------------------
 
@@ -64,7 +33,7 @@ bool Near(const ImVec2& a, const ImVec2& b) {
 
 }  // namespace
 
-bool CursorNav::Feed(ImGuiIO& io, const NavInput& in) {
+bool ControllerNav::Feed(ImGuiIO& io, const NavInput& in) {
   io.ConfigFlags &= ~ImGuiConfigFlags_NavEnableGamepad;
   io.BackendFlags &= ~ImGuiBackendFlags_HasGamepad;
   ImGui::GetCurrentContext()->ConfigNavWindowingWithGamepad = false;
@@ -134,16 +103,64 @@ bool CursorNav::Feed(ImGuiIO& io, const NavInput& in) {
   return used;
 }
 
-// A ring with a dot, over everything (popups too).
-void CursorNav::Draw() {
+void ControllerNav::Draw() {
   if (!shown_) return;
   const ImGuiIO& io = ImGui::GetIO();
-  const float r = std::max(9.0f, std::min(io.DisplaySize.x, io.DisplaySize.y) / 70.0f);
-  ImDrawList* fg = ImGui::GetForegroundDrawList();
-  fg->AddCircleFilled(at_, r, IM_COL32(20, 16, 14, click_ ? 170 : 110), 32);
-  fg->AddCircle(at_, r, IM_COL32(250, 246, 238, 235), 32, std::max(2.0f, r / 5));
-  fg->AddCircleFilled(at_, std::max(2.0f, r / 4), IM_COL32(204, 84, 46, 255), 16);
+  const float r = std::max(9.0f, std::min(io.DisplaySize.x, io.DisplaySize.y) / 70.0f) * size_;
+  // Over everything (popups too).
+  look_->Draw(ImGui::GetForegroundDrawList(), at_, r, click_);
   ImGui::SetMouseCursor(ImGuiMouseCursor_None);  // the system's arrow would sit on it
+}
+
+// --- Looks ---------------------------------------------------------------------
+
+std::unique_ptr<CursorLook> MakeCursorLook(const std::string& name, ImTextureID game_texture) {
+  if (name == "arrow") return std::make_unique<ArrowCursor>();
+  if (name == "game" && game_texture) return std::make_unique<GameCursor>(game_texture);
+  return std::make_unique<RingCursor>();
+}
+
+void RingCursor::Draw(ImDrawList* fg, ImVec2 at, float r, bool pressed) const {
+  fg->AddCircleFilled(at, r, IM_COL32(20, 16, 14, pressed ? 170 : 110), 32);
+  fg->AddCircle(at, r, IM_COL32(250, 246, 238, 235), 32, std::max(2.0f, r / 5));
+  fg->AddCircleFilled(at, std::max(2.0f, r / 4), IM_COL32(204, 84, 46, 255), 16);
+}
+
+void ArrowCursor::Draw(ImDrawList* fg, ImVec2 at, float r, bool pressed) const {
+  // A mouse pointer's arrow, its tip at `at` (Android's ArrowCursor shape),
+  // clockwise as ImGui's anti-aliased fill wants. Its dark edge is the arrow
+  // stamped around it in 8 directions under the light one: a thick outline
+  // (AddPolyline) mitred into spikes at the arrow's sharp corners.
+  static constexpr ImVec2 kArrow[] = {{0, 0},  {16.5f, 15}, {9.5f, 15}, {13.5f, 23.5f},
+                                      {10, 25}, {6, 16.5f},  {0, 22}};
+  constexpr int n = int(std::size(kArrow));
+  const float k = r / 10.0f;
+  const float edge = std::max(1.2f, 1.3f * k);
+  ImVec2 points[n];
+  auto place = [&](float dx, float dy) {
+    for (int i = 0; i < n; ++i) points[i] = ImVec2(at.x + kArrow[i].x * k + dx, at.y + kArrow[i].y * k + dy);
+  };
+  for (int i = 0; i < 8; ++i) {
+    const float angle = float(i) * 0.7853982f;
+    place(std::cos(angle) * edge, std::sin(angle) * edge);
+    fg->AddConcavePolyFilled(points, n, IM_COL32(26, 21, 18, 255));
+  }
+  place(0, 0);
+  fg->AddConcavePolyFilled(points, n, pressed ? IM_COL32(214, 206, 192, 255) : IM_COL32(245, 242, 235, 255));
+}
+
+void GameCursor::Draw(ImDrawList* fg, ImVec2 at, float r, bool pressed) const {
+  // The diamond is 44 of the texture's 64 high, its tip at (32, 20); tilted
+  // as a mouse pointer (its tip up and left), turned 30 degrees about the tip.
+  const float k = 3.4f * r / 44.0f;
+  const float c = std::cos(-0.5236f), s = std::sin(-0.5236f);
+  auto corner = [&](float x, float y) {
+    x = (x - 32) * k, y = (y - 20) * k;
+    return ImVec2(at.x + x * c - y * s, at.y + x * s + y * c);
+  };
+  fg->AddImageQuad(texture_, corner(0, 0), corner(64, 0), corner(64, 64), corner(0, 64), ImVec2(0, 0),
+                   ImVec2(1, 0), ImVec2(1, 1), ImVec2(0, 1),
+                   pressed ? IM_COL32(200, 190, 180, 255) : IM_COL32_WHITE);
 }
 
 }  // namespace asura::ui

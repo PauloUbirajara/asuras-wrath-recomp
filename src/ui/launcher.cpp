@@ -454,8 +454,9 @@ bool LauncherSettings::Load(const std::filesystem::path& path) {
     else if (key == "show_fps") show_fps = on;
     else if (key == "fps_corner") fps_corner = std::clamp(std::atoi(value.c_str()), 0, 3);
     else if (key == "hide_cursor") hide_cursor = on;
-    else if (key == "pad_nav") pad_nav = std::clamp(std::atoi(value.c_str()), 0, 1);
+    else if (key == "pad_cursor") pad_cursor = value;
     else if (key == "pad_cursor_speed") pad_cursor_speed = std::clamp(std::atoi(value.c_str()), 25, 300);
+    else if (key == "pad_cursor_size") pad_cursor_size = std::clamp(std::atoi(value.c_str()), 50, 250);
     else if (key == "mute_background") mute_background = on;
     else if (key == "live_apply") live_apply = on;
     else if (key == "skip_intro") skip_intro = on;
@@ -648,8 +649,8 @@ std::string LauncherSettings::Serialize() const {
       << "\ntoast_seconds=" << toast_seconds << "\ntrace_picture=" << trace_picture
       << "\ntrace_notice=" << trace_notice << "\ntrace_notice_position=" << trace_notice_position
       << "\nui_zoom=" << ui_zoom << "\ntheme=" << theme
-      << "\nhide_cursor=" << hide_cursor << "\npad_nav=" << pad_nav
-      << "\npad_cursor_speed=" << pad_cursor_speed
+      << "\nhide_cursor=" << hide_cursor << "\npad_cursor=" << pad_cursor
+      << "\npad_cursor_speed=" << pad_cursor_speed << "\npad_cursor_size=" << pad_cursor_size
       << "\nmute_background=" << mute_background << "\nlive_apply=" << live_apply
       << "\nskip_intro=" << skip_intro << "\ndiscord_status=" << discord_status
       << "\nno_letterbox=" << no_letterbox << "\nsmooth_cutscenes=" << smooth_cutscenes
@@ -2559,12 +2560,19 @@ void LauncherDialog::FeedGamepadNav(ImGuiIO& io) {
     buttons &= ~nav_blocked_;
   }
   // The navigation chosen in Controls > Controller (launcher_nav.h).
-  const bool want_cursor = settings_.pad_nav == 1;
-  if (!nav_ || nav_cursor_ != want_cursor) {
-    nav_ = MakeControllerNav(want_cursor);
-    nav_cursor_ = want_cursor;
+  if (!nav_) nav_ = std::make_unique<ControllerNav>();
+  if (!cursor_art_loaded_ && !asset_job_.running) {
+    cursor_art_ = LoadImage(ChapterArtDir() / "cursor_game.rgba");
+    cursor_art_loaded_ = true;
+    nav_look_.clear();
+  }
+  if (nav_look_ != settings_.pad_cursor) {
+    nav_->SetLook(MakeCursorLook(
+        settings_.pad_cursor, reinterpret_cast<ImTextureID>(cursor_art_.texture.get())));
+    nav_look_ = settings_.pad_cursor;
   }
   nav_->SetSpeed(0.5f * float(settings_.pad_cursor_speed) / 100.0f);
+  nav_->SetSize(float(settings_.pad_cursor_size) / 100.0f);
   NavInput in;
   in.buttons = buttons;
   in.lx = lx, in.ly = ly, in.rx = rx, in.ry = ry;
@@ -2595,7 +2603,7 @@ void LauncherDialog::FeedGamepadNav(ImGuiIO& io) {
         const int next_tab = std::clamp(at_tab + tab_step, 0, int(page_tabs_.size()) - 1);
         if (next_tab != at_tab) {
           NavTab(page_tabs_[next_tab]);
-          focus_panel_ = nav_->MovesFocus();
+          focus_panel_ = false;  // the cursor stays where it is
         }
       }
     }
@@ -2606,7 +2614,7 @@ void LauncherDialog::FeedGamepadNav(ImGuiIO& io) {
       if (next != at) {
         SelectPage(pages_list[next]->Id());
         enter_tab_edge_ = 1;
-        focus_panel_ = nav_->MovesFocus();
+        focus_panel_ = false;  // the cursor stays where it is
       }
     }
   }
@@ -2824,6 +2832,7 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
     asset_job_.Join();
     achievements_loaded_ = false;
     chapter_art_loaded_ = false;
+    cursor_art_loaded_ = false;
     bool failed;
     {
       std::lock_guard<std::mutex> lock(asset_job_.mutex);
@@ -3129,9 +3138,24 @@ void LauncherDialog::DrawZoom(const ImVec2& at, float width, float height, float
   const float button = height, label_w = 76 * scale;
   const float x = at.x + std::floor((width - (button * 2 + label_w)) * 0.5f);
   const int zoom = settings_.ui_zoom;
+  // − and + drawn as Android's icons (ic_zoom_out / ic_zoom_in: 24 units,
+  // in the middle 20 of the button's 36), not the font's glyphs.
+  auto icon = [&](bool plus) {
+    const ImVec2 min = ImGui::GetItemRectMin(), max = ImGui::GetItemRectMax();
+    const float u = (max.x - min.x) * (20.0f / 36.0f) / 24.0f;
+    const ImVec2 o(min.x + (max.x - min.x - 24 * u) * 0.5f, min.y + (max.y - min.y - 24 * u) * 0.5f);
+    auto rect = [&](float x0, float y0, float x1, float y1) {
+      ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(o.x + x0 * u, o.y + y0 * u),
+                                                ImVec2(o.x + x1 * u, o.y + y1 * u),
+                                                ImGui::GetColorU32(ImGuiCol_Text));
+    };
+    rect(5, 11, 19, 13);
+    if (plus) rect(11, 5, 13, 19);
+  };
   ImGui::SetCursorScreenPos(ImVec2(x, at.y));
   ImGui::BeginDisabled(zoom <= 50);
-  if (ImGui::Button("-##smaller", ImVec2(button, button))) SetZoom(zoom - 10);
+  if (ImGui::Button("##smaller", ImVec2(button, button))) SetZoom(zoom - 10);
+  icon(false);
   ImGui::EndDisabled();
   // The size, as a button that goes back to 100%.
   ImGui::SetCursorScreenPos(ImVec2(x + button, at.y));
@@ -3145,7 +3169,8 @@ void LauncherDialog::DrawZoom(const ImVec2& at, float width, float height, float
   ImGui::SetItemTooltip("%s", T("Launcher size: click for 100%"));
   ImGui::SetCursorScreenPos(ImVec2(x + button + label_w, at.y));
   ImGui::BeginDisabled(zoom >= 200);
-  if (ImGui::Button("+##larger", ImVec2(button, button))) SetZoom(zoom + 10);
+  if (ImGui::Button("##larger", ImVec2(button, button))) SetZoom(zoom + 10);
+  icon(true);
   ImGui::EndDisabled();
   ImGui::PopStyleColor(5);
   ImGui::PopStyleVar(3);
@@ -4122,33 +4147,44 @@ void LauncherDialog::DrawController(float scale, bool test) {
     ImGui::Spacing();
     const float label_w = StackedColumn(220 * scale, 400 * scale);
     ImGui::AlignTextToFramePadding();
-    ImGui::TextUnformatted(T("Menu navigation"));
+    ImGui::TextUnformatted(T("Cursor"));
     LabelGap(label_w);
     ImGui::SetNextItemWidth(FieldWidth(label_w, 260 * scale));
-    const char* kNav[] = {T("Focus (item to item)"), T("Cursor")};
-    const int current = std::clamp(settings_.pad_nav, 0, 1);
-    if (ImGui::BeginCombo("##pad_nav", kNav[current])) {
-      for (int i = 0; i < 2; ++i) {
-        if (ImGui::Selectable(kNav[i], current == i) && current != i) {
-          settings_.pad_nav = i;
+    // The looks (launcher_nav.h kCursorLooks), the game's first.
+    const char* kNames[] = {T("The game's"), T("Ring"), T("Arrow")};
+    static_assert(std::size(kNames) == std::size(kCursorLooks));
+    int current = 0;
+    while (current < int(std::size(kCursorLooks)) && settings_.pad_cursor != kCursorLooks[current]) ++current;
+    if (current == int(std::size(kCursorLooks))) current = 0;
+    if (ImGui::BeginCombo("##pad_cursor", kNames[current])) {
+      for (int i = 0; i < int(std::size(kNames)); ++i) {
+        if (ImGui::Selectable(kNames[i], current == i) && current != i) {
+          settings_.pad_cursor = kCursorLooks[i];
           SaveSettings();
         }
       }
       ImGui::EndCombo();
     }
-    HintText("%s", settings_.pad_nav == 1
-                       ? T("The left stick moves a cursor, A clicks, the right stick scrolls.")
-                       : T("The D-pad or left stick moves between items, A presses."));
-    if (settings_.pad_nav == 1) {
-      ImGui::Spacing();
-      ImGui::AlignTextToFramePadding();
-      ImGui::TextUnformatted(T("Cursor speed"));
-      LabelGap(label_w);
-      ImGui::SetNextItemWidth(FieldWidth(label_w, 260 * scale));
-      ImGui::SliderInt("##pad_cursor_speed", &settings_.pad_cursor_speed, 25, 300, "%d%%",
-                       ImGuiSliderFlags_AlwaysClamp);
-      if (ImGui::IsItemDeactivatedAfterEdit()) SaveSettings();
-    }
+    HintText("%s", current == 0 && !cursor_art_.texture
+                       ? T("The left stick moves a cursor, A clicks, the right stick scrolls. "
+                           "The game's cursor shows once the game folder is set (a ring until then).")
+                       : T("The left stick moves a cursor, A clicks, the right stick scrolls."));
+    ImGui::Spacing();
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(T("Cursor speed"));
+    LabelGap(label_w);
+    ImGui::SetNextItemWidth(FieldWidth(label_w, 260 * scale));
+    ImGui::SliderInt("##pad_cursor_speed", &settings_.pad_cursor_speed, 25, 300, "%d%%",
+                     ImGuiSliderFlags_AlwaysClamp);
+    if (ImGui::IsItemDeactivatedAfterEdit()) SaveSettings();
+    ImGui::Spacing();
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(T("Cursor size"));
+    LabelGap(label_w);
+    ImGui::SetNextItemWidth(FieldWidth(label_w, 260 * scale));
+    ImGui::SliderInt("##pad_cursor_size", &settings_.pad_cursor_size, 50, 250, "%d%%",
+                     ImGuiSliderFlags_AlwaysClamp);
+    if (ImGui::IsItemDeactivatedAfterEdit()) SaveSettings();
     ImGui::Spacing();
   }
   // The test, the deadzones and vibration are in a dialog: the tab only

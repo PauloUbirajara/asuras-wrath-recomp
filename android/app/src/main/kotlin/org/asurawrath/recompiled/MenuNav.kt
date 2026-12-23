@@ -2,9 +2,12 @@ package org.asurawrath.recompiled
 
 import android.app.Activity
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RectF
 import android.os.SystemClock
 import android.view.Choreographer
 import android.view.InputDevice
@@ -13,52 +16,143 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
 /**
  * How a controller moves through the launcher, as the desktop's
- * (src/ui/launcher_nav.h). LauncherActivity handles what both share (B, LB /
- * RB sections, LT / RT pages, Start, the Test and Setup sections taking the
- * controller) and gives the rest here.
- *   [FocusNav]: Android's focus, item to item (the D-pad and left stick move
- *               it, A presses).
- *   [CursorNav]: a pointer, as a mouse (the left stick moves it, the D-pad
- *               nudges it, A taps, the right stick scrolls).
- * Chosen in Controls › Controller (launcher.cfg pad_nav=, pad_cursor_speed=,
- * shared with the desktop); the cursor by default.
+ * (src/ui/launcher_nav.h): a pointer, as a mouse ([CursorNav]).
+ * LauncherActivity handles what it shares with the desktop (B, LB / RB
+ * sections, LT / RT pages, Start, the Test and Setup sections taking the
+ * controller) and gives the rest here. How the pointer looks is a
+ * [CursorLook]: [GameCursor] (the game's own menu cursor, by default),
+ * [RingCursor] (the desktop's first), [ArrowCursor] (a mouse pointer's).
+ * Chosen in Controls › Controller (launcher.cfg pad_cursor=, pad_cursor_speed=,
+ * as the desktop's).
  */
-interface MenuNav {
-    /** A controller key (D-pad, A). Returns whether it was taken. */
-    fun onKey(event: KeyEvent): Boolean
-    /** A controller's sticks. Returns whether they were taken. */
-    fun onMotion(event: MotionEvent): Boolean
-    /** A touch on the screen (not one of the cursor's own). */
-    fun onTouch() {}
-    /** A new page or section puts the focus on its first item (FocusNav only). */
-    val movesFocus: Boolean
-    /** Gone: the other one was chosen. */
-    fun stop() {}
+interface CursorLook {
+    /** Drawn with its tip (or middle) at (0, 0); [size] is a ring's radius in pixels. */
+    fun draw(canvas: Canvas, size: Float, pressed: Boolean)
 
     companion object {
-        /** launcher.cfg pad_nav= (0 focus, 1 cursor: the default). */
-        fun cursorChosen(config: LauncherConfig) = config.int("pad_nav", 1) == 1
+        /** launcher.cfg pad_cursor= names, in the order Controls › Controller lists them. */
+        val NAMES = listOf("game", "ring", "arrow")
+
+        fun chosen(config: LauncherConfig) = config["pad_cursor"].takeIf { it in NAMES } ?: "game"
+
         /** launcher.cfg pad_cursor_speed=, % (25..300). */
         fun speed(config: LauncherConfig) = config.int("pad_cursor_speed", 100).coerceIn(25, 300)
+
+        /** launcher.cfg pad_cursor_size=, % (50..250). */
+        fun size(config: LauncherConfig) = config.int("pad_cursor_size", 100).coerceIn(50, 250)
+
+        /** The look by name; the game's without its picture (no game folder yet) is the arrow. */
+        fun of(name: String, gameArt: Bitmap?): CursorLook = when {
+            name == "ring" -> RingCursor()
+            name == "game" && gameArt != null -> GameCursor(gameArt)
+            else -> ArrowCursor()
+        }
+
+        /**
+         * The game's cursor (Buttons_I4E in Startup.xxx, 64 x 64): extracted
+         * with Progress's pictures (game_assets.cpp ExtractChapterArt) as
+         * cursor_game.rgba ("RGBA", u32 width, u32 height, the pixels).
+         */
+        fun gameArt(context: Context): Bitmap? = try {
+            val bytes = File(GameProgress.picturesDir(context), "cursor_game.rgba").readBytes()
+            val head = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+            val w = head.getInt(4)
+            val h = head.getInt(8)
+            if (String(bytes, 0, 4, Charsets.US_ASCII) != "RGBA" || w !in 1..1024 || h !in 1..1024 ||
+                bytes.size < 12 + w * h * 4) null
+            else {
+                // RGBA bytes to ARGB ints, premultiplied as Bitmap wants.
+                val pixels = IntArray(w * h) { i ->
+                    val o = 12 + i * 4
+                    val a = bytes[o + 3].toInt() and 0xFF
+                    fun c(k: Int) = (bytes[o + k].toInt() and 0xFF) * a / 255
+                    (a shl 24) or (c(0) shl 16) or (c(1) shl 8) or c(2)
+                }
+                Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888)
+            }
+        } catch (_: Exception) {
+            null
+        }
     }
 }
 
-/** Android's own focus navigation; [firstFocus] when nothing has the focus yet (after touching). */
-class FocusNav(private val activity: Activity, private val firstFocus: () -> View?) : MenuNav {
-    override val movesFocus = true
+/** A ring with a dot (the desktop's RingCursor). */
+class RingCursor : CursorLook {
+    private val back = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        color = 0xEBFAF6EE.toInt()
+    }
+    private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFCC542E.toInt() }
 
-    override fun onKey(event: KeyEvent): Boolean {
-        if (event.action != KeyEvent.ACTION_DOWN || activity.currentFocus != null) return false
-        return firstFocus()?.requestFocus() == true
+    override fun draw(canvas: Canvas, size: Float, pressed: Boolean) {
+        back.color = if (pressed) 0xAA14100E.toInt() else 0x6E14100E
+        ring.strokeWidth = max(2f, size / 5)
+        canvas.drawCircle(0f, 0f, size, back)
+        canvas.drawCircle(0f, 0f, size, ring)
+        canvas.drawCircle(0f, 0f, max(2f, size / 4), dot)
+    }
+}
+
+/** A mouse pointer's arrow, its tip at (0, 0) (the desktop's ArrowCursor). */
+class ArrowCursor : CursorLook {
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFF1A1512.toInt()
+        style = Paint.Style.STROKE
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val arrow = Path().apply {
+        moveTo(0f, 0f)
+        lineTo(0f, 22f)
+        lineTo(6f, 16.5f)
+        lineTo(10f, 25f)
+        lineTo(13.5f, 23.5f)
+        lineTo(9.5f, 15f)
+        lineTo(16.5f, 15f)
+        close()
     }
 
-    override fun onMotion(event: MotionEvent) = false  // Android turns the stick into D-pad keys
+    override fun draw(canvas: Canvas, size: Float, pressed: Boolean) {
+        val k = size / 10f
+        fill.color = if (pressed) 0xFFD6CEC0.toInt() else 0xFFF5F2EB.toInt()
+        edge.strokeWidth = 1.6f
+        canvas.save()
+        canvas.scale(k, k)
+        canvas.drawPath(arrow, fill)
+        canvas.drawPath(arrow, edge)
+        canvas.restore()
+    }
+}
+
+/**
+ * The game's menu cursor: its diamond (44 of the picture's 64 high) with the
+ * tip at (32, 20), tilted as a mouse pointer (30 degrees, the tip up and left).
+ */
+class GameCursor(private val art: Bitmap) : CursorLook {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val dim = ColorMatrixColorFilter(floatArrayOf(
+        0.8f, 0f, 0f, 0f, 0f, 0f, 0.75f, 0f, 0f, 0f, 0f, 0f, 0.7f, 0f, 0f, 0f, 0f, 0f, 1f, 0f))
+    private val to = RectF()
+
+    override fun draw(canvas: Canvas, size: Float, pressed: Boolean) {
+        val k = 3.4f * size / 44f * 64f / art.height
+        paint.colorFilter = if (pressed) dim else null
+        to.set(-art.width / 2f * k, -art.height * 20f / 64f * k, art.width / 2f * k, art.height * 44f / 64f * k)
+        canvas.save()
+        canvas.rotate(-30f)
+        canvas.drawBitmap(art, null, to, paint)
+        canvas.restore()
+    }
 }
 
 /**
@@ -69,11 +163,9 @@ class FocusNav(private val activity: Activity, private val firstFocus: () -> Vie
  * controller moves it; a touch hides it. Popups and dialogs (their own
  * windows) keep Android's focus: the D-pad and A work there as ever.
  */
-class CursorNav(private val activity: Activity, private var speed: Int) : MenuNav {
-    override val movesFocus = false
-
+class CursorNav(private val activity: Activity, private var speed: Int, look: CursorLook) {
     private val content = activity.findViewById<FrameLayout>(android.R.id.content)
-    private val view = PointerView(activity).also {
+    private val view = PointerView(activity, look).also {
         content.addView(it, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
     }
     private var x = -1f
@@ -86,12 +178,16 @@ class CursorNav(private val activity: Activity, private var speed: Int) : MenuNa
     private var running = false
     private var pressDown = 0L  // A held: its touch's down time (0: not held)
     /** Our own touches, not to hide the pointer. */
-    var dispatching = false
-        private set
+    private var dispatching = false
 
     fun setSpeed(percent: Int) { speed = percent }
 
-    override fun onKey(event: KeyEvent): Boolean {
+    fun setSize(percent: Int) { view.scale = percent / 100f }
+
+    fun setLook(look: CursorLook) { view.look = look }
+
+    /** A controller key (D-pad, A). Returns whether it was taken. */
+    fun onKey(event: KeyEvent): Boolean {
         val code = event.keyCode
         if (code == KeyEvent.KEYCODE_BUTTON_A || code == KeyEvent.KEYCODE_DPAD_CENTER) {
             show()
@@ -116,13 +212,19 @@ class CursorNav(private val activity: Activity, private var speed: Int) : MenuNa
         return true
     }
 
-    override fun onMotion(event: MotionEvent): Boolean {
+    /**
+     * A controller's sticks, as [PadState] read them (-1..1, up positive):
+     * its axes for the right stick (Z/RZ or RX/RY, where Z/RZ are the
+     * triggers; a trigger at rest read as a stick scrolled the page up for
+     * good) and the controller's setup. Returns whether they were taken.
+     */
+    fun onMotion(event: MotionEvent, pad: PadState): Boolean {
         if (event.source and InputDevice.SOURCE_JOYSTICK != InputDevice.SOURCE_JOYSTICK ||
             event.action != MotionEvent.ACTION_MOVE) return false
-        lx = dead(event.getAxisValue(MotionEvent.AXIS_X))
-        ly = dead(event.getAxisValue(MotionEvent.AXIS_Y))
-        rx = dead(event.getAxisValue(MotionEvent.AXIS_Z))
-        ry = dead(event.getAxisValue(MotionEvent.AXIS_RZ))
+        lx = dead(pad.lx)
+        ly = dead(-pad.ly)
+        rx = dead(pad.rx)
+        ry = dead(-pad.ry)
         // The D-pad as a hat: left to Android (it sends D-pad keys, nudging).
         if (lx != 0f || ly != 0f || rx != 0f || ry != 0f) {
             show()
@@ -132,14 +234,18 @@ class CursorNav(private val activity: Activity, private var speed: Int) : MenuNa
         return !hat
     }
 
-    override fun onTouch() {
-        if (!dispatching) view.isVisible(false)
+    /** Over views added after it (a dropdown's choices). */
+    fun raise() = view.bringToFront()
+
+    /** Hidden until the controller moves it again (a dropdown's list open over it). */
+    fun hide() {
+        lx = 0f; ly = 0f; rx = 0f; ry = 0f
+        view.isVisible(false)
     }
 
-    override fun stop() {
-        running = false
-        if (pressDown != 0L) touch(MotionEvent.ACTION_CANCEL)
-        content.removeView(view)
+    /** A touch on the screen: the pointer hides (not for its own taps). */
+    fun onTouch() {
+        if (!dispatching) view.isVisible(false)
     }
 
     private fun dead(v: Float) = if (abs(v) < 0.2f) 0f else (v - 0.2f * Math.signum(v)) / 0.8f
@@ -182,7 +288,12 @@ class CursorNav(private val activity: Activity, private var speed: Int) : MenuNa
                 val across = max(content.width, content.height) * 0.5f * speed / 100f
                 moveTo(x + curve(lx) * across * dt, y + curve(ly) * across * dt)
             }
-            if (rx != 0f || ry != 0f) scroll(-rx * dt * 12f, -ry * dt * 12f)
+            if (rx != 0f || ry != 0f) {
+                // As the desktop's wheel: about a screen and a half a second
+                // at full tilt (down the page for the stick down).
+                val rate = content.height * 1.5f * dt
+                scroll(curve(rx) * rate, curve(ry) * rate)
+            }
             Choreographer.getInstance().postFrameCallback(this)
         }
     }
@@ -205,57 +316,77 @@ class CursorNav(private val activity: Activity, private var speed: Int) : MenuNa
             event.recycle()
         }
         if (action != MotionEvent.ACTION_DOWN && action != MotionEvent.ACTION_MOVE) pressDown = 0L
+        view.pressed(pressDown != 0L)
     }
 
-    /** The right stick: a mouse wheel's scroll under the pointer. */
+    /** Scroll left over from a frame (scrollBy takes whole pixels). */
+    private var restX = 0f
+    private var restY = 0f
+
+    /**
+     * The right stick: scrolls what is under the pointer by [h] / [v]
+     * pixels, the innermost view there that can scroll that way (a list, the
+     * page). Not a mouse wheel's event: ScrollView took those in steps, and
+     * not at all in some views.
+     */
     private fun scroll(h: Float, v: Float) {
+        restX += h; restY += v
+        val dx = restX.toInt(); val dy = restY.toInt()
+        restX -= dx; restY -= dy
+        if (dx == 0 && dy == 0) return
         val at = IntArray(2).also { content.getLocationInWindow(it) }
-        val props = arrayOf(MotionEvent.PointerProperties().apply { id = 0; toolType = MotionEvent.TOOL_TYPE_MOUSE })
-        val coords = arrayOf(MotionEvent.PointerCoords().apply {
-            this.x = this@CursorNav.x + at[0]
-            this.y = this@CursorNav.y + at[1]
-            setAxisValue(MotionEvent.AXIS_VSCROLL, v)
-            setAxisValue(MotionEvent.AXIS_HSCROLL, -h)
-        })
-        val now = SystemClock.uptimeMillis()
-        val event = MotionEvent.obtain(now, now, MotionEvent.ACTION_SCROLL, 1, props, coords,
-            0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_MOUSE, 0)
-        try {
-            activity.window.decorView.dispatchGenericMotionEvent(event)
-        } finally {
-            event.recycle()
+        val root = activity.window.decorView as? ViewGroup ?: return
+        val wx = x + at[0]; val wy = y + at[1]
+        val target = viewsAt(root, wx, wy).lastOrNull { view ->
+            (dy != 0 && view.canScrollVertically(dy)) || (dx != 0 && view.canScrollHorizontally(dx))
+        } ?: return
+        target.scrollBy(if (target.canScrollHorizontally(dx)) dx else 0, if (target.canScrollVertically(dy)) dy else 0)
+    }
+
+    /** The shown views under a window point, outermost first. */
+    private fun viewsAt(root: View, wx: Float, wy: Float): List<View> {
+        val found = ArrayList<View>()
+        fun walk(v: View) {
+            if (!v.isShown || v === view) return
+            val r = android.graphics.Rect()
+            if (!v.getGlobalVisibleRect(r)) return
+            val loc = IntArray(2).also { v.getLocationInWindow(it) }
+            // getGlobalVisibleRect is the screen's; the window's offset is the same for all.
+            if (wx < loc[0] || wy < loc[1] || wx >= loc[0] + v.width || wy >= loc[1] + v.height) return
+            found.add(v)
+            if (v is ViewGroup) for (i in v.childCount - 1 downTo 0) {
+                val before = found.size
+                walk(v.getChildAt(i))
+                if (found.size > before) break  // the topmost child there
+            }
         }
+        walk(root)
+        return found
     }
 }
 
-/** The cursor's arrow, drawn over the launcher; it takes no touches. */
-private class PointerView(context: Context) : View(context) {
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFF5F2EB.toInt() }
-    private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFF1A1512.toInt()
-        style = Paint.Style.STROKE
-        strokeJoin = Paint.Join.ROUND
-    }
-    private val arrow = Path()
+/** The cursor, drawn over the launcher in its [look]; it takes no touches. */
+private class PointerView(context: Context, look: CursorLook) : View(context) {
+    var look: CursorLook = look
+        set(value) {
+            field = value
+            invalidate()
+        }
     private var px = 0f
     private var py = 0f
     private var shown = false
+    private var down = false
+    /** The size chosen (pad_cursor_size=, 1 = 100%). */
+    var scale = 1f
+        set(value) {
+            field = value
+            invalidate()
+        }
 
     init {
         isClickable = false
         isFocusable = false
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-        val d = resources.displayMetrics.density
-        edge.strokeWidth = 1.6f * d
-        // A mouse pointer's arrow, its tip at (0, 0).
-        arrow.moveTo(0f, 0f)
-        arrow.lineTo(0f, 22 * d)
-        arrow.lineTo(6 * d, 16.5f * d)
-        arrow.lineTo(10 * d, 25 * d)
-        arrow.lineTo(13.5f * d, 23.5f * d)
-        arrow.lineTo(9.5f * d, 15 * d)
-        arrow.lineTo(16.5f * d, 15 * d)
-        arrow.close()
     }
 
     override fun onTouchEvent(event: MotionEvent) = false
@@ -263,6 +394,12 @@ private class PointerView(context: Context) : View(context) {
     fun isVisible(show: Boolean) {
         if (shown == show) return
         shown = show
+        invalidate()
+    }
+
+    fun pressed(on: Boolean) {
+        if (down == on) return
+        down = on
         invalidate()
     }
 
@@ -274,10 +411,11 @@ private class PointerView(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         if (!shown) return
+        // As the desktop's: a ring's radius of 1/70 of the short side, at least 9 dp.
+        val size = max(9 * resources.displayMetrics.density, min(width, height) / 70f * 1.4f) * scale
         canvas.save()
         canvas.translate(px, py)
-        canvas.drawPath(arrow, fill)
-        canvas.drawPath(arrow, edge)
+        look.draw(canvas, size, down)
         canvas.restore()
     }
 }

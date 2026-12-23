@@ -66,6 +66,8 @@ import androidx.core.widget.doAfterTextChanged
 import java.io.DataInputStream
 import java.io.File
 import java.io.FileInputStream
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 import java.io.InputStream
 import java.io.RandomAccessFile
@@ -401,6 +403,8 @@ open class LauncherActivity : AppCompatActivity() {
         setUpZoom()
         setUpControls()  // before the pages: showing one stops the controls' listening
         setUpNav()
+        // Progress's pictures and the game's cursor, if the game folder is known.
+        extractPictures()
         setUpPages(savedInstanceState)
         setUpSettings()
         setUpAbout()
@@ -555,8 +559,15 @@ open class LauncherActivity : AppCompatActivity() {
         super.onPause()
     }
 
+    /** A new theme picked: the launcher opens again, maybe in the other layout. */
+    private var themeChanging = false
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        // Not the views' own state into the other layout: the same ids are
+        // other kinds of view there (Play a Button in the drawer layout, a
+        // box in the split one), and Android threw restoring one's into the other.
+        if (themeChanging) outState.remove("android:viewHierarchyState")
         outState.putString(KEY_PAGE, page.name)
         outState.putString(KEY_SECTION, section?.name)
         outState.putBoolean(KEY_DRAWER, menuOpen())
@@ -2107,7 +2118,10 @@ open class LauncherActivity : AppCompatActivity() {
             if (result == null) return@Thread
             if (result.isNotEmpty()) Log.w("AsuraLauncher", "Chapter pictures: $result")
             runOnUiThread {
-                if (!isFinishing && !isDestroyed && section == Section.PROGRESS) refreshProgress()
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                // The game's cursor came with them (MenuNav.kt CursorLook.gameArt).
+                if (cursorArt == null) setUpNav()
+                if (section == Section.PROGRESS) refreshProgress()
             }
         }.start()
     }
@@ -2772,6 +2786,7 @@ open class LauncherActivity : AppCompatActivity() {
             }
         }
         view.tag = choices
+        dropdowns.add(view)
         if (view.text.toString() != current) view.setText(current, false)
         view.typeface = LauncherArt.regularFont(this)
     }
@@ -2822,47 +2837,161 @@ open class LauncherActivity : AppCompatActivity() {
 
     private val listenOverlay by lazy { ListenOverlay(this) }
 
-    /** How a controller moves through the menu (MenuNav.kt): the chosen one, made again on a change. */
-    private var nav: MenuNav? = null
+    /** The dropdowns made (showDropdown), to know when one's list is open. */
+    private val dropdowns = java.util.Collections.newSetFromMap(java.util.WeakHashMap<MaterialAutoCompleteTextView, Boolean>())
+
+    /** A dropdown's choices, for the cursor (showChooser): over the page, under the cursor. */
+    private var chooser: View? = null
+
+    private fun closeChooser() {
+        chooser?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        chooser = null
+    }
+
+    /**
+     * [view]'s choices as a list in the launcher's own window, under the
+     * field (above it if there is no room): the cursor taps them as any
+     * button. A tap outside, or B, closes it.
+     */
+    @Suppress("UNCHECKED_CAST")
+    private fun showChooser(view: MaterialAutoCompleteTextView) {
+        closeChooser()
+        // Its adapter's names (every dropdown: showDropdown's, Language, Theme).
+        val adapter = view.adapter ?: return
+        val choices = (0 until adapter.count).map { adapter.getItem(it).toString() }
+        val content = findViewById<FrameLayout>(android.R.id.content)
+        val dp = resources.displayMetrics.density
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        for ((i, name) in choices.withIndex()) {
+            val item = layoutInflater.inflate(R.layout.dropdown_item, list, false) as TextView
+            item.text = name
+            item.typeface = LauncherArt.regularFont(this)
+            if (name == view.text.toString()) item.setTextColor(ContextCompat.getColor(this, R.color.accent))
+            item.setOnClickListener {
+                closeChooser()
+                // As a pick from its own list: the text, then its listener.
+                view.setText(name, false)
+                view.onItemClickListener?.onItemClick(null, view, i, i.toLong())
+            }
+            list.addView(item)
+        }
+        val scroll = ScrollView(this).apply {
+            addView(list)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(themeColor(this@LauncherActivity, R.attr.lc_field))
+                setStroke((1 * dp).toInt().coerceAtLeast(1), themeColor(this@LauncherActivity, R.attr.lc_panel_text_dim))
+            }
+            elevation = 8 * dp
+        }
+        val field = (view.parent?.parent as? View)?.takeIf { it is com.google.android.material.textfield.TextInputLayout } ?: view
+        val at = IntArray(2).also { field.getLocationInWindow(it) }
+        val base = IntArray(2).also { content.getLocationInWindow(it) }
+        val left = at[0] - base[0]
+        val top = at[1] - base[1]
+        val itemH = (48 * dp).toInt()
+        val height = min(choices.size * itemH, (content.height * 0.6f).toInt())
+        val below = top + field.height
+        val y = if (below + height <= content.height) below else max(0, top - height)
+        val shade = FrameLayout(this).apply {
+            isClickable = true
+            setOnClickListener { closeChooser() }
+            addView(scroll, FrameLayout.LayoutParams(max(field.width, (200 * dp).toInt()), height).apply {
+                leftMargin = left.coerceIn(0, max(0, content.width - max(field.width, (200 * dp).toInt())))
+                topMargin = y
+            })
+        }
+        content.addView(shade, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        chooser = shade
+        nav?.raise()
+        // The current choice in view.
+        val current = choices.indexOf(view.text.toString())
+        if (current > 0) scroll.post { scroll.scrollTo(0, current * itemH - height / 2 + itemH / 2) }
+    }
+
+    /** A dropdown whose list is open: its own window, over the cursor, which can't tap it. */
+    private fun openDropdown(): MaterialAutoCompleteTextView? =
+        dropdowns.firstOrNull { it.isPopupShowing } ?: findOpenDropdown(window.decorView)
+
+    /** Any dropdown of the page's (not made by showDropdown: Language, Theme) with its list open. */
+    private fun findOpenDropdown(v: View): MaterialAutoCompleteTextView? {
+        if (v is MaterialAutoCompleteTextView) return v.takeIf { it.isPopupShowing }
+        if (v is ViewGroup) for (i in 0 until v.childCount) findOpenDropdown(v.getChildAt(i))?.let { return it }
+        return null
+    }
+
+    /**
+     * The controller in an open dropdown's list, as focus moves (the
+     * cursor hidden): the D-pad and left stick go through its items, A
+     * picks one, B closes it. Returns whether the key was its.
+     */
+    private fun padInDropdown(view: MaterialAutoCompleteTextView, event: KeyEvent): Boolean {
+        nav?.hide()
+        val code = when (event.keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> event.keyCode
+            KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER -> KeyEvent.KEYCODE_DPAD_CENTER
+            KeyEvent.KEYCODE_BUTTON_B -> {
+                if (event.action == KeyEvent.ACTION_UP) view.dismissDropDown()
+                return true
+            }
+            else -> return KeyEvent.isGamepadButton(event.keyCode) ||
+                event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
+        }
+        // The list's own keys (AutoCompleteTextView passes them to its popup).
+        val key = KeyEvent(event.downTime, event.eventTime, event.action, code, event.repeatCount,
+            event.metaState, event.deviceId, event.scanCode, event.flags, event.source)
+        if (event.action == KeyEvent.ACTION_DOWN) view.onKeyDown(code, key) else view.onKeyUp(code, key)
+        return true
+    }
+
+    /** The controller's cursor in the menu (MenuNav.kt), in the look chosen. */
+    private var nav: CursorNav? = null
+    /** The game's cursor picture, once read (null: not extracted yet). */
+    private var cursorArt: android.graphics.Bitmap? = null
 
     private fun setUpNav() {
-        val cursor = MenuNav.cursorChosen(config)
-        if (nav == null || (nav is CursorNav) != cursor) {
-            nav?.stop()
-            nav = if (cursor) CursorNav(this, MenuNav.speed(config)) else FocusNav(this) {
-                when {
-                    inGame -> findViewById(R.id.resume)
-                    split && !menuShown -> findViewById(R.id.crumb_menu)
-                    else -> findViewById(page.menu)
-                }
-            }
-        }
-        (nav as? CursorNav)?.setSpeed(MenuNav.speed(config))
-        val focusName = getString(R.string.pad_nav_focus)
-        val cursorName = getString(R.string.pad_nav_cursor)
-        fun pick(value: Int) {
-            config["pad_nav"] = value.toString()
+        if (cursorArt == null) cursorArt = CursorLook.gameArt(this)
+        val chosen = CursorLook.chosen(config)
+        val look = CursorLook.of(chosen, cursorArt)
+        val nav = nav?.also { it.setLook(look) } ?: CursorNav(this, CursorLook.speed(config), look).also { nav = it }
+        nav.setSpeed(CursorLook.speed(config))
+        nav.setSize(CursorLook.size(config))
+        val names = listOf(R.string.pad_cursor_game, R.string.pad_cursor_ring, R.string.pad_cursor_arrow).map { getString(it) }
+        fun pick(value: String) {
+            config["pad_cursor"] = value
             save()
             setUpNav()
         }
-        showDropdown(R.id.pad_nav_select, listOf(focusName to { pick(0) }, cursorName to { pick(1) }),
-            if (cursor) cursorName else focusName)
-        findViewById<TextView>(R.id.pad_nav_hint).setText(
-            if (cursor) R.string.pad_nav_cursor_hint else R.string.pad_nav_focus_hint)
+        showDropdown(R.id.pad_cursor_select, CursorLook.NAMES.mapIndexed { i, n -> names[i] to { pick(n) } },
+            names[CursorLook.NAMES.indexOf(chosen)])
+        findViewById<TextView>(R.id.pad_cursor_hint).setText(
+            if (chosen == "game" && cursorArt == null) R.string.pad_cursor_hint_no_art else R.string.pad_cursor_hint)
         val speed = findViewById<Slider>(R.id.pad_cursor_speed)
         val speedValue = findViewById<TextView>(R.id.pad_cursor_speed_value)
-        speed.isVisible = cursor
-        speedValue.isVisible = cursor
-        speedValue.text = getString(R.string.pad_cursor_speed, MenuNav.speed(config))
+        speedValue.text = getString(R.string.pad_cursor_speed, CursorLook.speed(config))
         if (speed.tag == null) {
             speed.tag = true
-            speed.value = (MenuNav.speed(config) / 5 * 5).toFloat()
+            speed.value = (CursorLook.speed(config) / 5 * 5).toFloat()
             speed.addOnChangeListener { _, value, fromUser ->
                 speedValue.text = getString(R.string.pad_cursor_speed, value.toInt())
                 if (fromUser) {
                     config["pad_cursor_speed"] = value.toInt().toString()
                     save()
-                    (nav as? CursorNav)?.setSpeed(value.toInt())
+                    this.nav?.setSpeed(value.toInt())
+                }
+            }
+        }
+        val size = findViewById<Slider>(R.id.pad_cursor_size)
+        val sizeValue = findViewById<TextView>(R.id.pad_cursor_size_value)
+        sizeValue.text = getString(R.string.pad_cursor_size, CursorLook.size(config))
+        if (size.tag == null) {
+            size.tag = true
+            size.value = (CursorLook.size(config) / 10 * 10).toFloat()
+            size.addOnChangeListener { _, value, fromUser ->
+                sizeValue.text = getString(R.string.pad_cursor_size, value.toInt())
+                if (fromUser) {
+                    config["pad_cursor_size"] = value.toInt().toString()
+                    save()
+                    this.nav?.setSize(value.toInt())
                 }
             }
         }
@@ -2917,6 +3046,13 @@ open class LauncherActivity : AppCompatActivity() {
         // Controls › Test: the test in its dialog (pad_test_dialog.xml).
         findViewById<Button>(R.id.pad_test_open).setOnClickListener { showPadTest(true) }
         findViewById<Button>(R.id.pad_test_close).setOnClickListener { showPadTest(false) }
+        // A tap on the drawing (the cursor's A) gives the controller back to the test.
+        findViewById<PadTestView>(R.id.pad_test).setOnClickListener {
+            if (padTestShown && !padTestHeld) {
+                padTestHeld = true
+                nav?.hide()
+            }
+        }
         showButtonNames()
         findViewById<Slider>(R.id.vibration).addOnChangeListener { _, value, fromUser ->
             showVibration(value.toInt())
@@ -2991,17 +3127,25 @@ open class LauncherActivity : AppCompatActivity() {
     private fun showPadTest(show: Boolean) {
         if (padTestShown == show) return
         padTestShown = show
+        padTestHeld = show
         findViewById<View>(R.id.pad_test_dialog).isVisible = show
         if (show) {
             refreshPad()
             findViewById<View>(R.id.pad_test_scroll).scrollTo(0, 0)
             findViewById<View>(R.id.pad_test).requestLayout()  // fits the dialog's height
-        } else {
-            findViewById<View>(R.id.pad_test_open).requestFocus()
         }
     }
 
-    private fun testing() = section == Section.TEST && padTestShown
+    /**
+     * The test takes the controller: from its opening until B is held for a
+     * second, which gives the cursor back with the dialog left open (to
+     * Close it, or set its sliders); a tap on the controller's drawing
+     * takes it again.
+     */
+    private var padTestHeld = false
+
+    // The dialog itself, whatever the section (it can outlive Test being the one shown).
+    private fun testing() = padTestShown && padTestHeld
 
     // The controller goes to the test view (and is kept from moving the
     // focus or going Back while it shows).
@@ -3011,7 +3155,9 @@ open class LauncherActivity : AppCompatActivity() {
             findViewById<PadTestView>(R.id.pad_test).invalidate()
             return true
         }
-        if (nav?.onMotion(event) == true) return true
+        if (event.source and android.view.InputDevice.SOURCE_JOYSTICK == android.view.InputDevice.SOURCE_JOYSTICK &&
+            !setup.isListening && !remap.onPad()) padSteps()
+        if (openDropdown() == null && nav?.onMotion(event, pad) == true) return true
         return super.dispatchGenericMotionEvent(event)
     }
 
@@ -3019,6 +3165,11 @@ open class LauncherActivity : AppCompatActivity() {
     private var heldBackLeft = false
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // The cursor's dropdown list (showChooser): B closes it.
+        if (chooser != null && (event.keyCode == KeyEvent.KEYCODE_BUTTON_B || event.keyCode == KeyEvent.KEYCODE_BACK)) {
+            if (event.action == KeyEvent.ACTION_UP) closeChooser()
+            return true
+        }
         // Test and Setup take every button: B held for a second leaves them
         // (back to the Controls list, which the controller navigates).
         if (event.keyCode == KeyEvent.KEYCODE_BUTTON_B) {
@@ -3026,16 +3177,16 @@ open class LauncherActivity : AppCompatActivity() {
                 if (event.action == KeyEvent.ACTION_UP) heldBackLeft = false
                 return true
             }
-            if ((testing() || section == Section.SETUP) && event.action == KeyEvent.ACTION_DOWN &&
+            if ((testing() || (section == Section.SETUP && setup.isListening)) && event.action == KeyEvent.ACTION_DOWN &&
                 event.eventTime - event.downTime >= 1000) {
                 heldBackLeft = true
                 pad.onKey(KeyEvent.changeAction(event, KeyEvent.ACTION_UP))  // not held in the test
                 if (testing()) {
-                    showPadTest(false)  // the dialog closes; the section stays
+                    padTestHeld = false  // the dialog stays; the cursor's again
+                    findViewById<PadTestView>(R.id.pad_test).invalidate()
                     return true
                 }
-                showPage(page)
-                findViewById<LinearLayout>(R.id.section_list).getChildAt(0)?.requestFocus()
+                setup.pause()  // listening stops; the section stays, for the cursor
                 return true
             }
         }
@@ -3057,6 +3208,16 @@ open class LauncherActivity : AppCompatActivity() {
             }
             return true
         }
+        // The test open: every controller key is the test's (B held above
+        // closes it), never Back or the cursor, even one SdlPad doesn't name.
+        if (testing() && (KeyEvent.isGamepadButton(event.keyCode) ||
+                event.source and android.view.InputDevice.SOURCE_GAMEPAD == android.view.InputDevice.SOURCE_GAMEPAD ||
+                event.source and android.view.InputDevice.SOURCE_JOYSTICK == android.view.InputDevice.SOURCE_JOYSTICK)) {
+            if (pad.device == null) refreshPad()
+            pad.onKey(event)
+            findViewById<PadTestView>(R.id.pad_test).invalidate()
+            return true
+        }
         val wasNamed = pad.device != null
         val padKey = pad.onKey(event)
         if (padKey && remap.onPad()) return true
@@ -3065,6 +3226,9 @@ open class LauncherActivity : AppCompatActivity() {
             findViewById<PadTestView>(R.id.pad_test).invalidate()
             return true
         }
+        // Up too, for the next press to be a new one; whichever key the
+        // controller's setup reads as LB / RB / LT / RT.
+        if (padKey && !setup.isListening) padSteps()
         if (padKey && navigateWithPad(event)) return true
         return super.dispatchKeyEvent(event)
     }
@@ -3077,10 +3241,25 @@ open class LauncherActivity : AppCompatActivity() {
      */
     private fun navigateWithPad(event: KeyEvent): Boolean {
         val code = event.keyCode
+        if (openDropdown()?.let { padInDropdown(it, event) } == true) return true
         val shoulder = code in SHOULDER_KEYS
         if (!shoulder && code != KeyEvent.KEYCODE_BUTTON_START && code !in NAV_KEYS) return false
-        // The D-pad and A: the chosen navigation's (MenuNav).
-        if (code in NAV_KEYS) return nav?.onKey(event) == true
+        // The D-pad and A: the cursor's (MenuNav.kt).
+        if (code in NAV_KEYS) {
+            val taken = nav?.onKey(event) == true
+            // A dropdown the cursor's tap opened: its list is its own window,
+            // which the cursor can't reach; the choices in the launcher's.
+            if (taken && event.action == KeyEvent.ACTION_UP &&
+                (code == KeyEvent.KEYCODE_BUTTON_A || code == KeyEvent.KEYCODE_DPAD_CENTER)) {
+                window.decorView.postDelayed({
+                    openDropdown()?.let {
+                        it.dismissDropDown()
+                        showChooser(it)
+                    }
+                }, 80)
+            }
+            return taken
+        }
         if (event.action != KeyEvent.ACTION_DOWN) {
             return shoulder || (code == KeyEvent.KEYCODE_BUTTON_START && inGame)
         }
@@ -3090,44 +3269,56 @@ open class LauncherActivity : AppCompatActivity() {
                 if (!inGame) return false
                 resume()
             }
-            else -> {
-                // L1 / R1: the previous / next section of the page (from its
-                // list: the first or last), past the ends the page before or
-                // after. L2 / R2: the previous / next page.
-                val step = if (code == KeyEvent.KEYCODE_BUTTON_R1 || code == KeyEvent.KEYCODE_BUTTON_R2) 1 else -1
-                if (code == KeyEvent.KEYCODE_BUTTON_L1 || code == KeyEvent.KEYCODE_BUTTON_R1) {
-                    val sections = padSections(page)
-                    val at = sections.indexOf(section)
-                    val next = when {
-                        sections.isEmpty() -> null
-                        section == null || at < 0 -> if (step > 0) sections.first() else null
-                        else -> sections.getOrNull(at + step)
-                    }
-                    if (next != null) {
-                        showPage(page, next)
-                        padFocus(page)
-                        return true
-                    }
-                }
-                val pages = Page.entries
-                val nextPage = pages[(pages.indexOf(page) + step + pages.size) % pages.size]
-                showPage(nextPage)
-                padFocus(nextPage)
-            }
+            // LB / RB / LT / RT: padSteps, from dispatchKeyEvent.
+            else -> {}
         }
         return true
     }
 
-    /** After L1 / R1 / L2 / R2: the page's menu button (split: the breadcrumb, the menu hidden). */
-    private fun padFocus(p: Page) {
-        if (nav?.movesFocus == false) return  // the cursor stays where it is
-        (if (split) findViewById<View>(R.id.crumb_menu) else findViewById<View>(p.menu)).requestFocus()
+    /** The controller's buttons padSteps last saw. */
+    private var stepButtons = 0
+
+    /**
+     * As the desktop's: LB / RB the previous / next section of the page
+     * (from its list: the first), stopping at its first and last; LT / RT
+     * the previous / next page (as the menu lists them), stopping at the
+     * first and last, on its first section. From [pad]'s buttons, newly
+     * down: the triggers as keys or as axes (most controllers), after the
+     * controller's setup.
+     */
+    private fun padSteps() {
+        val now = pad.buttons
+        val pressed = now and stepButtons.inv()
+        stepButtons = now
+        if (pressed == 0 || openDropdown() != null || chooser != null) return
+        fun hit(c: Int) = if (pressed and (1 shl c) != 0) 1 else 0
+        val tab = hit(PadState.RB) - hit(PadState.LB)
+        val pageStep = hit(PadState.RT) - hit(PadState.LT)
+        if (tab != 0) {
+            val sections = padSections(page)
+            val at = sections.indexOf(section)
+            val next = when {
+                sections.isEmpty() -> null
+                section == null || at < 0 -> sections.first()
+                else -> sections[(at + tab).coerceIn(0, sections.size - 1)]
+            }
+            if (next != null && next != section) showPage(page, next)
+        }
+        if (pageStep != 0) {
+            val pages = Page.entries.filter { findViewById<View>(it.menu).visibility != View.GONE }
+            val at = pages.indexOf(page)
+            val nextPage = pages.getOrNull((at + pageStep).coerceIn(0, pages.size - 1))
+            if (nextPage != null && nextPage != page) showPage(nextPage, padSections(nextPage).firstOrNull())
+        }
     }
 
-    /** The sections L1 / R1 step through: not those that take the controller or the screen. */
+    /**
+     * The sections L1 / R1 step through: all the page's (Test and Setup
+     * too: they take the controller only in the test's dialog and while
+     * listening for a control).
+     */
     private fun padSections(p: Page) = p.sections.filter {
-        it != Section.TEST && it != Section.SETUP &&
-            (it != Section.GPU || GpuDrivers.supported) && it.enabled
+        (it != Section.GPU || GpuDrivers.supported) && it.enabled
     }
 
     // --- Settings --------------------------------------------------------------
@@ -3204,6 +3395,7 @@ open class LauncherActivity : AppCompatActivity() {
                 config["theme"] = picked.id
                 config.save()
                 // Opened again in its colours (and layout), on this page.
+                themeChanging = true
                 recreate()
             }
         }

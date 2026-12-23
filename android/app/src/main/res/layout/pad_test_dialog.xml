@@ -2,10 +2,12 @@
 <!-- Controls › Test's dialog, over the launcher (in its window, so the
      activity finds its views): the live test, vibration and the deadzones.
      Close, Back or B held for a second closes it. The whole screen: a phone
-     has no room to spare around it. -->
+     has no room to spare around it. Dark in every theme (Palette.Dark over
+     the launcher's), as the controller's art is drawn for. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/pad_test_dialog"
+    android:theme="@style/Palette.Dark"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="#8C000000"
@@ -46,7 +48,7 @@
                     <!-- The test takes every button: B held leaves it (dispatchKeyEvent). -->
                     <TextView style="@style/Text.Paper.Hint"
                         android:layout_width="match_parent" android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp" android:text="@string/pad_hold_back" />
+                        android:layout_marginTop="8dp" android:text="@string/pad_test_hold_back" />
                 </LinearLayout>
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:orientation="vertical">

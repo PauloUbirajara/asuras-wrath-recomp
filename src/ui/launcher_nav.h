@@ -1,17 +1,20 @@
 #pragma once
 // How a controller moves through the launcher (LauncherDialog::FeedGamepadNav
 // reads the controllers and handles what both share: Back, LB / RB tabs,
-// LT / RT pages, the Test and Setup tabs taking the controller).
-//   FocusNav: ImGui's own navigation, item to item (the D-pad and left stick
-//             move the focus, A presses).
-//   CursorNav: a pointer, as a mouse (the left stick moves it, the D-pad
-//             nudges it, A clicks, the right stick scrolls).
-// Chosen in Controls > Controller (launcher.cfg pad_nav=, pad_cursor_speed=).
+// LT / RT pages, the Test and Setup tabs taking the controller): a pointer,
+// as a mouse (the left stick moves it, the D-pad nudges it, A clicks, the
+// right stick scrolls). How it looks is a CursorLook:
+//   RingCursor:  a ring with a dot (the launcher's first);
+//   ArrowCursor: a mouse pointer's arrow (as Android's launcher had);
+//   GameCursor:  the game's own menu cursor (Buttons_I4E in Startup.xxx,
+//                extracted with the chapter art: ExtractChapterArt).
+// Chosen in Controls > Controller (launcher.cfg pad_cursor=, pad_cursor_speed=).
 
 #include <array>
 #include <cfloat>
 #include <cstdint>
 #include <memory>
+#include <string>
 
 #include <imgui.h>
 
@@ -24,35 +27,56 @@ struct NavInput {
   bool Down(int button) const { return (buttons >> button) & 1; }
 };
 
-class ControllerNav {
+// How the pointer looks, drawn with its tip (or middle) at `at`; `size` is
+// a ring's radius at this window size (the others match it).
+class CursorLook {
  public:
-  virtual ~ControllerNav() = default;
-  // Gives ImGui this frame's input. Returns whether the controller was used.
-  virtual bool Feed(ImGuiIO& io, const NavInput& in) = 0;
-  // Drawn over everything (the cursor), once a frame.
-  virtual void Draw() {}
-  // A new tab or page puts the focus on its first item (FocusNav only).
-  virtual bool MovesFocus() const = 0;
-  // The cursor's speed (Controls > Controller); FocusNav has none.
-  virtual void SetSpeed(float) {}
+  virtual ~CursorLook() = default;
+  virtual void Draw(ImDrawList* list, ImVec2 at, float size, bool pressed) const = 0;
 };
 
-class FocusNav final : public ControllerNav {
+class RingCursor final : public CursorLook {
  public:
-  bool Feed(ImGuiIO& io, const NavInput& in) override;
-  bool MovesFocus() const override { return true; }
+  void Draw(ImDrawList* list, ImVec2 at, float size, bool pressed) const override;
 };
 
-class CursorNav final : public ControllerNav {
+class ArrowCursor final : public CursorLook {
  public:
-  bool Feed(ImGuiIO& io, const NavInput& in) override;
-  void Draw() override;
-  bool MovesFocus() const override { return false; }
-  // Its speed: 1 crosses the window in about a second at full tilt.
-  void SetSpeed(float speed) override { speed_ = speed; }
+  void Draw(ImDrawList* list, ImVec2 at, float size, bool pressed) const override;
+};
+
+class GameCursor final : public CursorLook {
+ public:
+  // The texture (64 x 64, the tip at 32, 20), drawn tilted as a mouse pointer.
+  explicit GameCursor(ImTextureID texture) : texture_(texture) {}
+  void Draw(ImDrawList* list, ImVec2 at, float size, bool pressed) const override;
 
  private:
+  ImTextureID texture_;
+};
+
+// The looks Controls > Controller lists, as launcher.cfg names them.
+inline constexpr const char* kCursorLooks[] = {"game", "ring", "arrow"};
+// One of them by name; the game's without its texture (a copy not yet read)
+// is the ring.
+std::unique_ptr<CursorLook> MakeCursorLook(const std::string& name, ImTextureID game_texture);
+
+class ControllerNav {
+ public:
+  // Gives ImGui this frame's input. Returns whether the controller was used.
+  bool Feed(ImGuiIO& io, const NavInput& in);
+  // Drawn over everything (the cursor), once a frame.
+  void Draw();
+  // Its speed: 1 crosses the window in about a second at full tilt.
+  void SetSpeed(float speed) { speed_ = speed; }
+  // Its size: 1 as made (a ring 1/70 of the window's short side).
+  void SetSize(float size) { size_ = size; }
+  void SetLook(std::unique_ptr<CursorLook> look) { look_ = std::move(look); }
+
+ private:
+  std::unique_ptr<CursorLook> look_ = std::make_unique<RingCursor>();
   float speed_ = 0.5f;
+  float size_ = 1.0f;
   ImVec2 pointer_{-FLT_MAX, -FLT_MAX};  // where the real mouse pointer was last
   bool shown_ = false;  // the controller was used last (not the mouse)
   ImVec2 at_{0, 0};
@@ -63,6 +87,5 @@ class CursorNav final : public ControllerNav {
   bool click_ = false;  // A down as the left mouse button
 };
 
-std::unique_ptr<ControllerNav> MakeControllerNav(bool cursor);
 
 }  // namespace asura::ui

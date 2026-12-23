@@ -59,16 +59,14 @@
         android:layout_gravity="center_horizontal"
         android:layout_marginTop="14dp"
         android:orientation="horizontal">
-        <TextView
+        <ImageView
             android:id="@+id/zoom_out"
             android:layout_width="36dp"
             android:layout_height="36dp"
             android:background="@drawable/zoom_button"
             android:contentDescription="@string/zoom_out"
-            android:gravity="center"
-            android:text="−"
-            android:textColor="?attr/lc_sidebar_text"
-            android:textSize="18sp" />
+            android:padding="8dp"
+            android:src="@drawable/ic_zoom_out" />
         <TextView
             android:id="@+id/zoom_reset"
             android:layout_width="76dp"
@@ -76,16 +74,14 @@
             android:background="?attr/selectableItemBackground"
             android:gravity="center"
             android:textSize="15sp" />
-        <TextView
+        <ImageView
             android:id="@+id/zoom_in"
             android:layout_width="36dp"
             android:layout_height="36dp"
             android:background="@drawable/zoom_button"
             android:contentDescription="@string/zoom_in"
-            android:gravity="center"
-            android:text="+"
-            android:textColor="?attr/lc_sidebar_text"
-            android:textSize="18sp" />
+            android:padding="8dp"
+            android:src="@drawable/ic_zoom_in" />
     </LinearLayout>
 
     <TextView

@@ -585,13 +585,13 @@
     <LinearLayout
         android:id="@+id/section_controller"
         style="@style/Section">
-        <!-- Menu navigation: how a controller moves through the launcher
-             (MenuNav.kt; pad_nav= / pad_cursor_speed= in launcher.cfg, as the desktop's). -->
+        <!-- The controller's cursor in the launcher: its look and speed
+             (MenuNav.kt; pad_cursor= / pad_cursor_speed= in launcher.cfg, as the desktop's). -->
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="vertical">
             <TextView style="@style/Text.Paper.Heading"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="@string/pad_nav" />
+                android:text="@string/pad_cursor" />
             <com.google.android.material.textfield.TextInputLayout
                 style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -599,11 +599,11 @@
                 app:boxCornerRadiusTopStart="0dp" app:boxCornerRadiusTopEnd="0dp"
                 app:boxCornerRadiusBottomStart="0dp" app:boxCornerRadiusBottomEnd="0dp">
                 <com.google.android.material.textfield.MaterialAutoCompleteTextView
-                    android:id="@+id/pad_nav_select"
+                    android:id="@+id/pad_cursor_select"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:inputType="none" android:textColor="?attr/lc_panel_text" />
             </com.google.android.material.textfield.TextInputLayout>
-            <TextView android:id="@+id/pad_nav_hint" style="@style/Text.Paper.Hint"
+            <TextView android:id="@+id/pad_cursor_hint" style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content" />
             <TextView android:id="@+id/pad_cursor_speed_value" style="@style/Text.Paper.Hint"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
@@ -612,6 +612,14 @@
                 android:id="@+id/pad_cursor_speed"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:valueFrom="25" android:valueTo="300" android:stepSize="5"
+                app:labelBehavior="gone" app:tickVisible="false" />
+            <TextView android:id="@+id/pad_cursor_size_value" style="@style/Text.Paper.Hint"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="8dp" />
+            <com.google.android.material.slider.Slider
+                android:id="@+id/pad_cursor_size"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:valueFrom="50" android:valueTo="250" android:stepSize="10"
                 app:labelBehavior="gone" app:tickVisible="false" />
         </LinearLayout>
         <!-- Menu button: controller buttons that open the in-game menu (menu_button= in

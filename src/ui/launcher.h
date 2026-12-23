@@ -116,8 +116,9 @@ struct LauncherSettings {
   bool log_files = true;                     // Report an issue > Logs: off = no log files (memory/console only)
   uint32_t turbo = 0;                        // Turbo: held controls repeat (bit = PadControl)
   bool hide_cursor = true;                   // mouse cursor hides while it isn't moving, in game
-  int pad_nav = 1;                           // the launcher with a controller: 0 focus (item to item), 1 cursor
+  std::string pad_cursor = "game";           // the launcher's controller cursor: game, ring, arrow (launcher_nav.h)
   int pad_cursor_speed = 100;                // its cursor's speed, % (100: across the window in ~2 s)
+  int pad_cursor_size = 100;                 // its cursor's size, % (50..250)
   bool mute_background = false;              // no sound while the window isn't focused
   bool live_apply = false;                   // in game: changes apply as they're made, not on Resume
   // Internal resolution, % of the game's 1280x720 (5..400, steps of 5): the
@@ -531,7 +532,9 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   uint32_t nav_blocked_ = 0;            // held while the menu had no controller: ignored until let go
   // How the controller moves through the launcher (launcher_nav.h).
   std::unique_ptr<class ControllerNav> nav_;
-  bool nav_cursor_ = false;
+  std::string nav_look_;      // the look it has (Settings::pad_cursor), "" none yet
+  Image cursor_art_;          // the game's cursor (ChapterArtDir()/cursor_game.rgba)
+  bool cursor_art_loaded_ = false;
   void SetPadSource(int target, int source);
   void DrawAchievements(float scale);
   void DrawSystem(float scale);  // Settings > System

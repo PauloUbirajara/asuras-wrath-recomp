@@ -31,6 +31,7 @@ import android.widget.Button
 import android.widget.CheckBox
 import android.widget.CompoundButton
 import android.widget.ImageButton
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.RadioButton
@@ -102,11 +103,21 @@ open class LauncherActivity : AppCompatActivity() {
     private lateinit var config: LauncherConfig
     private lateinit var drivers: GpuDrivers
     private var binding = false  // filling the views: their listeners don't save
-    private var drawer: DrawerLayout? = null  // portrait only
-    /** The launcher's zoom (launcher.cfg ui_zoom, as the desktop's − 100% +), set in attachBaseContext. */
+    private var drawer: DrawerLayout? = null  // in game only (the split layout has none)
+    /**
+     * Before Play: the landscape layout (activity_launcher_split.xml), the
+     * menu on the right in place of the drawer. In game: the drawer layout.
+     */
+    private val split get() = !inGame && launcherTheme.split
+    /** Split: the menu shown on the right (Menu in the breadcrumb), not a page. */
+    private var menuShown = false
+    /** The launcher's zoom (launcher.cfg ui_zoom, as the desktop's − 100% +) when it opened: the density's, set in attachBaseContext. */
     private var uiZoom = 100
-    /** Closing only to open again (a new zoom): the game behind the in-game menu stays paused. */
-    protected var relaunching = false
+    /** The zoom shown: uiZoom, or one picked since (the content scaled, ZoomFrame, until the next start). */
+    private var shownZoom = 100
+    /** Settings › System › Theme (LauncherTheme.kt), read in attachBaseContext. */
+    private var launcherTheme: LauncherTheme = DarkTheme
+    private lateinit var zoomFrame: ZoomFrame
 
     /**
      * A section of a page: its view, its name; `enabled` false: listed, greyed
@@ -324,6 +335,9 @@ open class LauncherActivity : AppCompatActivity() {
     private val pickSave = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         uri?.let(::importSaveFrom)
     }
+    private val pickTouchSkin = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let(::importTouchSkin)
+    }
 
     /**
      * Every dialog here: Guide is handled in a dialog too (its own window,
@@ -336,9 +350,12 @@ open class LauncherActivity : AppCompatActivity() {
     // The zoom scales the density: every dp and sp of the launcher's views.
     // Only densityDpi is overridden, so rotation still updates the rest.
     override fun attachBaseContext(newBase: Context) {
+        val saved = try { LauncherConfig.load(AppFolders(newBase).config) } catch (e: Exception) { null }
+        launcherTheme = LauncherThemes.of(saved?.get("theme"))
         uiZoom = try {
-            LauncherConfig.load(AppFolders(newBase).config).int("ui_zoom", 100)
+            saved?.int("ui_zoom", 100) ?: 100
         } catch (e: Exception) { 100 }.let { (it + 5) / 10 * 10 }.coerceIn(ZOOM_MIN, ZOOM_MAX)
+        shownZoom = uiZoom
         if (uiZoom == 100) return super.attachBaseContext(newBase)
         val override = Configuration().apply {
             densityDpi = newBase.resources.configuration.densityDpi * uiZoom / 100
@@ -347,9 +364,11 @@ open class LauncherActivity : AppCompatActivity() {
     }
 
     /** The screen's width in the launcher's (zoomed) dp. */
-    private val screenWidthDp get() = resources.configuration.screenWidthDp * 100 / uiZoom
+    private val screenWidthDp get() = resources.configuration.screenWidthDp * 100 / shownZoom
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // The theme's colours (the lc_* attributes) before any view or the window.
+        theme.applyStyle(launcherTheme.palette, true)
         super.onCreate(savedInstanceState)
         Achievements.listDir = File(cacheDir, "achievements")  // the game writes it there (its AchievementCacheDir)
         folders = AppFolders(this)
@@ -362,13 +381,26 @@ open class LauncherActivity : AppCompatActivity() {
         // The launcher's language is the game's (Settings › System); set
         // again at each start (Android before 13 doesn't keep it).
         applyLanguage()
-        // The menu button and drawer in either orientation.
-        setContentView(R.layout.activity_launcher)
+        // Before Play: landscape, the menu beside the page. In game: the menu button and drawer.
+        // In a ZoomFrame: a new zoom scales it at once, as the desktop's, without opening again.
+        zoomFrame = ZoomFrame(this)
+        layoutInflater.inflate(if (split) R.layout.activity_launcher_split else R.layout.activity_launcher, zoomFrame)
+        setContentView(zoomFrame)
         if (inGame) overGame()
+        // The page on the parchment image, or (the Dark theme) the panel's plain colour.
+        if (!inGame) findViewById<PanelLayout>(R.id.panel).plain = !launcherTheme.parchment
+        // Before Play too: the whole screen, no status or navigation bar.
+        if (!inGame) hideSystemBars()
+        if (!inGame && savedInstanceState == null) showSplash()
         LauncherArt.applyFonts(window.decorView)
         LauncherArt.bitmap(this, "logo.png")?.let { findViewById<ImageView>(R.id.logo).setImageBitmap(it) }
+        // A light menu side: the logo's white ink dark.
+        if (launcherTheme.darkLogo && !inGame) {
+            findViewById<ImageView>(R.id.logo).setColorFilter(themeColor(this, R.attr.lc_sidebar_text), android.graphics.PorterDuff.Mode.SRC_IN)
+        }
         setUpZoom()
         setUpControls()  // before the pages: showing one stops the controls' listening
+        setUpNav()
         setUpPages(savedInstanceState)
         setUpSettings()
         setUpAbout()
@@ -432,7 +464,14 @@ open class LauncherActivity : AppCompatActivity() {
             }
         }
         findViewById<Button>(R.id.shaders_start_over).setOnClickListener { buildShaders(fresh = true) }
-        findViewById<Button>(R.id.play).setOnClickListener { play() }
+        findViewById<View>(R.id.play).setOnClickListener { play() }
+        if (split) {
+            findViewById<View>(R.id.debug_play).setOnClickListener { play(debug = true) }
+            TooltipCompat.setTooltipText(findViewById(R.id.debug_play), getString(R.string.debug_run))
+        }
+        // The version under RECOMPILED (About's), as the desktop's.
+        findViewById<TextView>(R.id.logo_version).text =
+            BuildConfig.GIT_VERSION.ifEmpty { "v" + BuildConfig.VERSION_NAME }
         if (inGame) setUpInGame()
         if (inGame) setOverlay(true)
         findViewById<TextView>(R.id.play_notice).setOnClickListener {
@@ -520,7 +559,7 @@ open class LauncherActivity : AppCompatActivity() {
         super.onSaveInstanceState(outState)
         outState.putString(KEY_PAGE, page.name)
         outState.putString(KEY_SECTION, section?.name)
-        outState.putBoolean(KEY_DRAWER, drawer?.isDrawerOpen(GravityCompat.START) == true)
+        outState.putBoolean(KEY_DRAWER, menuOpen())
     }
 
     // --- Zoom ------------------------------------------------------------------
@@ -528,46 +567,42 @@ open class LauncherActivity : AppCompatActivity() {
     /** − 100% + under the logo, as on the desktop; the size resets to 100% on a tap. */
     private fun setUpZoom() {
         val reset = findViewById<TextView>(R.id.zoom_reset)
-        reset.text = getString(R.string.zoom_percent, uiZoom)
-        reset.setTextColor(getColor(if (uiZoom != 100) R.color.accent else R.color.sidebar_text))
         TooltipCompat.setTooltipText(reset, getString(R.string.zoom_reset))
         reset.setOnClickListener { setZoom(100) }
         for ((id, step) in listOf(R.id.zoom_out to -10, R.id.zoom_in to 10)) {
             findViewById<View>(id).apply {
-                val target = uiZoom + step
-                isEnabled = target in ZOOM_MIN..ZOOM_MAX
-                alpha = if (isEnabled) 1f else 0.35f
                 TooltipCompat.setTooltipText(this, contentDescription)
-                setOnClickListener { setZoom(target) }
+                setOnClickListener { setZoom(shownZoom + step) }
+            }
+        }
+        showZoom()
+    }
+
+    private fun showZoom() {
+        val reset = findViewById<TextView>(R.id.zoom_reset)
+        reset.text = getString(R.string.zoom_percent, shownZoom)
+        reset.setTextColor(if (shownZoom != 100) getColor(R.color.accent) else themeColor(this, R.attr.lc_sidebar_text))
+        for ((id, step) in listOf(R.id.zoom_out to -10, R.id.zoom_in to 10)) {
+            findViewById<View>(id).apply {
+                isEnabled = shownZoom + step in ZOOM_MIN..ZOOM_MAX
+                alpha = if (isEnabled) 1f else 0.35f
             }
         }
     }
 
+    /**
+     * Saves the zoom and scales the launcher to it in place (ZoomFrame), as
+     * the desktop's: no new window (opening again showed black a moment).
+     * The density takes it at the next start (attachBaseContext), dialogs too.
+     */
     private fun setZoom(percent: Int) {
         val zoom = percent.coerceIn(ZOOM_MIN, ZOOM_MAX)
-        if (zoom == uiZoom) return
+        if (zoom == shownZoom) return
         config["ui_zoom"] = zoom.toString()
         config.save()
-        relaunch()
-    }
-
-    /**
-     * Opens the launcher again (the zoom is read when it starts), on the same
-     * page, section and drawer. Not recreate(): that removes the window
-     * first, which showed black for a moment; a new instance fades in over
-     * this one instead. Finished first, or singleTop would hand the intent
-     * back to this one.
-     */
-    private fun relaunch() {
-        val again = Intent(intent).apply {
-            putExtra(KEY_PAGE, page.name)
-            putExtra(KEY_SECTION, section?.name)
-            putExtra(KEY_DRAWER, drawer?.isDrawerOpen(GravityCompat.START) == true)
-        }
-        relaunching = true
-        finish()
-        startActivity(again)
-        @Suppress("DEPRECATION") overridePendingTransition(R.anim.relaunch_in, R.anim.relaunch_out)
+        shownZoom = zoom
+        zoomFrame.zoom = zoom.toFloat() / uiZoom
+        showZoom()
     }
 
     // --- Language --------------------------------------------------------------
@@ -616,6 +651,14 @@ open class LauncherActivity : AppCompatActivity() {
         for (p in Page.entries) findViewById<View>(p.menu).setOnClickListener { showPage(p) }
         // The page's name in a section's breadcrumb goes back to its list.
         findViewById<TextView>(R.id.page_title).setOnClickListener { if (section != null) showPage(page) }
+        if (split) {
+            // Menu in the breadcrumb: back to the pages.
+            findViewById<TextView>(R.id.crumb_menu).apply {
+                isFocusable = true
+                setOnClickListener { showMenu() }
+            }
+            for (p in Page.entries) findViewById<MenuButton>(p.menu).apply { textSize = 20f; plain = !launcherTheme.parchment }
+        }
         // Back: closes the drawer, then leaves a section for its list.
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -627,6 +670,8 @@ open class LauncherActivity : AppCompatActivity() {
                     ::setup.isInitialized && setup.isListening -> setup.pause()
                     ::remap.isInitialized && remap.isListening -> remap.stop()
                     section != null -> showPage(page)
+                    // Split: a page's list goes back to the menu.
+                    split && !menuShown -> showMenu()
                     inGame && !overlay -> setOverlay(true)
                     inGame -> resume()
                     // Leaving the launcher takes a second Back within 2 s.
@@ -642,14 +687,44 @@ open class LauncherActivity : AppCompatActivity() {
                 }
             }
         })
-        // Saved state, else a relaunch's extras (relaunch).
+        // Saved state, else the intent's extras.
         val state = savedInstanceState ?: intent.extras
         val p = Page.entries.firstOrNull { it.name == state?.getString(KEY_PAGE) } ?: Page.GAME
         val s = Section.entries.firstOrNull { it.name == state?.getString(KEY_SECTION) }
         showPage(p, s)
-        // Opened by default at the launcher's start (Play first; a page picked
-        // from it closes it). Over the game it waits for the menu button.
-        if (state?.getBoolean(KEY_DRAWER, !inGame) == true) drawer?.openDrawer(GravityCompat.START, false)
+        // The drawer: open at the launcher's start (Play first; a page picked
+        // from it closes it) when Settings › System says so. Over the game it
+        // waits for the menu button. Reopened (a theme, a zoom): as it was.
+        val open = state?.takeIf { it.containsKey(KEY_DRAWER) }?.getBoolean(KEY_DRAWER)
+            ?: (!inGame && !split && menuAtStart())
+        if (open) {
+            if (split) showMenu() else drawer?.openDrawer(GravityCompat.START, false)
+        }
+    }
+
+    /** Settings › System › Open the menu at start (the drawer layout's); on by default. */
+    private fun menuAtStart() = config["menu_at_start"] != "0"
+
+    /** The menu is up: the drawer open, or (split) the pages on the right. */
+    private fun menuOpen() = if (split) menuShown else drawer?.isDrawerOpen(GravityCompat.START) == true
+
+    /** Split: the menu on the right, the breadcrumb only "Menu"; the page shown stays lit in it. */
+    private fun showMenu() {
+        if (!split) return
+        showPadTest(false)
+        setup.pause()
+        remap.stop()
+        menuShown = true
+        findViewById<View>(R.id.menu_scroll).isVisible = true
+        findViewById<View>(R.id.page_frame).isVisible = false
+        for (id in listOf(R.id.crumb_menu_sep, R.id.page_title, R.id.crumb_sep, R.id.section_title)) {
+            findViewById<View>(id).isVisible = false
+        }
+        findViewById<TextView>(R.id.crumb_menu).apply {
+            isClickable = false
+            setTextColor(themeColor(this@LauncherActivity, R.attr.lc_sidebar_text))
+        }
+        findViewById<View>(R.id.menu_scroll).scrollTo(0, 0)
     }
 
     /** Shows a page: its section `s`, else its list (or its own view). */
@@ -670,8 +745,24 @@ open class LauncherActivity : AppCompatActivity() {
         val title = findViewById<TextView>(R.id.page_title)
         title.setText(p.title)
         title.isClickable = section != null
-        title.background = if (section != null) selectable() else null
-        title.setTextColor(ContextCompat.getColor(this, if (section != null) R.color.panel_text_dim else R.color.panel_text))
+        // Split: boxes on the dark side (the last one bright); else on the parchment.
+        val (bright, dim) = if (split) R.attr.lc_sidebar_text to R.attr.lc_sidebar_text_dim
+            else R.attr.lc_panel_text to R.attr.lc_panel_text_dim
+        if (split) {
+            menuShown = false
+            title.isFocusable = section != null
+            findViewById<View>(R.id.menu_scroll).isVisible = false
+            findViewById<View>(R.id.page_frame).isVisible = true
+            findViewById<View>(R.id.crumb_menu_sep).isVisible = true
+            title.isVisible = true
+            findViewById<TextView>(R.id.crumb_menu).apply {
+                isClickable = true
+                setTextColor(themeColor(this@LauncherActivity, dim))
+            }
+        } else {
+            title.background = if (section != null) selectable() else null
+        }
+        title.setTextColor(themeColor(this, if (section != null) dim else bright))
         findViewById<View>(R.id.crumb_sep).isVisible = section != null
         findViewById<TextView>(R.id.section_title).apply {
             isVisible = section != null
@@ -737,7 +828,7 @@ open class LauncherActivity : AppCompatActivity() {
             row.addView(TextView(this).apply {
                 text = "›"
                 textSize = 26f
-                setTextColor(ContextCompat.getColor(context, R.color.panel_text_dim))
+                setTextColor(themeColor(context, R.attr.lc_panel_text_dim))
                 setPadding((8 * dp).toInt(), 0, 0, 0)
             })
         }
@@ -1564,8 +1655,8 @@ open class LauncherActivity : AppCompatActivity() {
             }
             card.addView(body(state).apply {
                 if (d.state != Dlc.State.MISSING) {
-                    setTextColor(ContextCompat.getColor(this@LauncherActivity,
-                        if (d.state == Dlc.State.INSTALLED) R.color.good else R.color.bad))
+                    setTextColor(themeColor(this@LauncherActivity,
+                        if (d.state == Dlc.State.INSTALLED) R.attr.lc_good else R.attr.lc_bad))
                 }
             })
             if (d.state != Dlc.State.MISSING) {
@@ -1913,8 +2004,8 @@ open class LauncherActivity : AppCompatActivity() {
                 this.max = total
                 this.progress = cleared
                 trackThickness = (8 * dp).toInt()
-                trackColor = ContextCompat.getColor(context, R.color.field)
-                setIndicatorColor(ContextCompat.getColor(context, R.color.mark))
+                trackColor = themeColor(context, R.attr.lc_field)
+                setIndicatorColor(themeColor(context, R.attr.lc_mark))
                 setPadding(0, (6 * dp).toInt(), 0, 0)
             })
         }
@@ -2112,13 +2203,13 @@ open class LauncherActivity : AppCompatActivity() {
                         setTextAppearance(R.style.Text_Paper_RowTitle)
                         gravity = android.view.Gravity.CENTER_HORIZONTAL
                         text = a.name
-                        if (!a.unlocked) setTextColor(ContextCompat.getColor(context, R.color.panel_text_dim))
+                        if (!a.unlocked) setTextColor(themeColor(context, R.attr.lc_panel_text_dim))
                     })
                     card.addView(TextView(this).apply {
                         setTextAppearance(R.style.Text_Paper_Body)
                         gravity = android.view.Gravity.CENTER_HORIZONTAL
                         text = if (a.unlocked) a.description else a.lockedDescription
-                        if (!a.unlocked) setTextColor(ContextCompat.getColor(context, R.color.panel_text_dim))
+                        if (!a.unlocked) setTextColor(themeColor(context, R.attr.lc_panel_text_dim))
                     })
                     a.unlockedMillis?.let { ms ->
                         card.addView(TextView(this).apply {
@@ -2152,12 +2243,12 @@ open class LauncherActivity : AppCompatActivity() {
             text.addView(TextView(this).apply {
                 setTextAppearance(R.style.Text_Paper_RowTitle)
                 this.text = a.name
-                if (!a.unlocked) setTextColor(ContextCompat.getColor(context, R.color.panel_text_dim))
+                if (!a.unlocked) setTextColor(themeColor(context, R.attr.lc_panel_text_dim))
             })
             text.addView(TextView(this).apply {
                 setTextAppearance(R.style.Text_Paper_Body)
                 this.text = if (a.unlocked) a.description else a.lockedDescription
-                if (!a.unlocked) setTextColor(ContextCompat.getColor(context, R.color.panel_text_dim))
+                if (!a.unlocked) setTextColor(themeColor(context, R.attr.lc_panel_text_dim))
             })
             a.unlockedMillis?.let { ms ->
                 text.addView(TextView(this).apply {
@@ -2670,7 +2761,7 @@ open class LauncherActivity : AppCompatActivity() {
         val before = view.tag as? List<Pair<String, () -> Unit>>
         if (before?.map { it.first } != choices.map { it.first }) {
             view.setDropDownBackgroundDrawable(
-                android.graphics.drawable.ColorDrawable(ContextCompat.getColor(this, R.color.field)),
+                android.graphics.drawable.ColorDrawable(themeColor(this, R.attr.lc_field)),
             )
             view.setAdapter(choiceAdapter(choices.map { it.first }))
             view.setOnItemClickListener { _, _, position, _ ->
@@ -2731,6 +2822,57 @@ open class LauncherActivity : AppCompatActivity() {
 
     private val listenOverlay by lazy { ListenOverlay(this) }
 
+    /** How a controller moves through the menu (MenuNav.kt): the chosen one, made again on a change. */
+    private var nav: MenuNav? = null
+
+    private fun setUpNav() {
+        val cursor = MenuNav.cursorChosen(config)
+        if (nav == null || (nav is CursorNav) != cursor) {
+            nav?.stop()
+            nav = if (cursor) CursorNav(this, MenuNav.speed(config)) else FocusNav(this) {
+                when {
+                    inGame -> findViewById(R.id.resume)
+                    split && !menuShown -> findViewById(R.id.crumb_menu)
+                    else -> findViewById(page.menu)
+                }
+            }
+        }
+        (nav as? CursorNav)?.setSpeed(MenuNav.speed(config))
+        val focusName = getString(R.string.pad_nav_focus)
+        val cursorName = getString(R.string.pad_nav_cursor)
+        fun pick(value: Int) {
+            config["pad_nav"] = value.toString()
+            save()
+            setUpNav()
+        }
+        showDropdown(R.id.pad_nav_select, listOf(focusName to { pick(0) }, cursorName to { pick(1) }),
+            if (cursor) cursorName else focusName)
+        findViewById<TextView>(R.id.pad_nav_hint).setText(
+            if (cursor) R.string.pad_nav_cursor_hint else R.string.pad_nav_focus_hint)
+        val speed = findViewById<Slider>(R.id.pad_cursor_speed)
+        val speedValue = findViewById<TextView>(R.id.pad_cursor_speed_value)
+        speed.isVisible = cursor
+        speedValue.isVisible = cursor
+        speedValue.text = getString(R.string.pad_cursor_speed, MenuNav.speed(config))
+        if (speed.tag == null) {
+            speed.tag = true
+            speed.value = (MenuNav.speed(config) / 5 * 5).toFloat()
+            speed.addOnChangeListener { _, value, fromUser ->
+                speedValue.text = getString(R.string.pad_cursor_speed, value.toInt())
+                if (fromUser) {
+                    config["pad_cursor_speed"] = value.toInt().toString()
+                    save()
+                    (nav as? CursorNav)?.setSpeed(value.toInt())
+                }
+            }
+        }
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) nav?.onTouch()
+        return super.dispatchTouchEvent(event)
+    }
+
     private fun setUpControls() {
         setups = SdlPad.Setups(File(folders.root, "controller_setup_android.txt"))
         pad.setups = setups
@@ -2757,6 +2899,19 @@ open class LauncherActivity : AppCompatActivity() {
         findViewById<Button>(R.id.touch_layout_default).setOnClickListener {
             for (key in TouchControlsView.LAYOUT_KEYS) config.remove(key)
             save()
+        }
+        // Controls › Touch controls › Skin (TouchSkins): a .zip of PNGs.
+        findViewById<Button>(R.id.touch_skin_import).setOnClickListener {
+            pickTouchSkin.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
+        }
+        findViewById<Button>(R.id.touch_skin_delete).setOnClickListener {
+            val skin = TouchSkins.installed(this).firstOrNull { it.id == config["touch_skin"] } ?: return@setOnClickListener
+            confirm(R.string.touch_skin_delete_title, getString(R.string.touch_skin_delete_text, skin.name(this)),
+                R.string.touch_skin_delete) {
+                TouchSkins.delete(skin)
+                config.remove("touch_skin")
+                save()
+            }
         }
         findViewById<PadTestView>(R.id.pad_test).state = pad
         // Controls › Test: the test in its dialog (pad_test_dialog.xml).
@@ -2856,6 +3011,7 @@ open class LauncherActivity : AppCompatActivity() {
             findViewById<PadTestView>(R.id.pad_test).invalidate()
             return true
         }
+        if (nav?.onMotion(event) == true) return true
         return super.dispatchGenericMotionEvent(event)
     }
 
@@ -2923,13 +3079,10 @@ open class LauncherActivity : AppCompatActivity() {
         val code = event.keyCode
         val shoulder = code in SHOULDER_KEYS
         if (!shoulder && code != KeyEvent.KEYCODE_BUTTON_START && code !in NAV_KEYS) return false
+        // The D-pad and A: the chosen navigation's (MenuNav).
+        if (code in NAV_KEYS) return nav?.onKey(event) == true
         if (event.action != KeyEvent.ACTION_DOWN) {
             return shoulder || (code == KeyEvent.KEYCODE_BUTTON_START && inGame)
-        }
-        if (code in NAV_KEYS) {
-            if (currentFocus != null) return false
-            val first = if (inGame) findViewById<View>(R.id.resume) else findViewById<View>(page.menu)
-            return first.requestFocus()
         }
         if (event.repeatCount > 0) return true
         when (code) {
@@ -2952,17 +3105,23 @@ open class LauncherActivity : AppCompatActivity() {
                     }
                     if (next != null) {
                         showPage(page, next)
-                        findViewById<View>(page.menu).requestFocus()
+                        padFocus(page)
                         return true
                     }
                 }
                 val pages = Page.entries
                 val nextPage = pages[(pages.indexOf(page) + step + pages.size) % pages.size]
                 showPage(nextPage)
-                findViewById<View>(nextPage.menu).requestFocus()
+                padFocus(nextPage)
             }
         }
         return true
+    }
+
+    /** After L1 / R1 / L2 / R2: the page's menu button (split: the breadcrumb, the menu hidden). */
+    private fun padFocus(p: Page) {
+        if (nav?.movesFocus == false) return  // the cursor stays where it is
+        (if (split) findViewById<View>(R.id.crumb_menu) else findViewById<View>(p.menu)).requestFocus()
     }
 
     /** The sections L1 / R1 step through: not those that take the controller or the screen. */
@@ -3022,7 +3181,7 @@ open class LauncherActivity : AppCompatActivity() {
         // the text it shows (restored on recreate), which left only "English".
         val names = languages.map { it.second.first }
         language.setDropDownBackgroundDrawable(
-            android.graphics.drawable.ColorDrawable(ContextCompat.getColor(this, R.color.field)),
+            android.graphics.drawable.ColorDrawable(themeColor(this, R.attr.lc_field)),
         )
         language.setAdapter(choiceAdapter(names))
         language.setOnItemClickListener { _, _, position, _ ->
@@ -3032,6 +3191,31 @@ open class LauncherActivity : AppCompatActivity() {
             showLanguageCredit()
         }
         showLanguageCredit()
+        // The theme: AppCompat recreates the launcher in the new colours.
+        findViewById<MaterialAutoCompleteTextView>(R.id.theme).apply {
+            setDropDownBackgroundDrawable(
+                android.graphics.drawable.ColorDrawable(themeColor(this@LauncherActivity, R.attr.lc_field)),
+            )
+            setAdapter(choiceAdapter(LauncherThemes.ALL.map { getString(it.name) }))
+            setText(getString(launcherTheme.name), false)
+            setOnItemClickListener { _, _, position, _ ->
+                val picked = LauncherThemes.ALL[position]
+                if (picked == launcherTheme) return@setOnItemClickListener
+                config["theme"] = picked.id
+                config.save()
+                // Opened again in its colours (and layout), on this page.
+                recreate()
+            }
+        }
+        // The drawer layout's (Parchment's) choice: the menu up at the launcher's start.
+        findViewById<CompoundButton>(R.id.menu_at_start).apply {
+            isVisible = !launcherTheme.split
+            isChecked = menuAtStart()
+            setOnCheckedChangeListener { _, on ->
+                config["menu_at_start"] = if (on) "1" else "0"
+                config.save()
+            }
+        }
 
         findViewById<Button>(R.id.gpu_driver_choose).setOnClickListener { chooseDriver() }
         findViewById<Button>(R.id.backup_export).setOnClickListener {
@@ -3189,6 +3373,67 @@ open class LauncherActivity : AppCompatActivity() {
     )
 
     /** The Touch layout line: as it comes, or how many are moved or resized. */
+    /** Skin: Kenney's for the family (the default), either family's, then the player's; its art below. */
+    private fun showTouchSkin() {
+        val installed = TouchSkins.installed(this)
+        val chosen = config["touch_skin"].orEmpty().takeIf { id ->
+            id == TouchSkins.KENNEY_XBOX || id == TouchSkins.KENNEY_PLAYSTATION || installed.any { it.id == id }
+        } ?: TouchSkins.AUTO
+        fun pick(id: String) {
+            if (id == TouchSkins.AUTO) config.remove("touch_skin") else config["touch_skin"] = id
+            save()
+        }
+        val choices = ArrayList<Pair<String, String>>()
+        choices += TouchSkins.AUTO to getString(R.string.touch_skin_auto)
+        for (style in listOf(PadStyle.XboxPadStyle, PadStyle.PlayStationPadStyle)) {
+            KenneyTouchSkin(style).let { choices += it.id to it.name(this) }
+        }
+        for (skin in installed) choices += skin.id to skin.name(this)
+        showDropdown(R.id.touch_skin_select, choices.map { (id, name) -> name to { pick(id) } },
+            choices.first { it.first == chosen }.second)
+        findViewById<View>(R.id.touch_skin_delete).isVisible = chosen.startsWith(TouchSkins.CUSTOM_PREFIX)
+        // Its art (decoded again only when the skin changed).
+        val preview = findViewById<LinearLayout>(R.id.touch_skin_preview)
+        val key = chosen + "|" + PadStyle.of(config).title
+        if (preview.tag != key) {
+            preview.tag = key
+            preview.removeAllViews()
+            val skin = TouchSkins.of(this, config)
+            val size = (40 * resources.displayMetrics.density).toInt()
+            for (control in TouchSkins.CONTROLS) {
+                val art = skin.bitmap(this, control) ?: continue
+                preview.addView(ImageView(this).apply {
+                    setImageBitmap(art)
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    contentDescription = control
+                }, LinearLayout.LayoutParams(size, size).apply { marginEnd = size / 5 })
+            }
+        }
+    }
+
+    private fun importTouchSkin(uri: Uri) {
+        val name = runCatching { displayName(uri) }.getOrNull()
+        Thread {
+            val result = try {
+                Result.success(TouchSkins.import(this, uri, name))
+            } catch (e: TouchSkins.ImportError) {
+                Result.failure(e)
+            } catch (e: Exception) {
+                Result.failure(TouchSkins.ImportError(R.string.touch_skin_unreadable))
+            }
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                result.onSuccess { skin ->
+                    config["touch_skin"] = skin.id
+                    save()
+                    toast(getString(R.string.touch_skin_added, skin.name(this), skin.controls().size, TouchSkins.CONTROLS.size))
+                }.onFailure { e ->
+                    toast(getString((e as? TouchSkins.ImportError)?.reason ?: R.string.touch_skin_unreadable))
+                }
+            }
+        }.start()
+    }
+
     private fun touchLayoutSummary(): String {
         val n = (config["touch_layout"] ?: "").split(';').count { it.isNotBlank() }
         return if (n == 0) getString(R.string.touch_layout_default)
@@ -3521,6 +3766,7 @@ open class LauncherActivity : AppCompatActivity() {
             showSettingDropdowns()
             findViewById<View>(R.id.fps_corner).isVisible = config.bool("show_fps", false)
             findViewById<TextView>(R.id.touch_layout_state).text = touchLayoutSummary()
+            showTouchSkin()
             findViewById<View>(R.id.touch_layout_default).isEnabled =
                 TouchControlsView.LAYOUT_KEYS.any { !config[it].isNullOrEmpty() }
             remap.show()
@@ -3600,7 +3846,7 @@ open class LauncherActivity : AppCompatActivity() {
         val status = findViewById<TextView>(R.id.files_status)
         status.isVisible = !filesChosen()
         status.text = getString(R.string.files_required)
-        status.setTextColor(ContextCompat.getColor(this, R.color.bad))
+        status.setTextColor(themeColor(this, R.attr.lc_bad))
         findViewById<Button>(R.id.files_scan).isVisible = filesChosen()
     }
 
@@ -3612,7 +3858,7 @@ open class LauncherActivity : AppCompatActivity() {
         val found = gameFound()
         status.isVisible = game != null
         status.text = getString(if (found) R.string.game_found else R.string.game_missing)
-        status.setTextColor(ContextCompat.getColor(this, if (found) R.color.good else R.color.bad))
+        status.setTextColor(themeColor(this, if (found) R.attr.lc_good else R.attr.lc_bad))
     }
 
     private fun refreshShaders() {
@@ -3622,7 +3868,7 @@ open class LauncherActivity : AppCompatActivity() {
         val state = shaderState(cache)
         val status = findViewById<TextView>(R.id.shaders_status)
         status.text = shaderText(state)
-        status.setTextColor(ContextCompat.getColor(this, if (state.first == ShaderState.READY) R.color.good else R.color.bad))
+        status.setTextColor(themeColor(this, if (state.first == ShaderState.READY) R.attr.lc_good else R.attr.lc_bad))
         findViewById<TextView>(R.id.shaders_path).text = cache.absolutePath
         // As the desktop sidebar: what is missing, above Play (and a dot on
         // the menu button when the sidebar is a drawer). Tapping it goes there.
@@ -3655,7 +3901,7 @@ open class LauncherActivity : AppCompatActivity() {
     private fun setOverlay(on: Boolean) {
         overlay = on
         val panel = findViewById<PanelLayout>(R.id.panel)
-        panel.setBackgroundColor(if (on) 0 else ContextCompat.getColor(this, R.color.in_game_panel))
+        panel.setBackgroundColor(if (on) 0 else themeColor(this, R.attr.lc_in_game_panel))
         findViewById<View>(R.id.panel_scroll).visibility = if (on) View.INVISIBLE else View.VISIBLE
         findViewById<View>(R.id.page_title).isVisible = !on
         if (on) {
@@ -3663,27 +3909,60 @@ open class LauncherActivity : AppCompatActivity() {
             findViewById<View>(R.id.section_title).isVisible = false
             for (p in Page.entries) findViewById<MenuButton>(p.menu).current = false
         }
-        val ink = ContextCompat.getColor(this, if (on) R.color.sidebar_text else R.color.panel_text)
+        // Over the dimmed game light, whatever the theme.
+        val ink = if (on) getColor(R.color.ink_on_dark) else themeColor(this, R.attr.lc_panel_text)
         ((findViewById<ViewGroup>(R.id.menu_button)).getChildAt(0) as ImageView).imageTintList =
             android.content.res.ColorStateList.valueOf(ink)
         findViewById<Button>(R.id.quit).setTextColor(
-            ContextCompat.getColor(this, if (on) R.color.sidebar_text else R.color.mark))
+            if (on) getColor(R.color.ink_on_dark) else themeColor(this, R.attr.lc_mark))
     }
 
     private fun overGame() {
         val dp = resources.displayMetrics.density
         findViewById<View>(R.id.drawer).setBackgroundColor(ContextCompat.getColor(this, R.color.in_game_dim))
-        findViewById<View>(R.id.sidebar).setBackgroundColor(ContextCompat.getColor(this, R.color.in_game_sidebar))
+        findViewById<View>(R.id.sidebar).setBackgroundColor(themeColor(this, R.attr.lc_in_game_sidebar))
         findViewById<PanelLayout>(R.id.panel).apply {
             plain = true
-            setBackgroundColor(ContextCompat.getColor(this@LauncherActivity, R.color.in_game_panel))
+            setBackgroundColor(themeColor(this@LauncherActivity, R.attr.lc_in_game_panel))
             (layoutParams as ViewGroup.MarginLayoutParams).setMargins((16 * dp).toInt(), (12 * dp).toInt(), (16 * dp).toInt(), (12 * dp).toInt())
         }
         hideSystemBars()
     }
 
-    /** In game: no status or navigation bar, as the game (a swipe shows them). */
+    // The bars come back with a dialog or the keyboard: hidden again after.
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideSystemBars()
+    }
+
+    /**
+     * The app's icon on the sidebar's colour, a moment at start. Android's own
+     * splash skips the icon when the launch turns the screen (portrait home,
+     * landscape launcher): this one shows it whatever the turn.
+     */
+    private fun showSplash() {
+        val content = findViewById<ViewGroup>(android.R.id.content)
+        val size = (160 * resources.displayMetrics.density).toInt()
+        val splash = FrameLayout(this).apply {
+            setBackgroundColor(themeColor(this@LauncherActivity, R.attr.lc_sidebar))
+            isClickable = true  // nothing under it taps meanwhile
+            addView(ImageView(this@LauncherActivity).apply {
+                setImageDrawable(ContextCompat.getDrawable(this@LauncherActivity, R.mipmap.ic_launcher))
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, FrameLayout.LayoutParams(size, size, Gravity.CENTER))
+        }
+        content.addView(splash, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT))
+        splash.postDelayed({
+            splash.animate().alpha(0f).setDuration(250).withEndAction { content.removeView(splash) }.start()
+        }, 700)
+    }
+
+    /** In game and before Play: no status or navigation bar, as the game (a swipe shows them). */
     private fun hideSystemBars() {
+        window.attributes = window.attributes.apply {
+            layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowInsetsControllerCompat(window, window.decorView).apply {
             hide(WindowInsetsCompat.Type.systemBars())
@@ -3772,7 +4051,11 @@ open class LauncherActivity : AppCompatActivity() {
 
     // --- Play ------------------------------------------------------------------
 
-    private fun play() {
+    /** Debug (split) or the Debug run box (in game's layout): this Play is a debug run. */
+    private var debugRequested = false
+
+    private fun play(debug: Boolean = false) {
+        debugRequested = debug
         if (!filesReady()) return
         if (IsoExtractService.status.state == JobState.RUNNING) {
             toast(IsoExtractService.statusText(this, IsoExtractService.status))
@@ -3830,7 +4113,8 @@ open class LauncherActivity : AppCompatActivity() {
     }
 
     private fun startGame() {
-        if (findViewById<CheckBox>(R.id.debug_run)?.isChecked == true) startDebugRun()
+        if (debugRequested || findViewById<CheckBox>(R.id.debug_run)?.isChecked == true) startDebugRun()
+        debugRequested = false
         startActivity(Intent(this, GameActivity::class.java))
     }
 
@@ -3908,9 +4192,10 @@ open class LauncherActivity : AppCompatActivity() {
         fun px(v: Int) = (v * dp).toInt()
         fun size(f: File) = Formatter.formatShortFileSize(this, f.length())
         fun picture(t: File) = File(t.parentFile, t.nameWithoutExtension + ".png")
-        val light = ContextCompat.getColor(this, R.color.dialog_text)
-        val dim = ContextCompat.getColor(this, R.color.dialog_text_dim)
-        val badColor = ContextCompat.getColor(this, R.color.dialog_bad)
+        // The theme's page colours, as every launcher dialog.
+        val light = themeColor(this, R.attr.lc_panel_text)
+        val dim = themeColor(this, R.attr.lc_panel_text_dim)
+        val badColor = themeColor(this, R.attr.lc_bad)
         val accent = ContextCompat.getColor(this, R.color.accent)
         val played = getString(R.string.debug_run_time, seconds / 60, seconds % 60)
         val include = BooleanArray(traces.size) { true }
@@ -3920,7 +4205,7 @@ open class LauncherActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(px(24), px(20), px(24), px(12))
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFF2B2930.toInt())
+                setColor(themeColor(this@LauncherActivity, R.attr.lc_panel))
                 cornerRadius = 24 * dp
             }
         }
@@ -3931,7 +4216,7 @@ open class LauncherActivity : AppCompatActivity() {
             setPadding(0, 0, 0, px(10))
         })
         val tabs = com.google.android.material.tabs.TabLayout(this).apply {
-            setBackgroundColor(0xFF1F1D22.toInt())
+            setBackgroundColor(themeColor(this@LauncherActivity, R.attr.lc_field))
             setTabTextColors(light, accent)
             setSelectedTabIndicatorColor(accent)
         }
@@ -3980,7 +4265,7 @@ open class LauncherActivity : AppCompatActivity() {
                 val cell = Frame16x9(this).apply { setPadding(px(3), px(3), px(3), px(3)) }
                 val image = ImageView(this).apply {
                     scaleType = ImageView.ScaleType.CENTER_CROP
-                    setBackgroundColor(0xFF1F1D22.toInt())
+                    setBackgroundColor(themeColor(this@LauncherActivity, R.attr.lc_field))
                     bitmaps[i]?.let(::setImageBitmap)
                     tag = "thumb$i"
                 }

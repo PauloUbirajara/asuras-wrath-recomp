@@ -786,6 +786,7 @@ class AsuraWrathApp : public rex::ReXApp {
     // Android: the touch controls step aside while the game menu is open.
     asura::input::SetTouchControlsSuspended(launcher_ != nullptr);
     asura::input::SetPadsToMenu(launcher_ != nullptr && game_running_);
+    asura::input::SetLauncherOverGame(launcher_ != nullptr && game_running_);
     if (!window() || !game_running_) return;
     if (!menu_pointer_) {
       menu_pointer_ = std::make_unique<MenuPointer>(window(), [this] { return launcher_ == nullptr; });
@@ -960,6 +961,7 @@ class AsuraWrathApp : public rex::ReXApp {
     if (window()) window()->SetCursorVisibility(rex::ui::Window::CursorVisibility::kVisible);
     asura::input::SetTouchControlsSuspended(true);
     asura::input::SetPadsToMenu(true);
+    asura::input::SetLauncherOverGame(game_running_);
     launcher_ = std::make_unique<asura::ui::LauncherDialog>(
         imgui_drawer(), immediate_drawer(), window(), toast_font_, title_font_, launcher_settings_,
         launcher_settings_path_, user_data_root_path_,

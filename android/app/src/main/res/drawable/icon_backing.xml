@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Behind a control's art in Controller setup / Button remap rows: the white
+     glyphs fade into the light rows otherwise (as the desktop's RowArt). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#EB26201C" />
+    <corners android:radius="5dp" />
+</shape>

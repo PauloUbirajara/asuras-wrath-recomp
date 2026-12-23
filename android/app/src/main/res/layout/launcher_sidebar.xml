@@ -3,10 +3,11 @@
      when the screen is short), Play at the bottom. In game, Play gives way
      to Resume and Restart at the page's bottom right (launcher_panel.xml). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/sidebar"
     android:layout_width="300dp"
     android:layout_height="match_parent"
-    android:background="@color/sidebar"
+    android:background="?attr/lc_sidebar"
     android:orientation="vertical"
     android:clickable="true"
     android:focusable="false">
@@ -42,6 +43,19 @@
         android:textColor="@color/accent"
         android:textSize="11sp" />
 
+    <!-- The app's version (About's, git describe), small, under RECOMPILED. -->
+    <TextView
+        android:id="@+id/logo_version"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:gravity="center"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:textColor="?attr/lc_sidebar_text_dim"
+        android:textSize="10sp"
+        android:importantForAccessibility="no" />
+
     <!-- The launcher's size, as on the desktop: − 100% + (the % resets). -->
     <LinearLayout
         android:layout_width="wrap_content"
@@ -57,7 +71,7 @@
             android:contentDescription="@string/zoom_out"
             android:gravity="center"
             android:text="−"
-            android:textColor="@color/sidebar_text"
+            android:textColor="?attr/lc_sidebar_text"
             android:textSize="18sp" />
         <TextView
             android:id="@+id/zoom_reset"
@@ -74,7 +88,7 @@
             android:contentDescription="@string/zoom_in"
             android:gravity="center"
             android:text="+"
-            android:textColor="@color/sidebar_text"
+            android:textColor="?attr/lc_sidebar_text"
             android:textSize="18sp" />
     </LinearLayout>
 
@@ -123,8 +137,13 @@
         android:layout_height="80dp"
         android:layout_marginBottom="0dp"
         android:text="@string/play"
+        app:icon="@drawable/ic_play"
+        app:iconGravity="textStart"
+        app:iconPadding="12dp"
+        app:iconSize="26dp"
+        app:iconTint="?attr/lc_sidebar_text"
         android:textAllCaps="false"
-        android:textColor="@color/sidebar_text"
+        android:textColor="?attr/lc_sidebar_text"
         android:textSize="30sp" />
     <!-- Debug run (LauncherActivity.startGame): detailed logs for this game,
          and a summary with a report .zip when it ends. -->
@@ -136,6 +155,6 @@
         android:layout_marginBottom="8dp"
         android:buttonTint="@color/accent"
         android:text="@string/debug_run"
-        android:textColor="@color/sidebar_text"
+        android:textColor="?attr/lc_sidebar_text"
         android:textSize="15sp" />
 </LinearLayout>

@@ -2,7 +2,6 @@ package org.asurawrath.recompiled
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
@@ -46,28 +45,29 @@ import kotlin.math.min
  * The view takes every touch while shown. In `editing` (TouchLayoutActivity)
  * the controls are dragged instead of pressed, and nothing reaches the game.
  *
- * Button art: kenney.nl input prompts (CC0), Xbox or PlayStation
- * (tools/make_ps_buttons.py).
+ * Button art: a [TouchSkin] (touch_skin=): by default kenney.nl input
+ * prompts (CC0), Xbox or PlayStation after the button family
+ * (tools/make_ps_buttons.py); or one the player added (TouchSkins.import).
  */
 class TouchControlsView(context: Context, private val editing: Boolean = false) : View(context) {
 
     /**
      * A control: its launcher.cfg id, PadControl (-1: none), default centre
      * (fraction of the view) and size (dp at 100%: a button's width, a stick's
-     * ring across). Its art is the button family's (PadStyle.touchArt).
+     * ring across). Its art is the skin's (TouchSkin: by default Kenney's for
+     * the button family).
      */
     class Control(val id: String, val pad: Int,
                   val defaultX: Float, val defaultY: Float, val sizeDp: Float,
                   private val context: Context, val stick: Boolean = false) {
-        private var art = PadStyle.XboxPadStyle.touchArt(id)
-        var bitmap: Bitmap? = load(art)
+        private var skin: TouchSkin? = null
+        var bitmap: Bitmap? = null
             private set
-        fun useStyle(style: PadStyle) {
-            val want = style.touchArt(id)
-            if (want != art) { art = want; bitmap = load(want) }
+        fun useSkin(skin: TouchSkin) {
+            if (this.skin === skin) return
+            this.skin = skin
+            bitmap = skin.bitmap(context, id)
         }
-        private fun load(id: Int): Bitmap? =
-            if (id != 0) BitmapFactory.decodeResource(context.resources, id) else null
         var fx = defaultX; var fy = defaultY; var scale = 1f
         var opacity = DEFAULT_OPACITY   // percent
         var zone = DEFAULT_ZONE         // its touch zone, percent of the usual
@@ -82,6 +82,8 @@ class TouchControlsView(context: Context, private val editing: Boolean = false) 
         val zoneY get() = rect.centerY() + rect.width() * zoneDy / 100f
     }
 
+    /** The controls' art: touch_skin= and the button family it was loaded for. */
+    private var skinKey: String? = null
     /** How touches become the game's input (touch_scheme=). */
     private var scheme: TouchScheme = TouchScheme.of(TouchScheme.PAD, context)
     private val hide = Control("hide", -1, 0.50f, 0.08f, 40f, context)
@@ -181,9 +183,15 @@ class TouchControlsView(context: Context, private val editing: Boolean = false) 
         TouchScheme.idOf(config).takeIf { it != scheme.id }?.let {
             scheme.releaseAll()
             scheme = TouchScheme.of(it, context)
+            skinKey = null  // its controls have no art yet
             controls = scheme.controls + hide + trace
         }
-        scheme.useStyle(PadStyle.of(config))
+        // The art loaded again only when the skin or the family (its fallback) changed.
+        val skinKey = config["touch_skin"].orEmpty() + "|" + PadStyle.of(config).title
+        if (skinKey != this.skinKey) {
+            this.skinKey = skinKey
+            scheme.useSkin(TouchSkins.of(context, config))
+        }
         readLayout(config["touch_layout"].orEmpty(), config.int("touch_size", 100).coerceIn(50, 200) / 100f,
             config.int("touch_opacity", DEFAULT_OPACITY).coerceIn(MIN_OPACITY, 100))
         layoutControls(width, height)

@@ -42,6 +42,7 @@ using rex::ui::VirtualKey;
 
 std::mutex g_open_mutex;
 std::function<void()> g_open_launcher;  // SetLauncherOpener
+std::atomic<bool> g_launcher_over_game{false};  // SetLauncherOverGame
 
 constexpr uint8_t kModShift = 1, kModCtrl = 2, kModAlt = 4;
 
@@ -176,12 +177,18 @@ class KeyboardMouseDriver final : public InputDriver,
     Evaluate(held, down);
     if (menu_back_) held[kB] = true;
     // During a QTE the right stick's keys (IJKL) are the face buttons too,
-    // by place: up Y, left X, down A, right B.
-    if (game::QtePromptShown()) {
-      held[kY] |= held[kRUp];
-      held[kX] |= held[kRLeft];
-      held[kA] |= held[kRDown];
-      held[kB] |= held[kRRight];
+    // by place: up Y, left X, down A, right B. A key already held (turning
+    // the camera) when the prompt shows presses nothing until let go.
+    {
+      constexpr Target kStick[4] = {kRUp, kRLeft, kRDown, kRRight};
+      constexpr Target kFace[4] = {kY, kX, kA, kB};
+      const bool qte = game::QtePromptShown();
+      for (int i = 0; i < 4; ++i) {
+        if (qte && !qte_) qte_blocked_[i] = held[kStick[i]];
+        if (!held[kStick[i]]) qte_blocked_[i] = false;
+        if (qte && !qte_blocked_[i]) held[kFace[i]] |= held[kStick[i]];
+      }
+      qte_ = qte;
     }
     X_INPUT_GAMEPAD& pad = out->gamepad;
     uint16_t buttons = 0;
@@ -203,6 +210,10 @@ class KeyboardMouseDriver final : public InputDriver,
     pad.thumb_ly = s16(ly);
     pad.thumb_rx = s16(rx);
     pad.thumb_ry = s16(ry);
+    {
+      std::lock_guard lock(last_mutex_);
+      last_ = pad;  // DebugPad
+    }
     return result;
   }
 
@@ -219,14 +230,12 @@ class KeyboardMouseDriver final : public InputDriver,
   void OnKeyDown(rex::ui::KeyEvent& e) override { Key(uint32_t(e.virtual_key()), true); }
   void OnKeyUp(rex::ui::KeyEvent& e) override { Key(uint32_t(e.virtual_key()), false); }
   // On a menu (keyboard and mouse) the mouse is a pointer: hovering a row
-  // picks it, the left button takes it (A elsewhere), the right is B.
+  // picks it, the left button takes it (A elsewhere: the app's MenuPointer
+  // posts that click, in any mode), the right is B.
   void OnMouseDown(rex::ui::MouseEvent& e) override {
     if (menu_mouse_ && window_) {
-      if (e.button() == rex::ui::MouseEvent::Button::kLeft) {
-        game::PostMenuTap(e.x(), e.y(), int(window_->GetActualPhysicalWidth()),
-                          int(window_->GetActualPhysicalHeight()));
-        return;
-      }
+      NoteKeyboard();
+      if (e.button() == rex::ui::MouseEvent::Button::kLeft) return;  // not B too
       if (e.button() == rex::ui::MouseEvent::Button::kRight) {
         menu_back_ = true;
         return;
@@ -265,6 +274,10 @@ class KeyboardMouseDriver final : public InputDriver,
   void OnClosing(rex::ui::UIEvent&) override { Detach(); }
 
   static KeyboardMouseDriver* instance;
+  DebugPadState LastPad() {
+    std::lock_guard lock(last_mutex_);
+    return {last_.buttons, last_.thumb_lx, last_.thumb_ly, last_.thumb_rx, last_.thumb_ry};
+  }
 
   // The launcher's key (bind_launcher) went down, or repeated, in game.
   // When a game bind has the same key (Esc: Start, the pause menu) and the
@@ -313,10 +326,24 @@ class KeyboardMouseDriver final : public InputDriver,
     }
     if (key == VirtualKey::kLMenu || key == VirtualKey::kRMenu) vk = uint32_t(VirtualKey::kMenu);
     std::lock_guard lock(mutex_);
-    if (down && !down_[vk] && rex::cvar::GetFlagByName("mnk_mode") == "true") {
-      NoteInputDevice(InputDevice::kKeyboard);
-    }
+    // Only a key that plays (a bind's): Alt+Tab or a screenshot key leaves
+    // the prompts alone.
+    if (down && !down_[vk] && UsedByBind(vk)) NoteKeyboard();
     down_[vk] = down;
+  }
+  static void NoteKeyboard() {
+    if (rex::cvar::GetFlagByName("mnk_mode") == "true") NoteInputDevice(InputDevice::kKeyboard);
+  }
+  // A game bind (or the launcher's) has the key, alone or as a modifier.
+  bool UsedByBind(uint32_t vk) const {
+    if (vk == LauncherVk()) return true;
+    const uint8_t mod = ModifierBit(VirtualKey(vk));
+    for (const auto& bind : binds_) {
+      for (const Token& t : bind) {
+        if (t.key == vk || (mod && (t.mods & mod))) return true;
+      }
+    }
+    return false;
   }
 
   // Re-reads the binds when a flag changed.
@@ -405,10 +432,12 @@ class KeyboardMouseDriver final : public InputDriver,
     if (open) open();
   }
 
-  // Keyboard and mouse with a menu on screen: the mouse leaves the camera,
+  // Keyboard and mouse with a menu on screen (or the launcher): the mouse leaves the camera,
   // its cursor shows (the SDK's capture released).
   void MenuMouse() {
-    const bool menu = rex::cvar::GetFlagByName("mnk_mouse") == "true" && game::MenuOnScreen();
+    // The launcher over the game too (Esc held: the game's menu isn't up).
+    const bool menu = rex::cvar::GetFlagByName("mnk_mouse") == "true" &&
+                      (game::MenuOnScreen() || g_launcher_over_game.load(std::memory_order_relaxed));
     if (menu == menu_mouse_) return;
     menu_mouse_ = menu;
     if (!menu) menu_back_ = false;
@@ -434,7 +463,13 @@ class KeyboardMouseDriver final : public InputDriver,
       look_x_ = look_y_ = 0;
       return;
     }
-    if (dx || dy) NoteInputDevice(InputDevice::kKeyboard);
+    // A deliberate move (~40 counts within a quarter second), not a bump
+    // or the capture's first jump at startup: the keyboard and mouse play.
+    travel_ = travel_ * std::exp(-dt / 0.25f) + std::abs(dx) + std::abs(dy);
+    if (travel_ > 40.0f) {
+      travel_ = 0;
+      NoteKeyboard();
+    }
     // Smoothing (off by default): over ~40 ms, so polls between mouse
     // events don't flick the stick back to the middle; off: this poll's.
     const float keep =
@@ -468,6 +503,8 @@ class KeyboardMouseDriver final : public InputDriver,
   bool down_[256] = {};
   bool focus_ = true;
   std::atomic<bool> scripted_{false};
+  std::mutex last_mutex_;
+  X_INPUT_GAMEPAD last_{};  // the pad last made (DebugPad)
   std::atomic<bool> menu_mouse_{false};  // the mouse points at a menu (MenuMouse)
   std::atomic<bool> menu_back_{false};   // ...its right button held: B
   int hover_x_ = -1, hover_y_ = -1;      // UI thread
@@ -480,6 +517,9 @@ class KeyboardMouseDriver final : public InputDriver,
   uint32_t packet_ = 0;
   float mouse_dx_ = 0, mouse_dy_ = 0;
   float look_x_ = 0, look_y_ = 0;
+  float travel_ = 0;  // recent mouse movement (MouseLook)
+  bool qte_ = false;  // a QTE prompt at the last poll
+  bool qte_blocked_[4] = {};  // IJKL held since before it (no face button)
   std::chrono::steady_clock::time_point last_poll_{};
   std::array<std::string, kTargetCount> bind_text_{};
   std::array<std::vector<Token>, kTargetCount> binds_{};
@@ -535,6 +575,8 @@ void SetLauncherOpener(std::function<void()> open) {
   g_open_launcher = std::move(open);
 }
 
+void SetLauncherOverGame(bool open) { g_launcher_over_game.store(open, std::memory_order_relaxed); }
+
 void DebugKeys(const std::string& keys, bool down) {
   KeyboardMouseDriver* driver = KeyboardMouseDriver::instance;
   if (!driver) return;
@@ -551,6 +593,11 @@ void DebugKeys(const std::string& keys, bool down) {
     }
     rest = plus == std::string_view::npos ? std::string_view() : rest.substr(plus + 1);
   }
+}
+
+DebugPadState DebugPad() {
+  KeyboardMouseDriver* driver = KeyboardMouseDriver::instance;
+  return driver ? driver->LastPad() : DebugPadState{};
 }
 
 const char* DefaultKeys(const char* flag, bool mouse) {

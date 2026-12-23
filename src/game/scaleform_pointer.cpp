@@ -59,7 +59,8 @@ bool MenuMovie(const std::string& name) {
   if (name.empty() || ScaleformHudMovie(name)) return false;
   return name.find("Menu") != std::string::npos || name.find("Option") != std::string::npos ||
          name.find("Collection") != std::string::npos || name.find("Save") != std::string::npos ||
-         name.find("Dialog") != std::string::npos || name.find("Title") != std::string::npos;
+         name.find("Dialog") != std::string::npos || name.find("Title") != std::string::npos ||
+         name == "Result";
 }
 
 uint32_t Load32(uint8_t* base, uint32_t address) {
@@ -234,10 +235,19 @@ constexpr float kInUse = 0.5f;
 struct MenuList {
   uint32_t sprite = 0;
   float x = 0;
+  float left = 0, right = 0;  // its rows' parts reach this far (stage x)
   float rows[32] = {};  // y of each shown row, top to bottom
   int count = 0;
   float gap = 0;        // the smallest gap between rows
   int cursor = -1;      // the row its cursor is on
+  // A grid (the extras' pictures: lists alike side by side, the cursor in
+  // one): its columns' x, left to right, and the cursor's. One column else.
+  float cols[8] = {};
+  int ncols = 1;
+  int col = 0;
+  float dy = 0;         // a grid's cells' middle below their rows' y
+  int how = 0;          // how its cursor was found: 2 lit, 1 placed, 0 not
+  bool covered = false; // a page is over it
 };
 
 // The shown elements of a movie (to a few levels), with their places.
@@ -249,6 +259,7 @@ int Elements(uint8_t* base, uint32_t sprite, const Place& at, int level, Element
     if (!Shown(base, kids[i])) continue;
     const Place p = at.Then(base, kids[i]);
     const float a = alpha * std::clamp(LoadF(base, kids[i] + 60), 0.0f, 1.0f);
+    if (a < 0.001f) continue;  // unseen (the extras' faded pages would fill `out`)
     out[n++] = {kids[i], sprite, p.tx, p.ty, level, p.d, a};
     if (level < 6) n = Elements(base, kids[i], p, level + 1, out, n, capacity, a);
   }
@@ -268,6 +279,21 @@ bool Inside(const Element* all, int n, uint32_t ch, uint32_t sprite) {
   return false;
 }
 
+// Which parts of a row show (alpha above 0), in tree order. Hidden parts
+// count, as dark, so rows with a part hidden (the extras' "!") line up.
+void LitParts(uint8_t* base, uint32_t sprite, int level, bool shown, uint32_t* lit, uint32_t* present,
+              int* parts) {
+  uint32_t kids[64];
+  const int count = Children(base, sprite, kids, int(std::size(kids)));
+  for (int i = 0; i < count && *parts < 32; ++i) {
+    const bool on = shown && Shown(base, kids[i]);
+    if (on) *present |= 1u << *parts;
+    if (on && LoadF(base, kids[i] + 60) > 0.05f) *lit |= 1u << *parts;
+    ++*parts;
+    if (level < 4) LitParts(base, kids[i], level + 1, on, lit, present, parts);
+  }
+}
+
 // The lists of a movie that have a cursor (up to `capacity`).
 // `within`: only lists in that element (a dialog's), if not 0.
 int MenuLists(uint8_t* base, uint32_t root, MenuList* out, int capacity, uint32_t within = 0) {
@@ -275,10 +301,30 @@ int MenuLists(uint8_t* base, uint32_t root, MenuList* out, int capacity, uint32_
   if (!ScaleformReadable(levels, 8)) return 0;
   static Element all[1024];  // the game thread only
   const int n = Elements(base, Load32(base, levels + 4), Place{}, 0, all, 0, int(std::size(all)));
+  // Candidates, with or without a cursor (a grid's other columns).
+  static MenuList cand[32];  // the game thread only
   int found = 0;
-  for (int i = 0; i < n && found < capacity; ++i) {
+  const int most = int(std::size(cand));
+  int page[16], pages = 0;  // what may cover a list
+  for (int k = 0; k < n && pages < int(std::size(page)); ++k) {
+    if (all[k].depth <= 2 && all[k].alpha >= kInUse && Load32(base, all[k].ch + 200) &&
+        std::fabs(all[k].x - 640.0f) < 3.0f && std::fabs(all[k].y - 360.0f) < 3.0f &&
+        k + 1 < n && all[k + 1].parent == all[k].ch && all[k + 1].alpha >= kInUse) {  // (shows something)
+      page[pages++] = k;
+    }
+  }
+  for (int i = 0; i < n && found < most; ++i) {
     if (all[i].alpha < kInUse) continue;
     if (within && !Inside(all, n, all[i].ch, within)) continue;
+    // Covered: a page drawn over it (the extras' picture viewer over its
+    // grid): in use, near the top of the tree, centred on the stage, after it.
+    // (Only for a grid: the title has such a thing over its list.)
+    bool covered = false;
+    for (int c = 0; c < pages && !covered; ++c) {
+      const int k = page[c];
+      covered = k > i && !Inside(all, n, all[k].ch, all[i].ch) && !Inside(all, n, all[i].ch, all[k].ch);
+    }
+
     // Its visible children with children of their own, in groups alike (at
     // one x, with as many parts each: the pause menu's bars and its words are
     // two such): a group of two or more may be a list.
@@ -287,22 +333,27 @@ int MenuLists(uint8_t* base, uint32_t root, MenuList* out, int capacity, uint32_
       return all[j].parent == sprite && all[j].alpha >= kInUse && Load32(base, all[j].ch + 200);
     };
     const auto alike = [&](int j, int k) {
-      return std::fabs(all[j].x - all[k].x) <= 2.0f &&
+      // (x within a curve's bow: the extras menu's rows are on an arc)
+      return std::fabs(all[j].x - all[k].x) <= 64.0f &&
              Load32(base, all[j].ch + 200) == Load32(base, all[k].ch + 200);
     };
-    for (int g = i + 1; g < n && all[g].depth > all[i].depth && found < capacity; ++g) {
+    for (int g = i + 1; g < n && all[g].depth > all[i].depth && found < most; ++g) {
       if (!row(g)) continue;
       bool first = true;
       for (int j = i + 1; j < g && first; ++j) first = !(row(j) && alike(j, g));
       if (!first) continue;
       MenuList l;
+      l.covered = covered;
       l.sprite = sprite;
       l.x = all[g].x;
+      l.left = l.right = l.x;
       struct Light {
         float y;
-        uint32_t lit;  // bit = part
+        uint32_t lit;      // bit = part
+        uint32_t present;  // parts shown (a marker some rows hide can't be the light)
         int parts;
       } lights[32];
+      float low = 0.0f, high = 0.0f;  // its rows' parts' y, from the row's
       float on = -1.0f;  // a member on another's row: the cursor (the pause dialogs')
       int ons = 0;
       for (int j = g; j < n && all[j].depth > all[i].depth && l.count < int(std::size(l.rows)); ++j) {
@@ -316,11 +367,17 @@ int MenuLists(uint8_t* base, uint32_t root, MenuList* out, int capacity, uint32_
         }
         // Which of its parts show (alpha above 0), in order.
         Light& light = lights[l.count];
-        light = {all[j].y, 0, 0};
-        for (int k = j + 1; k < n && all[k].depth > all[j].depth && light.parts < 32; ++k) {
-          if (LoadF(base, all[k].ch + 60) > 0.05f) light.lit |= 1u << light.parts;
-          ++light.parts;
+        light = {all[j].y, 0, 0, 0};
+        for (int k = j + 1; k < n && all[k].depth > all[j].depth; ++k) {
+          if (all[k].alpha < kInUse) continue;
+          l.left = std::min(l.left, all[k].x);
+          l.right = std::max(l.right, all[k].x);
+          low = std::min(low, all[k].y - all[j].y);
+          high = std::max(high, all[k].y - all[j].y);
         }
+        l.left = std::min(l.left, all[j].x);
+        l.right = std::max(l.right, all[j].x);
+        LitParts(base, all[j].ch, 0, true, &light.lit, &light.present, &light.parts);
         l.rows[l.count++] = all[j].y;
       }
       if (l.count < 2) continue;
@@ -332,7 +389,8 @@ int MenuLists(uint8_t* base, uint32_t root, MenuList* out, int capacity, uint32_
         l.gap = std::min(l.gap, l.rows[r] - l.rows[r - 1]);
         widest = std::max(widest, l.rows[r] - l.rows[r - 1]);
       }
-      if (l.gap < 12.0f || l.gap > 100.0f || widest - l.gap > 3.0f) continue;
+      if (l.gap < 12.0f || l.gap > 140.0f || widest - l.gap > 6.0f) continue;
+      l.dy = low < 1e8f ? (low + high) / 2 : 0.0f;  // (an arc: 58-61)
       // The selected row, for a menu that lights it in place (options): every
       // row has the same parts, and some part shows in that row only.
       int selected = -1;
@@ -340,6 +398,9 @@ int MenuLists(uint8_t* base, uint32_t root, MenuList* out, int capacity, uint32_
       for (int r = 1; r < l.count; ++r) same_parts &= lights[r].parts == lights[0].parts;
       for (int part = 0; same_parts && part < lights[0].parts; ++part) {
         int lit = 0, lit_row = -1;
+        bool everywhere = true;
+        for (int r = 0; r < l.count; ++r) everywhere &= (lights[r].present >> part) & 1;
+        if (!everywhere) continue;
         for (int r = 0; r < l.count; ++r) {
           if (lights[r].lit & (1u << part)) ++lit, lit_row = r;
         }
@@ -354,14 +415,16 @@ int MenuLists(uint8_t* base, uint32_t root, MenuList* out, int capacity, uint32_
         for (int r = 0; r < l.count; ++r) {
           if (l.rows[r] == lights[selected].y) l.cursor = r;
         }
-        out[found++] = l;
+        l.how = 2;
+        cand[found++] = l;
         continue;
       }
       if (ons == 1) {
         for (int r = 0; r < l.count; ++r) {
           if (std::fabs(l.rows[r] - on) < 2.0f) l.cursor = r;
         }
-        out[found++] = l;
+        l.how = 1;
+        cand[found++] = l;
         continue;
       }
       // Else its cursor: a shown element with children, not in the list, on a row.
@@ -380,17 +443,90 @@ int MenuLists(uint8_t* base, uint32_t root, MenuList* out, int capacity, uint32_
         }
       }
       // (None while a dialog is over the menu: it has the pad.)
-      if (l.cursor >= 0) out[found++] = l;
+      l.how = l.cursor >= 0 ? 1 : 0;
+      cand[found++] = l;
     }
   }
-  return found;
+  // Lists alike in one sprite (the same rows) side by side are a grid's
+  // columns: one list, its cursor where the best found one is.
+  const auto same_rows = [](const MenuList& a, const MenuList& b) {
+    if (a.sprite != b.sprite || a.count != b.count) return false;
+    for (int r = 0; r < a.count; ++r) {
+      if (std::fabs(a.rows[r] - b.rows[r]) > 2.0f) return false;
+    }
+    return true;
+  };
+  bool used[std::size(cand)] = {};
+  int lists = 0;
+  for (int i = 0; i < found && lists < capacity; ++i) {
+    if (used[i]) continue;
+    int best = i, columns = 0;
+    for (int j = i; j < found; ++j) {
+      if (used[j] || !same_rows(cand[i], cand[j])) continue;
+      used[j] = true;
+      ++columns;
+      if (cand[j].how > cand[best].how) best = j;
+    }
+    if (!cand[best].how) continue;  // no cursor
+    if (columns > 1 && cand[best].covered) continue;
+    MenuList l = cand[best];
+    l.ncols = 0;
+    if (columns > 1) {
+      for (int j = i; j < found && l.ncols < int(std::size(l.cols)); ++j) {
+        if (!same_rows(cand[i], cand[j])) continue;
+        // (One column per x: a list found twice is one.)
+        bool again = false;
+        for (int c = 0; c < l.ncols; ++c) again |= std::fabs(l.cols[c] - cand[j].x) < 2.0f;
+        if (again) continue;
+        l.cols[l.ncols++] = cand[j].x;
+        l.left = std::min(l.left, cand[j].left);
+        l.right = std::max(l.right, cand[j].right);
+      }
+      std::sort(l.cols, l.cols + l.ncols);
+    }
+    if (l.ncols < 2) {
+      l.ncols = 1;
+      l.cols[0] = l.x;
+      l.dy = 0.0f;  // (a list's rows are where its words are)
+    }
+    for (int c = 0; c < l.ncols; ++c) {
+      if (std::fabs(l.cols[c] - cand[best].x) < 2.0f) l.col = c;
+    }
+    out[lists++] = l;
+  }
+  return lists;
 }
 
-// The bottom bar's prompts ("Select", "OK", "Back": an item per prompt, left
-// to right, its words a text field whose character id says which: the menus
-// share them). A tap on OK presses A, on Back B, on Select nothing. Returns
-// the pad control, -2 for nothing, or -1 off the prompts.
-constexpr uint32_t kPromptOk = 0x62, kPromptBack = 0x63, kPromptSelect = 0x6C;
+// The bottom bar's prompts ("Select", "OK", "Back", the episode menu's
+// "Previous" and "Next", the pictures' "Zoom in": an item per prompt, left to right, its words a text
+// field whose character id says which: the menus share them). A tap on OK
+// presses A, on Back B, on Previous LB, on Next RB, on Zoom in Y, on Select
+// nothing.
+// Returns the pad control, -2 for nothing, or -1 off the prompts.
+constexpr uint32_t kPromptOk = 0x62, kPromptBack = 0x63, kPromptSelect = 0x6C,
+                   kPromptPrevious = 0x66, kPromptNext = 0x67, kPromptZoom = 0x65;
+
+int PromptControl(uint32_t what) {
+  switch (what) {
+    case kPromptOk: return input::kPadA;
+    case kPromptBack: return input::kPadB;
+    case kPromptPrevious: return input::kPadLB;
+    case kPromptNext: return input::kPadRB;
+    case kPromptZoom: return input::kPadY;
+    case kPromptSelect: return -2;
+    default: return -1;
+  }
+}
+const char* PromptName(uint32_t what) {
+  switch (what) {
+    case kPromptOk: return "OK";
+    case kPromptBack: return "Back";
+    case kPromptPrevious: return "Previous";
+    case kPromptNext: return "Next";
+    case kPromptZoom: return "Zoom in";
+    default: return "Select";
+  }
+}
 
 int PromptAt(uint8_t* base, uint32_t root, float x, float y) {
   const uint32_t levels = Load32(base, root + 36);
@@ -405,9 +541,15 @@ int PromptAt(uint8_t* base, uint32_t root, float x, float y) {
     if (all[j].alpha < kInUse || all[j].y < 615.0f || all[j].y > 685.0f) continue;
     if (std::fabs(y - all[j].y) > 24.0f || x < all[j].x - 20.0f) continue;
     const uint32_t what = kind(all[j].ch);
-    if (what != kPromptOk && what != kPromptBack && what != kPromptSelect) continue;
+    if (PromptControl(what) == -1) {
+      if (what && x < all[j].x + 100.0f) {
+        REXLOG_DEBUG("Menu taps: {} prompt {:x} at {:.0f},{:.0f}: unknown", ScaleformMovieName(base, root),
+                     what, all[j].x, all[j].y);
+      }
+      continue;
+    }
     // To the next prompt on its right (or a word's width).
-    float to = all[j].x + 90.0f;
+    float to = all[j].x + 130.0f;
     for (int k = 0; k < n; ++k) {
       if (k != j && all[k].parent == all[j].parent && all[k].alpha >= kInUse &&
           std::fabs(all[k].y - all[j].y) < 2.0f && all[k].x > all[j].x + 12.0f &&
@@ -417,8 +559,8 @@ int PromptAt(uint8_t* base, uint32_t root, float x, float y) {
     }
     if (x > to) continue;
     REXLOG_DEBUG("Menu taps: {} {} at {:.0f},{:.0f}", ScaleformMovieName(base, root),
-                 what == kPromptOk ? "OK" : what == kPromptBack ? "Back" : "Select", all[j].x, all[j].y);
-    return what == kPromptOk ? input::kPadA : what == kPromptBack ? input::kPadB : -2;
+                 PromptName(what), all[j].x, all[j].y);
+    return PromptControl(what);
   }
   return -1;
 }
@@ -428,6 +570,7 @@ struct Goal {
   uint32_t root = 0;
   uint32_t sprite = 0;
   float y = 0;          // the row (stage pixels)
+  int col = 0;          // a grid's column
   int presses = 0;
   float last_cursor = -1;  // the cursor's row y at the last look (it must settle)
   Clock::time_point next, until;
@@ -438,21 +581,35 @@ struct Goal {
   Clock::time_point missing;  // when its list was last not found (else 0)
 } g_goal;  // the game thread only
 
+// How far x is from a list's rows: 0 over their parts (from its x to the
+// right of its rightmost part, the episode menu's banners), else to its x.
+float Away(const MenuList& l, float x) {
+  if (x >= l.left - 20.0f && x <= l.right + 60.0f) return 0.0f;
+  return std::fabs(x - l.x);
+}
+
 // The row of one of `lists` under the stage point (x, y): the list nearest in
 // x whose rows span y. Null if none.
-const MenuList* RowAt(const MenuList* lists, int count, float x, float y, int* row) {
+const MenuList* RowAt(const MenuList* lists, int count, float x, float y, int* row, int* col) {
   const MenuList* hit = nullptr;
   for (int i = 0; i < count; ++i) {
     const MenuList& l = lists[i];
-    if (std::fabs(x - l.x) > 260.0f || y < l.rows[0] - l.gap / 2 ||
-        y > l.rows[l.count - 1] + l.gap / 2) {
+    const float cy = y - l.dy;
+    if (Away(l, x) > 260.0f || cy < l.rows[0] - l.gap / 2 ||
+        cy > l.rows[l.count - 1] + l.gap / 2) {
       continue;
     }
-    if (hit && std::fabs(x - l.x) >= std::fabs(x - hit->x)) continue;
+    if (l.ncols > 1 && Away(l, x) > 0.0f) continue;  // a grid: on it only
+    if (hit && Away(l, x) >= Away(*hit, x)) continue;
     hit = &l;
     *row = 0;
     for (int r = 1; r < l.count; ++r) {
-      if (std::fabs(y - l.rows[r]) < std::fabs(y - l.rows[*row])) *row = r;
+      if (std::fabs(cy - l.rows[r]) < std::fabs(cy - l.rows[*row])) *row = r;
+    }
+    // A grid's column: the last starting left of x (its cells' x is their left).
+    *col = 0;
+    for (int c = 1; c < l.ncols; ++c) {
+      if (l.cols[c] - 10.0f <= x) *col = c;
     }
   }
   return hit;
@@ -469,7 +626,9 @@ void MenuTaps(PPCContext& ctx, uint8_t* base, uint32_t root, uint32_t within = 0
     for (int i = 0; i < count; ++i) {
       if (lists[i].sprite == g_goal.sprite) l = &lists[i];
     }
-    const float at = l ? l->rows[l->cursor] : -1.0f;
+    // Where its cursor is: the row's y, and a grid's column (as one number).
+    const float at = l ? l->rows[l->cursor] + 10000.0f * l->col : -1.0f;
+    const float goal = g_goal.y + 10000.0f * g_goal.col;
     if (l) g_goal.missing = {};
     if (!l && now <= g_goal.until &&
         (g_goal.missing == Clock::time_point{} || now < g_goal.missing + std::chrono::milliseconds(800))) {
@@ -492,16 +651,24 @@ void MenuTaps(PPCContext& ctx, uint8_t* base, uint32_t root, uint32_t within = 0
       g_goal = {};
     } else if (at == g_goal.pressed_from) {
       g_goal.next = now + std::chrono::milliseconds(60);
-    } else if (std::fabs(at - g_goal.y) < 1.0f) {
+    } else if (std::fabs(at - goal) < 1.0f) {
       if (g_goal.press_a) input::PressTouchControl(input::kPadA);
       REXLOG_DEBUG("Menu taps: on the row at {:.0f} after {} presses{}", g_goal.y, g_goal.presses,
                    g_goal.press_a ? ": A" : "");
       g_goal = {};
     } else if (++g_goal.presses > 16) {
       g_goal = {};
+    } else if (l->col != g_goal.col) {
+      input::PressTouchControl(l->col < g_goal.col ? input::kPadRight : input::kPadLeft);
+      REXLOG_DEBUG("Menu taps: {} from column {} to {}", l->col < g_goal.col ? "right" : "left", l->col,
+                   g_goal.col);
+      g_goal.pressed_from = at;
+      g_goal.pressed_at = now;
+      g_goal.next = now + std::chrono::milliseconds(220);
     } else {
-      input::PressTouchControl(at < g_goal.y ? input::kPadDown : input::kPadUp);
-      REXLOG_DEBUG("Menu taps: {} from {:.0f} to {:.0f}", at < g_goal.y ? "down" : "up", at, g_goal.y);
+      const float row_y = l->rows[l->cursor];
+      input::PressTouchControl(row_y < g_goal.y ? input::kPadDown : input::kPadUp);
+      REXLOG_DEBUG("Menu taps: {} from {:.0f} to {:.0f}", row_y < g_goal.y ? "down" : "up", row_y, g_goal.y);
       g_goal.pressed_from = at;
       g_goal.pressed_at = now;
       g_goal.next = now + std::chrono::milliseconds(220);
@@ -532,8 +699,11 @@ void MenuTaps(PPCContext& ctx, uint8_t* base, uint32_t root, uint32_t within = 0
       return;
     }
   }
-  int row = 0;
-  const MenuList* hit = RowAt(lists, count, x, y, &row);
+  int row = 0, col = 0;
+  const MenuList* hit = RowAt(lists, count, x, y, &row, &col);
+  // A hover while no list is found (a cursor between rows isn't on one):
+  // look again for a moment; the mouse may rest there.
+  if (!hit && !tap.press_a && !count && now < tap.at + std::chrono::milliseconds(500)) return;
   if (!hit && tap.press_a) {
     REXLOG_DEBUG("Menu taps: {} at {:.0f},{:.0f}: none of its {} lists", ScaleformMovieName(base, root),
                  x, y, count);
@@ -546,17 +716,29 @@ void MenuTaps(PPCContext& ctx, uint8_t* base, uint32_t root, uint32_t within = 0
   if (!hit) return;  // a hover off the lists
   if (!tap.press_a) {
     // A hover: only when it changes the row (it is posted as the mouse moves).
-    if (g_goal.root == root && g_goal.sprite == hit->sprite && g_goal.y == hit->rows[row]) return;
-    if (!g_goal.root && hit->cursor == row) return;
-    g_goal = {root, hit->sprite, hit->rows[row], 0, g_goal.root ? g_goal.last_cursor : -1.0f, now,
+    if (g_goal.root == root && g_goal.sprite == hit->sprite && g_goal.y == hit->rows[row] &&
+        g_goal.col == col) {
+      return;
+    }
+    if (!g_goal.root && hit->cursor == row && hit->col == col) return;
+    const Goal old = g_goal;
+    g_goal = {root, hit->sprite, hit->rows[row], col, 0, old.root ? old.last_cursor : -1.0f, now,
               now + std::chrono::seconds(4)};
     g_goal.press_a = false;
+    if (old.root == root) {
+      // Taking over a goal: its last press may not have moved the cursor yet
+      // (the mouse sweeping across rows); wait for it, not press again.
+      g_goal.next = std::max(now, old.next);
+      g_goal.pressed_from = old.pressed_from;
+      g_goal.pressed_at = old.pressed_at;
+    }
     return;
   }
-  REXLOG_DEBUG("Menu taps: {} row {} of {} at {:.0f},{:.0f} (cursor on {}, rows {:.0f} apart)",
-               ScaleformMovieName(base, root), row, hit->count, hit->x, hit->rows[row], hit->cursor,
-               hit->gap);
-  g_goal = {root, hit->sprite, hit->rows[row], 0, -1.0f, now, now + std::chrono::seconds(4)};
+  REXLOG_DEBUG("Menu taps: {} row {} of {} at {:.0f},{:.0f} (cursor on {}, rows {:.0f} apart){}",
+               ScaleformMovieName(base, root), row, hit->count, hit->cols[col], hit->rows[row], hit->cursor,
+               hit->gap,
+               hit->ncols > 1 ? fmt::format(", column {} of {} (cursor in {})", col, hit->ncols, hit->col) : "");
+  g_goal = {root, hit->sprite, hit->rows[row], col, 0, -1.0f, now, now + std::chrono::seconds(4)};
 }
 
 // A tap no menu's list took: A, as before.

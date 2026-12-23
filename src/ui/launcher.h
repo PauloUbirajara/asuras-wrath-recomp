@@ -154,6 +154,8 @@ struct LauncherSettings {
   int trace_notice_position = 1;             // 0..2 top left/centre/right, 3..5 bottom
   // The launcher's own size, % of what fits the window (the − / + under the logo).
   int ui_zoom = 100;                         // 50..200, steps of 10
+  // Settings > System > Theme: launcher_theme.h's Id().
+  std::string theme = "dark";
 
   static std::filesystem::path PathIn(const std::filesystem::path& user_data_root);
   // Where launcher.cfg lives: next to the launcher (platform::LauncherDir())
@@ -431,6 +433,32 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   const Image* PadArt(int control);
   // A file in the family's art folder (pad_style.h), without .png.
   const Image* PadArtFile(const class PadStyle& style, const char* file);
+  // A row's control art (PadArt, the D-pad's arms, kGuideArt), null if none.
+  static constexpr int kGuideArt = ControllerSetup::kGuideArt;
+  // The Trace row's: a camera (drawn, as Android's ic_camera), no pad art.
+  static constexpr int kTraceArt = kGuideArt + 1;
+  // A stick's direction (ControllerSetup::kStickArt): the stick's art with an arrow.
+  static constexpr int kStickArt = ControllerSetup::kStickArt;
+  const Image* PadArtFor(int control);
+  // A keyboard key's art (assets/buttons/keyboard/<key>.png), null if none.
+  const Image* KeyArt(const std::string& key);
+  static float ArtWidth(const Image* image, float height);
+  static bool DrawArt(ImDrawList* draw, const Image* image, ImVec2 at, float height, float alpha = 1.0f);
+  // A table row's leading art: the control's, in a fixed-width box.
+  // Draws a control's art (PadArtFor, kTraceArt) on a dark square backing,
+  // side wide, at p (as Android's icon_backing).
+  void DrawRowArt(int control, ImVec2 p, float side, float scale);
+  // A control's row, as Android's (ControllerSetup.kt Rows): a boxed field
+  // the page's width, the control's art (-1 none) and name at the left, its
+  // input at the right in the tone given, and (live 0 / 1) a dot lit while
+  // held. True: clicked (right-click: ImGui::IsItemClicked after it).
+  enum class RowTone { kNormal, kDim, kListening };
+  bool BoxRow(const char* id, int control, const char* name, const std::string& value, RowTone tone,
+              int live, float scale);
+  void RowArt(int control, float scale);
+  // A binding's button: the keys' art and the text (Kenney's keys).
+  bool KeysButton(const char* id, const std::string& keys, const std::string& text, float scale,
+                  ImVec2 size = ImVec2(-1, 0));
   std::map<std::string, Image> pad_art_;  // by file name, loaded once (empty: missing)
   void StartAssetJob();
   void ScanSaves();

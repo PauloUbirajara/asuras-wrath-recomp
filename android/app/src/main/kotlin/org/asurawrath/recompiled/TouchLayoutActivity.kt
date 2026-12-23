@@ -30,6 +30,7 @@ class TouchLayoutActivity : AppCompatActivity() {
     private lateinit var controls: TouchControlsView
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        theme.applyStyle(LauncherThemes.saved(this).palette, true)  // the launcher theme's colours
         super.onCreate(savedInstanceState)
         val folders = AppFolders(this)
         config = LauncherConfig.load(folders.config)
@@ -186,7 +187,7 @@ class TouchLayoutActivity : AppCompatActivity() {
         init { isClickable = true }
         override fun onDraw(canvas: android.graphics.Canvas) {
             val d = resources.displayMetrics.density
-            dot.color = if (isPressed) 0xFFE0642E.toInt() else 0x99211A14.toInt()
+            dot.color = if (isPressed) 0xFFE0642E.toInt() else themeColor(context, R.attr.lc_panel_text_dim)
             val r = 2.2f * d; val gap = 7f * d
             val cx = width / 2f; val cy = height / 2f
             for (i in -1..1) for (j in 0..1) {

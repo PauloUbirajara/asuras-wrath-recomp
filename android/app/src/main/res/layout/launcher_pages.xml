@@ -105,7 +105,7 @@
                 android:id="@+id/dlc_progress"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_marginTop="10dp" android:visibility="gone"
-                app:indicatorColor="@color/accent" app:trackColor="@color/field" />
+                app:indicatorColor="@color/accent" app:trackColor="?attr/lc_field" />
             <TextView android:id="@+id/dlc_status" style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_marginTop="4dp" android:visibility="gone" />
@@ -143,7 +143,7 @@
                 android:id="@+id/shaders_progress"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_marginTop="10dp" android:visibility="gone"
-                app:indicatorColor="@color/accent" app:trackColor="@color/field" />
+                app:indicatorColor="@color/accent" app:trackColor="?attr/lc_field" />
             <TextView android:id="@+id/shaders_build_status" style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_marginTop="4dp" android:visibility="gone" />
@@ -482,6 +482,42 @@
             <TextView style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:text="@string/touch_hint" />
+            <!-- The skin (TouchSkin, launcher.cfg touch_skin=): Kenney's art for the
+                 button family by default, or one the player added (a .zip of PNGs). -->
+            <TextView style="@style/Text.Paper.Heading"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/touch_skin" />
+            <com.google.android.material.textfield.TextInputLayout
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                app:boxStrokeColor="@color/field_stroke"
+                app:boxCornerRadiusTopStart="0dp" app:boxCornerRadiusTopEnd="0dp"
+                app:boxCornerRadiusBottomStart="0dp" app:boxCornerRadiusBottomEnd="0dp">
+                <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                    android:id="@+id/touch_skin_select"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:inputType="none" android:textColor="?attr/lc_panel_text" />
+            </com.google.android.material.textfield.TextInputLayout>
+            <!-- Its art, one per control (the ones it leaves out: Kenney's). -->
+            <HorizontalScrollView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="6dp" android:scrollbars="none">
+                <LinearLayout android:id="@+id/touch_skin_preview"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:orientation="horizontal" />
+            </HorizontalScrollView>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="4dp" android:orientation="horizontal">
+                <Button android:id="@+id/touch_skin_import" style="@style/Widget.Paper.Button"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginEnd="8dp"
+                    android:text="@string/touch_skin_import" />
+                <Button android:id="@+id/touch_skin_delete" style="@style/Widget.Paper.Toggle"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="@string/touch_skin_delete" />
+            </LinearLayout>
+            <TextView style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/touch_skin_hint" />
         </LinearLayout>
     </LinearLayout>
 
@@ -499,13 +535,13 @@
             <com.google.android.material.textfield.TextInputLayout
                 style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
-                app:boxStrokeColor="@color/panel_text"
+                app:boxStrokeColor="@color/field_stroke"
                 app:boxCornerRadiusTopStart="0dp" app:boxCornerRadiusTopEnd="0dp"
                 app:boxCornerRadiusBottomStart="0dp" app:boxCornerRadiusBottomEnd="0dp">
                 <com.google.android.material.textfield.MaterialAutoCompleteTextView
                     android:id="@+id/prompts_select"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:inputType="none" android:textColor="@color/panel_text" />
+                    android:inputType="none" android:textColor="?attr/lc_panel_text" />
             </com.google.android.material.textfield.TextInputLayout>
             <TextView style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -522,22 +558,22 @@
                 android:orientation="vertical">
                 <com.google.android.material.checkbox.MaterialCheckBox android:id="@+id/turbo_a"
                     android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:textColor="@color/panel_text" android:text="A" />
+                    android:textColor="?attr/lc_panel_text" android:text="A" />
                 <com.google.android.material.checkbox.MaterialCheckBox android:id="@+id/turbo_b"
                     android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:textColor="@color/panel_text" android:text="B" />
+                    android:textColor="?attr/lc_panel_text" android:text="B" />
                 <com.google.android.material.checkbox.MaterialCheckBox android:id="@+id/turbo_x"
                     android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:textColor="@color/panel_text" android:text="X" />
+                    android:textColor="?attr/lc_panel_text" android:text="X" />
                 <com.google.android.material.checkbox.MaterialCheckBox android:id="@+id/turbo_y"
                     android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:textColor="@color/panel_text" android:text="Y" />
+                    android:textColor="?attr/lc_panel_text" android:text="Y" />
                 <com.google.android.material.checkbox.MaterialCheckBox android:id="@+id/turbo_lb"
                     android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:textColor="@color/panel_text" android:text="LB" />
+                    android:textColor="?attr/lc_panel_text" android:text="LB" />
                 <com.google.android.material.checkbox.MaterialCheckBox android:id="@+id/turbo_rb"
                     android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:textColor="@color/panel_text" android:text="RB" />
+                    android:textColor="?attr/lc_panel_text" android:text="RB" />
             </LinearLayout>
             <TextView style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -549,6 +585,35 @@
     <LinearLayout
         android:id="@+id/section_controller"
         style="@style/Section">
+        <!-- Menu navigation: how a controller moves through the launcher
+             (MenuNav.kt; pad_nav= / pad_cursor_speed= in launcher.cfg, as the desktop's). -->
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <TextView style="@style/Text.Paper.Heading"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/pad_nav" />
+            <com.google.android.material.textfield.TextInputLayout
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                app:boxStrokeColor="@color/field_stroke"
+                app:boxCornerRadiusTopStart="0dp" app:boxCornerRadiusTopEnd="0dp"
+                app:boxCornerRadiusBottomStart="0dp" app:boxCornerRadiusBottomEnd="0dp">
+                <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                    android:id="@+id/pad_nav_select"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:inputType="none" android:textColor="?attr/lc_panel_text" />
+            </com.google.android.material.textfield.TextInputLayout>
+            <TextView android:id="@+id/pad_nav_hint" style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content" />
+            <TextView android:id="@+id/pad_cursor_speed_value" style="@style/Text.Paper.Hint"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="8dp" />
+            <com.google.android.material.slider.Slider
+                android:id="@+id/pad_cursor_speed"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:valueFrom="25" android:valueTo="300" android:stepSize="5"
+                app:labelBehavior="gone" app:tickVisible="false" />
+        </LinearLayout>
         <!-- Menu button: controller buttons that open the in-game menu (menu_button= in
              launcher.cfg, pad_remap.h); other buttons from the remap list's Menu row. -->
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -559,13 +624,13 @@
             <com.google.android.material.textfield.TextInputLayout
                 style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
-                app:boxStrokeColor="@color/panel_text"
+                app:boxStrokeColor="@color/field_stroke"
                 app:boxCornerRadiusTopStart="0dp" app:boxCornerRadiusTopEnd="0dp"
                 app:boxCornerRadiusBottomStart="0dp" app:boxCornerRadiusBottomEnd="0dp">
                 <com.google.android.material.textfield.MaterialAutoCompleteTextView
                     android:id="@+id/menu_select"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:inputType="none" android:textColor="@color/panel_text" />
+                    android:inputType="none" android:textColor="?attr/lc_panel_text" />
             </com.google.android.material.textfield.TextInputLayout>
             <TextView style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -581,13 +646,13 @@
             <com.google.android.material.textfield.TextInputLayout
                 style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
-                app:boxStrokeColor="@color/panel_text"
+                app:boxStrokeColor="@color/field_stroke"
                 app:boxCornerRadiusTopStart="0dp" app:boxCornerRadiusTopEnd="0dp"
                 app:boxCornerRadiusBottomStart="0dp" app:boxCornerRadiusBottomEnd="0dp">
                 <com.google.android.material.textfield.MaterialAutoCompleteTextView
                     android:id="@+id/back_select"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:inputType="none" android:textColor="@color/panel_text" />
+                    android:inputType="none" android:textColor="?attr/lc_panel_text" />
             </com.google.android.material.textfield.TextInputLayout>
             <TextView style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -603,13 +668,13 @@
             <com.google.android.material.textfield.TextInputLayout
                 style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
-                app:boxStrokeColor="@color/panel_text"
+                app:boxStrokeColor="@color/field_stroke"
                 app:boxCornerRadiusTopStart="0dp" app:boxCornerRadiusTopEnd="0dp"
                 app:boxCornerRadiusBottomStart="0dp" app:boxCornerRadiusBottomEnd="0dp">
                 <com.google.android.material.textfield.MaterialAutoCompleteTextView
                     android:id="@+id/trace_select"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:inputType="none" android:textColor="@color/panel_text" />
+                    android:inputType="none" android:textColor="?attr/lc_panel_text" />
             </com.google.android.material.textfield.TextInputLayout>
             <TextView style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -647,13 +712,13 @@
                 style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:hint="@string/language"
-                app:boxStrokeColor="@color/panel_text"
+                app:boxStrokeColor="@color/field_stroke"
                 app:boxCornerRadiusTopStart="0dp" app:boxCornerRadiusTopEnd="0dp"
                 app:boxCornerRadiusBottomStart="0dp" app:boxCornerRadiusBottomEnd="0dp">
                 <com.google.android.material.textfield.MaterialAutoCompleteTextView
                     android:id="@+id/language"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:inputType="none" android:textColor="@color/panel_text" />
+                    android:inputType="none" android:textColor="?attr/lc_panel_text" />
             </com.google.android.material.textfield.TextInputLayout>
             <TextView style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -663,6 +728,24 @@
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_marginTop="6dp" android:text="@string/language_credit_ptbr"
                 android:visibility="gone" />
+            <!-- The launcher's look (LauncherTheme.kt). -->
+            <com.google.android.material.textfield.TextInputLayout
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:hint="@string/theme"
+                app:boxStrokeColor="@color/field_stroke"
+                app:boxCornerRadiusTopStart="0dp" app:boxCornerRadiusTopEnd="0dp"
+                app:boxCornerRadiusBottomStart="0dp" app:boxCornerRadiusBottomEnd="0dp">
+                <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                    android:id="@+id/theme"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:inputType="none" android:textColor="?attr/lc_panel_text" />
+            </com.google.android.material.textfield.TextInputLayout>
+            <!-- Parchment's drawer: shown at the launcher's start (not over the game). -->
+            <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/menu_at_start"
+                style="@style/Widget.Paper.Switch" android:text="@string/menu_at_start"
+                android:layout_marginTop="8dp" />
         </LinearLayout>
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="vertical">
@@ -681,13 +764,13 @@
             <com.google.android.material.textfield.TextInputLayout
                 style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
-                app:boxStrokeColor="@color/panel_text"
+                app:boxStrokeColor="@color/field_stroke"
                 app:boxCornerRadiusTopStart="0dp" app:boxCornerRadiusTopEnd="0dp"
                 app:boxCornerRadiusBottomStart="0dp" app:boxCornerRadiusBottomEnd="0dp">
                 <com.google.android.material.textfield.MaterialAutoCompleteTextView
                     android:id="@+id/toast_position_select"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:inputType="none" android:textColor="@color/panel_text" />
+                    android:inputType="none" android:textColor="?attr/lc_panel_text" />
             </com.google.android.material.textfield.TextInputLayout>
             <TextView style="@style/Text.Paper.Heading"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
@@ -748,13 +831,13 @@
             <com.google.android.material.textfield.TextInputLayout
                 style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
-                app:boxStrokeColor="@color/panel_text"
+                app:boxStrokeColor="@color/field_stroke"
                 app:boxCornerRadiusTopStart="0dp" app:boxCornerRadiusTopEnd="0dp"
                 app:boxCornerRadiusBottomStart="0dp" app:boxCornerRadiusBottomEnd="0dp">
                 <com.google.android.material.textfield.MaterialAutoCompleteTextView
                     android:id="@+id/upscaler_select"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:inputType="none" android:textColor="@color/panel_text" />
+                    android:inputType="none" android:textColor="?attr/lc_panel_text" />
             </com.google.android.material.textfield.TextInputLayout>
             <TextView android:id="@+id/upscaler_hint" style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -803,13 +886,13 @@
             <com.google.android.material.textfield.TextInputLayout
                 style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
-                app:boxStrokeColor="@color/panel_text"
+                app:boxStrokeColor="@color/field_stroke"
                 app:boxCornerRadiusTopStart="0dp" app:boxCornerRadiusTopEnd="0dp"
                 app:boxCornerRadiusBottomStart="0dp" app:boxCornerRadiusBottomEnd="0dp">
                 <com.google.android.material.textfield.MaterialAutoCompleteTextView
                     android:id="@+id/texture_resolution_select"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:inputType="none" android:textColor="@color/panel_text" />
+                    android:inputType="none" android:textColor="?attr/lc_panel_text" />
             </com.google.android.material.textfield.TextInputLayout>
             <TextView style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -891,13 +974,13 @@
                 <com.google.android.material.textfield.TextInputLayout
                     style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
-                    app:boxStrokeColor="@color/panel_text"
+                    app:boxStrokeColor="@color/field_stroke"
                     app:boxCornerRadiusTopStart="0dp" app:boxCornerRadiusTopEnd="0dp"
                     app:boxCornerRadiusBottomStart="0dp" app:boxCornerRadiusBottomEnd="0dp">
                     <com.google.android.material.textfield.MaterialAutoCompleteTextView
                         android:id="@+id/hud_area_select"
                         android:layout_width="match_parent" android:layout_height="wrap_content"
-                        android:inputType="none" android:textColor="@color/panel_text" />
+                        android:inputType="none" android:textColor="?attr/lc_panel_text" />
                 </com.google.android.material.textfield.TextInputLayout>
                 <TextView style="@style/Text.Paper.Hint"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -911,13 +994,13 @@
                 <com.google.android.material.textfield.TextInputLayout
                     style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
-                    app:boxStrokeColor="@color/panel_text"
+                    app:boxStrokeColor="@color/field_stroke"
                     app:boxCornerRadiusTopStart="0dp" app:boxCornerRadiusTopEnd="0dp"
                     app:boxCornerRadiusBottomStart="0dp" app:boxCornerRadiusBottomEnd="0dp">
                     <com.google.android.material.textfield.MaterialAutoCompleteTextView
                         android:id="@+id/movie_sides_select"
                         android:layout_width="match_parent" android:layout_height="wrap_content"
-                        android:inputType="none" android:textColor="@color/panel_text" />
+                        android:inputType="none" android:textColor="?attr/lc_panel_text" />
                 </com.google.android.material.textfield.TextInputLayout>
                 <TextView style="@style/Text.Paper.Hint"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -959,13 +1042,13 @@
             <com.google.android.material.textfield.TextInputLayout
                 style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
-                app:boxStrokeColor="@color/panel_text"
+                app:boxStrokeColor="@color/field_stroke"
                 app:boxCornerRadiusTopStart="0dp" app:boxCornerRadiusTopEnd="0dp"
                 app:boxCornerRadiusBottomStart="0dp" app:boxCornerRadiusBottomEnd="0dp">
                 <com.google.android.material.textfield.MaterialAutoCompleteTextView
                     android:id="@+id/graphics_preset_select"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:inputType="none" android:textColor="@color/panel_text" />
+                    android:inputType="none" android:textColor="?attr/lc_panel_text" />
             </com.google.android.material.textfield.TextInputLayout>
             <TextView style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -977,13 +1060,13 @@
             <com.google.android.material.textfield.TextInputLayout
                 style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
-                app:boxStrokeColor="@color/panel_text"
+                app:boxStrokeColor="@color/field_stroke"
                 app:boxCornerRadiusTopStart="0dp" app:boxCornerRadiusTopEnd="0dp"
                 app:boxCornerRadiusBottomStart="0dp" app:boxCornerRadiusBottomEnd="0dp">
                 <com.google.android.material.textfield.MaterialAutoCompleteTextView
                     android:id="@+id/quality_textures_select"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:inputType="none" android:textColor="@color/panel_text" />
+                    android:inputType="none" android:textColor="?attr/lc_panel_text" />
             </com.google.android.material.textfield.TextInputLayout>
             <TextView style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -997,13 +1080,13 @@
             <com.google.android.material.textfield.TextInputLayout
                 style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
-                app:boxStrokeColor="@color/panel_text"
+                app:boxStrokeColor="@color/field_stroke"
                 app:boxCornerRadiusTopStart="0dp" app:boxCornerRadiusTopEnd="0dp"
                 app:boxCornerRadiusBottomStart="0dp" app:boxCornerRadiusBottomEnd="0dp">
                 <com.google.android.material.textfield.MaterialAutoCompleteTextView
                     android:id="@+id/quality_filtering_select"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:inputType="none" android:textColor="@color/panel_text" />
+                    android:inputType="none" android:textColor="?attr/lc_panel_text" />
             </com.google.android.material.textfield.TextInputLayout>
             <TextView style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -1017,13 +1100,13 @@
             <com.google.android.material.textfield.TextInputLayout
                 style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
-                app:boxStrokeColor="@color/panel_text"
+                app:boxStrokeColor="@color/field_stroke"
                 app:boxCornerRadiusTopStart="0dp" app:boxCornerRadiusTopEnd="0dp"
                 app:boxCornerRadiusBottomStart="0dp" app:boxCornerRadiusBottomEnd="0dp">
                 <com.google.android.material.textfield.MaterialAutoCompleteTextView
                     android:id="@+id/quality_models_select"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:inputType="none" android:textColor="@color/panel_text" />
+                    android:inputType="none" android:textColor="?attr/lc_panel_text" />
             </com.google.android.material.textfield.TextInputLayout>
             <TextView style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -1037,13 +1120,13 @@
             <com.google.android.material.textfield.TextInputLayout
                 style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
-                app:boxStrokeColor="@color/panel_text"
+                app:boxStrokeColor="@color/field_stroke"
                 app:boxCornerRadiusTopStart="0dp" app:boxCornerRadiusTopEnd="0dp"
                 app:boxCornerRadiusBottomStart="0dp" app:boxCornerRadiusBottomEnd="0dp">
                 <com.google.android.material.textfield.MaterialAutoCompleteTextView
                     android:id="@+id/quality_draw_distance_select"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:inputType="none" android:textColor="@color/panel_text" />
+                    android:inputType="none" android:textColor="?attr/lc_panel_text" />
             </com.google.android.material.textfield.TextInputLayout>
             <TextView style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -1057,13 +1140,13 @@
             <com.google.android.material.textfield.TextInputLayout
                 style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
-                app:boxStrokeColor="@color/panel_text"
+                app:boxStrokeColor="@color/field_stroke"
                 app:boxCornerRadiusTopStart="0dp" app:boxCornerRadiusTopEnd="0dp"
                 app:boxCornerRadiusBottomStart="0dp" app:boxCornerRadiusBottomEnd="0dp">
                 <com.google.android.material.textfield.MaterialAutoCompleteTextView
                     android:id="@+id/quality_shadows_select"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:inputType="none" android:textColor="@color/panel_text" />
+                    android:inputType="none" android:textColor="?attr/lc_panel_text" />
             </com.google.android.material.textfield.TextInputLayout>
             <TextView style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -1151,7 +1234,7 @@
                 android:id="@+id/backup_progress"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_marginTop="10dp" android:visibility="gone"
-                app:indicatorColor="@color/accent" app:trackColor="@color/field" />
+                app:indicatorColor="@color/accent" app:trackColor="?attr/lc_field" />
             <TextView android:id="@+id/backup_status" style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_marginTop="4dp" android:visibility="gone" />
@@ -1204,13 +1287,13 @@
             <com.google.android.material.textfield.TextInputLayout android:id="@+id/fps_corner"
                 style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
-                app:boxStrokeColor="@color/panel_text"
+                app:boxStrokeColor="@color/field_stroke"
                 app:boxCornerRadiusTopStart="0dp" app:boxCornerRadiusTopEnd="0dp"
                 app:boxCornerRadiusBottomStart="0dp" app:boxCornerRadiusBottomEnd="0dp">
                 <com.google.android.material.textfield.MaterialAutoCompleteTextView
                     android:id="@+id/fps_corner_select"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:inputType="none" android:textColor="@color/panel_text" />
+                    android:inputType="none" android:textColor="?attr/lc_panel_text" />
             </com.google.android.material.textfield.TextInputLayout>
         </LinearLayout>
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -1334,7 +1417,7 @@
                 style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
-                app:boxStrokeColor="@color/panel_text"
+                app:boxStrokeColor="@color/field_stroke"
                 app:boxCornerRadiusTopStart="0dp" app:boxCornerRadiusTopEnd="0dp"
                 app:boxCornerRadiusBottomStart="0dp" app:boxCornerRadiusBottomEnd="0dp">
                 <com.google.android.material.textfield.TextInputEditText
@@ -1343,7 +1426,7 @@
                     android:minLines="4" android:gravity="top|start"
                     android:inputType="textMultiLine|textNoSuggestions"
                     android:hint="@string/env_text_placeholder"
-                    android:textColor="@color/panel_text" android:fontFamily="monospace" />
+                    android:textColor="?attr/lc_panel_text" android:fontFamily="monospace" />
             </com.google.android.material.textfield.TextInputLayout>
             <!-- Two rows of two: fits a phone's width. -->
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -1383,7 +1466,7 @@
             android:id="@+id/achievements_bar"
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            app:trackThickness="8dp" app:trackColor="@color/field" app:indicatorColor="@color/mark" />
+            app:trackThickness="8dp" app:trackColor="?attr/lc_field" app:indicatorColor="?attr/lc_mark" />
         <!-- The view (list or grid icons, launcher.cfg achievements_view, as
              the desktop's; the name on a long press), then below it the filter (a dropdown). -->
         <LinearLayout android:id="@+id/achievements_controls"
@@ -1402,13 +1485,13 @@
                 style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                app:boxStrokeColor="@color/panel_text"
+                app:boxStrokeColor="@color/field_stroke"
                 app:boxCornerRadiusTopStart="0dp" app:boxCornerRadiusTopEnd="0dp"
                 app:boxCornerRadiusBottomStart="0dp" app:boxCornerRadiusBottomEnd="0dp">
                 <com.google.android.material.textfield.MaterialAutoCompleteTextView
                     android:id="@+id/achievements_filter_select"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:inputType="none" android:textColor="@color/panel_text" />
+                    android:inputType="none" android:textColor="?attr/lc_panel_text" />
             </com.google.android.material.textfield.TextInputLayout>
         </LinearLayout>
         <LinearLayout android:id="@+id/achievements_list"

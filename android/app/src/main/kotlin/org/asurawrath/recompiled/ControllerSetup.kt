@@ -10,16 +10,21 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import kotlin.math.abs
 
-/** A list of controls, each a row (its name, its input) that listens when tapped. */
+/**
+ * A list of controls, each a row (the control's art, its name, its input)
+ * that listens when tapped. The art is the button family's (PadStyle.testArt).
+ */
 private class Rows(private val context: Context, private val list: LinearLayout, labels: List<String>,
                    onTap: (Int) -> Unit, onLongTap: ((Int) -> Unit)? = null) {
     private val values = ArrayList<TextView>()
     private val names = ArrayList<TextView>()
+    private val icons = ArrayList<ControlArtView>()
 
     init {
         val dp = context.resources.displayMetrics.density
@@ -34,6 +39,18 @@ private class Rows(private val context: Context, private val list: LinearLayout,
                 setOnClickListener { onTap(i) }
                 onLongTap?.let { f -> setOnLongClickListener { f(i); true } }
             }
+            val icon = ControlArtView(context).apply {
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                background = ContextCompat.getDrawable(context, R.drawable.icon_backing)
+                val pad = (3 * dp).toInt()
+                setPadding(pad, pad, pad, pad)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                visibility = View.GONE
+            }
+            icons += icon
+            row.addView(icon, LinearLayout.LayoutParams((ICON_DP * dp).toInt(), (ICON_DP * dp).toInt()).apply {
+                marginEnd = (10 * dp).toInt()
+            })
             val name = TextView(context).apply {
                 setTextAppearance(R.style.Text_Paper_Body)
                 text = label
@@ -56,13 +73,24 @@ private class Rows(private val context: Context, private val list: LinearLayout,
         names[i].text = text
     }
 
+    /** Row i's art (a drawable), 0 for none; a stick's [direction] (ControlArtView) as an arrow. */
+    fun icon(i: Int, art: Int, direction: Int = -1) {
+        icons[i].visibility = if (art != 0) View.VISIBLE else View.INVISIBLE
+        if (art != 0) icons[i].setImageResource(art)
+        icons[i].direction = direction
+    }
+
+    companion object {
+        const val ICON_DP = 30f
+    }
+
     fun set(i: Int, text: String, dim: Boolean, listening: Boolean) {
         values[i].text = text
-        values[i].setTextColor(ContextCompat.getColor(context, when {
-            listening -> R.color.accent
-            dim -> R.color.panel_text_dim
-            else -> R.color.panel_text
-        }))
+        values[i].setTextColor(when {
+            listening -> ContextCompat.getColor(context, R.color.accent)
+            dim -> themeColor(context, R.attr.lc_panel_text_dim)
+            else -> themeColor(context, R.attr.lc_panel_text)
+        })
     }
 }
 
@@ -136,6 +164,28 @@ class ControllerSetup(
         shown.forEachIndexed { i, name -> rows.label(i, name) }
         names = shown
         prompts = style.setupPrompts(context)
+        // The control's art: the buttons and D-pad as on the pad, a stick's
+        // directions its stick with an arrow (rows and the listen dialog).
+        arts = steps.indices.map { i ->
+            when {
+                i < PadState.COUNT -> style.testArt(i)
+                i == GUIDE -> style.guideArt
+                steps[i].field.endsWith("leftx") || steps[i].field.endsWith("lefty") -> style.testArt(PadState.LS)
+                else -> style.testArt(PadState.RS)
+            }
+        }
+        for (i in steps.indices) rows.icon(i, arts[i], direction(i))
+    }
+
+    private var arts: List<Int> = emptyList()
+
+    /** Step i's stick direction (ControlArtView.UP...), -1 for the rest. */
+    private fun direction(i: Int): Int {
+        val f = steps[i].field
+        if (steps[i].kind != Kind.STICK) return -1
+        val negative = f[0] == '-'
+        return if (f.endsWith("y")) (if (negative) ControlArtView.UP else ControlArtView.DOWN)
+            else (if (negative) ControlArtView.LEFT else ControlArtView.RIGHT)
     }
 
     private val raw = SdlPad.Raw()
@@ -327,6 +377,8 @@ class ControllerSetup(
                     else names[listening],
                 prompt = prompts[listening],
                 names = ListenOverlay.names(context, if (listening == GUIDE) ListenOverlay.GUIDE_NAMES else listening),
+                art = arts.getOrElse(listening) { 0 },
+                direction = direction(listening),
                 leftMs = LISTEN_MS - (now - since),
                 totalMs = LISTEN_MS,
                 letGo = !armed,
@@ -383,6 +435,8 @@ class ButtonRemap(
         short = style.short(context)
         names = style.long(context)
         names.forEachIndexed { i, name -> rows.label(i, name) }
+        for (t in 0 until PadState.COUNT) rows.icon(t, style.testArt(t))
+        rows.icon(MENU, style.guideArt)  // the in-game menu's own button
         show()
     }
 
@@ -496,6 +550,7 @@ class ButtonRemap(
                 prompt = if (listening == MENU) context.getString(R.string.remap_dialog_menu)
                     else context.getString(R.string.remap_dialog_prompt, name),
                 names = if (listening == MENU) null else ListenOverlay.names(context, listening),
+                art = if (listening == MENU) style.guideArt else style.testArt(listening),
                 leftMs = ControllerSetup.LISTEN_MS - (SystemClock.uptimeMillis() - since),
                 totalMs = ControllerSetup.LISTEN_MS,
                 letGo = false,
@@ -517,5 +572,61 @@ class ButtonRemap(
 
     companion object {
         const val MENU = PadState.COUNT
+    }
+}
+
+/**
+ * A control's art (an ImageView), and for a stick's direction an orange
+ * arrow at that side with the stick drawn smaller beside it, as the
+ * desktop's rows (DrawRowArt).
+ */
+class ControlArtView(context: Context) : androidx.appcompat.widget.AppCompatImageView(context) {
+    var direction = -1
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
+    private val arrow = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = ContextCompat.getColor(context, R.color.accent)
+    }
+    private val path = android.graphics.Path()
+
+    override fun onDraw(canvas: android.graphics.Canvas) {
+        val d = direction
+        if (d < 0) return super.onDraw(canvas)
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val dx = DX[d]
+        val dy = DY[d]
+        canvas.save()
+        // The stick at 0.74, moved away from the arrow.
+        canvas.translate(w / 2 - dx * w * 0.11f, h / 2 - dy * h * 0.11f)
+        canvas.scale(0.74f, 0.74f)
+        canvas.translate(-w / 2, -h / 2)
+        super.onDraw(canvas)
+        canvas.restore()
+        // The arrow: its tip at the edge (inside the padding).
+        val pad = paddingLeft.toFloat()
+        val size = minOf(w, h) * 0.17f
+        val tx = w / 2 + dx * (w / 2 - pad)
+        val ty = h / 2 + dy * (h / 2 - pad)
+        val bx = tx - dx * size * 1.2f
+        val by = ty - dy * size * 1.2f
+        path.reset()
+        path.moveTo(tx, ty)
+        path.lineTo(bx + dy * size, by + dx * size)
+        path.lineTo(bx - dy * size, by - dx * size)
+        path.close()
+        canvas.drawPath(path, arrow)
+    }
+
+    companion object {
+        const val UP = 0
+        const val DOWN = 1
+        const val LEFT = 2
+        const val RIGHT = 3
+        private val DX = floatArrayOf(0f, 0f, -1f, 1f)
+        private val DY = floatArrayOf(-1f, 1f, 0f, 0f)
     }
 }

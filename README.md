@@ -217,7 +217,7 @@ The launcher opens first:
 
 **Play** starts the game; **Esc** in game opens the launcher over it; changes apply on Resume, or as they're made with *Settings > System > Changes in game* (off by default). Keys (rebindable): F3 trace a frame, F7 achievements, `` ` `` console. The − 100% + under the logo sizes the launcher.
 
-To report a bug: if the picture looks wrong, trace that moment (F3, or Back › Trace / the Trace touch button on Android), then *Report an issue > Create report* and attach the `.zip` to your issue with what you did and what went wrong. Or tick **Debug run** under Play: the game runs with detailed logs, and when it closes the launcher shows its traces and a **Create report** button. For motion bugs, `MANTRA_TRACE_FRAMES=<n>` (*Settings > Advanced*) makes one trace cover *n* frames in a row. Logs fold repeated lines (`(+499x)`); `ASURA_FULL_LOG=1` keeps every line.
+To report a bug: if the picture looks wrong, trace that moment (F3, or Back › Trace / the Trace touch button on Android), then *Report an issue > Create report* and attach the `.zip` to your issue with what you did and what went wrong. Or tick **Debug run** under Play (Android: the **Debug** button beside Play): the game runs with detailed logs, and when it closes the launcher shows its traces and a **Create report** button. For motion bugs, `MANTRA_TRACE_FRAMES=<n>` (*Settings > Advanced*) makes one trace cover *n* frames in a row. Logs fold repeated lines (`(+499x)`); `ASURA_FULL_LOG=1` keeps every line.
 
 *Settings > Display* defaults to **Widescreen**: the game is drawn for the window's shape, with the HUD, QTE prompts and menus undistorted and spread to the sides (DLC episodes included), and pre-rendered movies, eyecatches, the pause menu and full-screen cut-ins shown with blurred sides (*Movie sides*: Black, Fill, Stretch or Blurred). The *Fit* options keep the original 16:9 picture.
 
@@ -238,7 +238,7 @@ Android 9+, arm64 (or x86_64), Vulkan 1.1.
 3. Build the shader cache on the phone (slow; keep it charging), or **Import** one built on a computer (the `.mshc` works on every platform).
 4. **Play**. Back opens the in-game menu.
 
-Touch controls hide while a controller is connected; *Controls › Touch controls › Edit layout* moves them. Snapdragon and Mali phones can load a custom driver such as Turnip or PanVK (*Settings > GPU driver*). Expect low frame rates on mid-range phones; lower *Render resolution* and *Graphics* settings help. More: [android/README.md](android/README.md).
+Touch controls hide while a controller is connected; *Controls › Touch controls › Edit layout* moves them. *Controls › Touch controls › Skin* picks their art: Kenney's follows *Button prompts* (Xbox 360 or PlayStation 3), or add your own as a `.zip` of PNGs named after the controls (`a b x y lb rb lt rt back start ls rs`, e.g. `a.png`); a `skin.txt` in it can set `name=` and point a control at another file (`a=cross.png`). Controls it leaves out keep Kenney's art. Snapdragon and Mali phones can load a custom driver such as Turnip or PanVK (*Settings > GPU driver*). Expect low frame rates on mid-range phones; lower *Render resolution* and *Graphics* settings help. More: [android/README.md](android/README.md).
 
 ## 5. Credits
 

@@ -98,6 +98,7 @@ set(ASURAWRATH_SOURCES
     src/ui/beside_launcher.cpp
     src/ui/zip_reader.cpp
     src/ui/launcher.cpp
+    src/ui/launcher_theme.cpp
     src/ui/launcher_nav.cpp
     src/ui/pad_style.cpp
     src/ui/launcher_text.cpp

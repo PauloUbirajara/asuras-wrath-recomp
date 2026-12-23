@@ -1,0 +1,167 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The landscape launcher's left column: the logo, − 100% +, what is missing
+     (play_notice, a tap goes there), then Play (with the version) and Debug
+     (a debug run: detailed logs, and a summary with a report .zip after). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/sidebar"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="?attr/lc_sidebar"
+    android:orientation="vertical">
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingBottom="8dp"
+        android:orientation="vertical">
+
+    <ImageView
+        android:id="@+id/logo"
+        android:layout_width="match_parent"
+        android:layout_height="80dp"
+        android:layout_marginHorizontal="14dp"
+        android:layout_marginTop="16dp"
+        android:scaleType="fitCenter"
+        android:adjustViewBounds="true"
+        android:contentDescription="@string/app_name" />
+    <TextView
+        android:id="@+id/logo_caption"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:gravity="center"
+        android:letterSpacing="0.5"
+        android:text="RECOMPILED"
+        android:textColor="@color/accent"
+        android:textSize="11sp" />
+
+    <!-- The app's version (About's, git describe), small, under RECOMPILED. -->
+    <TextView
+        android:id="@+id/logo_version"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:gravity="center"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:textColor="?attr/lc_sidebar_text_dim"
+        android:textSize="10sp"
+        android:importantForAccessibility="no" />
+
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginTop="14dp"
+        android:orientation="horizontal">
+        <TextView
+            android:id="@+id/zoom_out"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:background="@drawable/zoom_button"
+            android:contentDescription="@string/zoom_out"
+            android:gravity="center"
+            android:text="−"
+            android:textColor="?attr/lc_sidebar_text"
+            android:textSize="18sp" />
+        <TextView
+            android:id="@+id/zoom_reset"
+            android:layout_width="76dp"
+            android:layout_height="36dp"
+            android:background="?attr/selectableItemBackground"
+            android:gravity="center"
+            android:textSize="15sp" />
+        <TextView
+            android:id="@+id/zoom_in"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:background="@drawable/zoom_button"
+            android:contentDescription="@string/zoom_in"
+            android:gravity="center"
+            android:text="+"
+            android:textColor="?attr/lc_sidebar_text"
+            android:textSize="18sp" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/play_notice"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="18dp"
+        android:background="?attr/selectableItemBackground"
+        android:gravity="center"
+        android:paddingHorizontal="14dp"
+        android:paddingVertical="6dp"
+        android:textColor="@color/accent"
+        android:textSize="15sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+    </LinearLayout>
+    </ScrollView>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="10dp"
+        android:layout_marginBottom="10dp"
+        android:orientation="horizontal">
+        <!-- Play: its triangle and the word (the version is under the logo). -->
+        <LinearLayout
+            android:id="@+id/play"
+            android:layout_width="0dp"
+            android:layout_height="56dp"
+            android:layout_weight="1"
+            android:layout_marginEnd="8dp"
+            android:background="@drawable/box_button"
+            android:clickable="true"
+            android:focusable="true"
+            android:contentDescription="@string/play"
+            android:gravity="center"
+            android:orientation="horizontal"
+            android:paddingHorizontal="6dp">
+            <ImageView
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_marginEnd="10dp"
+                android:src="@drawable/ic_play"
+                android:importantForAccessibility="no" />
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:maxLines="1"
+                android:text="@string/play"
+                android:textColor="?attr/lc_sidebar_text"
+                android:textSize="24sp"
+                android:importantForAccessibility="no" />
+        </LinearLayout>
+        <LinearLayout
+            android:id="@+id/debug_play"
+            android:layout_width="wrap_content"
+            android:layout_height="56dp"
+            android:background="@drawable/box_button"
+            android:clickable="true"
+            android:focusable="true"
+            android:contentDescription="@string/debug_run"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingHorizontal="10dp">
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/debug"
+                android:textColor="?attr/lc_sidebar_text"
+                android:textSize="13sp"
+                android:importantForAccessibility="no" />
+            <ImageView
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:src="@drawable/ic_bug"
+                android:importantForAccessibility="no" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

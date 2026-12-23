@@ -12,6 +12,7 @@
 #include <imgui.h>
 
 #include "../input/controller_mappings.h"
+#include "../input/pad_remap.h"
 #include "launcher_text.h"
 
 namespace asura::ui {
@@ -385,6 +386,14 @@ void ControllerSetup::DrawListenDialog(float scale) {
       }
     } else {
       const int step = listening_;
+      // What to press, pictured (as the rows), beside the words.
+      if (art_) {
+        const float side = 76 * scale;
+        art_(StepArt(step), ImGui::GetCursorScreenPos(), side);
+        ImGui::Dummy(ImVec2(side, side));
+        ImGui::SameLine(0, 18 * scale);
+      }
+      ImGui::BeginGroup();
       ImGui::PushTextWrapPos(0);
       if (sequence_) {
         ImGui::TextDisabled(T("Step %d of %d"), step + 1, kSteps);
@@ -404,6 +413,9 @@ void ControllerSetup::DrawListenDialog(float scale) {
                            T(xbox), T(ps));
         ImGui::PopFont();
       }
+      ImGui::PopTextWrapPos();
+      ImGui::EndGroup();
+      ImGui::PushTextWrapPos(0);
       ImGui::Spacing();
       const uint64_t elapsed = SDL_GetTicks() - listen_since_;
       const uint64_t total = uint64_t(kListenSeconds) * 1000;
@@ -446,6 +458,14 @@ void ControllerSetup::DrawListenDialog(float scale) {
   ImGui::PopStyleVar();
   ImGui::PopStyleColor(10);
   ImGui::PopStyleVar();
+}
+
+int ControllerSetup::StepArt(int step) {
+  // The steps are the pad's controls in order, then the sticks' halves
+  // (up, down, left, right: left stick, then right), then Guide.
+  if (step < input::kPadControlCount) return step;
+  if (step == kSteps - 1) return kGuideArt;
+  return kStickArt + (step - input::kPadControlCount);
 }
 
 void ControllerSetup::Draw(float scale) {
@@ -525,7 +545,21 @@ void ControllerSetup::Draw(float scale) {
   if (!message_.empty()) ImGui::TextUnformatted(message_.c_str());
   ImGui::Spacing();
 
-  if (ImGui::BeginTable("##setup_rows", 3, ImGuiTableFlags_RowBg)) {
+  if (row_) {
+    // A boxed row a step, clicked to set it again.
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x, 4));
+    for (int s = 0; s < kSteps; ++s) {
+      ImGui::PushID(s);
+      const int control = StepArt(s);
+      const bool listening = s == listening_;
+      const std::string value = listening ? std::string("...") : Describe(inputs_[s]);
+      if (row_(control, TPad(StepLabel(s)), value, listening ? 2 : inputs_[s].empty() ? 1 : 0)) {
+        Listen(s, false);
+      }
+      ImGui::PopID();
+    }
+    ImGui::PopStyleVar();
+  } else if (ImGui::BeginTable("##setup_rows", 3, ImGuiTableFlags_RowBg)) {
     ImGui::TableSetupColumn("##control", ImGuiTableColumnFlags_WidthStretch);
     ImGui::TableSetupColumn("##input", ImGuiTableColumnFlags_WidthStretch);
     ImGui::TableSetupColumn("##set", ImGuiTableColumnFlags_WidthFixed);

@@ -20,9 +20,9 @@ interface TouchScheme {
     /** Its controls, placed by the view (and the editor). */
     val controls: List<TouchControlsView.Control>
 
-    /** The button family's art (Controls › Extras › Button prompts). */
-    fun useStyle(style: PadStyle) {
-        for (c in controls) c.useStyle(style)
+    /** The controls' art (Controls › Touch controls › Skin). */
+    fun useSkin(skin: TouchSkin) {
+        for (c in controls) c.useSkin(skin)
     }
 
     /** Placed: [area] is the screen less the cutout, [dp] a dp at the controls' size. */

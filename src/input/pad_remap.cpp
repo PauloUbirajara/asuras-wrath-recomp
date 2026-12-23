@@ -289,6 +289,7 @@ class TouchPadDriver final : public InputDriver {
       if (c == kPadLT) pad.left_trigger = 255;
       if (c == kPadRT) pad.right_trigger = 255;
     }
+    if (Active(pad)) NoteInputDevice(InputDevice::kController);  // the prompts follow
     return X_ERROR_SUCCESS;
   }
   X_RESULT GetDeviceCapabilities(DeviceId id, uint32_t, X_INPUT_CAPABILITIES* caps) override {

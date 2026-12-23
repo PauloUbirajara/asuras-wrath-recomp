@@ -4,11 +4,11 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
     android:layout_width="match_parent" android:layout_height="wrap_content"
-    app:boxStrokeColor="@color/panel_text"
+    app:boxStrokeColor="@color/field_stroke"
     app:boxCornerRadiusTopStart="0dp" app:boxCornerRadiusTopEnd="0dp"
     app:boxCornerRadiusBottomStart="0dp" app:boxCornerRadiusBottomEnd="0dp">
     <com.google.android.material.textfield.MaterialAutoCompleteTextView
         android:id="@+id/dropdown_text"
         android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:inputType="none" android:textColor="@color/panel_text" />
+        android:inputType="none" android:textColor="?attr/lc_panel_text" />
 </com.google.android.material.textfield.TextInputLayout>

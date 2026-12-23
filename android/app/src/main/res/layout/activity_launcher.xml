@@ -5,7 +5,7 @@
     android:id="@+id/drawer"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/sidebar"
+    android:background="?attr/lc_sidebar"
     android:fitsSystemWindows="true">
 
     <!-- The panel, and Controls › Test's dialog over it. -->

@@ -173,6 +173,17 @@
 
     <!-- Settings › System -->
     <string name="language">Language</string>
+    <string name="theme">Theme</string>
+    <string name="pad_nav">Menu navigation</string>
+    <string name="pad_nav_focus">Focus (item to item)</string>
+    <string name="pad_nav_cursor">Cursor</string>
+    <string name="pad_nav_focus_hint">The D-pad or left stick moves between items, A presses.</string>
+    <string name="pad_nav_cursor_hint">The left stick moves a cursor, A taps, the right stick scrolls.</string>
+    <string name="pad_cursor_speed">Cursor speed: %1$d%%</string>
+    <string name="theme_dark">Dark</string>
+    <string name="theme_parchment">Parchment (menu in a drawer)</string>
+    <string name="theme_light">Light</string>
+    <string name="menu_at_start">Open the menu at start</string>
     <string name="language_hint">The game\'s menus and subtitles, the achievements and this launcher.</string>
     <!-- Not translated: it only shows for Português (Brasil) (values-pt-rBR has it in Portuguese). -->
     <string name="language_credit_ptbr" translatable="false">Fan translation by XEX Brasil and Brazilian Warriors (joao13traducoes.com).</string>
@@ -458,6 +469,19 @@
     <string name="touch_layout_text">Where each touch control sits, how big and how see-through it is: move them with your finger on a full screen like the game\'s, and set the size and opacity of the one you pick.</string>
     <string name="touch_layout_edit">Edit layout</string>
     <string name="touch_layout_reset">Reset</string>
+    <string name="touch_skin">Skin</string>
+    <string name="touch_skin_auto">Kenney (follows Button prompts)</string>
+    <string name="touch_skin_kenney">Kenney %1$s</string>
+    <string name="touch_skin_import">Add a skin…</string>
+    <string name="touch_skin_delete">Remove</string>
+    <string name="touch_skin_delete_title">Remove the skin?</string>
+    <string name="touch_skin_delete_text">%1$s goes from this device; the touch controls go back to Kenney\'s art.</string>
+    <string name="touch_skin_added">Added %1$s (%2$d of %3$d controls; the rest keep Kenney\'s art)</string>
+    <string name="touch_skin_too_big">That file is too large for a skin (64 MB at most).</string>
+    <string name="touch_skin_unreadable">That file could not be read.</string>
+    <string name="touch_skin_not_zip">A skin is a .zip file.</string>
+    <string name="touch_skin_empty">No control\'s art in it: name the PNGs a.png, b.png… (or list them in skin.txt).</string>
+    <string name="touch_skin_hint">Kenney\'s art follows Button prompts (Xbox 360 or PlayStation 3). To add your own, pick a .zip of PNGs named after the controls: a, b, x, y, lb, rb, lt, rt, back, start, ls, rs (a.png…). A skin.txt in it can name the skin (name=My skin) and point a control at any file in the .zip (a=cross.png). Controls it leaves out keep Kenney\'s art.</string>
     <string name="touch_layout_done">Done</string>
     <string name="touch_layout_pick">Tap a control to pick it, drag it to move it. Drag its square to resize it, the dot on its ring for its touch zone.</string>
     <string name="touch_layout_size">%1$s: %2$d%%</string>
@@ -679,6 +703,7 @@
     <string name="remap_dialog_menu">Press the buttons that will open the menu, together, then let go</string>
     <!-- Debug run (the checkbox under Play) and its summary. -->
     <string name="debug_run">Debug run</string>
+    <string name="debug">Debug</string>
     <string name="debug_run_time">%1$d min %2$02d s</string>
     <string name="debug_run_failed">The game closed with an error after %1$s (see the log).</string>
     <string name="debug_run_ok">The game ran for %1$s and closed.</string>

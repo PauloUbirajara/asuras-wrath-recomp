@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The launcher before Play (landscape only): the logo, zoom, what's missing,
+     Play and Debug on the left; on the right a breadcrumb (Menu › page ›
+     section) over the menu or the page. In game the drawer layout is used
+     (activity_launcher.xml). -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="?attr/lc_sidebar"
+    android:fitsSystemWindows="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="horizontal">
+
+        <include
+            layout="@layout/launcher_sidebar_split"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="27" />
+
+        <View
+            android:layout_width="1dp"
+            android:layout_height="match_parent"
+            android:background="#FF333338" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="73"
+            android:orientation="vertical"
+            android:paddingStart="16dp"
+            android:paddingTop="16dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="12dp">
+
+            <!-- Menu › Game data › Folders: the words alone; Menu and the page go back. -->
+            <HorizontalScrollView
+                android:id="@+id/crumb_scroll"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:requiresFadingEdge="horizontal"
+                android:fadingEdgeLength="24dp"
+                android:scrollbars="none">
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+                    <TextView
+                        android:id="@+id/crumb_menu"
+                        style="@style/Text.Crumb"
+                        android:text="@string/menu" />
+                    <TextView
+                        android:id="@+id/crumb_menu_sep"
+                        style="@style/Text.Crumb"
+                        android:background="@null"
+                        android:paddingStart="0dp"
+                        android:paddingEnd="0dp"
+                        android:textColor="?attr/lc_sidebar_text_dim"
+                        android:text="›" />
+                    <TextView
+                        android:id="@+id/page_title"
+                        style="@style/Text.Crumb" />
+                    <TextView
+                        android:id="@+id/crumb_sep"
+                        style="@style/Text.Crumb"
+                        android:background="@null"
+                        android:paddingStart="0dp"
+                        android:paddingEnd="0dp"
+                        android:textColor="?attr/lc_sidebar_text_dim"
+                        android:text="›" />
+                    <TextView
+                        android:id="@+id/section_title"
+                        style="@style/Text.Crumb" />
+                </LinearLayout>
+            </HorizontalScrollView>
+
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:layout_marginTop="12dp">
+
+                <!-- Menu: the pages. -->
+                <ScrollView
+                    android:id="@+id/menu_scroll"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:fillViewport="true">
+                    <LinearLayout
+                        android:id="@+id/menu"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:showDividers="middle"
+                        android:divider="@drawable/menu_gap">
+                        <org.asurawrath.recompiled.MenuButton android:id="@+id/menu_game"
+                            style="@style/Widget.MenuButton.Split" android:text="@string/page_game" />
+                        <org.asurawrath.recompiled.MenuButton android:id="@+id/menu_controls"
+                            style="@style/Widget.MenuButton.Split" android:text="@string/page_controls" />
+                        <org.asurawrath.recompiled.MenuButton android:id="@+id/menu_achievements"
+                            style="@style/Widget.MenuButton.Split" android:text="@string/page_achievements" />
+                        <org.asurawrath.recompiled.MenuButton android:id="@+id/menu_settings"
+                            style="@style/Widget.MenuButton.Split" android:text="@string/page_settings" />
+                        <org.asurawrath.recompiled.MenuButton android:id="@+id/menu_report"
+                            style="@style/Widget.MenuButton.Split" android:text="@string/page_report" />
+                        <org.asurawrath.recompiled.MenuButton android:id="@+id/menu_about"
+                            style="@style/Widget.MenuButton.Split" android:text="@string/page_about" />
+                    </LinearLayout>
+                </ScrollView>
+
+                <!-- A page: its list or a section. -->
+                <FrameLayout
+                    android:id="@+id/page_frame"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:visibility="gone">
+                    <include layout="@layout/launcher_panel_split" />
+                </FrameLayout>
+            </FrameLayout>
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Controls › Test's dialog: the whole screen, over both sides. -->
+    <include layout="@layout/pad_test_dialog" />
+</FrameLayout>

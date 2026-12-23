@@ -28,6 +28,8 @@ sealed interface PadStyle {
 
     /** The d-pad's art: up, down, left, right. */
     val dpadArt: IntArray
+    /** The whole d-pad, nothing pressed (Controls › Test: the pressed arms over it). */
+    val dpadNone: Int
     /** The Guide / PS button's art. */
     val guideArt: Int
 
@@ -59,6 +61,7 @@ sealed interface PadStyle {
         override val title = "Xbox 360"
         override val dpadArt = intArrayOf(R.drawable.pad_dpad_up, R.drawable.pad_dpad_down,
             R.drawable.pad_dpad_left, R.drawable.pad_dpad_right)
+        override val dpadNone = R.drawable.pad_dpad
         override val guideArt = R.drawable.pad_guide
         override fun short(context: Context) =
             arrayOf("A", "B", "X", "Y", "LB", "RB", "LT", "RT", "Back", "Start", "LS", "RS") + directions(context)
@@ -87,6 +90,7 @@ sealed interface PadStyle {
         override val title = "PlayStation 3"
         override val dpadArt = intArrayOf(R.drawable.pad_ps_dpad_up, R.drawable.pad_ps_dpad_down,
             R.drawable.pad_ps_dpad_left, R.drawable.pad_ps_dpad_right)
+        override val dpadNone = R.drawable.pad_ps_dpad
         /** A plain ring (Kenney's pack has no PS button): PadTestView writes "PS" on it. */
         override val guideArt = R.drawable.pad_ps_home
         override fun short(context: Context) = arrayOf(

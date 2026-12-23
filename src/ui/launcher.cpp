@@ -1,4 +1,5 @@
 #include "launcher.h"
+#include "launcher_theme.h"
 #include "beside_launcher.h"
 #include "report_bundle.h"
 #include "zip_reader.h"
@@ -101,35 +102,38 @@ void HintText(const char* fmt, ...) {
 }
 
 // Keyboard bindings shown in Controls, in the game's button order.
+// `control`: the pad control whose art the row shows (pad_remap.h
+// PadControl; a stick's directions show the stick), -1 none.
 struct BindRow {
   const char* label;
   const char* flag;
+  int control = -1;
 };
 constexpr BindRow kBindRows[] = {
-    {"A", "keybind_a"},
-    {"B", "keybind_b"},
-    {"X", "keybind_x"},
-    {"Y", "keybind_y"},
-    {"Left trigger", "keybind_left_trigger"},
-    {"Right trigger", "keybind_right_trigger"},
-    {"Left shoulder", "keybind_left_shoulder"},
-    {"Right shoulder", "keybind_right_shoulder"},
-    {"Left stick up", "keybind_lstick_up"},
-    {"Left stick down", "keybind_lstick_down"},
-    {"Left stick left", "keybind_lstick_left"},
-    {"Left stick right", "keybind_lstick_right"},
-    {"Left stick press", "keybind_lstick_press"},
-    {"Right stick up", "keybind_rstick_up"},
-    {"Right stick down", "keybind_rstick_down"},
-    {"Right stick left", "keybind_rstick_left"},
-    {"Right stick right", "keybind_rstick_right"},
-    {"Right stick press", "keybind_rstick_press"},
-    {"D-pad up", "keybind_dpad_up"},
-    {"D-pad down", "keybind_dpad_down"},
-    {"D-pad left", "keybind_dpad_left"},
-    {"D-pad right", "keybind_dpad_right"},
-    {"Start", "keybind_start"},
-    {"Back", "keybind_back"},
+    {"A", "keybind_a", input::kPadA},
+    {"B", "keybind_b", input::kPadB},
+    {"X", "keybind_x", input::kPadX},
+    {"Y", "keybind_y", input::kPadY},
+    {"Left trigger", "keybind_left_trigger", input::kPadLT},
+    {"Right trigger", "keybind_right_trigger", input::kPadRT},
+    {"Left shoulder", "keybind_left_shoulder", input::kPadLB},
+    {"Right shoulder", "keybind_right_shoulder", input::kPadRB},
+    {"Left stick up", "keybind_lstick_up", ControllerSetup::kStickArt + 0},
+    {"Left stick down", "keybind_lstick_down", ControllerSetup::kStickArt + 1},
+    {"Left stick left", "keybind_lstick_left", ControllerSetup::kStickArt + 2},
+    {"Left stick right", "keybind_lstick_right", ControllerSetup::kStickArt + 3},
+    {"Left stick press", "keybind_lstick_press", input::kPadLS},
+    {"Right stick up", "keybind_rstick_up", ControllerSetup::kStickArt + 4},
+    {"Right stick down", "keybind_rstick_down", ControllerSetup::kStickArt + 5},
+    {"Right stick left", "keybind_rstick_left", ControllerSetup::kStickArt + 6},
+    {"Right stick right", "keybind_rstick_right", ControllerSetup::kStickArt + 7},
+    {"Right stick press", "keybind_rstick_press", input::kPadRS},
+    {"D-pad up", "keybind_dpad_up", input::kPadUp},
+    {"D-pad down", "keybind_dpad_down", input::kPadDown},
+    {"D-pad left", "keybind_dpad_left", input::kPadLeft},
+    {"D-pad right", "keybind_dpad_right", input::kPadRight},
+    {"Start", "keybind_start", input::kPadStart},
+    {"Back", "keybind_back", input::kPadBack},
 };
 
 // The SDK's overlay keys (rex_app.cpp RegisterBind): one key each, no
@@ -516,6 +520,7 @@ bool LauncherSettings::Load(const std::filesystem::path& path) {
       render_scale_y = pct > 0 ? std::clamp(pct, 5, 400) : 0;
     }
     else if (key == "integer_scaling") integer_scaling = on;
+    else if (key == "theme") theme = LauncherThemeFor(value).Id();
     else if (key == "ui_zoom")
       ui_zoom = std::clamp((std::atoi(value.c_str()) + 5) / 10 * 10, 50, 200);
     else if (key == "texture_resolution")
@@ -642,7 +647,7 @@ std::string LauncherSettings::Serialize() const {
       << "\ntexture_resolution=" << TextureResolutionName(texture_resolution) << "\ntoasts=" << toasts << "\ntoast_position=" << toast_position << "\ntoast_size=" << toast_size
       << "\ntoast_seconds=" << toast_seconds << "\ntrace_picture=" << trace_picture
       << "\ntrace_notice=" << trace_notice << "\ntrace_notice_position=" << trace_notice_position
-      << "\nui_zoom=" << ui_zoom
+      << "\nui_zoom=" << ui_zoom << "\ntheme=" << theme
       << "\nhide_cursor=" << hide_cursor << "\npad_nav=" << pad_nav
       << "\npad_cursor_speed=" << pad_cursor_speed
       << "\nmute_background=" << mute_background << "\nlive_apply=" << live_apply
@@ -1675,31 +1680,54 @@ namespace {
 // panel. Over the game (Esc in game): translucent black with light text, so
 // the game shows through (UsePalette).
 ImVec4 kBackground, kSidebar, kPanel, kPanelBand, kPanelText, kPanelTextDim, kField,
-    kFieldHover, kPopup, kRestartMark, kLink, kUnlockedRow;
-constexpr ImVec4 kButton(0.20f, 0.20f, 0.21f, 1.0f);
-constexpr ImVec4 kButtonHover(0.28f, 0.28f, 0.30f, 1.0f);
-constexpr ImVec4 kButtonSelected(0.36f, 0.30f, 0.24f, 1.0f);
+    kFieldHover, kPopup, kRestartMark, kLink, kUnlockedRow, kGood;
+// The menu's side (the theme's, LauncherPalette): text, page buttons, and
+// whether it is light (no band texture, the logo dark, black hover tints).
+ImVec4 kSideText, kSideTextDim, kSideNotice, kButton, kButtonHover, kButtonSelected, kSideBorder;
+bool kLightSide = false;
+// A hover / press tint over the side: white on dark, black on light.
+ImVec4 SideTint(float alpha) { return kLightSide ? ImVec4(0, 0, 0, alpha) : ImVec4(1, 1, 1, alpha); }
 constexpr ImVec4 kAccent(0.80f, 0.33f, 0.18f, 1.0f);
 
-void UsePalette(bool over_game) {
+// Before the game: the theme's (launcher_theme.h, Settings > System > Theme).
+ImU32 kPadDim;
+void UsePalette(bool over_game, const LauncherTheme& theme) {
   if (!over_game) {
-    kBackground = ImVec4(0.118f, 0.118f, 0.122f, 1.0f);
-    kSidebar = ImVec4(0.098f, 0.098f, 0.106f, 1.0f);
-    kPanel = ImVec4(0.60f, 0.56f, 0.50f, 1.0f);
-    kPanelBand = ImVec4(0.47f, 0.42f, 0.36f, 1.0f);
-    kPanelText = ImVec4(0.13f, 0.10f, 0.08f, 1.0f);
-    kPanelTextDim = ImVec4(0.27f, 0.23f, 0.19f, 1.0f);
-    kField = ImVec4(0.76f, 0.72f, 0.65f, 1.0f);
-    kFieldHover = ImVec4(0.82f, 0.78f, 0.71f, 1.0f);
-    kPopup = kField;
-    // On the parchment: the restart mark and links, darker than kAccent
-    // (which is meant for the dark sidebar).
-    kRestartMark = ImVec4(0.62f, 0.16f, 0.06f, 1.0f);
-    kLink = ImVec4(0.55f, 0.12f, 0.04f, 1.0f);
-    kUnlockedRow = ImVec4(1.0f, 0.97f, 0.88f, 0.22f);
+    const LauncherPalette& p = theme.Palette();
+    kBackground = p.background;
+    kSidebar = p.sidebar;
+    kSideText = p.side_text;
+    kSideTextDim = p.side_text_dim;
+    kSideNotice = p.side_notice;
+    kButton = p.side_button;
+    kButtonHover = p.side_button_hover;
+    kButtonSelected = p.side_button_selected;
+    kSideBorder = p.side_border;
+    kLightSide = p.light_side;
+    kPanel = p.panel;
+    kPanelBand = p.panel_band;
+    kPanelText = p.panel_text;
+    kPanelTextDim = p.panel_text_dim;
+    kField = p.field;
+    kFieldHover = p.field_hover;
+    kPopup = p.popup;
+    kRestartMark = p.restart_mark;
+    kLink = p.link;
+    kUnlockedRow = p.unlocked_row;
+    kPadDim = p.pad_dim;
+    kGood = p.good;
   } else {
     kBackground = ImVec4(0.0f, 0.0f, 0.0f, 0.55f);
     kSidebar = ImVec4(0.0f, 0.0f, 0.0f, 0.35f);
+    // The side over the game: light text, the dark side's buttons.
+    kSideText = ImVec4(0.92f, 0.90f, 0.86f, 1.0f);
+    kSideTextDim = ImVec4(0.62f, 0.60f, 0.58f, 1.0f);
+    kSideNotice = ImVec4(0.95f, 0.55f, 0.40f, 1.0f);
+    kButton = ImVec4(0.20f, 0.20f, 0.21f, 1.0f);
+    kButtonHover = ImVec4(0.28f, 0.28f, 0.30f, 1.0f);
+    kButtonSelected = ImVec4(0.36f, 0.30f, 0.24f, 1.0f);
+    kSideBorder = ImVec4(0.32f, 0.32f, 0.34f, 1.0f);
+    kLightSide = false;
     kPanel = ImVec4(0.0f, 0.0f, 0.0f, 0.30f);
     kPanelBand = ImVec4(0.0f, 0.0f, 0.0f, 0.45f);
     kPanelText = ImVec4(0.93f, 0.91f, 0.87f, 1.0f);
@@ -1710,11 +1738,14 @@ void UsePalette(bool over_game) {
     kRestartMark = ImVec4(1.0f, 0.48f, 0.32f, 1.0f);
     kLink = ImVec4(1.0f, 0.58f, 0.40f, 1.0f);
     kUnlockedRow = ImVec4(1.0f, 0.97f, 0.88f, 0.12f);
+    kPadDim = IM_COL32(255, 255, 255, 30);
+    kGood = ImVec4(0.58f, 0.86f, 0.52f, 1.0f);
   }
 }
-const bool kPaletteSet = (UsePalette(false), true);
+const bool kPaletteSet = (UsePalette(false, LauncherThemeFor("")), true);
 
 ImU32 U32(const ImVec4& c) { return ImGui::ColorConvertFloat4ToU32(c); }
+
 }  // namespace
 
 LauncherDialog::LauncherDialog(rex::ui::ImGuiDrawer* drawer,
@@ -1890,6 +1921,186 @@ const LauncherDialog::Image* LauncherDialog::PadArt(int control) {
   return PadArtFile(style, style.Art(control));
 }
 
+const LauncherDialog::Image* LauncherDialog::PadArtFor(int control) {
+  const PadStyle& style = PadStyleFor(settings_.button_prompts == game::kButtonsPs3);
+  if (control == kGuideArt) return PadArtFile(style, style.GuideArt());
+  if (control >= kStickArt && control < kStickArt + 8) {
+    return PadArt(control < kStickArt + 4 ? input::kPadLS : input::kPadRS);
+  }
+  if (control >= input::kPadUp && control <= input::kPadRight) {
+    return PadArtFile(style, style.DpadArt(control - input::kPadUp));
+  }
+  return control >= 0 && control < input::kPadControlCount ? PadArt(control) : nullptr;
+}
+
+const LauncherDialog::Image* LauncherDialog::KeyArt(const std::string& key) {
+  if (key.empty()) return nullptr;
+  const std::string id = "keyboard/" + key;
+  auto it = pad_art_.find(id);
+  if (it == pad_art_.end()) {
+    // Kenney's keys (assets/buttons/keyboard/<key name>.png, the binds' names).
+    it = pad_art_.emplace(id, LoadImage(platform::ExePath().parent_path() / "assets" / "buttons" /
+                                        "keyboard" / (key + ".png"))).first;
+  }
+  return it->second.texture ? &it->second : nullptr;
+}
+
+float LauncherDialog::ArtWidth(const Image* image, float height) {
+  if (!image) return 0;
+  const float vw = image->width * (image->uv1.x - image->uv0.x);
+  const float vh = image->height * (image->uv1.y - image->uv0.y);
+  return vw > 0 && vh > 0 ? vw * height / vh : 0;
+}
+
+bool LauncherDialog::DrawArt(ImDrawList* draw, const Image* image, ImVec2 at, float height, float alpha) {
+  const float w = ArtWidth(image, height);
+  if (w <= 0) return false;
+  draw->AddImage(reinterpret_cast<ImTextureID>(image->texture.get()), at, ImVec2(at.x + w, at.y + height),
+                 image->uv0, image->uv1, IM_COL32(255, 255, 255, int(255 * alpha * ImGui::GetStyle().Alpha)));
+  return true;
+}
+
+void LauncherDialog::DrawRowArt(int control, ImVec2 p, float side, float scale) {
+  const Image* image = control == kTraceArt ? nullptr : PadArtFor(control);
+  if (!image && control != kTraceArt) return;
+  // On a dark square backing, as Android's (icon_backing): the white glyphs
+  // (LT, RB, the sticks) fade into the rows otherwise.
+  const float alpha = ImGui::GetStyle().Alpha;
+  ImDrawList* draw = ImGui::GetWindowDrawList();
+  draw->AddRectFilled(p, ImVec2(p.x + side, p.y + side), IM_COL32(24, 20, 17, int(235 * alpha)), 5 * scale);
+  const float inner = side - 8 * scale;  // 4 of padding each side
+  if (control == kTraceArt) {
+    // A camera: the body, the bump on top, the lens.
+    const ImU32 white = IM_COL32(255, 255, 255, int(235 * alpha));
+    const float w = inner * 0.86f, h = inner * 0.6f;
+    const ImVec2 c(p.x + side * 0.5f, p.y + side * 0.5f + inner * 0.06f);
+    const ImVec2 a(c.x - w * 0.5f, c.y - h * 0.5f), b(c.x + w * 0.5f, c.y + h * 0.5f);
+    const float t = std::max(1.5f, 2.2f * scale);
+    draw->AddRectFilled(ImVec2(c.x - w * 0.2f, a.y - h * 0.22f), ImVec2(c.x + w * 0.2f, a.y + t), white,
+                        2 * scale, ImDrawFlags_RoundCornersTop);
+    draw->AddRect(a, b, white, 3 * scale, 0, t);
+    draw->AddCircle(c, h * 0.3f, white, 24, t);
+    draw->AddCircleFilled(ImVec2(b.x - w * 0.14f, a.y + h * 0.2f), t * 0.7f, white, 8);
+    return;
+  }
+  // A stick's direction: the stick a little smaller, moved away from an
+  // arrow on that side (Kenney's pack here has no direction art).
+  const int dir = control >= kStickArt && control < kStickArt + 8 ? (control - kStickArt) % 4 : -1;
+  const float fit = dir >= 0 ? inner * 0.74f : inner;
+  const float w = std::min(ArtWidth(image, fit), fit);
+  const float size = fit * (w / std::max(1.0f, ArtWidth(image, fit)));
+  static constexpr float kDx[] = {0, 0, -1, 1}, kDy[] = {-1, 1, 0, 0};
+  const float shift = dir >= 0 ? (inner - fit) * 0.5f : 0.0f;
+  const ImVec2 c(p.x + side * 0.5f - (dir >= 0 ? kDx[dir] * shift : 0),
+                 p.y + side * 0.5f - (dir >= 0 ? kDy[dir] * shift : 0));
+  DrawArt(draw, image, ImVec2(c.x - w * 0.5f, c.y - size * 0.5f), size);
+  if (dir >= 0) {
+    const float a = side * 0.13f;  // the arrow's half width
+    const ImVec2 tip(p.x + side * 0.5f + kDx[dir] * (side * 0.5f - 3 * scale),
+                     p.y + side * 0.5f + kDy[dir] * (side * 0.5f - 3 * scale));
+    const ImVec2 base(tip.x - kDx[dir] * a * 1.1f, tip.y - kDy[dir] * a * 1.1f);
+    const ImVec2 n(-kDy[dir] * a, kDx[dir] * a);
+    ImVec4 col = kAccent;
+    col.w *= alpha;
+    draw->AddTriangleFilled(tip, ImVec2(base.x + n.x, base.y + n.y), ImVec2(base.x - n.x, base.y - n.y),
+                            U32(col));
+  }
+}
+
+void LauncherDialog::RowArt(int control, float scale) {
+  // In a column of its own width, so the names line up with or without art.
+  const float h = ImGui::GetFrameHeight();
+  DrawRowArt(control, ImGui::GetCursorScreenPos(), h, scale);
+  ImGui::Dummy(ImVec2(h, h));
+  ImGui::SameLine(0, 6 * scale);
+}
+
+bool LauncherDialog::BoxRow(const char* id, int control, const char* name, const std::string& value,
+                            RowTone tone, int live, float scale) {
+  const float h = std::max(44 * scale, ImGui::GetFrameHeight() + 12 * scale);
+  const float w = ImGui::GetContentRegionAvail().x;
+  const ImVec2 p = ImGui::GetCursorScreenPos();
+  const bool clicked = ImGui::InvisibleButton(id, ImVec2(w, h), ImGuiButtonFlags_EnableNav);
+  const bool hovered = ImGui::IsItemHovered();
+  ImDrawList* draw = ImGui::GetWindowDrawList();
+  const ImVec2 end(p.x + w, p.y + h);
+  draw->AddRectFilled(p, end, U32(hovered || ImGui::IsItemActive() ? kFieldHover : kField));
+  ImVec4 edge = kPanelText;
+  edge.w = 0.2f;
+  draw->AddRect(p, end, U32(edge));
+  const float pad = 12 * scale, side = h - 10 * scale;
+  float x = p.x + pad;
+  if (control >= 0)
+    DrawRowArt(control, ImVec2(x, p.y + (h - side) * 0.5f), side, scale);
+  x += side + 12 * scale;  // the names line up with or without art
+  const float th = ImGui::GetTextLineHeight();
+  const float ty = p.y + (h - th) * 0.5f;
+  // The dot, lit while held, at the right; the input left of it.
+  float right = end.x - pad;
+  if (live >= 0) {
+    ImVec4 off = kPanelText;
+    off.w = 0.18f;
+    draw->AddCircleFilled(ImVec2(right - 6 * scale, p.y + h * 0.5f), 6 * scale,
+                          U32(live ? kAccent : off), 16);
+    right -= 24 * scale;
+  }
+  const ImVec2 vs = ImGui::CalcTextSize(value.c_str());
+  const ImVec4 value_col = tone == RowTone::kListening ? kAccent
+                           : tone == RowTone::kDim     ? kPanelTextDim
+                                                       : kPanelText;
+  draw->PushClipRect(ImVec2(x, p.y), ImVec2(right, end.y), true);
+  draw->AddText(ImVec2(std::max(right - vs.x, x + (right - x) * 0.5f), ty), U32(value_col), value.c_str());
+  draw->AddText(ImVec2(x, ty), U32(kPanelText), name);
+  draw->PopClipRect();
+  return clicked;
+}
+
+bool LauncherDialog::KeysButton(const char* id, const std::string& keys, const std::string& text,
+                                float scale, ImVec2 size) {
+  const bool clicked = ImGui::Button(id, size);
+  // Over it: each key's art (Kenney's; "Shift+W" both keys), then the text
+  // when a key has none, or the binding has more than the art shows.
+  const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+  ImDrawList* draw = ImGui::GetWindowDrawList();
+  const float h = (b.y - a.y) * 0.94f;
+  const float pad = 6 * scale;
+  float x = a.x + pad;
+  bool all_art = !keys.empty();
+  std::vector<const Image*> art;
+  for (size_t start = 0; !keys.empty() && start <= keys.size();) {
+    size_t plus = keys.find('+', start + 1);  // "+" alone (the key) stays a key
+    if (plus == std::string::npos) plus = keys.size();
+    std::string part = keys.substr(start, plus - start);
+    while (!part.empty() && part.front() == ' ') part.erase(part.begin());
+    while (!part.empty() && part.back() == ' ') part.pop_back();
+    const Image* image = KeyArt(part);
+    if (!image) all_art = false;
+    art.push_back(image);
+    start = plus + 1;
+  }
+  ImGui::PushClipRect(a, b, true);
+  if (all_art) {
+    // Kenney's light keys on a dark backing: they'd fade into the light buttons.
+    const float y = a.y + (b.y - a.y - h) * 0.5f;
+    const ImU32 backing = IM_COL32(24, 20, 17, int(235 * ImGui::GetStyle().Alpha));
+    for (const Image* image : art) {
+      const float w = ArtWidth(image, h);
+      if (w <= 0) continue;
+      draw->AddRectFilled(ImVec2(x - 1 * scale, y), ImVec2(x + w + 1 * scale, y + h), backing, 4 * scale);
+      DrawArt(draw, image, ImVec2(x, y), h);
+      x += w + 4 * scale;
+    }
+  }
+  const std::string shown = all_art ? text.substr(std::min(text.size(), keys.size())) : text;
+  if (!shown.empty()) {
+    const ImVec2 ts = ImGui::CalcTextSize(shown.c_str());
+    const float tx = all_art ? x + 4 * scale : a.x + std::max(pad, (b.x - a.x - ts.x) * 0.5f);
+    draw->AddText(ImVec2(tx, a.y + (b.y - a.y - ts.y) * 0.5f), ImGui::GetColorU32(ImGuiCol_Text), shown.c_str());
+  }
+  ImGui::PopClipRect();
+  return clicked;
+}
+
 LauncherDialog::Image LauncherDialog::LoadImage(const std::filesystem::path& path, bool repeat) {
   Image image;
   std::ifstream file(path, std::ios::binary);
@@ -1913,6 +2124,16 @@ LauncherDialog::Image LauncherDialog::LoadImage(const std::filesystem::path& pat
     rgba = stbi_load_from_memory(bytes.data(), int(bytes.size()), &w, &h, &channels, 4);
   }
   if (!rgba) return image;
+  // Near-transparent pixels cleared: the logo's faint haze (alpha < 8)
+  // showed as a box around it once tinted dark on the Light theme.
+  std::vector<unsigned char> cleared;
+  if (raw) {
+    cleared.assign(rgba, rgba + size_t(w) * h * 4);
+    rgba = cleared.data();
+  }
+  for (size_t i = 3; i < size_t(w) * h * 4; i += 4) {
+    if (rgba[i] < 8) rgba[i - 3] = rgba[i - 2] = rgba[i - 1] = rgba[i] = 0;
+  }
   image.texture = immediate_drawer_->CreateTexture(
       uint32_t(w), uint32_t(h), rex::ui::ImmediateTextureFilter::kLinear, repeat, rgba);
   // Bounds of the visible pixels, so art with transparent margins (a logo)
@@ -2298,7 +2519,9 @@ void LauncherDialog::FeedGamepadNav(ImGuiIO& io) {
   // Controls > Test and Setup listen to the controller themselves (every
   // button), as does binding one: nothing goes to the navigation, but B (or
   // Circle) held for a second goes back to the Controller tab, which navigates.
-  // The game Play started (its own window) has the controller too.
+  // The game Play started (its own window) has the controller while it has
+  // the focus; back here (Alt+Tab) the menu has it again (SDL leaves an
+  // unfocused window's controller alone).
   // The test takes it only once started from its button: landing on the tab
   // leaves the controller to the menu.
   if (page_ != Page::kControls || controls_tab_ != 0) pad_test_dialog_ = pad_test_on_ = false;
@@ -2323,7 +2546,8 @@ void LauncherDialog::FeedGamepadNav(ImGuiIO& io) {
     nav_back_since_ = {};
   }
   if (nav_wait_release_ && !buttons) nav_wait_release_ = false;
-  if (listening || nav_wait_release_ || pad_capture_ >= 0 || game_.Running()) {
+  const bool game_has_pad = game_.Running() && !(window_ && window_->HasFocus());
+  if (listening || nav_wait_release_ || pad_capture_ >= 0 || game_has_pad) {
     nav_held_ = buttons;  // pressed before: not a press once navigation is back
     nav_blocked_ = buttons;
     buttons = 0, lx = ly = rx = ry = 0;
@@ -2623,7 +2847,7 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
   // Then the launcher's zoom (the − / + under the logo).
   const float scale = std::clamp(std::max(fit, 0.85f * density), 0.6f, 4.0f) *
                       float(settings_.ui_zoom) / 100.0f;
-  UsePalette(OverGame());
+  UsePalette(OverGame(), LauncherThemeFor(settings_.theme));
 
   ImGui::SetNextWindowPos(ImVec2(0, 0), ImGuiCond_Always);
   ImGui::SetNextWindowSize(display, ImGuiCond_Always);
@@ -2653,7 +2877,7 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
       }
     } else {
       // The launcher has the window to itself: sidebar left, panel right.
-      const float sidebar_w = std::floor(std::max(display.x * 0.21f, 200.0f * scale));
+      const float sidebar_w = std::floor(std::max(display.x * 0.25f, 240.0f * scale));
       DrawSidebar(ImVec2(0, 0), ImVec2(sidebar_w, display.y), scale);
       DrawPanel(ImVec2(sidebar_w, 0), ImVec2(display.x - sidebar_w, display.y), scale);
     }
@@ -2748,7 +2972,7 @@ ImFont* LauncherDialog::HeadingFont() const {
 }
 
 bool LauncherDialog::SidebarButton(const char* label, bool selected, float width, float height) {
-  if (button_.texture) {
+  if (button_.texture && !kLightSide) {
     // The toast's band, scaled to the button's height and repeated along it
     // (it loops horizontally); warm when selected, brighter when hovered.
     const ImVec2 at = ImGui::GetCursorScreenPos();
@@ -2768,11 +2992,13 @@ bool LauncherDialog::SidebarButton(const char* label, bool selected, float width
     ImGui::PushStyleColor(ImGuiCol_Button, selected ? kButtonSelected : kButton);
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, selected ? kButtonSelected : kButtonHover);
     ImGui::PushStyleColor(ImGuiCol_ButtonActive, kButtonSelected);
-    ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.32f, 0.32f, 0.34f, 1.0f));
+    ImGui::PushStyleColor(ImGuiCol_Border, kSideBorder);
   }
-  // Light text with a shadow-like weight: readable on the dark band.
-  ImGui::PushStyleColor(ImGuiCol_Text, selected ? ImVec4(1.0f, 0.93f, 0.84f, 1.0f)
-                                                : ImVec4(0.92f, 0.90f, 0.86f, 1.0f));
+  // Light text with a shadow-like weight: readable on the dark band (the
+  // side's own on a light side).
+  ImGui::PushStyleColor(ImGuiCol_Text, kLightSide ? kSideText
+                                       : selected ? ImVec4(1.0f, 0.93f, 0.84f, 1.0f)
+                                                  : ImVec4(0.92f, 0.90f, 0.86f, 1.0f));
   const bool clicked = ImGui::Button(label, ImVec2(width, height));
   ImGui::PopStyleColor(5);
   return clicked;
@@ -2895,11 +3121,11 @@ void LauncherDialog::DrawZoom(const ImVec2& at, float width, float height, float
   ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 0.0f);
   ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, 0));
   ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
-  ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.32f, 0.32f, 0.34f, 1.0f));
-  ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(1, 1, 1, 0.03f));
-  ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(1, 1, 1, 0.10f));
-  ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(1, 1, 1, 0.16f));
-  ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.96f, 0.95f, 0.92f, 1.0f));
+  ImGui::PushStyleColor(ImGuiCol_Border, kSideBorder);
+  ImGui::PushStyleColor(ImGuiCol_Button, SideTint(0.03f));
+  ImGui::PushStyleColor(ImGuiCol_ButtonHovered, SideTint(0.10f));
+  ImGui::PushStyleColor(ImGuiCol_ButtonActive, SideTint(0.16f));
+  ImGui::PushStyleColor(ImGuiCol_Text, kSideText);
   const float button = height, label_w = 76 * scale;
   const float x = at.x + std::floor((width - (button * 2 + label_w)) * 0.5f);
   const int zoom = settings_.ui_zoom;
@@ -2933,7 +3159,7 @@ void LauncherDialog::DrawSidebar(const ImVec2& pos, const ImVec2& size, float sc
   // Subtle shadow on the panel side.
   draw->AddRectFilledMultiColor(ImVec2(pos.x + size.x - 6 * scale, pos.y),
                                 ImVec2(pos.x + size.x, pos.y + size.y), IM_COL32(0, 0, 0, 0),
-                                IM_COL32(0, 0, 0, 90), IM_COL32(0, 0, 0, 90), IM_COL32(0, 0, 0, 0));
+                                IM_COL32(0, 0, 0, kLightSide ? 30 : 90), IM_COL32(0, 0, 0, kLightSide ? 30 : 90), IM_COL32(0, 0, 0, 0));
 
   const float title_size = 30.0f * scale, button_size = 20.0f * scale;
 
@@ -2983,7 +3209,7 @@ void LauncherDialog::DrawSidebar(const ImVec2& pos, const ImVec2& size, float sc
     const float menu_h = 6 * button_h + 5 * gap + zoom_gap + zoom_h;
     // Where the logo starts (lower over the title art), its gap and the subtitle.
     const float top = title_.texture ? std::floor(size.x * 0.72f) * 0.62f : 28 * scale;
-    const float head = top + 4 * scale + 16 * scale;
+    const float head = top + 4 * scale + 16 * scale + 16 * scale;  // the subtitle, the version
     float spare = menu_bottom - pos.y - head - sub_gap - menu_h - logo_max;
     if (spare < 0) {
       const float take = std::min(-spare, (16 * scale - 6 * scale) * 5 + (36 * scale - 14 * scale));
@@ -3010,6 +3236,16 @@ void LauncherDialog::DrawSidebar(const ImVec2& pos, const ImVec2& size, float sc
                                   clear, clear, solid, solid);
     y = pos.y + h * 0.62f;
   }
+  // The build's version (About's), small, under the subtitle. Its height.
+  auto draw_version = [&](float at_y) {
+    const std::string& version = GetBuildInfo().version;
+    const float vs = 12.0f * scale;
+    ImFont* font = font_ ? font_ : ImGui::GetFont();
+    const ImVec2 ts = font->CalcTextSizeA(vs, size.x - 20 * scale, 0, version.c_str());
+    draw->AddText(font, vs, ImVec2(pos.x + std::max(10 * scale, (size.x - ts.x) * 0.5f), at_y),
+                  U32(kSideTextDim), version.c_str());
+    return ts.y;
+  };
   // In the launcher's font (the game's, else Noto), spaced out like a caption.
   const char* sub = "R E C O M P I L E D";
   const float sub_size = 14.0f * scale;
@@ -3022,13 +3258,16 @@ void LauncherDialog::DrawSidebar(const ImVec2& pos, const ImVec2& size, float sc
     const float h = std::min(w * vis_h / std::max(vis_w, 1.0f), logo_max);
     const float draw_w = h * vis_w / std::max(vis_h, 1.0f);
     const float x = pos.x + (size.x - draw_w) * 0.5f;
+    // White ink: the side's text colour on a light side.
     draw->AddImage(reinterpret_cast<ImTextureID>(logo_.texture.get()), ImVec2(x, y),
-                   ImVec2(x + draw_w, y + h), logo_.uv0, logo_.uv1);
+                   ImVec2(x + draw_w, y + h), logo_.uv0, logo_.uv1,
+                   kLightSide ? U32(kSideText) : IM_COL32_WHITE);
     y += h + 4 * scale;
     const ImVec2 ts = sub_font->CalcTextSizeA(sub_size, FLT_MAX, 0, sub);
     draw->AddText(sub_font, sub_size, ImVec2(pos.x + (size.x - ts.x) * 0.5f, y), U32(kAccent),
                   sub);
-    y += ts.y + zoom_gap;
+    y += ts.y + 2 * scale;
+    y += draw_version(y) + zoom_gap;
   } else {
     ImFont* font = title_font_ ? title_font_ : ImGui::GetFont();
     for (const char* text : {"ASURA'S", "WRATH"}) {
@@ -3042,7 +3281,8 @@ void LauncherDialog::DrawSidebar(const ImVec2& pos, const ImVec2& size, float sc
     const ImVec2 ts = sub_font->CalcTextSizeA(sub_size, FLT_MAX, 0, sub);
     draw->AddText(sub_font, sub_size, ImVec2(pos.x + (size.x - ts.x) * 0.5f, y + 2 * scale),
                   U32(kAccent), sub);
-    y += ts.y + zoom_gap;
+    y += ts.y + 4 * scale;
+    y += draw_version(y) + zoom_gap;
   }
   DrawZoom(ImVec2(pos.x, y), size.x, zoom_h, scale);
   y += zoom_h + sub_gap;
@@ -3050,7 +3290,7 @@ void LauncherDialog::DrawSidebar(const ImVec2& pos, const ImVec2& size, float sc
   ImGui::PushFont(font_, button_size);
   ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 0.0f);
   ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
-  ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.32f, 0.32f, 0.34f, 1.0f));
+  ImGui::PushStyleColor(ImGuiCol_Border, kSideBorder);
   struct Item {
     const char* label;
     Page page;
@@ -3102,12 +3342,26 @@ void LauncherDialog::DrawSidebar(const ImVec2& pos, const ImVec2& size, float sc
     const ImVec2 text_size = notice_size;
     // Above Play (and Cancel under it).
     const ImVec2 at(pos.x + 10 * scale, pos.y + size.y - play_above - text_size.y);
-    ImGui::SetCursorScreenPos(at);
-    ImGui::PushTextWrapPos(pos.x + size.x - 10 * scale);
-    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.95f, 0.55f, 0.40f, 1.0f));
-    ImGui::TextUnformatted(notice.c_str());
-    ImGui::PopStyleColor();
-    ImGui::PopTextWrapPos();
+    // Each wrapped line centred.
+    {
+      ImFont* font = ImGui::GetFont();
+      const float fs = ImGui::GetFontSize();
+      const char* text = notice.c_str();
+      const char* end = text + notice.size();
+      float line_y = at.y;
+      while (text < end) {
+        const char* cut = font->CalcWordWrapPosition(fs, text, end, wrap);
+        if (cut == text) cut = text + 1;
+        const char* line_end = cut;
+        while (line_end > text && (line_end[-1] == ' ' || line_end[-1] == '\n')) --line_end;
+        const ImVec2 ls = font->CalcTextSizeA(fs, FLT_MAX, 0, text, line_end);
+        draw->AddText(font, fs, ImVec2(pos.x + (size.x - ls.x) * 0.5f, line_y),
+                      U32(kSideNotice), text, line_end);
+        line_y += ImGui::GetTextLineHeight();
+        text = cut;
+        while (text < end && (*text == ' ' || *text == '\n')) ++text;
+      }
+    }
     if (message_.empty()) {
       // Click to open the Shaders tab.
       ImGui::SetCursorScreenPos(at);
@@ -3124,10 +3378,11 @@ void LauncherDialog::DrawSidebar(const ImVec2& pos, const ImVec2& size, float sc
   if (in_game) DrawQuit(scale);
   ImGui::PushFont(font_, 34.0f * scale);
   ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
-  ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(1, 1, 1, 0.06f));
-  ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(1, 1, 1, 0.12f));
+  ImGui::PushStyleColor(ImGuiCol_ButtonHovered, SideTint(0.06f));
+  ImGui::PushStyleColor(ImGuiCol_ButtonActive, SideTint(0.12f));
   ImGui::PushStyleColor(ImGuiCol_Text, busy ? ImVec4(0.5f, 0.5f, 0.5f, 1.0f)
-                                            : ImVec4(0.96f, 0.95f, 0.92f, 1.0f));
+                                       : kLightSide ? kSideText
+                                                    : ImVec4(0.96f, 0.95f, 0.92f, 1.0f));
   ImGui::SetCursorScreenPos(
       ImVec2(pos.x, pos.y + size.y - (can_cancel ? 150 : show_debug_run ? 126 : 90) * scale));
   const bool restart = in_game && in_game_needs_restart_(settings_);
@@ -3138,9 +3393,23 @@ void LauncherDialog::DrawSidebar(const ImVec2& pos, const ImVec2& size, float sc
                            : !in_game ? T("Play")
                            : restart  ? T("Restart")
                                       : T("Resume");
-  const bool clicked =
-      ImGui::Button((std::string(play_label) + "##play").c_str(), ImVec2(size.x, 64 * scale));
+  // The label after an icon: a triangle (Play, Resume, Restart), a square (Stop).
+  const bool clicked = ImGui::Button("##play", ImVec2(size.x, 64 * scale));
   const bool play_hovered = ImGui::IsItemHovered();
+  {
+    const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+    const ImVec2 ts = ImGui::CalcTextSize(play_label);
+    const float icon = ImGui::GetFontSize() * 0.5f, gap_x = 12 * scale;
+    const float x = a.x + (b.x - a.x - icon - gap_x - ts.x) * 0.5f, cy = (a.y + b.y) * 0.5f;
+    const ImU32 col = ImGui::GetColorU32(ImGuiCol_Text);
+    if (stop) {
+      draw->AddRectFilled(ImVec2(x, cy - icon * 0.5f), ImVec2(x + icon, cy + icon * 0.5f), col);
+    } else {
+      draw->AddTriangleFilled(ImVec2(x, cy - icon * 0.62f), ImVec2(x, cy + icon * 0.62f),
+                              ImVec2(x + icon, cy), col);
+    }
+    draw->AddText(ImVec2(x + icon + gap_x, cy - ts.y * 0.5f), col, play_label);
+  }
   ImGui::PopStyleColor(4);
   ImGui::PopFont();
   if (show_debug_run) {
@@ -3151,7 +3420,10 @@ void LauncherDialog::DrawSidebar(const ImVec2& pos, const ImVec2& size, float sc
     ImGui::SetCursorScreenPos(ImVec2(pos.x + std::max(10 * scale, (size.x - w) * 0.5f),
                                      pos.y + size.y - 54 * scale));
     ImGui::BeginDisabled(game_.Running());
+    ImGui::PushStyleColor(ImGuiCol_Text, kSideText);
+    if (kLightSide) ImGui::PushStyleColor(ImGuiCol_FrameBg, kButton);
     ImGui::Checkbox((std::string(text) + "##debug_run").c_str(), &debug_run_);
+    ImGui::PopStyleColor(kLightSide ? 2 : 1);
     ImGui::EndDisabled();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
       ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(14 * scale, 10 * scale));
@@ -3353,7 +3625,7 @@ float LauncherDialog::DrawPanel(const ImVec2& pos, const ImVec2& size, float sca
   // inner panel.
   ImVec2 content_min(pos.x, pos.y + band), content_max(end.x, end.y - band);
   float title_x = pos.x + 36 * scale;
-  if (panel_.texture && !OverGame()) {
+  if (LauncherThemeFor(settings_.theme).Parchment() && panel_.texture && !OverGame()) {
     // Nine-slice: the frame (outside the slice lines, in image pixels) is
     // scaled uniformly, so it keeps its look at any window size; only the
     // edges' middles and the center stretch.
@@ -3404,7 +3676,7 @@ float LauncherDialog::DrawPanel(const ImVec2& pos, const ImVec2& size, float sca
 
   // The page, between the bands.
   const float inner = 22 * scale;
-  const float side = panel_.texture && !OverGame() ? inner : pad;
+  const float side = LauncherThemeFor(settings_.theme).Parchment() && panel_.texture && !OverGame() ? inner : pad;
   ImGui::SetCursorScreenPos(ImVec2(content_min.x + side, content_min.y + inner));
   ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
   ImGui::PushStyleColor(ImGuiCol_Text, kPanelText);
@@ -3733,6 +4005,11 @@ void LauncherDialog::DrawControls(float scale) {
       if (!setup_) setup_ = std::make_unique<ControllerSetup>();
       ImGui::Spacing();
       setup_->SetStyle(PadStyleFor(settings_.button_prompts == game::kButtonsPs3));
+      setup_->SetArt([this, scale](int art, ImVec2 p, float side) { DrawRowArt(art, p, side, scale); });
+      setup_->SetRow([this, scale](int control, const char* name, const std::string& value,
+                                   int tone) {
+        return BoxRow("##row", control, name, value, RowTone(tone), -1, scale);
+      });
       if (ImGui::BeginChild("##tab_body", ImVec2(0, 0), ImGuiChildFlags_NavFlattened)) {
         setup_->Draw(scale);
       }
@@ -3917,7 +4194,8 @@ void LauncherDialog::DrawController(float scale, bool test) {
 
   ImDrawList* draw = ImGui::GetWindowDrawList();  // the dialog's, for the test
   ImU32 line = U32(kPanelText), accent = U32(kAccent), field = U32(kField);
-  ImU32 dim = IM_COL32(0, 0, 0, 40);
+  ImU32 dim = kPadDim;
+  ImU32 moved = U32(kPanelText) & 0xA0FFFFFF;  // a stick's dot, moved
   if (test) {
   if (pad_test_dialog_ && !ImGui::IsPopupOpen("##pad_test")) ImGui::OpenPopup("##pad_test");
   const ImGuiViewport* viewport = ImGui::GetMainViewport();
@@ -3965,6 +4243,7 @@ void LauncherDialog::DrawController(float scale, bool test) {
   }
   draw = ImGui::GetWindowDrawList();
   line = U32(kDarkText), field = U32(kDarkField), dim = IM_COL32(255, 255, 255, 30);
+  moved = U32(ImVec4(0.74f, 0.71f, 0.66f, 1.0f));
   {
     ImGui::PushFont(HeadingFont(), ImGui::GetFontSize() * 1.5f);
     ImGui::AlignTextToFramePadding();
@@ -4078,7 +4357,17 @@ void LauncherDialog::DrawController(float scale, bool test) {
   auto trigger = [&](uint8_t value, const char* label, int shoulder, bool right) {
     const float col_w = std::max(bar_w, chip_w);
     const float bx = x + (col_w - bar_w) * 0.5f;
-    pad_chip(x + col_w * 0.5f, shoulder_y, shoulder);
+    // The shoulder's art the size of the trigger's under the well (an
+    // lh square, as Android's), not a chip's: a chip's made LB / RB tower
+    // over LT / RT.
+    {
+      const float lh = ImGui::GetTextLineHeight() * 1.25f;
+      const float cx = x + col_w * 0.5f, cy = shoulder_y + chip_h * 0.5f;
+      const float hw = std::min(lh, chip_w) * 0.5f, hh = std::min(lh, chip_h) * 0.5f;
+      if (!art(shoulder, ImVec2(cx - hw, cy - hh), ImVec2(cx + hw, cy + hh), input::PadDown(mapped, shoulder))) {
+        pad_chip(cx, shoulder_y, shoulder);
+      }
+    }
     const ImVec2 a(bx, top), b(bx + bar_w, top + radius * 2);
     draw->AddRectFilled(a, b, field);
     const float fill = (b.y - a.y) * value / 255.0f;
@@ -4095,16 +4384,18 @@ void LauncherDialog::DrawController(float scale, bool test) {
     }
     x += col_w + gap;
   };
+  // L3 / R3 light the stick itself (no chips of their own); moved, its dot
+  // takes a dimmer tone, so orange stays the press's.
   auto stick = [&](int16_t sx, int16_t sy, double deadzone, const char* label, int press) {
-    pad_chip(x + radius, shoulder_y, press);
+    const bool pressed = input::PadDown(mapped, press);
     const ImVec2 c(x + radius, top + radius);
-    draw->AddCircleFilled(c, radius, field, 48);
+    draw->AddCircleFilled(c, radius, pressed ? accent : field, 48);
     if (deadzone > 0) draw->AddCircleFilled(c, float(radius * deadzone), dim, 32);
     draw->AddCircle(c, radius, line, 48);
     const float fx = sx / 32767.0f, fy = -sy / 32767.0f;
     const bool moving = std::sqrt(fx * fx + fy * fy) > deadzone;
     draw->AddCircleFilled(ImVec2(c.x + fx * radius, c.y + fy * radius), 6 * vs,
-                          moving ? accent : line, 16);
+                          moving && !pressed ? moved : line, 16);
     char text[48];
     std::snprintf(text, sizeof(text), "%s  %+.2f %+.2f", label, fx, -fy);
     draw->AddText(ImVec2(x, top + radius * 2 + 4 * vs), line, text);
@@ -4166,19 +4457,21 @@ void LauncherDialog::DrawController(float scale, bool test) {
     mx += chip_w + chip_gap;
     // Guide never reaches the game: as the controller has it (the menu button can use it).
     {
+      // A bit bigger than Back and Start.
       const bool down = (uint16_t(raw.buttons) & rex::input::X_INPUT_GAMEPAD_GUIDE) != 0;
-      const float gy = y1 - chip_h * 0.5f;
+      const float guide_h = chip_h * 1.5f;
+      const float gy = y1 - guide_h * 0.5f;
       if (draw_art(PadArtFile(*g_pad_style, g_pad_style->GuideArt()), ImVec2(mx - chip_w * 0.5f, gy),
-                   ImVec2(mx + chip_w * 0.5f, gy + chip_h), down)) {
+                   ImVec2(mx + chip_w * 0.5f, gy + guide_h), down)) {
         // The PS button's art is a plain round button: its name on it.
         if (g_pad_style->PlayStation()) {
           const ImVec2 ts = ImGui::CalcTextSize(g_pad_style->Guide());
-          draw->AddText(ImVec2(mx - ts.x * 0.5f, gy + (chip_h - ts.y) * 0.5f),
+          draw->AddText(ImVec2(mx - ts.x * 0.5f, gy + (guide_h - ts.y) * 0.5f),
                         down ? IM_COL32(255, 255, 255, 255) : IM_COL32(255, 255, 255, 150),
                         g_pad_style->Guide());
         }
       } else {
-        chip(mx, gy, g_pad_style->PlayStation() ? g_pad_style->Guide() : T(g_pad_style->Guide()),
+        chip(mx, y1 - chip_h * 0.5f, g_pad_style->PlayStation() ? g_pad_style->Guide() : T(g_pad_style->Guide()),
              down);
       }
     }
@@ -4349,26 +4642,18 @@ void LauncherDialog::DrawController(float scale, bool test) {
                                 ? T("Press the controller button to use, Esc to cancel.")
                                 : T("Click a button to change it, right-click to reset it."));
   const float table_h = ImGui::GetContentRegionAvail().y - ImGui::GetFrameHeightWithSpacing() * 1.6f;
-  const ImGuiTableFlags table_flags =
-      ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_ScrollY;
-  if (ImGui::BeginTable("##pad", 3, table_flags, ImVec2(0, std::max(table_h, PadTableHeight(scale))))) {
-    ImGui::TableSetupScrollFreeze(0, 1);
-    ImGui::TableSetupColumn(T("Button"), ImGuiTableColumnFlags_WidthFixed, 200 * scale);
-    ImGui::TableSetupColumn(T("Controller button"));
-    ImGui::TableSetupColumn("##live", ImGuiTableColumnFlags_WidthFixed, 30 * scale);
-    HeadersRow();
+  // One boxed row a control (as Android's Button remap): its art and name,
+  // the controller button it takes, a dot lit while the game sees it held.
+  if (ImGui::BeginChild("##pad", ImVec2(0, std::max(table_h, PadTableHeight(scale))),
+                        ImGuiChildFlags_NavFlattened)) {
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x, 4 * scale));
     for (int t = 0; t < input::kPadControlCount; ++t) {
       ImGui::PushID(t);
-      ImGui::TableNextRow();
-      ImGui::TableNextColumn();
-      ImGui::AlignTextToFramePadding();
-      ImGui::TextUnformatted(ButtonLabel(kPadLabels[t]));
-      ImGui::TableNextColumn();
       const bool capturing = pad_capture_ == t;
       std::string text = capturing ? std::string(T("Press a button...")) : PadShort(map[t]);
-      if (!capturing && map[t] != t) text += "  *";
-      if (capturing) ImGui::PushStyleColor(ImGuiCol_Button, kAccent);
-      if (ImGui::Button(text.c_str(), ImVec2(-1, 0))) {
+      if (BoxRow("##row", t, ButtonLabel(kPadLabels[t]), text,
+                 capturing ? RowTone::kListening : map[t] != t ? RowTone::kNormal : RowTone::kDim,
+                 input::PadDown(mapped, t), scale)) {
         pad_capture_ = t;
         // Ignore what is already held (e.g. the button that clicked).
         pad_capture_held_ = 0;
@@ -4376,62 +4661,45 @@ void LauncherDialog::DrawController(float scale, bool test) {
           if (input::PadDown(raw, c)) pad_capture_held_ |= 1u << c;
         }
       }
-      if (capturing) ImGui::PopStyleColor();
       if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
         SetPadSource(t, t);
         pad_capture_ = -1;
       }
-      ImGui::TableNextColumn();
-      const ImVec2 p = ImGui::GetCursorScreenPos();
-      const float h = ImGui::GetFrameHeight();
-      draw = ImGui::GetWindowDrawList();
-      draw->AddCircleFilled(ImVec2(p.x + 10 * scale, p.y + h * 0.5f), 6 * scale,
-                            input::PadDown(mapped, t) ? accent : dim, 16);
-      ImGui::Dummy(ImVec2(20 * scale, h));
       ImGui::PopID();
     }
     // Menu: the in-game menu's buttons (Menu button above), pressed
     // together; Trace: the buttons that trace the next frame (Report an
     // issue > Traces), none by default.
     auto combo_row = [&](const char* id, const char* name, int capture, uint16_t* buttons,
-                         void (*apply)(uint16_t)) {
+                         void (*apply)(uint16_t), int art) {
       ImGui::PushID(id);
-      ImGui::TableNextRow();
-      ImGui::TableNextColumn();
-      ImGui::AlignTextToFramePadding();
-      ImGui::TextUnformatted(name);
-      ImGui::TableNextColumn();
       const bool capturing = pad_capture_ == capture;
       const std::string text = capturing ? (menu_capture_ ? MenuLabel(menu_capture_) + "..."
                                                           : std::string(T("Press a button...")))
                                          : MenuLabel(*buttons);
-      if (capturing) ImGui::PushStyleColor(ImGuiCol_Button, kAccent);
-      if (ImGui::Button(text.c_str(), ImVec2(-1, 0))) {
+      const bool down = *buttons && (uint16_t(raw.buttons) & *buttons) == *buttons;
+      if (BoxRow("##row", art, name, text, capturing ? RowTone::kListening : RowTone::kNormal, down,
+                 scale)) {
         pad_capture_ = capture;
         menu_capture_ = 0;
         pad_capture_held_ = uint16_t(raw.buttons);  // ignore what is already held
       }
-      if (capturing) ImGui::PopStyleColor();
       if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
         *buttons = 0;
         apply(0);
         SaveSettings();
         pad_capture_ = -1;
       }
-      ImGui::TableNextColumn();
-      const ImVec2 p = ImGui::GetCursorScreenPos();
-      const float h = ImGui::GetFrameHeight();
-      const bool down = *buttons && (uint16_t(raw.buttons) & *buttons) == *buttons;
-      ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(p.x + 10 * scale, p.y + h * 0.5f),
-                                                  6 * scale, down ? accent : dim, 16);
-      ImGui::Dummy(ImVec2(20 * scale, h));
       ImGui::PopID();
     };
-    combo_row("menu", T("Menu (in game)"), kCaptureMenu, &settings_.menu_button, input::SetMenuButtons);
+    // The Menu row shows the Guide button (the menu's own button); Trace a camera.
+    combo_row("menu", T("Menu (in game)"), kCaptureMenu, &settings_.menu_button, input::SetMenuButtons,
+              kGuideArt);
     combo_row("trace", T("Trace (in game)"), kCaptureTrace, &settings_.trace_button,
-              input::SetTraceButtons);
-    ImGui::EndTable();
+              input::SetTraceButtons, kTraceArt);
+    ImGui::PopStyleVar();
   }
+  ImGui::EndChild();
   if (ResetButton("pad")) {
     pad_capture_ = -1;
     settings_.pad.clear();
@@ -4511,27 +4779,55 @@ void LauncherDialog::DrawKeyboard(float scale) {
     HintText("%s", capture_flag_.empty()
                                   ? T("Click a key to change it, right-click to clear it.")
                                   : T("Press the new key (combos like Shift+Up work), Esc to cancel."));
-    const float table_h =
+    const float list_h =
         ImGui::GetContentRegionAvail().y - ImGui::GetFrameHeightWithSpacing() * 1.6f;
-    const ImGuiTableFlags table_flags =
-        ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_ScrollY;
-    if (ImGui::BeginTable("##binds", 3, table_flags, ImVec2(0, std::max(table_h, PadTableHeight(scale))))) {
-      ImGui::TableSetupScrollFreeze(0, 1);
-      ImGui::TableSetupColumn(T("Button"), ImGuiTableColumnFlags_WidthFixed, 220 * scale);
-      ImGui::TableSetupColumn(T("Key"));
-      ImGui::TableSetupColumn(T("Alternate"));
-      HeadersRow();
+    // One boxed row a button, as the Controller tab's (BoxRow): its art and
+    // name at the left, its key and alternate key at the right.
+    const float row_pad = 12 * scale, slot_gap = 8 * scale;
+    auto slot_w = [&](float w) { return std::clamp((w - 300 * scale) * 0.5f, 120 * scale, 240 * scale); };
+    auto slot_x = [&](float left, float w, int slot) {
+      return left + w - row_pad - (2 - slot) * slot_w(w) - (1 - slot) * slot_gap;
+    };
+    {
+      // The columns' names, over the list (its scrollbar always there, so they line up).
+      const ImVec2 p = ImGui::GetCursorScreenPos();
+      const float w = ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ScrollbarSize;
+      ImDrawList* draw = ImGui::GetWindowDrawList();
+      draw->AddText(ImVec2(p.x + row_pad, p.y), U32(kPanelTextDim), T("Button"));
+      draw->AddText(ImVec2(slot_x(p.x, w, 0), p.y), U32(kPanelTextDim), T("Key"));
+      draw->AddText(ImVec2(slot_x(p.x, w, 1), p.y), U32(kPanelTextDim), T("Alternate"));
+      ImGui::Dummy(ImVec2(w, ImGui::GetTextLineHeight()));
+    }
+    if (ImGui::BeginChild("##binds", ImVec2(0, std::max(list_h - ImGui::GetTextLineHeightWithSpacing(),
+                                                         PadTableHeight(scale))),
+                          ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_AlwaysVerticalScrollbar)) {
+      ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x, 4 * scale));
       auto bind_row = [&](const BindRow& row, bool enabled, int slots) {
         ImGui::PushID(row.flag);
-        ImGui::TableNextRow();
-        ImGui::TableNextColumn();
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted(ButtonLabel(row.label));
         const bool locked = SetElsewhere(row.flag) || !enabled;
+        ImGui::BeginDisabled(locked);
+        const float h = std::max(44 * scale, ImGui::GetFrameHeight() + 12 * scale);
+        const float w = ImGui::GetContentRegionAvail().x;
+        const ImVec2 p = ImGui::GetCursorScreenPos(), end(p.x + w, p.y + h);
+        ImDrawList* draw = ImGui::GetWindowDrawList();
+        draw->AddRectFilled(p, end, ImGui::GetColorU32(kField));
+        ImVec4 edge = kPanelText;
+        edge.w = 0.2f;
+        draw->AddRect(p, end, ImGui::GetColorU32(edge));
+        const float side = h - 10 * scale;
+        float x = p.x + row_pad;
+        if (row.control >= 0) DrawRowArt(row.control, ImVec2(x, p.y + (h - side) * 0.5f), side, scale);
+        x += side + 12 * scale;
+        draw->PushClipRect(ImVec2(x, p.y), ImVec2(slot_x(p.x, w, 0) - slot_gap, end.y), true);
+        draw->AddText(ImVec2(x, p.y + (h - ImGui::GetTextLineHeight()) * 0.5f), ImGui::GetColorU32(kPanelText),
+                      ButtonLabel(row.label));
+        draw->PopClipRect();
         auto keys = SplitKeys(FlagValue(row.flag));
         keys.resize(std::max<size_t>(keys.size(), 2));
+        // The keys: darker than the row, so each reads as a button of its own.
+        ImGui::PushStyleColor(ImGuiCol_Button, kPanelBand);
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, kFieldHover);
         for (int slot = 0; slot < slots; ++slot) {
-          ImGui::TableNextColumn();
           ImGui::PushID(slot);
           const bool capturing = capture_flag_ == row.flag && capture_slot_ == slot;
           std::string text = capturing ? std::string(T("Press a key..."))
@@ -4542,9 +4838,10 @@ void LauncherDialog::DrawKeyboard(float scale) {
               if (!keys[i].empty()) text += ", " + keys[i];
             }
           }
-          ImGui::BeginDisabled(locked);
+          ImGui::SetCursorScreenPos(ImVec2(slot_x(p.x, w, slot), p.y + 6 * scale));
           if (capturing) ImGui::PushStyleColor(ImGuiCol_Button, kAccent);
-          if (ImGui::Button(text.c_str(), ImVec2(-1, 0))) {
+          if (KeysButton("##key", capturing ? std::string() : keys[slot], text, scale,
+                         ImVec2(slot_w(w), h - 12 * scale))) {
             capture_flag_ = row.flag;
             capture_slot_ = slot;
           }
@@ -4555,25 +4852,27 @@ void LauncherDialog::DrawKeyboard(float scale) {
             SetBind(row.flag, JoinKeys(keys));
             capture_flag_.clear();
           }
-          ImGui::EndDisabled();
           if (SetElsewhere(row.flag) && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
             ImGui::SetTooltip("%s", T("Set by the command line or config file"));
           }
           ImGui::PopID();
         }
+        ImGui::PopStyleColor(2);
+        ImGui::SetCursorScreenPos(p);
+        ImGui::Dummy(ImVec2(w, h));
+        ImGui::EndDisabled();
         ImGui::PopID();
       };
       for (const BindRow& row : kBindRows) bind_row(row, settings_.keyboard, 2);
       // The overlays' keys work with a controller too.
-      ImGui::TableNextRow(ImGuiTableRowFlags_None, ImGui::GetFrameHeight());
-      ImGui::TableNextColumn();
-      ImGui::AlignTextToFramePadding();
+      ImGui::Spacing();
       ImGui::PushFont(HeadingFont(), 18.0f * scale);
       ImGui::TextUnformatted(T("Overlays"));
       ImGui::PopFont();
       for (const BindRow& row : kOverlayRows) bind_row(row, true, 1);
-      ImGui::EndTable();
+      ImGui::PopStyleVar();
     }
+    ImGui::EndChild();
   }
   if (ResetButton("keys")) {
     SetBind("mnk_mouse", BindDefault("mnk_mouse"));
@@ -4878,7 +5177,7 @@ void LauncherDialog::DrawGameFolder(float label_w, float scale) {
   LockedNote("game_data_root", label_w > 0 ? label_w : -1);
   ColumnX(label_w);
   if (GameDataValid()) {
-    HintText("%s", T("default.xex found"));
+    ImGui::TextColored(kGood, "%s", T("default.xex found"));
   } else if (iso_path_.empty()) {
     ImGui::PushTextWrapPos(0);
     HintText("%s", T("Drop the extracted game folder or the disc .iso on this window."));
@@ -5715,6 +6014,19 @@ void LauncherDialog::DrawSystem(float scale) {
   ImGui::TextColored(kRestartMark, "*");
   ImGui::SameLine(0, 6 * scale);
   HintText("%s", T("Takes effect the next time the game starts."));
+
+  // The launcher's look (launcher_theme.h): it changes at once.
+  label(T("Theme"));
+  ImGui::SetNextItemWidth(FieldWidth(label_w, 240 * scale));
+  if (ImGui::BeginCombo("##theme", T(LauncherThemeFor(settings_.theme).Name()))) {
+    for (const LauncherTheme* theme : LauncherThemes()) {
+      if (ImGui::Selectable(T(theme->Name()), settings_.theme == theme->Id())) {
+        settings_.theme = theme->Id();
+        changed = true;
+      }
+    }
+    ImGui::EndCombo();
+  }
 
   label(T("Changes in game"));
   changed |= ImGui::Checkbox(T("Apply them as they're made"), &settings_.live_apply);
@@ -6914,7 +7226,7 @@ void LauncherDialog::DrawShaders(float scale) {
     }
     ImGui::EndDisabled();
   } else if (have_cache) {
-    ImGui::Text(T("Ready (%.0f MB)"), double(std::filesystem::file_size(cache, ec)) / 1048576.0);
+    ImGui::TextColored(kGood, T("Ready (%.0f MB)"), double(std::filesystem::file_size(cache, ec)) / 1048576.0);
     // Shaders the game patched while playing (checked once a second).
     const double now = ImGui::GetTime();
     if (now - shaders_checked_at_ > 1.0) {
@@ -7566,7 +7878,7 @@ void LauncherDialog::DrawDlc(float scale) {
           break;
         case DlcState::kEmpty: ImGui::TextColored(kRestartMark, "%s", T("Empty folder")); break;
         case DlcState::kInstalled:
-          ImGui::TextUnformatted(T("Added: loads with the game"));
+          ImGui::TextColored(kGood, "%s", T("Added: loads with the game"));
           break;
       }
       if (armed) ImGui::TextColored(kAccent, "%s", T("Click again to remove it"));

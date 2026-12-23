@@ -18,6 +18,7 @@
 // Keyboard only: WASD the left stick, IJKL the right; while a QTE prompt is
 // on screen, the right stick's keys press the face buttons too (I Y, J X,
 // K A, L B).
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <string>
@@ -37,12 +38,21 @@ std::unique_ptr<rex::input::InputDriver> CreateKeyboardMouseDriver();
 // that opened or closed the launcher is taken until let go (no toggling while
 // held). True when taken here; false: the caller toggles the launcher.
 bool TakeLauncherKey(bool launcher_open);
+// The launcher is open over the game: with keyboard and mouse the mouse
+// leaves the camera and its cursor shows, as over the game's own menus.
+void SetLauncherOverGame(bool open);
 // What a 2 s hold does (called on the input polling thread or the UI thread).
 void SetLauncherOpener(std::function<void()> open);
 
 // Testing (ASURA_INPUT_SCRIPT KEY<keys>): presses or releases keys ("Shift+W")
 // as if typed in the game's window.
 void DebugKeys(const std::string& keys, bool down);
+// Testing: the pad this driver made last (buttons as X_INPUT_GAMEPAD_*).
+struct DebugPadState {
+  uint16_t buttons = 0;
+  int16_t lx = 0, ly = 0, rx = 0, ry = 0;
+};
+DebugPadState DebugPad();
 
 // The default keys for a keybind_* flag in either mode; nullptr: the
 // SDK's default.

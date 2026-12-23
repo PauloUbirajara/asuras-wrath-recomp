@@ -1,26 +1,61 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The desktop launcher's palette (src/ui/launcher.cpp UsePalette, kAccent). -->
+<!-- The launcher themes' palettes (LauncherTheme.kt; the pages read them
+     through the lc_* attributes, themes.xml's Palette.* styles), and the
+     colours every theme shares. The desktop's: src/ui/launcher_theme.cpp. -->
 <resources>
-    <color name="background">#FF1E1E1F</color>
-    <color name="sidebar">#FF19191B</color>
-    <color name="sidebar_text">#FFEBE6DB</color>
-    <color name="sidebar_text_selected">#FFFFEDD6</color>
     <color name="accent">#FFCC542E</color>
-    <!-- On the parchment panel. -->
-    <color name="panel">#FF998F80</color>
-    <color name="panel_text">#FF211A14</color>
-    <color name="panel_text_dim">#FF453B30</color>
-    <color name="field">#FFC2B8A6</color>
-    <color name="field_pressed">#FFD1C7B5</color>
-    <color name="mark">#FF9E290F</color>
-    <color name="good">#FF2F5E2A</color>
-    <color name="bad">#FF8C1F10</color>
-    <!-- In game: the paused game behind the menu, dimmed; the sidebar over it. -->
+    <!-- Text over the dimmed game and on the orange Play. -->
+    <color name="ink_on_dark">#FFEBE6DB</color>
     <color name="in_game_dim">#B3000000</color>
-    <color name="in_game_sidebar">#E619191B</color>
-    <color name="in_game_panel">#EB998F80</color>
-    <!-- Text on the dark dialogs (the debug run's summary). -->
-    <color name="dialog_text">#FFEBE6DB</color>
-    <color name="dialog_text_dim">#FFB8AFA3</color>
-    <color name="dialog_bad">#FFFF8A70</color>
+
+    <!-- Dark: dark brown pages, light text. -->
+    <color name="dark_background">#FF1E1E1F</color>
+    <color name="dark_sidebar">#FF19191B</color>
+    <color name="dark_sidebar_text">#FFEBE6DB</color>
+    <color name="dark_sidebar_text_selected">#FFFFEDD6</color>
+    <color name="dark_sidebar_text_dim">#FFB8AFA3</color>
+    <color name="dark_panel">#FF2A231E</color>
+    <color name="dark_panel_text">#FFEBE2D3</color>
+    <color name="dark_panel_text_dim">#FFB5A895</color>
+    <color name="dark_field">#FF40362D</color>
+    <color name="dark_field_pressed">#FF52463B</color>
+    <color name="dark_panel_shade">#33FFFFFF</color>
+    <color name="dark_row_stroke">#33EBE2D3</color>
+    <color name="dark_mark">#FFD8653D</color>
+    <color name="dark_good">#FF8CCB7E</color>
+    <color name="dark_bad">#FFFF8A70</color>
+    <color name="dark_in_game_panel">#EB2A231E</color>
+    <color name="dark_in_game_sidebar">#E619191B</color>
+
+    <!-- Parchment (the earlier look): the parchment image, dark ink, beige fields. -->
+    <color name="parchment_panel">#FF998F80</color>
+    <color name="parchment_panel_text">#FF211A14</color>
+    <color name="parchment_panel_text_dim">#FF453B30</color>
+    <color name="parchment_field">#FFC2B8A6</color>
+    <color name="parchment_field_pressed">#FFD1C7B5</color>
+    <color name="parchment_panel_shade">#33000000</color>
+    <color name="parchment_row_stroke">#33211A14</color>
+    <color name="parchment_mark">#FF9E290F</color>
+    <color name="parchment_good">#FF2F5E2A</color>
+    <color name="parchment_bad">#FF8C1F10</color>
+    <color name="parchment_in_game_panel">#EB998F80</color>
+
+    <!-- Light: warm white pages and menu, dark text. -->
+    <color name="light_background">#FFEFEBE4</color>
+    <color name="light_sidebar">#FFE6E0D6</color>
+    <color name="light_sidebar_text">#FF2A231E</color>
+    <color name="light_sidebar_text_selected">#FF140F0B</color>
+    <color name="light_sidebar_text_dim">#FF6E6256</color>
+    <color name="light_panel">#FFFAF7F2</color>
+    <color name="light_panel_text">#FF211A14</color>
+    <color name="light_panel_text_dim">#FF5E5246</color>
+    <color name="light_field">#FFECE5DA</color>
+    <color name="light_field_pressed">#FFDDD3C5</color>
+    <color name="light_panel_shade">#26000000</color>
+    <color name="light_row_stroke">#33211A14</color>
+    <color name="light_mark">#FFB8451F</color>
+    <color name="light_good">#FF2F6E2A</color>
+    <color name="light_bad">#FFB02A15</color>
+    <color name="light_in_game_panel">#EBFAF7F2</color>
+    <color name="light_in_game_sidebar">#E6E6E0D6</color>
 </resources>

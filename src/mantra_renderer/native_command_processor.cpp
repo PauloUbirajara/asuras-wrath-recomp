@@ -316,6 +316,7 @@ void NativeCommandProcessor::StartPipelineWarmUp() {
   const std::string model = fmt::format("{:04x}_{:04x}", properties.vendorID, properties.deviceID);
   const std::filesystem::path vkcache = dir / fmt::format("{}.vkcache", uuid);
   const int safety = StartPipelineGuard(dir / (model + ".guard"), properties.vendorID);
+  draw_pipelines_.LoadSkipList(dir / (model + ".skip"), properties.driverVersion);
   if (safety >= 1) {
     // The driver's own cache data is neither read nor written.
     std::error_code ec;
@@ -879,7 +880,9 @@ void NativeCommandProcessor::AddCrumb(const Crumb& crumb) {
 }
 
 bool NativeCommandProcessor::LogFaultContext() {
-  if (std::this_thread::get_id() != gpu_thread_id_) return false;
+  // A pipeline thread (or the GPU thread) inside vkCreateGraphicsPipelines.
+  const bool building = draw_pipelines_.OnFault();
+  if (std::this_thread::get_id() != gpu_thread_id_) return building;
   MANTRA_ERROR("  mantra was {}; guest swap {}", mantra::g_gpu_step
                    ? fmt::format("in: {}", mantra::g_gpu_step) : std::string("between steps"),
                g_guest_swaps.load(std::memory_order_relaxed));
@@ -3334,6 +3337,7 @@ bool NativeCommandProcessor::AttachTranslation(MantraShader& shader,
   shader.module = shader_interface_.CreateModule(spirv);
   if (shader.module) {
     ++shader_stats_.modules;
+    draw_pipelines_.NameModule(shader.module, shader.ucode_data_hash());
   } else {
     ++shader_stats_.module_failures;
     MANTRA_WARN("shader {:016X}: vkCreateShaderModule failed", shader.ucode_data_hash());

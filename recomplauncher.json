@@ -17,14 +17,14 @@
     }
   ],
   "prepare": {
-    "program": ["asura_wrath.exe", "asura_wrath", "usr/bin/asura_wrath"],
+    "program": ["asura_wrath.exe", "asuras-wrath-recomp.AppImage", "asura_wrath"],
     "args": ["--prepare", "--game={input:game}"],
     "label": "Unpacking the game and building the shaders (about 10 minutes, once)",
     "env": { "ASURA_DATA_DIR": "{data}" },
     "done": ["{data}/cache/mantra_shaders.mshc"]
   },
   "start": {
-    "program": ["asura_wrath.exe", "asura_wrath", "usr/bin/asura_wrath"],
+    "program": ["asura_wrath.exe", "asuras-wrath-recomp.AppImage", "asura_wrath"],
     "args": ["--game={input:game}"],
     "env": { "ASURA_DATA_DIR": "{data}" }
   },

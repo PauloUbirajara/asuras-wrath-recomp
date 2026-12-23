@@ -373,7 +373,9 @@ class AsuraWrathApp : public rex::ReXApp {
     asura::game::FixGameToc(runtime());  // after all the replacements
     // Where the player is, for Discord's status (game/game_state.h).
     asura::game::WatchMapLoads(runtime());
-    if (launcher_settings_.discord_status) {
+    // RecompLauncher shows its own status (recomplauncher.json has no
+    // handles_discord_presence): ours would be a second one.
+    if (launcher_settings_.discord_status && !asura::ui::FromRecompLauncher()) {
       asura::ui::StartDiscordPresence(runtime()->game_data_root(), launcher_settings_.language);
     }
     UseProfileAchievements();

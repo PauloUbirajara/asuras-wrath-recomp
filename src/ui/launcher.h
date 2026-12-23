@@ -791,6 +791,7 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   int saves_tab_request_ = -1;      // Saves tab to open on the next frame
   int report_tab_request_ = -1;     // Report an issue tab to open on the next frame
   bool link_hovered_ = false;       // About's repository link, last frame
+  bool releases_link_hovered_ = false;  // Shaders' releases link, last frame
   double copied_at_ = -10.0;        // About > Copy (ImGui time; -2 = failed)
   std::string copy_error_;          // why it failed
   SDL_Gamepad* pad_ = nullptr;      // opened while Controls is shown

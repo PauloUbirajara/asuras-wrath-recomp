@@ -93,6 +93,7 @@
     <string name="shaders_outdated">Antigo demais para esta resolução de renderização (versão %1$d). Recrie-o.</string>
     <string name="shaders_unknown">Não é um cache de shaders que esta versão possa usar (versão %1$d). Recrie-o.</string>
     <string name="shaders_hint">Crie-o aqui, uma vez (demora um pouco no celular: deixe-o carregando; continua com a tela desligada), ou crie-o em um computador (launcher do PC: Dados do jogo › Shaders) e importe o mantra_shaders.mshc (também nas versões do repositório: veja Sobre).</string>
+    <string name="shaders_releases">Baixar o cache de shaders da versão mais recente</string>
     <string name="shaders_build">Criar o cache de shaders</string>
     <string name="shaders_rebuild">Recriar tudo</string>
     <string name="shaders_build_continue">Continuar a criação (%1$d shaders prontos)</string>

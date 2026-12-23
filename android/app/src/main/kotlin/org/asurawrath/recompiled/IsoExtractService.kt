@@ -12,6 +12,7 @@ import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.channels.FileChannel
+import java.security.MessageDigest
 
 /**
  * The game disc image (.iso) extracted on the phone, as the desktop
@@ -40,19 +41,22 @@ class IsoExtractService : JobService<IsoExtractService.Status>() {
         when (intent?.action) {
             ACTION_STOP -> cancel = true
             ACTION_START -> if (worker == null) {
-                start(Uri.parse(intent.getStringExtra(EXTRA_ISO)!!), File(intent.getStringExtra(EXTRA_OUT)!!))
+                start(
+                    Uri.parse(intent.getStringExtra(EXTRA_ISO)!!), File(intent.getStringExtra(EXTRA_OUT)!!),
+                    intent.getStringExtra(EXTRA_CACHE)?.let(::File),
+                )
             }
         }
         return START_NOT_STICKY
     }
 
-    private fun start(iso: Uri, out: File) {
+    private fun start(iso: Uri, out: File, cache: File?) {
         cancel = false
         publish(Status(JobState.RUNNING, line = getString(R.string.iso_reading), out = out.absolutePath))
         goForeground()
         worker = Thread({
             val final = try {
-                extract(iso, out)
+                extract(iso, out, cache)
             } catch (e: Exception) {
                 Log.e(AppFolders.TAG, "iso extract", e)
                 status.copy(state = JobState.FAILED, line = e.message ?: e.toString())
@@ -65,14 +69,19 @@ class IsoExtractService : JobService<IsoExtractService.Status>() {
 
     private class Entry(val path: String, val sector: Long, val size: Long, val directory: Boolean)
 
-    private fun extract(iso: Uri, out: File): Status {
+    private fun extract(iso: Uri, out: File, cache: File?): Status {
         val fd = contentResolver.openFileDescriptor(iso, "r")
             ?: return status.copy(state = JobState.FAILED, line = getString(R.string.iso_not_disc))
         fd.use {
             // Positional reads: a local file's descriptor (the storage
             // providers hand one out), not a pipe.
             FileInputStream(fd.fileDescriptor).channel.use { channel ->
-                return extract(channel, out)
+                val hashes = GameHashes(out)
+                try {
+                    return extract(channel, out, hashes)
+                } finally {
+                    cache?.let(hashes::save)  // what was written, also when stopped
+                }
             }
         }
     }
@@ -89,7 +98,7 @@ class IsoExtractService : JobService<IsoExtractService.Status>() {
         return buffer
     }
 
-    private fun extract(channel: FileChannel, out: File): Status {
+    private fun extract(channel: FileChannel, out: File, hashes: GameHashes): Status {
         // Sector 32 of the game partition holds the volume descriptor; the
         // partition starts at one of these offsets (XISO, XGD1, XGD2, XGD3).
         val size = channel.size()
@@ -136,6 +145,7 @@ class IsoExtractService : JobService<IsoExtractService.Status>() {
             }
             dest.parentFile?.mkdirs()
             publish(status.copy(doneBytes = done, line = e.path))
+            val sha = MessageDigest.getInstance("SHA-1")
             FileOutputStream(dest).use { stream ->
                 val target = stream.channel
                 var at = gameOffset + e.sector * SECTOR
@@ -154,6 +164,7 @@ class IsoExtractService : JobService<IsoExtractService.Status>() {
                     }
                     buffer.flip()
                     val n = buffer.remaining()
+                    sha.update(buffer.duplicate())
                     while (buffer.hasRemaining()) target.write(buffer)
                     at += n
                     left -= n
@@ -161,6 +172,7 @@ class IsoExtractService : JobService<IsoExtractService.Status>() {
                     publishProgress(done)
                 }
             }
+            hashes.set(e.path, e.size, dest.lastModified() / 1000, sha.digest())
         }
         return status.copy(state = JobState.DONE, doneBytes = total, line = "")
     }
@@ -239,6 +251,7 @@ class IsoExtractService : JobService<IsoExtractService.Status>() {
         private const val ACTION_STOP = "stop"
         private const val EXTRA_ISO = "iso"
         private const val EXTRA_OUT = "out"
+        private const val EXTRA_CACHE = "cache"
         private const val CHANNEL = "iso"
         private const val SECTOR = 2048L
         private const val CHUNK = 4 shl 20
@@ -255,11 +268,13 @@ class IsoExtractService : JobService<IsoExtractService.Status>() {
             get() = shared.listener
             set(value) { shared.listener = value }
 
-        fun start(context: Context, iso: Uri, out: File) {
+        /** [cache]: the Files folder's cache/, for the game file check's hashes. */
+        fun start(context: Context, iso: Uri, out: File, cache: File) {
             context.startForegroundService(
                 Intent(context, IsoExtractService::class.java).setAction(ACTION_START)
                     .putExtra(EXTRA_ISO, iso.toString())
-                    .putExtra(EXTRA_OUT, out.absolutePath),
+                    .putExtra(EXTRA_OUT, out.absolutePath)
+                    .putExtra(EXTRA_CACHE, cache.absolutePath),
             )
         }
 

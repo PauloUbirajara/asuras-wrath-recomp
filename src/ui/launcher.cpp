@@ -51,6 +51,7 @@
 #include <windows.h>
 #endif
 
+#include "../game/game_check.h"
 #include "../game/frame_rate.h"
 #include "fps_counter.h"
 #include "../input/keyboard_mouse.h"
@@ -1542,6 +1543,7 @@ void LauncherDialog::IsoExtract::Start(const std::filesystem::path& iso,
       return;
     }
     std::string error;
+    asura::game::GameHashStore hashes(out_dir);
     std::function<bool(const rex::filesystem::Entry&, const std::filesystem::path&)> copy =
         [&](const rex::filesystem::Entry& dir, const std::filesystem::path& to) {
           for (const auto& child : dir.children()) {
@@ -1559,24 +1561,33 @@ void LauncherDialog::IsoExtract::Start(const std::filesystem::path& iso,
             const auto& entry = static_cast<const rex::filesystem::DiscImageEntry&>(*child);
             const uint8_t* data = entry.mmap()->data() + entry.data_offset();
             std::ofstream file(dest, std::ios::binary | std::ios::trunc);
+            asura::game::Sha1 sha;  // for the game file check (game/game_check.h)
             constexpr size_t kChunk = 8u << 20;
             for (size_t offset = 0; file && offset < entry.data_size(); offset += kChunk) {
               if (cancel) return false;
               const size_t n = std::min(kChunk, entry.data_size() - offset);
               file.write(reinterpret_cast<const char*>(data + offset), std::streamsize(n));
+              sha.Update(data + offset, n);
               done_bytes += n;
             }
+            file.close();
             if (!file) {
               error = T("Write failed: ") + dest.string();
               return false;
             }
+            const auto relative = dest.lexically_relative(out_dir).generic_u8string();
+            hashes.Set(std::string(relative.begin(), relative.end()), entry.data_size(),
+                       asura::game::FileSeconds(dest), sha.HexDigest());
           }
           return true;
         };
-    if (!copy(*device.root(), out_dir)) {
+    const bool copied = copy(*device.root(), out_dir);
+    hashes.Save();  // what was written, also when stopped
+    if (!copied) {
       fail(cancel ? std::string(T("Cancelled")) : error);
       return;
     }
+    asura::game::RunGameFileCheck(out_dir);  // reads nothing: all hashed above
     if (!std::filesystem::is_regular_file(out_dir / "default.xex", ec)) {
       fail(T("The disc image has no default.xex"));
       return;
@@ -7348,6 +7359,15 @@ void LauncherDialog::DrawShaders(float scale) {
   ImGui::EndDisabled();
   hint(T("A shader cache (.mshc) from another player or from the repository's releases (see "
          "About) works too: import it, or drop it on this window."));
+  // The releases page, where each version's mantra_shaders.mshc is.
+  ColumnX(label_w);
+  ImGui::PushStyleColor(ImGuiCol_TextLink, releases_link_hovered_ ? kAccent : kLink);
+  if (ImGui::TextLink(T("Download the shader cache from the latest release"))) {
+    OpenFolder(std::string(kRepositoryUrl) + "/releases/latest");
+  }
+  ImGui::PopStyleColor();
+  releases_link_hovered_ = ImGui::IsItemHovered();
+  if (releases_link_hovered_) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
   label(T("Location"));
   ImGui::PushTextWrapPos(0);
   ImGui::TextUnformatted(cache.parent_path().string().c_str());
@@ -8094,6 +8114,13 @@ void LauncherDialog::StartReportZip(std::vector<ZipEntry> entries) {
   });
 }
 
+// The last game file check (game/game_check.h), with the system's details.
+static void AddGameCheck(std::vector<ZipEntry>& entries) {
+  std::error_code ec;
+  const std::filesystem::path check = platform::CacheDir() / "game_check.txt";
+  if (std::filesystem::is_regular_file(check, ec)) entries.push_back({"game_check.txt", check, {}});
+}
+
 // --- Debug run ---------------------------------------------------------------
 
 // Play with Debug run on: Detailed logs for this game (put back when it ends),
@@ -8354,6 +8381,7 @@ void LauncherDialog::DrawDebugRunSummary(float scale) {
       if (ImGui::Button(T("Create report"), ImVec2(w * 1.3f, 0))) {
         std::vector<ZipEntry> entries;
         entries.push_back({"system.txt", {}, SystemReportText()});
+        AddGameCheck(entries);
         if (std::filesystem::is_regular_file(settings_path_, ec)) {
           entries.push_back({"launcher.cfg", settings_path_, {}});
         }
@@ -8503,7 +8531,10 @@ void LauncherDialog::DrawReportBundle(float scale) {
   if (ImGui::Button(T("Make the report"))) {
     if (parts.save && !saves_scanned_) ScanSaves();
     std::vector<ZipEntry> entries;
-    if (parts.system) entries.push_back({"system.txt", {}, SystemReportText()});
+    if (parts.system) {
+      entries.push_back({"system.txt", {}, SystemReportText()});
+      AddGameCheck(entries);
+    }
     if (parts.settings && std::filesystem::is_regular_file(settings_path_)) {
       entries.push_back({"launcher.cfg", settings_path_, {}});
     }

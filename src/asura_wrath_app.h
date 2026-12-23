@@ -51,6 +51,7 @@
 #include "debug/compact_log_sink.h"
 #include "debug/fault_report.h"
 #include "debug/script_input.h"
+#include "game/game_check.h"
 #include "game/frame_rate.h"
 #include "game/scaleform_layout.h"
 #include "game/scaleform_pointer.h"
@@ -377,6 +378,9 @@ class AsuraWrathApp : public rex::ReXApp {
     }
     UseProfileAchievements();
     StartMemoryLog();
+    // Debug runs turn Detailed logs on: the player's game files compared with
+    // the copy we test with, for the report (game/game_check.h).
+    if (launcher_settings_.detailed_logs) asura::game::StartGameFileCheck(runtime()->game_data_root());
   }
   // The game's packages unpacked once (game/package_unpack.h).
   // ASURA_UNPACK_PACKAGES=1 unpacks what is missing first (blocking).

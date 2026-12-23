@@ -77,6 +77,7 @@
     <string name="shaders_outdated">この内部解像度には古すぎます（バージョン %1$d）。作り直してください。</string>
     <string name="shaders_unknown">このバージョンでは使えないシェーダーキャッシュです（バージョン %1$d）。作り直してください。</string>
     <string name="shaders_hint">ここで一度作成します（スマートフォンでは時間がかかります。充電しながら行ってください。画面を消しても続きます）。パソコンで作成して（デスクトップ版ランチャー: ゲームデータ › シェーダー）mantra_shaders.mshc を取り込むこともできます（リポジトリのリリースにもあります。「情報」参照）。</string>
+    <string name="shaders_releases">最新リリースからシェーダーキャッシュをダウンロード</string>
     <string name="shaders_build">シェーダーキャッシュを作成</string>
     <string name="shaders_rebuild">全部作り直す</string>
     <string name="shaders_build_continue">作成を続ける（%1$d 個完了）</string>

@@ -1456,7 +1456,7 @@ open class LauncherActivity : AppCompatActivity() {
             contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
                 ?.use { if (it.moveToFirst()) it.getString(0) else null }
         }.getOrNull()?.substringBeforeLast('.')?.replace('/', '_')?.trim()?.takeIf { it.isNotEmpty() } ?: "game"
-        IsoExtractService.start(this, uri, File(folders.files(config), name))
+        IsoExtractService.start(this, uri, File(folders.files(config), name), File(folders.files(config), "cache"))
         showIsoExtract(IsoExtractService.status)
     }
 
@@ -2510,7 +2510,12 @@ open class LauncherActivity : AppCompatActivity() {
     /** As the desktop's Make the report: <Files>/reports/asura_wrath_report_<date>.zip. */
     private fun makeReport() {
         val entries = ArrayList<Pair<String, Any>>()  // name in the zip -> File or String
-        if (findViewById<MaterialSwitch>(R.id.report_system).isChecked) entries += "system.txt" to DeviceInfo.copyText(this)
+        if (findViewById<MaterialSwitch>(R.id.report_system).isChecked) {
+            entries += "system.txt" to DeviceInfo.copyText(this)
+            // The last game file check (src/game/game_check.h), from a debug run or an extraction.
+            val check = File(folders.files(config), "cache/game_check.txt")
+            if (check.isFile) entries += "game_check.txt" to check
+        }
         if (findViewById<MaterialSwitch>(R.id.report_settings).isChecked && folders.config.isFile) {
             entries += "launcher.cfg" to folders.config
         }
@@ -3901,6 +3906,15 @@ open class LauncherActivity : AppCompatActivity() {
     // --- About -----------------------------------------------------------------
 
     private fun setUpAbout() {
+        // Game data › Shaders: the latest release, with the shader cache to download.
+        findViewById<TextView>(R.id.shaders_releases).apply {
+            paint.isUnderlineText = true
+            setOnClickListener {
+                runCatching {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.REPOSITORY_URL + "/releases/latest")))
+                }
+            }
+        }
         findViewById<TextView>(R.id.about_repository).apply {
             text = BuildConfig.REPOSITORY_URL
             paint.isUnderlineText = true

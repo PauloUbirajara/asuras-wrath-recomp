@@ -83,6 +83,7 @@
     <string name="shaders_outdated">Слишком старый для этого разрешения рендера (версия %1$d). Пересоберите его.</string>
     <string name="shaders_unknown">Этот кэш шейдеров не подходит для этой версии (версия %1$d). Пересоберите его.</string>
     <string name="shaders_hint">Соберите его здесь один раз (на телефоне это долго: держите его на зарядке; сборка продолжается с выключенным экраном) или соберите на компьютере (лаунчер на ПК: Данные игры › Шейдеры) и импортируйте mantra_shaders.mshc (он есть и в релизах репозитория: см. «О программе»).</string>
+    <string name="shaders_releases">Скачать кэш шейдеров из последнего релиза</string>
     <string name="shaders_build">Собрать кэш шейдеров</string>
     <string name="shaders_rebuild">Пересобрать всё</string>
     <string name="shaders_build_continue">Продолжить сборку (готово шейдеров: %1$d)</string>

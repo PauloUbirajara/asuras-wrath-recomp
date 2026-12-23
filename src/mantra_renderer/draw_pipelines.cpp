@@ -472,9 +472,40 @@ VkPipeline DrawPipelines::Create(const PipelineKey& key) {
     GpuStep step("vkCreateGraphicsPipelines");
     result = dfn.vkCreateGraphicsPipelines(device_->device(), cache_, 1, &info, nullptr, &pipeline);
   }
+  // Again without the driver's cache, which may hold a bad entry for it
+  // (Mali-G615: the title's "Press Start" text failed with -3 every run).
+  const VkResult with_cache = result;
+  if (result != VK_SUCCESS && cache_ != VK_NULL_HANDLE) {
+    pipeline = VK_NULL_HANDLE;
+    const auto serial = LockPipelineCreation();
+    GpuStep step("vkCreateGraphicsPipelines (no cache)");
+    result = dfn.vkCreateGraphicsPipelines(device_->device(), VK_NULL_HANDLE, 1, &info, nullptr,
+                                           &pipeline);
+    if (result == VK_SUCCESS) {
+      MANTRA_WARN("vkCreateGraphicsPipelines failed ({}) with the driver's cache, built without it",
+                  int32_t(with_cache));
+    }
+  }
   if (result != VK_SUCCESS) {
-    MANTRA_WARN("vkCreateGraphicsPipelines failed ({}) for VS {:X} PS {:X}", int32_t(result),
-                key.vertex_module, key.pixel_module);
+    std::string attributes;
+    for (uint32_t i = 0; i < key.attribute_count; ++i) {
+      const auto& a = key.attributes[i];
+      attributes += fmt::format("{}{}:b{}+{} fmt {}", i ? ", " : "", a.location, a.binding,
+                                a.offset, a.format);
+    }
+    std::string strides;
+    for (uint32_t i = 0; i < key.binding_count; ++i) {
+      strides += fmt::format("{}{}", i ? "/" : "", key.binding_strides[i]);
+    }
+    MANTRA_WARN("vkCreateGraphicsPipelines failed ({}{}): {} color (fmt {}), depth fmt {}, "
+                "{} samples, topology {}{}, blend {} {}/{}/{} {}/{}/{} mask {:X}, "
+                "strides {}, attributes {}",
+                int32_t(result), cache_ != VK_NULL_HANDLE ? ", also without the driver's cache" : "",
+                key.color_count, key.color_count ? key.color_formats[0] : 0, key.depth_format,
+                key.sample_count, key.topology, key.rect_list ? " (rect list)" : "",
+                key.blend[0].enable, key.blend[0].src_color, key.blend[0].dst_color,
+                key.blend[0].color_op, key.blend[0].src_alpha, key.blend[0].dst_alpha,
+                key.blend[0].alpha_op, key.blend[0].write_mask, strides, attributes);
     return VK_NULL_HANDLE;
   }
   cache_changes_.fetch_add(1, std::memory_order_relaxed);

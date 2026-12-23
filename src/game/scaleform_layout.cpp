@@ -17,6 +17,7 @@
 #include "scaleform_layout.h"
 #include "cutscene_bars.h"
 #include "game_state.h"
+#include "../platform/platform.h"
 
 #include <algorithm>
 #include <atomic>
@@ -54,8 +55,12 @@ bool Readable(uint32_t address, uint32_t size) {
   rex::memory::Memory* memory = g_memory.load(std::memory_order_relaxed);
   if (!memory || address < 0x10000 || address + size < address) return false;
   auto* heap = memory->LookupHeap(address);
-  return heap && heap->QueryRangeAccess(address, address + size - 1) !=
-                     rex::memory::PageAccess::kNoAccess;
+  // The page table says what the game may read; on Windows a page it never
+  // committed still faults (a float taken for a pointer, 2026-12 report).
+  return heap &&
+         heap->QueryRangeAccess(address, address + size - 1) !=
+             rex::memory::PageAccess::kNoAccess &&
+         asura::platform::HostReadable(memory->TranslateVirtual<const uint8_t*>(address), size);
 }
 
 uint32_t Load32(uint8_t* base, uint32_t address) {
@@ -86,7 +91,8 @@ void StoreF(uint8_t* base, uint32_t address, float value) {
 std::string GuestText(uint8_t* base, uint32_t address) {
   std::string s;
   for (uint32_t i = 0; i < 96; ++i) {
-    if (!Readable(address + i, 1)) return {};
+    // Once per page (on Windows each check asks the system).
+    if ((i == 0 || ((address + i) & 0xFFF) == 0) && !Readable(address + i, 1)) return {};
     const char c = char(base[address + i]);
     if (!c) break;
     if (uint8_t(c) < 32 || uint8_t(c) > 126) return {};

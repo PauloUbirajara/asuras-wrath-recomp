@@ -138,6 +138,11 @@
             <TextView style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_marginTop="6dp" android:text="@string/shaders_hint" />
+            <!-- The releases page, where each version's mantra_shaders.mshc is. -->
+            <TextView android:id="@+id/shaders_releases" style="@style/Text.Paper.Link"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="4dp" android:focusable="true"
+                android:text="@string/shaders_releases" />
             <!-- The build on the phone (ShaderBuildService): progress, then the buttons. -->
             <com.google.android.material.progressindicator.LinearProgressIndicator
                 android:id="@+id/shaders_progress"

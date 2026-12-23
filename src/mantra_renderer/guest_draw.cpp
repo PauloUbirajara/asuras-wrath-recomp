@@ -2216,6 +2216,12 @@ NativeCommandProcessor::DrawResult NativeCommandProcessor::DrawGuest(
   }
   if (!pipeline) {
     ++guest_draw_stats_.failed_pipeline;
+    // Which shaders (the pipeline's own warning only knows its modules).
+    static std::unordered_set<uint64_t> failed_logged;
+    const uint64_t vs_hash = vs->ucode_data_hash(), ps_hash = ps ? ps->ucode_data_hash() : 0;
+    if (failed_logged.size() < 64 && failed_logged.insert(vs_hash * 31 + ps_hash).second) {
+      MANTRA_WARN("draws skipped: no pipeline for VS {:016X} PS {:016X}", vs_hash, ps_hash);
+    }
     draw_fail_reason_ = "pipeline";
     return DrawResult::kFailed;
   }

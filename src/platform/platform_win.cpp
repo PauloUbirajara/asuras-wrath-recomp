@@ -191,6 +191,18 @@ void* LoadedLibrarySymbol(const char* library, const char* symbol) {
 }
 
 void LowerThreadPriority() { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL); }
+
+bool HostReadable(const void* p, size_t size) {
+  auto at = reinterpret_cast<uintptr_t>(p);
+  const uintptr_t end = at + size;
+  while (at < end) {
+    MEMORY_BASIC_INFORMATION info;
+    if (!VirtualQuery(reinterpret_cast<const void*>(at), &info, sizeof(info))) return false;
+    if (info.State != MEM_COMMIT || (info.Protect & (PAGE_NOACCESS | PAGE_GUARD))) return false;
+    at = reinterpret_cast<uintptr_t>(info.BaseAddress) + info.RegionSize;
+  }
+  return true;
+}
 // Child processes inherit the idle class.
 void LowerProcessPriority() { SetPriorityClass(GetCurrentProcess(), IDLE_PRIORITY_CLASS); }
 

@@ -67,6 +67,7 @@ set(ASURAWRATH_SOURCES
     src/game/script_frame_scale.cpp
     src/game/skip_intro.cpp
     src/game/game_files.cpp
+    src/game/game_check.cpp
     src/game/graphics_effects.cpp
     src/game/button_prompts.cpp
     src/game/package_unpack.cpp

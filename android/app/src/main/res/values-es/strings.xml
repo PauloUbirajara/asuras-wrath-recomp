@@ -77,6 +77,7 @@
     <string name="shaders_outdated">Demasiado antigua para esta resolución (versión %1$d). Vuelve a crearla.</string>
     <string name="shaders_unknown">No es una caché de shaders que esta versión pueda usar (versión %1$d). Vuelve a crearla.</string>
     <string name="shaders_hint">Créala aquí una vez (tarda en un teléfono: déjalo cargando; sigue con la pantalla apagada), o créala en un ordenador (lanzador de escritorio: Datos del juego › Shaders) e importa mantra_shaders.mshc (también en las versiones del repositorio: ver Información).</string>
+    <string name="shaders_releases">Descargar la caché de shaders de la última versión</string>
     <string name="shaders_build">Crear la caché de shaders</string>
     <string name="shaders_rebuild">Volver a crear todo</string>
     <string name="shaders_build_continue">Continuar la creación (%1$d shaders hechos)</string>

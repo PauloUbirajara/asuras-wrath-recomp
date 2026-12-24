@@ -5,7 +5,7 @@
     android:id="@+id/panel"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/panel">
+    android:background="?attr/lc_panel">
 
     <LinearLayout
         android:id="@+id/panel_header"
@@ -59,7 +59,7 @@
                 android:minHeight="48dp"
                 android:gravity="center_vertical"
                 android:maxLines="1"
-                android:textColor="@color/panel_text"
+                android:textColor="?attr/lc_panel_text"
                 android:textSize="24sp"
                 android:textStyle="bold" />
             <TextView
@@ -68,7 +68,7 @@
                 android:layout_height="wrap_content"
                 android:paddingHorizontal="8dp"
                 android:text="›"
-                android:textColor="@color/panel_text_dim"
+                android:textColor="?attr/lc_panel_text_dim"
                 android:textSize="24sp"
                 android:textStyle="bold"
                 android:visibility="gone" />
@@ -77,7 +77,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:maxLines="1"
-                android:textColor="@color/panel_text"
+                android:textColor="?attr/lc_panel_text"
                 android:textSize="24sp"
                 android:textStyle="bold"
                 android:visibility="gone" />
@@ -93,7 +93,7 @@
             android:paddingHorizontal="12dp"
             android:text="@string/quit"
             android:textAllCaps="false"
-            android:textColor="@color/mark"
+            android:textColor="?attr/lc_mark"
             android:textSize="18sp"
             android:visibility="gone" />
     </LinearLayout>

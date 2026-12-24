@@ -4,6 +4,7 @@
 #include <fstream>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <sstream>
 #include <utility>
 
@@ -15,6 +16,7 @@
 #include <rex/logging.h>
 #include <rex/runtime.h>
 #include <rex/string/utf8.h>
+#include <rex/system/xam/content_manager.h>
 
 #include "../ui/game_assets.h"
 
@@ -174,6 +176,28 @@ void FixGameToc(rex::Runtime* runtime) {
   if (ReplaceGameFiles(runtime, "\\Device\\AsuraToc", folder, "BCGame", {"Xbox360TOC.txt"})) {
     REXLOG_INFO("TOC: {} file sizes updated for the replaced files", fixed);
   }
+}
+
+void OnContentMounted(
+    std::function<void(const std::string& device_path, const std::filesystem::path& package_path)>
+        handler) {
+  using Handler = decltype(handler);
+  static std::mutex mutex;
+  static std::vector<Handler> handlers;
+  std::lock_guard lock(mutex);
+  if (handlers.empty()) {
+    rex::system::xam::SetContentMountedCallback(
+        [](const std::string& device_path, const std::filesystem::path& package_path,
+           const rex::system::xam::XCONTENT_AGGREGATE_DATA&) {
+          std::vector<Handler> copy;
+          {
+            std::lock_guard lock(mutex);
+            copy = handlers;
+          }
+          for (const Handler& h : copy) h(device_path, package_path);
+        });
+  }
+  handlers.push_back(std::move(handler));
 }
 
 }  // namespace asura::game

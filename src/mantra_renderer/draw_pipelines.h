@@ -16,6 +16,7 @@
 #include <mutex>
 #include <thread>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include <rex/ui/vulkan/api.h>
@@ -110,6 +111,19 @@ class DrawPipelines {
   // for (or creates them itself if not ready yet).
   void WarmUp(std::vector<PipelineKey> keys);
 
+  // Names a shader module by its shader's microcode hash, so a pipeline has
+  // an id that stays the same between runs (the key holds module handles).
+  void NameModule(VkShaderModule module, uint64_t shader_hash);
+  // Pipelines the driver crashed building in earlier runs (see OnFault) are
+  // read from `path` (entries for this driver version only) and never built
+  // again: their draws are skipped instead of crashing every run (AMD's
+  // Windows driver faulted in amdvlk64.dll on one pipeline after the first
+  // cutscene, every time). Call before WarmUp. Deleting the file retries.
+  void LoadSkipList(const std::filesystem::path& path, uint32_t driver_version);
+  // For the fault reporter, on the faulting thread: if the thread was
+  // building a pipeline, logs it and adds it to the skip list. True if so.
+  bool OnFault();
+
   size_t size() const { return pipelines_.size(); }
   uint64_t async_created() const { return async_created_; }  // taken from the async queue
   uint64_t pending_skips() const { return pending_skips_; }  // Gets that returned pending
@@ -122,6 +136,18 @@ class DrawPipelines {
 
  private:
   VkPipeline Create(const PipelineKey& key);
+
+  // Skip list (see LoadSkipList).
+  struct StableId {
+    uint64_t id = 0;  // 0 = a module without a name: not comparable
+    uint64_t vs = 0, ps = 0;
+  };
+  StableId Identify(const PipelineKey& key);  // under ids_mutex_
+  std::mutex ids_mutex_;
+  std::unordered_map<uint64_t, uint64_t> module_names_;  // module -> shader hash
+  std::unordered_set<uint64_t> skip_ids_;
+  std::filesystem::path skip_path_;
+  uint32_t driver_version_ = 0;
 
   struct KeyHash {
     size_t operator()(const PipelineKey& key) const;

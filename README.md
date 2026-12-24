@@ -123,6 +123,22 @@ ASURA_ABIS=arm64-v8a ./build.sh --android
 
 The first build also cross-builds DXC for the on-phone shader builder (about 8 minutes per ABI); later builds reuse it.
 
+### Option F: ARM64 (Linux, Windows on ARM), from Linux
+
+```bash
+# Linux ARM64: once, an Ubuntu 24.04 arm64 sysroot (~200 MB download, no root), then the x86-64 build first
+tools/setup_linux_arm64_cross.sh
+./build.sh && ./build.sh --arm64
+
+# Windows on ARM: the same SDK as Option D
+./build.sh --windows-arm64
+
+# Everything (Linux x86-64 + ARM64, Windows x64 + ARM64, Android); failures are listed at the end
+./build.sh --all
+```
+
+On an ARM64 Linux machine, plain `./build.sh` builds natively.
+
 ### Package
 
 ```bash
@@ -171,7 +187,7 @@ tools/package.sh --all --clean --version 0.1.0
 
 The Windows build links the Microsoft C++ runtime dynamically: players without it install the [Visual C++ Redistributable (x64)](https://aka.ms/vs/17/release/vc_redist.x64.exe) (the zip's README says so).
 
-For a GitHub release, attach the files in `out/package`. The default build is tuned for your CPU and may not run on others, so share only `--portable` builds. Players supply their own game: never attach game files or a shader cache built from them.
+For a GitHub release, attach the files in `out/package`. The default build is tuned for your CPU and may not run on others, so share only `--portable` builds. Players supply their own game: never attach game files. The shader cache (`mantra_shaders.mshc`, translated shaders only) may be attached: the launcher's Shaders page links to the latest release for it.
 
 ---
 
@@ -217,7 +233,7 @@ The launcher opens first:
 
 **Play** starts the game; **Esc** in game opens the launcher over it; changes apply on Resume, or as they're made with *Settings > System > Changes in game* (off by default). Keys (rebindable): F3 trace a frame, F7 achievements, `` ` `` console. The − 100% + under the logo sizes the launcher.
 
-To report a bug: if the picture looks wrong, trace that moment (F3, or Back › Trace / the Trace touch button on Android), then *Report an issue > Create report* and attach the `.zip` to your issue with what you did and what went wrong. Or tick **Debug run** under Play: the game runs with detailed logs, and when it closes the launcher shows its traces and a **Create report** button. For motion bugs, `MANTRA_TRACE_FRAMES=<n>` (*Settings > Advanced*) makes one trace cover *n* frames in a row. Logs fold repeated lines (`(+499x)`); `ASURA_FULL_LOG=1` keeps every line.
+To report a bug: if the picture looks wrong, trace that moment (F3, or Back › Trace / the Trace touch button on Android), then *Report an issue > Create report* and attach the `.zip` to your issue with what you did and what went wrong. Or tick **Debug run** under Play (Android: the **Debug** button beside Play): the game runs with detailed logs, and when it closes the launcher shows its traces and a **Create report** button. For motion bugs, `MANTRA_TRACE_FRAMES=<n>` (*Settings > Advanced*) makes one trace cover *n* frames in a row. A debug run also checks the game files against a known-good list (`cache/game_check.txt`, added to the report). Logs fold repeated lines (`(+499x)`); `ASURA_FULL_LOG=1` keeps every line.
 
 *Settings > Display* defaults to **Widescreen**: the game is drawn for the window's shape, with the HUD, QTE prompts and menus undistorted and spread to the sides (DLC episodes included), and pre-rendered movies, eyecatches, the pause menu and full-screen cut-ins shown with blurred sides (*Movie sides*: Black, Fill, Stretch or Blurred). The *Fit* options keep the original 16:9 picture.
 
@@ -225,7 +241,7 @@ To report a bug: if the picture looks wrong, trace that moment (F3, or Back › 
 
 *Settings > Display > Upscaler*, under *Render resolution*, chooses how the picture is enlarged: Off (the game's bilinear, the default), Nearest, Sharp bilinear, Bicubic, AMD FSR 1, NVIDIA NIS (both with optional sharpening) or (Android) Snapdragon GSR. It enlarges a Render resolution below 100% to the game's 1280x720, and the finished frame to a larger window or screen (for example 720p at 100% to a 1440p or 4K monitor); it's greyed out when there's nothing to enlarge. Both can be changed in game. *FXAA* (under it, next to *Smooth edges*, off by default) smooths jagged edges in the finished picture at any render resolution, and can also be changed in game.
 
-*Settings > Enhancements > Rendering path* picks how the picture reaches the GPU driver: *Classic* (render passes, every driver), *Dynamic* (Vulkan 1.3 dynamic rendering) or *Automatic* (classic on Intel's Windows driver, which crashed with dynamic rendering; dynamic elsewhere). Same picture either way: if the game crashes or draws wrongly right after Play, try the other one.
+*Settings > Enhancements > Rendering path* picks how the picture reaches the GPU driver: *Classic* (render passes, every driver), *Dynamic* (Vulkan 1.3 dynamic rendering) or *Automatic* (classic on Intel's Windows driver, which crashed with dynamic rendering; dynamic elsewhere). Same picture either way: if the game crashes or draws wrongly right after Play, try the other one. If the GPU driver crashes while building a pipeline, that pipeline is skipped from the next start (its draws are left out and logged); delete `cache/pipelines/*.skip` to try it again.
 
 *Settings > Graphics* changes the game's own Unreal Engine settings (next start): Low / Medium / High (= Xbox 360) / Ultra where the game has more, and effects that can be turned off.
 
@@ -238,7 +254,7 @@ Android 9+, arm64 (or x86_64), Vulkan 1.1.
 3. Build the shader cache on the phone (slow; keep it charging), or **Import** one built on a computer (the `.mshc` works on every platform).
 4. **Play**. Back opens the in-game menu.
 
-Touch controls hide while a controller is connected; *Controls › Touch controls › Edit layout* moves them. Snapdragon and Mali phones can load a custom driver such as Turnip or PanVK (*Settings > GPU driver*). Expect low frame rates on mid-range phones; lower *Render resolution* and *Graphics* settings help. More: [android/README.md](android/README.md).
+Touch controls hide while a controller is connected; *Controls › Touch controls › Edit layout* moves them. *Controls › Touch controls › Skin* picks their art: Kenney's follows *Button prompts* (Xbox 360 or PlayStation 3), or add your own as a `.zip` of PNGs named after the controls (`a b x y lb rb lt rt back start ls rs`, e.g. `a.png`); a `skin.txt` in it can set `name=` and point a control at another file (`a=cross.png`). Controls it leaves out keep Kenney's art. `tools/make_sample_touch_skin.py` builds a sample to start from (`out/sample_touch_skin.zip`). Snapdragon and Mali phones can load a custom driver such as Turnip or PanVK (*Settings > GPU driver*). Expect low frame rates on mid-range phones; lower *Render resolution* and *Graphics* settings help. More: [android/README.md](android/README.md).
 
 ## 5. Credits
 

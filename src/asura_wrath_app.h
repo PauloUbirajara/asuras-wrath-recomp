@@ -51,16 +51,20 @@
 #include "debug/compact_log_sink.h"
 #include "debug/fault_report.h"
 #include "debug/script_input.h"
+#include "game/game_check.h"
 #include "game/frame_rate.h"
 #include "game/scaleform_layout.h"
+#include "game/scaleform_pointer.h"
 #include "game/game_files.h"
 #include "game/skip_intro.h"
 #include "game/translation.h"
 #include "game/button_prompts.h"
 #include "game/package_unpack.h"
 #include "game/graphics_effects.h"
+#include "input/keyboard_mouse.h"
 #include "input/controller_mappings.h"
 #include "input/pad_remap.h"
+#include "input/menu_gestures.h"
 #include "ui/about_info.h"
 #include "ui/dlc.h"
 #include "ui/game_assets.h"
@@ -70,6 +74,9 @@
 #include "ui/launcher.h"
 #include "ui/launcher_text.h"
 #include "ui/beside_launcher.h"
+#include "ui/recomp_launcher.h"
+#include "ui/discord_presence.h"
+#include "game/game_state.h"
 #include "ui/notice_toast.h"
 #include "ui/window_icon.h"
 
@@ -362,9 +369,20 @@ class AsuraWrathApp : public rex::ReXApp {
     game_options.stick_deadzone[1] = float(std::clamp(launcher_settings_.deadzone_right, 0.0, 0.9));
     asura::game::ApplyGraphicsEffects(runtime(), game_options, launcher_settings_.language);
     asura::game::ApplyButtonPrompts(runtime(), launcher_settings_.button_prompts);
+    asura::game::StartKeyboardPrompts(runtime(), launcher_settings_.button_prompts);
     asura::game::FixGameToc(runtime());  // after all the replacements
+    // Where the player is, for Discord's status (game/game_state.h).
+    asura::game::WatchMapLoads(runtime());
+    // RecompLauncher shows its own status (recomplauncher.json has no
+    // handles_discord_presence): ours would be a second one.
+    if (launcher_settings_.discord_status && !asura::ui::FromRecompLauncher()) {
+      asura::ui::StartDiscordPresence(runtime()->game_data_root(), launcher_settings_.language);
+    }
     UseProfileAchievements();
     StartMemoryLog();
+    // Debug runs turn Detailed logs on: the player's game files compared with
+    // the copy we test with, for the report (game/game_check.h).
+    if (launcher_settings_.detailed_logs) asura::game::StartGameFileCheck(runtime()->game_data_root());
   }
   // The game's packages unpacked once (game/package_unpack.h).
   // ASURA_UNPACK_PACKAGES=1 unpacks what is missing first (blocking).
@@ -487,6 +505,7 @@ class AsuraWrathApp : public rex::ReXApp {
   }
   void OnShutdown() override {
     asura::game::StopFrameRateHook();
+    menu_pointer_.reset();
     fps_counter_.reset();
     trace_watcher_ = {};  // stops and joins
     window_watcher_ = {};
@@ -584,6 +603,11 @@ class AsuraWrathApp : public rex::ReXApp {
     }
     MoveLegacyCache();
     user_data_root_path_ = paths.user_data_root;
+    // --prepare (RecompLauncher's setup step, ui/recomp_launcher.h): extracts
+    // a --game disc image and builds the shader cache, then exits.
+    if (asura::ui::PrepareRequested()) {
+      std::exit(asura::ui::RunPrepare());
+    }
     // ASURA_INSTALL_DLC=<package file or folder>: installs the add-ons in it
     // (as Game data > DLC does) and exits. For scripts and tests.
     if (const char* dlc = std::getenv("ASURA_INSTALL_DLC"); dlc && *dlc) {
@@ -613,6 +637,14 @@ class AsuraWrathApp : public rex::ReXApp {
     }
     // Report an issue > Logs > Detailed logs (off: the default level stays).
     if (launcher_settings_.detailed_logs) asura::ui::ApplyDetailedLogs(true);
+    // --game=<folder or .iso> (ui/recomp_launcher.h): as --game_data_root
+    // (an image through the copy --prepare extracted).
+    if (rex::cvar::GetFlagSource("game_data_root") == rex::cvar::Source::kDefault) {
+      if (const auto game = asura::ui::GameArgumentFolder(); !game.empty()) {
+        rex::cvar::SetFlagFromCommandLine("game_data_root", game.string());
+        paths.game_data_root = game;
+      }
+    }
     if (rex::cvar::GetFlagSource("game_data_root") == rex::cvar::Source::kDefault) {
       if (launcher_settings_.game_data.empty()) {
         // First start: an "extracted" folder in the working directory or
@@ -646,8 +678,19 @@ class AsuraWrathApp : public rex::ReXApp {
     asura::ui::ApplyWindowIcon();
     // Esc in game: the launcher over the running game. Registered before the
     // saved keys are applied, so a rebound key sticks.
-    rex::ui::RegisterBind("bind_launcher", "Escape", "Open the launcher (in game)",
-                          [this] { ToggleLauncherInGame(); });
+    // While the keyboard plays and a game bind shares its key (Esc is also
+    // Start, the pause menu), a tap is that bind and a hold of 2 s opens it
+    // (input/keyboard_mouse.h); in the launcher, Esc goes back.
+    rex::ui::RegisterBind("bind_launcher", "Escape", "Open the launcher (in game)", [this] {
+      const bool typing = ImGui::GetCurrentContext() && ImGui::GetIO().WantTextInput;
+      if (game_running_ && !typing && asura::input::TakeLauncherKey(launcher_ != nullptr)) return;
+      ToggleLauncherInGame();
+    });
+    asura::input::SetLauncherOpener([this] {
+      app_context().CallInUIThreadDeferred([this] {
+        if (!launcher_) ToggleLauncherInGame();
+      });
+    });
     // Android's Back (and a keyboard's Back key): Esc's job, without being a
     // rebindable key. SDL calls the watch on the thread that queues the event
     // (Android's UI thread), so the work goes to this app's UI thread.
@@ -749,11 +792,52 @@ class AsuraWrathApp : public rex::ReXApp {
     // Android: the touch controls step aside while the game menu is open.
     asura::input::SetTouchControlsSuspended(launcher_ != nullptr);
     asura::input::SetPadsToMenu(launcher_ != nullptr && game_running_);
+    asura::input::SetLauncherOverGame(launcher_ != nullptr && game_running_);
     if (!window() || !game_running_) return;
+    if (!menu_pointer_) {
+      menu_pointer_ = std::make_unique<MenuPointer>(window(), [this] { return launcher_ == nullptr; });
+    }
     window()->SetCursorVisibility(launcher_settings_.hide_cursor && !launcher_
                                       ? rex::ui::Window::CursorVisibility::kAutoHidden
                                       : rex::ui::Window::CursorVisibility::kVisible);
   }
+
+  // Clicks and taps on the game's menus (game/scaleform_pointer.h), while
+  // the launcher isn't open over the game. Android's touches come as the mouse.
+  class MenuPointer final : public rex::ui::WindowInputListener {
+   public:
+    MenuPointer(rex::ui::Window* window, std::function<bool()> active)
+        : window_(window), active_(std::move(active)) {
+      window_->AddInputListener(this, 0);
+    }
+    ~MenuPointer() override { window_->RemoveInputListener(this); }
+    void OnMouseDown(rex::ui::MouseEvent& e) override {
+      if (e.button() != rex::ui::MouseEvent::Button::kLeft || !active_()) return;
+      down_ = true;
+      Post(asura::game::PointerAction::kDown, asura::input::GestureAction::kDown, e);
+    }
+    void OnMouseMove(rex::ui::MouseEvent& e) override {
+      if (active_()) Post(asura::game::PointerAction::kMove, asura::input::GestureAction::kMove, e);
+    }
+    void OnMouseUp(rex::ui::MouseEvent& e) override {
+      if (e.button() != rex::ui::MouseEvent::Button::kLeft || !down_) return;
+      down_ = false;
+      Post(asura::game::PointerAction::kUp, asura::input::GestureAction::kUp, e);
+    }
+
+   private:
+    void Post(asura::game::PointerAction action, asura::input::GestureAction gesture,
+              const rex::ui::MouseEvent& e) {
+      const int width = int(window_->GetActualPhysicalWidth());
+      const int height = int(window_->GetActualPhysicalHeight());
+      asura::game::PostMenuPointer(action, e.x(), e.y(), width, height);
+      asura::input::MenuGesture(gesture, float(e.x()), float(e.y()), width, height);
+    }
+    rex::ui::Window* window_;
+    std::function<bool()> active_;
+    bool down_ = false;
+  };
+  std::unique_ptr<MenuPointer> menu_pointer_;
 
   // Enhancements > Sound: mute while the window isn't focused (audio_mute is
   // read per audio buffer), unless the config file or command line set it.
@@ -883,6 +967,7 @@ class AsuraWrathApp : public rex::ReXApp {
     if (window()) window()->SetCursorVisibility(rex::ui::Window::CursorVisibility::kVisible);
     asura::input::SetTouchControlsSuspended(true);
     asura::input::SetPadsToMenu(true);
+    asura::input::SetLauncherOverGame(game_running_);
     launcher_ = std::make_unique<asura::ui::LauncherDialog>(
         imgui_drawer(), immediate_drawer(), window(), toast_font_, title_font_, launcher_settings_,
         launcher_settings_path_, user_data_root_path_,

@@ -16,6 +16,8 @@
 // The game gives every movie a 1280x720 viewport, exact fit.
 #include "scaleform_layout.h"
 #include "cutscene_bars.h"
+#include "game_state.h"
+#include "../platform/platform.h"
 
 #include <algorithm>
 #include <atomic>
@@ -24,6 +26,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <mutex>
 #include <string>
 
 #include <rex/logging.h>
@@ -52,8 +55,12 @@ bool Readable(uint32_t address, uint32_t size) {
   rex::memory::Memory* memory = g_memory.load(std::memory_order_relaxed);
   if (!memory || address < 0x10000 || address + size < address) return false;
   auto* heap = memory->LookupHeap(address);
-  return heap && heap->QueryRangeAccess(address, address + size - 1) !=
-                     rex::memory::PageAccess::kNoAccess;
+  // The page table says what the game may read; on Windows a page it never
+  // committed still faults (a float taken for a pointer, 2026-12 report).
+  return heap &&
+         heap->QueryRangeAccess(address, address + size - 1) !=
+             rex::memory::PageAccess::kNoAccess &&
+         asura::platform::HostReadable(memory->TranslateVirtual<const uint8_t*>(address), size);
 }
 
 uint32_t Load32(uint8_t* base, uint32_t address) {
@@ -84,7 +91,8 @@ void StoreF(uint8_t* base, uint32_t address, float value) {
 std::string GuestText(uint8_t* base, uint32_t address) {
   std::string s;
   for (uint32_t i = 0; i < 96; ++i) {
-    if (!Readable(address + i, 1)) return {};
+    // Once per page (on Windows each check asks the system).
+    if ((i == 0 || ((address + i) & 0xFFF) == 0) && !Readable(address + i, 1)) return {};
     const char c = char(base[address + i]);
     if (!c) break;
     if (uint8_t(c) < 32 || uint8_t(c) > 126) return {};
@@ -257,6 +265,35 @@ Movie& FindMovie(uint8_t* base, uint32_t root, uint32_t sprite, bool first_level
              m.name == "PauseMenu" || m.name == "GameOverMenu";
   m.backdrop = m.name == "PauseMenu" || m.name == "GameOverMenu";
   return m;
+}
+
+// The name of the movie `root` draws (its first level's), for game_state.h;
+// empty if unreadable. Cached by root and sprite.
+// Called from the game thread (Advance) and the render thread (Display).
+std::string DrawnMovieName(uint8_t* base, uint32_t root) {
+  static std::mutex mutex;
+  std::lock_guard lock(mutex);
+  static const std::string kNone;
+  struct Named {
+    uint32_t root = 0, sprite = 0;
+    std::string name;
+  };
+  static Named named[32];
+  static uint32_t next = 0;
+  if (!Readable(root, 160)) return kNone;
+  const uint32_t levels = Load32(base, root + 36), level_count = Load32(base, root + 40);
+  if (!level_count || level_count > 16 || !Readable(levels, 8)) return kNone;
+  const uint32_t sprite = Load32(base, levels + 4);
+  for (const Named& n : named) {
+    if (n.root == root && n.sprite == sprite) return n.name;
+  }
+  if (!Readable(sprite, 204)) return kNone;
+  Named& n = named[next++ % std::size(named)];
+  n.root = root;
+  n.sprite = sprite;
+  n.name = MovieName(base, sprite, 4);
+  n.name.erase(std::remove(n.name.begin(), n.name.end(), '"'), n.name.end());
+  return n.name;
 }
 
 // Where each element moved for this draw, to put back after it.
@@ -654,9 +691,45 @@ int Layout(PPCContext& ctx, uint8_t* base, uint32_t root, Moved* moved, int capa
   return count;
 }
 
+// The Buttons movie's prompts on screen: the clips attached in its
+// mcInst_Main (depth 1).
+int QtePromptCount(uint8_t* base, uint32_t root) {
+  if (!Readable(root, 160)) return 0;
+  const uint32_t levels = Load32(base, root + 36), level_count = Load32(base, root + 40);
+  if (!level_count || level_count > 16 || !Readable(levels, 8)) return 0;
+  const uint32_t sprite = Load32(base, levels + 4);
+  if (!Readable(sprite, 204)) return 0;
+  const uint32_t list = Load32(base, sprite + 196), n = Load32(base, sprite + 200);
+  if (!n || n > 1024 || !Readable(list, n * 4)) return 0;
+  for (uint32_t i = 0; i < n; ++i) {
+    const uint32_t main = Load32(base, list + i * 4);
+    if (!Readable(main, 204) || Load32(base, main + 32) != sprite ||
+        Load32(base, main + 20) != kPromptsDepth) {
+      continue;
+    }
+    const uint32_t clips = Load32(base, main + 196), m = Load32(base, main + 200);
+    if (!m || m > 1024 || !Readable(clips, m * 4)) return 0;
+    int count = 0;
+    for (uint32_t j = 0; j < m; ++j) {
+      const uint32_t ch = Load32(base, clips + j * 4);
+      if (Readable(ch, 204) && Load32(base, ch + 32) == main) ++count;
+    }
+    return count;
+  }
+  return 0;
+}
+
 }  // namespace
 
 void SetScaleformMemory(rex::memory::Memory* memory) { g_memory = memory; }
+
+bool ScaleformReadable(uint32_t address, uint32_t size) { return Readable(address, size); }
+
+std::string ScaleformMovieName(uint8_t* base, uint32_t root) { return DrawnMovieName(base, root); }
+
+bool ScaleformHudMovie(const std::string& name) { return HudMovie(name); }
+
+double ScaleformPixelAspect() { return g_pixel_aspect.load(std::memory_order_relaxed); }
 
 void SetEyecatchSides(int sides, void (*show)(double bars)) {
   g_eyecatch_sides = std::clamp(sides, 0, 3);
@@ -698,6 +771,10 @@ extern "C" REX_FUNC(sub_82A7BD88) {
       sub_82A81BD0(ctx, base);
       ctx = saved;
     }
+  }
+  if (const std::string& name = DrawnMovieName(base, root); !name.empty()) {
+    NoteMovieDrawn(name);
+    if (name == "Buttons") NoteQtePrompts(QtePromptCount(base, root));
   }
   Moved moved[512];
   bool black;

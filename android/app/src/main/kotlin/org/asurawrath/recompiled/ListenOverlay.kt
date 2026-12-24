@@ -31,6 +31,8 @@ class ListenOverlay(private val activity: Activity) {
         val letGo: Boolean,        // waiting for everything to be let go first
         val note: String?,         // the answer just given, a chord so far
         val canSkip: Boolean,
+        val art: Int = 0,          // the control's art (a drawable), 0 for none
+        val direction: Int = -1,   // a stick's direction (ControlArtView), -1 for none
     )
 
     companion object {
@@ -40,12 +42,13 @@ class ListenOverlay(private val activity: Activity) {
             button == GUIDE_NAMES -> context.getString(R.string.listen_names,
                 context.getString(R.string.listen_xbox_button), context.getString(R.string.listen_ps_button))
             button in 0 until 12 -> context.getString(R.string.listen_names,
-                ButtonNames.short(context, false)[button], ButtonNames.short(context, true)[button])
+                PadStyle.XboxPadStyle.short(context)[button], PadStyle.PlayStationPadStyle.short(context)[button])
             else -> null  // the d-pad and sticks: the prompt says it all
         }
     }
 
     private var root: FrameLayout? = null
+    private lateinit var art: ControlArtView
     private lateinit var title: TextView
     private lateinit var prompt: TextView
     private lateinit var names: TextView
@@ -62,6 +65,9 @@ class ListenOverlay(private val activity: Activity) {
         this.onSkip = onSkip
         this.onStop = onStop
         val r = root ?: build()
+        art.visibility = if (s.art != 0) View.VISIBLE else View.GONE
+        if (s.art != 0) art.setImageResource(s.art)
+        art.direction = s.direction
         title.text = s.title
         prompt.text = s.prompt
         names.text = s.names ?: ""
@@ -71,7 +77,7 @@ class ListenOverlay(private val activity: Activity) {
         val seconds = ((s.leftMs + 999) / 1000).coerceIn(0, s.totalMs / 1000)
         status.text = if (s.letGo) activity.getString(R.string.setup_let_go)
             else activity.getString(R.string.listen_waiting, seconds.toInt())
-        status.setTextColor(ContextCompat.getColor(activity, if (s.letGo) R.color.mark else R.color.panel_text_dim))
+        status.setTextColor(themeColor(activity, if (s.letGo) R.attr.lc_mark else R.attr.lc_panel_text_dim))
         note.text = s.note ?: ""
         note.visibility = if (s.note == null) View.INVISIBLE else View.VISIBLE
         skip.visibility = if (s.canSkip) View.VISIBLE else View.GONE
@@ -92,25 +98,40 @@ class ListenOverlay(private val activity: Activity) {
             orientation = LinearLayout.VERTICAL
             setPadding(px(24), px(20), px(24), px(16))
             background = GradientDrawable().apply {
-                setColor(ContextCompat.getColor(activity, R.color.panel))
+                setColor(themeColor(activity, R.attr.lc_panel))
                 cornerRadius = 12 * dp
             }
             elevation = 8 * dp
             isClickable = true  // taps on the card don't fall through to the dim
         }
+        // The control's art at the left (as the rows'), the words beside it.
+        val head = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        art = ControlArtView(activity).apply {
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            background = ContextCompat.getDrawable(activity, R.drawable.icon_backing)
+            setPadding(px(8), px(8), px(8), px(8))
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        head.addView(art, LinearLayout.LayoutParams(px(76), px(76)).apply { marginEnd = px(18) })
+        val words = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         title = TextView(activity).apply { setTextAppearance(R.style.Text_Paper_Hint) }
-        card.addView(title)
+        words.addView(title)
         prompt = TextView(activity).apply {
             setTextAppearance(R.style.Text_Paper_Heading)
             textSize = 22f
             setPadding(0, px(6), 0, px(4))
         }
-        card.addView(prompt)
+        words.addView(prompt)
         names = TextView(activity).apply { setTextAppearance(R.style.Text_Paper_Body) }
-        card.addView(names)
+        words.addView(names)
+        head.addView(words, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        card.addView(head)
         progress = LinearProgressIndicator(activity).apply {
             setIndicatorColor(ContextCompat.getColor(activity, R.color.accent))
-            trackColor = ContextCompat.getColor(activity, R.color.field)
+            trackColor = themeColor(activity, R.attr.lc_field)
         }
         card.addView(progress, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = px(14) })
@@ -121,7 +142,7 @@ class ListenOverlay(private val activity: Activity) {
         card.addView(status)
         note = TextView(activity).apply {
             setTextAppearance(R.style.Text_Paper_Body)
-            setTextColor(ContextCompat.getColor(activity, R.color.good))
+            setTextColor(themeColor(activity, R.attr.lc_good))
         }
         card.addView(note)
         val buttons = LinearLayout(activity).apply {

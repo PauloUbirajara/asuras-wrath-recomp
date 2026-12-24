@@ -67,6 +67,7 @@ set(ASURAWRATH_SOURCES
     src/game/script_frame_scale.cpp
     src/game/skip_intro.cpp
     src/game/game_files.cpp
+    src/game/game_check.cpp
     src/game/graphics_effects.cpp
     src/game/button_prompts.cpp
     src/game/package_unpack.cpp
@@ -75,12 +76,17 @@ set(ASURAWRATH_SOURCES
     src/game/lzx_guard.cpp
     src/game/cutscene_bars.cpp
     src/game/scaleform_layout.cpp
+    src/game/scaleform_pointer.cpp
     src/game/camera.cpp
     src/game/matinee_curves.cpp
     src/game/translation.cpp
+    src/game/game_state.cpp
     src/platform/gpu_driver.cpp
     src/input/controller_mappings.cpp
     src/input/pad_remap.cpp
+    src/input/menu_gestures.cpp
+    src/input/active_device.cpp
+    src/input/keyboard_mouse.cpp
     ${ASURA_PLATFORM_SOURCES}
     src/ui/about_info.cpp
     src/ui/game_assets.cpp
@@ -93,8 +99,13 @@ set(ASURAWRATH_SOURCES
     src/ui/beside_launcher.cpp
     src/ui/zip_reader.cpp
     src/ui/launcher.cpp
+    src/ui/launcher_theme.cpp
+    src/ui/launcher_nav.cpp
+    src/ui/pad_style.cpp
     src/ui/launcher_text.cpp
     src/ui/notice_toast.cpp
+    src/ui/recomp_launcher.cpp
+    src/ui/discord_presence.cpp
     src/ui/report_bundle.cpp
     src/ui/save_data.cpp
     src/ui/save_slots.cpp
@@ -134,6 +145,34 @@ elseif(ANDROID)
 else()
     add_executable(asura_wrath ${ASURAWRATH_SOURCES})
 endif()
+
+# Discord status (src/ui/discord_presence.h): the Discord application's id
+# (discord.com/developers). Taken from, first found: -DASURA_DISCORD_CLIENT_ID=,
+# the ASURA_DISCORD_CLIENT_ID environment variable when configuring, or a line
+# ASURA_DISCORD_CLIENT_ID=<id> in .env next to this file (not in git). Empty:
+# off, unless ASURA_DISCORD_CLIENT_ID is set in the environment when the game runs.
+set(ASURA_DISCORD_CLIENT_ID "" CACHE STRING "Discord application id for the Discord status")
+set(_asura_discord_id "${ASURA_DISCORD_CLIENT_ID}")
+if(NOT _asura_discord_id AND DEFINED ENV{ASURA_DISCORD_CLIENT_ID})
+  set(_asura_discord_id "$ENV{ASURA_DISCORD_CLIENT_ID}")
+endif()
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/.env")
+if(NOT _asura_discord_id AND EXISTS "${CMAKE_SOURCE_DIR}/.env")
+  file(STRINGS "${CMAKE_SOURCE_DIR}/.env" _asura_env_lines REGEX "^[ \t]*ASURA_DISCORD_CLIENT_ID[ \t]*=")
+  foreach(_line IN LISTS _asura_env_lines)
+    string(REGEX REPLACE "^[^=]*=[ \t]*[\"']?([0-9]*)[\"']?[ \t\r]*$" "\\1" _asura_discord_id "${_line}")
+  endforeach()
+endif()
+if(NOT _asura_discord_id MATCHES "^[0-9]*$")
+  message(FATAL_ERROR "ASURA_DISCORD_CLIENT_ID must be digits only: ${_asura_discord_id}")
+endif()
+if(_asura_discord_id)
+  message(STATUS "Discord status: application id set")
+else()
+  message(STATUS "Discord status: no application id (set ASURA_DISCORD_CLIENT_ID in .env)")
+endif()
+set_property(SOURCE src/ui/discord_presence.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+             "ASURA_DISCORD_CLIENT_ID=\"${_asura_discord_id}\"")
 
 # Settings > About shows the git commit it was built from: build_info.h is
 # regenerated on every build (rewritten only when the commit or the

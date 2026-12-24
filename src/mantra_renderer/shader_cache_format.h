@@ -45,7 +45,11 @@ constexpr char kMagic[4] = {'M', 'S', 'H', 'C'};
 //    renumbered normalized matches look inconsistent, so they weren't
 //    remapped (wrong particles, atmosphere on a first run). Older caches
 //    load and compare the old way.
-constexpr uint32_t kVersion = 11;
+// 12: pixel shaders read SV_Position's vertical scale apart
+//    (SharedConstants::pixel_scale_inv_y): render resolution width % and
+//    height % differ. Older caches load; the height scale then follows the
+//    width's.
+constexpr uint32_t kVersion = 12;
 constexpr uint32_t kSwizzlePackedFormat = 1u << 16;
 constexpr uint32_t kMinVersion = 5;
 

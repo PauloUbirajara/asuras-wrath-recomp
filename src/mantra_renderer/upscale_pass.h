@@ -37,12 +37,33 @@ Upscaler CurrentUpscaler();
 float CurrentSharpness();
 // FXAA on the presented frame (mantra_set_fxaa).
 bool FxaaEnabled();
-// The size to enlarge a presented frame of `width` x `height` host pixels to
-// for the window (mantra_set_window_size), shown as the presentation mode
-// shows it (fit, fill, stretched). False: the window isn't larger, or its size
-// isn't known.
-bool WindowTarget(uint32_t width, uint32_t height, uint32_t& target_width,
-                  uint32_t& target_height);
+// The size to enlarge a presented frame of `width` x `height` guest pixels
+// (`host_width` x `host_height` real ones, at the render scale) to for the
+// window (mantra_set_window_size), shown as the presentation mode shows it
+// (fit, fill, stretched). False: the window isn't larger, or its size isn't
+// known.
+bool WindowTarget(uint32_t width, uint32_t height, uint32_t host_width, uint32_t host_height,
+                  uint32_t& target_width, uint32_t& target_height);
+// Integer scaling (mantra_set_integer_scaling): the presented frame enlarged
+// by whole multiples only, centered in the window's picture, black around.
+bool IntegerScaling();
+struct IntegerPlacement {
+  uint32_t width = 0, height = 0;           // the picture (the presenter shows it 1:1)
+  uint32_t x = 0, y = 0;                    // where the frame goes in it
+  uint32_t rect_width = 0, rect_height = 0;  // the frame enlarged
+  uint32_t scale_x = 1, scale_y = 1;        // the multiples
+};
+// Integer scaling's render scale: the requested one moved to the nearest
+// whose frame fills the window's picture by a whole multiple N (the render
+// resolution = the picture / N, N from the requested: 50% in 1920x1080 ->
+// 3x, 640x360), each axis's N apart when the requested width and height
+// differ. False: integer scaling is off or the window's size is unknown.
+bool IntegerFitScale(uint32_t width, uint32_t height, Scale requested, Scale& out,
+                     uint32_t& multiple_x, uint32_t& multiple_y);
+// False: integer scaling is off, the window's size is unknown, or the frame
+// is larger than the window (then shown as usual).
+bool IntegerTarget(uint32_t width, uint32_t height, uint32_t host_width, uint32_t host_height,
+                   IntegerPlacement& out);
 // The last presented frame's size in guest pixels (before the render scale),
 // for mantra_frame_enlarges.
 void NoteFrameSize(uint32_t width, uint32_t height);

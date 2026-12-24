@@ -1,19 +1,8 @@
 package org.asurawrath.recompiled
 
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
-import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.content.pm.ServiceInfo
 import android.net.Uri
-import android.os.Build
-import android.os.Handler
-import android.os.IBinder
-import android.os.Looper
-import android.os.PowerManager
 import android.util.Log
 import java.io.File
 import java.io.FileInputStream
@@ -21,7 +10,6 @@ import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.channels.FileChannel
-import java.util.concurrent.TimeUnit
 import java.util.zip.Deflater
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
@@ -40,12 +28,10 @@ import java.util.zip.ZipOutputStream
  *
  * A foreground service: a backup with the game in it is gigabytes.
  */
-class BackupService : Service() {
-
-    enum class State { IDLE, RUNNING, DONE, STOPPED, FAILED }
+class BackupService : JobService<BackupService.Status>() {
 
     data class Status(
-        val state: State = State.IDLE,
+        override val state: JobState = JobState.IDLE,
         val restoring: Boolean = false,
         val doneBytes: Long = 0,
         val totalBytes: Long = 0,
@@ -55,7 +41,7 @@ class BackupService : Service() {
         val parts: Set<Part> = emptySet(),
         val settingsFile: String = "",
         val gameDir: String = "",
-    )
+    ) : JobStatus
 
     enum class Part { SETTINGS, SAVES, CACHE, GAME, DLC }
 
@@ -66,10 +52,6 @@ class BackupService : Service() {
 
     @Volatile private var cancel = false
     private var worker: Thread? = null
-    private var wakeLock: PowerManager.WakeLock? = null
-    private val main = Handler(Looper.getMainLooper())
-
-    override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
@@ -90,21 +72,18 @@ class BackupService : Service() {
         cancel = false
         line = ""
         lastProgress = 0L
-        publish(Status(State.RUNNING, restoring = restoring, parts = parts,
+        publish(Status(JobState.RUNNING, restoring = restoring, parts = parts,
             settingsFile = settings.absolutePath, gameDir = game?.absolutePath ?: ""))
-        startForeground()
-        wakeLock = (getSystemService(Context.POWER_SERVICE) as PowerManager)
-            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AsurasWrath:backup")
-            .apply { acquire(TimeUnit.HOURS.toMillis(4)) }
+        goForeground()
         worker = Thread({
             val final = try {
                 if (restoring) restore(uri, parts, files, game, settings) else export(uri, parts, files, game, settings)
-                status.copy(state = State.DONE)
+                status.copy(state = JobState.DONE)
             } catch (e: Stopped) {
-                status.copy(state = State.STOPPED)
+                status.copy(state = JobState.STOPPED)
             } catch (e: Exception) {
                 Log.e(AppFolders.TAG, "backup", e)
-                status.copy(state = State.FAILED, error = e.message ?: e.toString())
+                status.copy(state = JobState.FAILED, error = e.message ?: e.toString())
             }
             main.post { finish(final) }
         }, "backup").apply { start() }
@@ -215,78 +194,24 @@ class BackupService : Service() {
         publish(status.copy(doneBytes = done, line = line))
     }
 
-    private fun finish(final: Status) {
+    override val board get() = shared
+    override val channel = CHANNEL
+    override val channelName = R.string.section_backup
+    override val title = R.string.section_backup
+    override val stopLabel = R.string.cancel
+    override val notificationId = 31
+    override val wakeTag = "backup"
+    override val wakeHours = 4L
+    override val busy get() = worker != null
+    override fun text(s: Status) = statusText(this, s)
+    override fun progress(s: Status) = byteProgress(s.doneBytes, s.totalBytes)
+    override fun ended() {
         worker = null
-        wakeLock?.takeIf { it.isHeld }?.release()
-        wakeLock = null
-        publish(final)
-        stopForeground(STOP_FOREGROUND_REMOVE)
-        if (final.state == State.DONE || final.state == State.FAILED) {
-            notificationManager().notify(NOTIFICATION_DONE, notification(final, ongoing = false))
-        }
-        stopSelf()
     }
 
     override fun onDestroy() {
         cancel = true
-        wakeLock?.takeIf { it.isHeld }?.release()
         super.onDestroy()
-    }
-
-    private fun notificationManager() = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-
-    private fun startForeground() {
-        notificationManager().createNotificationChannel(
-            NotificationChannel(CHANNEL, getString(R.string.section_backup), NotificationManager.IMPORTANCE_LOW),
-        )
-        notificationManager().cancel(NOTIFICATION_DONE)
-        val n = notification(status, ongoing = true)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIFICATION_RUNNING, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-        } else {
-            startForeground(NOTIFICATION_RUNNING, n)
-        }
-    }
-
-    private fun notification(s: Status, ongoing: Boolean): Notification {
-        val open = PendingIntent.getActivity(
-            this, 0, LauncherActivity.openIntent(this),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        val b = Notification.Builder(this, CHANNEL)
-            .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentIntent(open)
-            .setOngoing(ongoing)
-            .setOnlyAlertOnce(true)
-            .setContentTitle(getString(R.string.section_backup))
-            .setContentText(statusText(this, s))
-        if (ongoing) {
-            if (s.totalBytes > 0) {
-                b.setProgress(1000, (s.doneBytes * 1000 / s.totalBytes).toInt(), false)
-            } else {
-                b.setProgress(0, 0, true)
-            }
-            val stop = PendingIntent.getService(
-                this, 1, Intent(this, BackupService::class.java).setAction(ACTION_STOP),
-                PendingIntent.FLAG_IMMUTABLE,
-            )
-            b.addAction(Notification.Action.Builder(null, getString(R.string.cancel), stop).build())
-        }
-        return b.build()
-    }
-
-    private var lastNotified = 0L
-
-    private fun publish(s: Status) {
-        status = s
-        main.post {
-            listener?.invoke(s)
-            val now = System.currentTimeMillis()
-            if (worker != null && s.state == State.RUNNING && now - lastNotified > 1000) {
-                lastNotified = now
-                notificationManager().notify(NOTIFICATION_RUNNING, notification(s, ongoing = true))
-            }
-        }
     }
 
     companion object {
@@ -299,16 +224,17 @@ class BackupService : Service() {
         private const val EXTRA_GAME = "game"
         private const val EXTRA_SETTINGS = "settings"
         private const val CHANNEL = "backup"
-        private const val NOTIFICATION_RUNNING = 31
-        private const val NOTIFICATION_DONE = 32
         private const val DEFLATE_UP_TO = 1L shl 20
 
-        @Volatile
-        var status = Status()
-            private set
+        private val shared = JobBoard(Status())
+
+        /** The job's status, for the launcher (this process only). */
+        val status: Status get() = shared.status
 
         /** Called on the main thread when the status changes. */
-        var listener: ((Status) -> Unit)? = null
+        var listener: ((Status) -> Unit)?
+            get() = shared.listener
+            set(value) { shared.listener = value }
 
         /**
          * The ended status the launcher has acted on (a restore's game folder
@@ -337,20 +263,20 @@ class BackupService : Service() {
         }
 
         fun stop(context: Context) {
-            if (status.state != State.RUNNING) return
+            if (status.state != JobState.RUNNING) return
             context.startService(Intent(context, BackupService::class.java).setAction(ACTION_STOP))
         }
 
         fun statusText(context: Context, s: Status): String = when (s.state) {
-            State.RUNNING -> if (s.totalBytes > 0) {
+            JobState.RUNNING -> if (s.totalBytes > 0) {
                 context.getString(R.string.backup_progress, (s.doneBytes * 100 / s.totalBytes).toInt(), s.line)
             } else {
                 s.line
             }
-            State.DONE -> context.getString(if (s.restoring) R.string.backup_restored else R.string.backup_written)
-            State.STOPPED -> context.getString(R.string.backup_stopped)
-            State.FAILED -> context.getString(R.string.backup_failed_because, s.error)
-            State.IDLE -> ""
+            JobState.DONE -> context.getString(if (s.restoring) R.string.backup_restored else R.string.backup_written)
+            JobState.STOPPED -> context.getString(R.string.backup_stopped)
+            JobState.FAILED -> context.getString(R.string.backup_failed_because, s.error)
+            JobState.IDLE -> ""
         }
 
         private fun isHex16(name: String) = name.length == 16 && name.all { it in '0'..'9' || it in 'A'..'F' || it in 'a'..'f' }

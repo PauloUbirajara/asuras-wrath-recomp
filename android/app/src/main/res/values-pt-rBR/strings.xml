@@ -93,6 +93,7 @@
     <string name="shaders_outdated">Antigo demais para esta resolução de renderização (versão %1$d). Recrie-o.</string>
     <string name="shaders_unknown">Não é um cache de shaders que esta versão possa usar (versão %1$d). Recrie-o.</string>
     <string name="shaders_hint">Crie-o aqui, uma vez (demora um pouco no celular: deixe-o carregando; continua com a tela desligada), ou crie-o em um computador (launcher do PC: Dados do jogo › Shaders) e importe o mantra_shaders.mshc (também nas versões do repositório: veja Sobre).</string>
+    <string name="shaders_releases">Baixar o cache de shaders da versão mais recente</string>
     <string name="shaders_build">Criar o cache de shaders</string>
     <string name="shaders_rebuild">Recriar tudo</string>
     <string name="shaders_build_continue">Continuar a criação (%1$d shaders prontos)</string>
@@ -158,6 +159,7 @@
     <string name="pad_none_short">Nenhum controle encontrado</string>
     <string name="pad_test_hint">Os botões acendem como o jogo os vê, após o remapeamento; os círculos sombreados são as zonas mortas dos analógicos.</string>
     <string name="pad_hold_back">Segure B (Círculo) por um segundo para voltar a usar o menu com o controle.</string>
+    <string name="pad_test_hold_back">Segure B (Círculo) por um segundo para voltar a usar o cursor (o teste continua aberto); toque no controle para testá-lo de novo.</string>
     <string name="pad_up">Cima</string>
     <string name="pad_down">Baixo</string>
     <string name="pad_left">Esquerda</string>
@@ -417,6 +419,10 @@
     <string name="touch_status_pad">Um controle está conectado.</string>
     <string name="touch_status_none">Nenhum controle conectado.</string>
     <string name="touch_opacity">Opacidade</string>
+    <string name="touch_zone">Área de toque</string>
+    <string name="touch_zone_x">Zona esq./dir.</string>
+    <string name="touch_zone_y">Zona cima/baixo</string>
+    <string name="touch_layout_move">Mover este painel</string>
     <string name="touch_hide_with_pad">Escondê-los enquanto um controle estiver conectado</string>
     <string name="section_setup">Configuração do controle</string>
     <string name="setup_none">Não configurado: mapeamento do próprio SDL</string>
@@ -450,7 +456,7 @@
     <string name="touch_layout_edit">Editar layout</string>
     <string name="touch_layout_reset">Restaurar</string>
     <string name="touch_layout_done">Pronto</string>
-    <string name="touch_layout_pick">Toque em um controle para escolhê-lo, arraste-o para movê-lo.</string>
+    <string name="touch_layout_pick">Toque em um controle para escolhê-lo, arraste-o para movê-lo. Arraste o quadrado para mudar o tamanho, e o ponto no anel para a área de toque.</string>
     <string name="touch_layout_size">%1$s: %2$d%%</string>
     <string name="touch_layout_default">Padrão</string>
     <string name="touch_left_stick">Analógico esquerdo</string>
@@ -728,4 +734,7 @@
     <string name="fxaa">FXAA</string>
     <string name="fxaa_hint">Suaviza as bordas serrilhadas da imagem final, com pouco custo: útil com uma resolução de renderização menor ou sem suavizar bordas. Deixa a imagem um pouco mais suave, inclusive o texto.</string>
     <string name="upscaler_nothing">Nada para ampliar: a imagem já é do tamanho da tela. Diminua a resolução de renderização para usá-lo.</string>
+    <string name="pad_test_open">Testar o controle</string>
+    <string name="pad_test_open_hint">Mostra cada botão e analógico como o jogo os vê, com as zonas mortas dos analógicos e a vibração para ajustar.</string>
+    <string name="pad_test_title">Teste do controle</string>
 </resources>

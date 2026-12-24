@@ -77,6 +77,7 @@
     <string name="shaders_outdated">Zu alt für diese Renderauflösung (Version %1$d). Neu erstellen.</string>
     <string name="shaders_unknown">Kein Shader-Cache, den diese Version nutzen kann (Version %1$d). Neu erstellen.</string>
     <string name="shaders_hint">Einmal hier erstellen (das dauert auf einem Handy: dabei laden; es läuft bei ausgeschaltetem Bildschirm weiter) oder am Computer erstellen (Desktop-Launcher: Spieldaten › Shader) und mantra_shaders.mshc importieren (auch in den Releases des Repositorys: siehe Über).</string>
+    <string name="shaders_releases">Shader-Cache aus dem neuesten Release herunterladen</string>
     <string name="shaders_build">Shader-Cache erstellen</string>
     <string name="shaders_rebuild">Alles neu erstellen</string>
     <string name="shaders_build_continue">Erstellen fortsetzen (%1$d Shader fertig)</string>
@@ -136,6 +137,7 @@
     <string name="pad_none_short">Kein Controller gefunden</string>
     <string name="pad_test_hint">Die Tasten leuchten so, wie das Spiel sie nach der Neubelegung sieht; die schattierten Kreise sind die Totzonen der Sticks.</string>
     <string name="pad_hold_back">Halte B (Kreis) eine Sekunde gedrückt, um das Menü wieder mit dem Controller zu bedienen.</string>
+    <string name="pad_test_hold_back">Halte B (Kreis) eine Sekunde, um den Zeiger wieder zu nutzen (der Test bleibt offen); tippe auf den Controller, um weiter zu testen.</string>
     <string name="pad_up">Oben</string>
     <string name="pad_down">Unten</string>
     <string name="pad_left">Links</string>
@@ -379,6 +381,10 @@
     <string name="touch_status_pad">Ein Controller ist verbunden.</string>
     <string name="touch_status_none">Kein Controller verbunden.</string>
     <string name="touch_opacity">Deckkraft</string>
+    <string name="touch_zone">Berührungsbereich</string>
+    <string name="touch_zone_x">Zone links/rechts</string>
+    <string name="touch_zone_y">Zone oben/unten</string>
+    <string name="touch_layout_move">Dieses Feld verschieben</string>
     <string name="touch_hide_with_pad">Ausblenden, solange ein Controller verbunden ist</string>
     <string name="section_setup">Controller einrichten</string>
     <string name="setup_none">Nicht eingerichtet: SDL-Standardbelegung</string>
@@ -411,7 +417,7 @@
     <string name="touch_layout_edit">Anordnung bearbeiten</string>
     <string name="touch_layout_reset">Zurücksetzen</string>
     <string name="touch_layout_done">Fertig</string>
-    <string name="touch_layout_pick">Tippe auf eine Steuerung, um sie zu wählen, ziehe sie zum Verschieben.</string>
+    <string name="touch_layout_pick">Tippe auf eine Steuerung, um sie zu wählen, ziehe sie zum Verschieben. Zieh das Quadrat für die Größe, den Punkt auf dem Ring für die Berührzone.</string>
     <string name="touch_layout_size">%1$s: %2$d %%</string>
     <string name="touch_layout_default">Standard</string>
     <string name="touch_left_stick">Linker Stick</string>
@@ -687,4 +693,7 @@
     <string name="fxaa">FXAA</string>
     <string name="fxaa_hint">Glättet gezackte Kanten im fertigen Bild, mit wenig Aufwand: nützlich bei niedrigerer Renderauflösung oder ohne Kantenglättung. Macht das Bild etwas weicher, auch Text.</string>
     <string name="upscaler_nothing">Nichts zu vergrößern: Das Bild ist schon so groß wie der Bildschirm. Zum Verwenden die Renderauflösung senken.</string>
+    <string name="pad_test_open">Controller testen</string>
+    <string name="pad_test_open_hint">Zeigt jede Taste und jeden Stick so, wie das Spiel sie sieht, mit den Stick-Totzonen und der Vibration zum Einstellen.</string>
+    <string name="pad_test_title">Controller-Test</string>
 </resources>

@@ -29,6 +29,21 @@ const uint32_t kRectListGs[] = {
 std::mutex g_create_mutex;
 std::atomic<bool> g_serial_creation{false};
 
+// The pipeline this thread is building, for DrawPipelines::OnFault. A fault
+// inside the driver leaves it set (the destructor never runs).
+struct Building {
+  uint64_t id = 0, vs = 0, ps = 0;
+};
+thread_local Building g_building;
+
+class BuildingScope {
+ public:
+  BuildingScope(uint64_t id, uint64_t vs, uint64_t ps) { g_building = {id, vs, ps}; }
+  ~BuildingScope() { g_building = {}; }
+  BuildingScope(const BuildingScope&) = delete;
+  BuildingScope& operator=(const BuildingScope&) = delete;
+};
+
 }  // namespace
 
 std::unique_lock<std::mutex> LockPipelineCreation() {
@@ -330,8 +345,91 @@ void DrawPipelines::StopWarmUp() {
   warm_threads_.clear();
 }
 
+void DrawPipelines::NameModule(VkShaderModule module, uint64_t shader_hash) {
+  if (!module) return;
+  std::lock_guard<std::mutex> lock(ids_mutex_);
+  module_names_[uint64_t(module)] = shader_hash;
+}
+
+DrawPipelines::StableId DrawPipelines::Identify(const PipelineKey& key) {
+  StableId sid;
+  auto name = [&](uint64_t module, uint64_t& hash) {
+    if (!module) return true;
+    auto it = module_names_.find(module);
+    if (it == module_names_.end()) return false;
+    hash = it->second;
+    return true;
+  };
+  if (!name(key.vertex_module, sid.vs) || !name(key.pixel_module, sid.ps)) {
+    return {};
+  }
+  PipelineKey stable = key;
+  stable.vertex_module = sid.vs;
+  stable.pixel_module = sid.ps;
+  sid.id = XXH3_64bits(&stable, sizeof(stable));
+  if (!sid.id) sid.id = 1;
+  return sid;
+}
+
+void DrawPipelines::LoadSkipList(const std::filesystem::path& path, uint32_t driver_version) {
+  std::lock_guard<std::mutex> lock(ids_mutex_);
+  skip_path_ = path;
+  driver_version_ = driver_version;
+  skip_ids_.clear();
+  std::ifstream in(path);
+  if (!in) return;
+  // "skip <id> vs <hash> ps <hash> driver <version>", all hex.
+  std::string list;
+  for (std::string line; std::getline(in, line);) {
+    unsigned long long id = 0, vs = 0, ps = 0;
+    unsigned version = 0;
+    if (std::sscanf(line.c_str(), "skip %llx vs %llx ps %llx driver %x", &id, &vs, &ps,
+                    &version) != 4 ||
+        version != driver_version || !skip_ids_.insert(id).second) {
+      continue;
+    }
+    list += fmt::format("{}VS {:016X} PS {:016X}", list.empty() ? "" : ", ", vs, ps);
+  }
+  if (!skip_ids_.empty()) {
+    MANTRA_WARN("pipelines skipped, the driver crashed building them in an earlier run: {} "
+                "({}; delete it to try them again)",
+                list, path.string());
+  }
+}
+
+bool DrawPipelines::OnFault() {
+  const Building building = g_building;
+  if (!building.id) {
+    return false;
+  }
+  // No lock: the faulting thread may hold none of ours, but don't risk it.
+  MANTRA_ERROR("  mantra was building a pipeline: VS {:016X} PS {:016X}; it is skipped from the "
+               "next start on",
+               building.vs, building.ps);
+  if (!skip_path_.empty()) {
+    if (std::FILE* file = std::fopen(skip_path_.string().c_str(), "a")) {
+      std::fprintf(file, "skip %016llx vs %016llx ps %016llx driver %08x\n",
+                   static_cast<unsigned long long>(building.id),
+                   static_cast<unsigned long long>(building.vs),
+                   static_cast<unsigned long long>(building.ps), driver_version_);
+      std::fclose(file);
+    }
+  }
+  return true;
+}
+
 VkPipeline DrawPipelines::Create(const PipelineKey& key) {
   const auto& dfn = device_->functions();
+  StableId sid;
+  {
+    std::lock_guard<std::mutex> lock(ids_mutex_);
+    sid = Identify(key);
+    if (sid.id && skip_ids_.count(sid.id)) {
+      MANTRA_DEBUG("pipeline VS {:016X} PS {:016X} not built (skip list)", sid.vs, sid.ps);
+      return VK_NULL_HANDLE;
+    }
+  }
+  const BuildingScope building(sid.id, sid.vs, sid.ps);
 
   VkSpecializationMapEntry spec_entry = {0, 0, sizeof(uint32_t)};
   VkSpecializationInfo spec_info = {1, &spec_entry, sizeof(key.spec_constants),
@@ -472,9 +570,40 @@ VkPipeline DrawPipelines::Create(const PipelineKey& key) {
     GpuStep step("vkCreateGraphicsPipelines");
     result = dfn.vkCreateGraphicsPipelines(device_->device(), cache_, 1, &info, nullptr, &pipeline);
   }
+  // Again without the driver's cache, which may hold a bad entry for it
+  // (Mali-G615: the title's "Press Start" text failed with -3 every run).
+  const VkResult with_cache = result;
+  if (result != VK_SUCCESS && cache_ != VK_NULL_HANDLE) {
+    pipeline = VK_NULL_HANDLE;
+    const auto serial = LockPipelineCreation();
+    GpuStep step("vkCreateGraphicsPipelines (no cache)");
+    result = dfn.vkCreateGraphicsPipelines(device_->device(), VK_NULL_HANDLE, 1, &info, nullptr,
+                                           &pipeline);
+    if (result == VK_SUCCESS) {
+      MANTRA_WARN("vkCreateGraphicsPipelines failed ({}) with the driver's cache, built without it",
+                  int32_t(with_cache));
+    }
+  }
   if (result != VK_SUCCESS) {
-    MANTRA_WARN("vkCreateGraphicsPipelines failed ({}) for VS {:X} PS {:X}", int32_t(result),
-                key.vertex_module, key.pixel_module);
+    std::string attributes;
+    for (uint32_t i = 0; i < key.attribute_count; ++i) {
+      const auto& a = key.attributes[i];
+      attributes += fmt::format("{}{}:b{}+{} fmt {}", i ? ", " : "", a.location, a.binding,
+                                a.offset, a.format);
+    }
+    std::string strides;
+    for (uint32_t i = 0; i < key.binding_count; ++i) {
+      strides += fmt::format("{}{}", i ? "/" : "", key.binding_strides[i]);
+    }
+    MANTRA_WARN("vkCreateGraphicsPipelines failed ({}{}): {} color (fmt {}), depth fmt {}, "
+                "{} samples, topology {}{}, blend {} {}/{}/{} {}/{}/{} mask {:X}, "
+                "strides {}, attributes {}",
+                int32_t(result), cache_ != VK_NULL_HANDLE ? ", also without the driver's cache" : "",
+                key.color_count, key.color_count ? key.color_formats[0] : 0, key.depth_format,
+                key.sample_count, key.topology, key.rect_list ? " (rect list)" : "",
+                key.blend[0].enable, key.blend[0].src_color, key.blend[0].dst_color,
+                key.blend[0].color_op, key.blend[0].src_alpha, key.blend[0].dst_alpha,
+                key.blend[0].alpha_op, key.blend[0].write_mask, strides, attributes);
     return VK_NULL_HANDLE;
   }
   cache_changes_.fetch_add(1, std::memory_order_relaxed);

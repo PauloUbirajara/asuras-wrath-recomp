@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Play's triangle (the desktop's, src/ui/launcher.cpp DrawSidebar). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="?attr/lc_sidebar_text" android:pathData="M6,3.5L20,12L6,20.5z" />
+</vector>

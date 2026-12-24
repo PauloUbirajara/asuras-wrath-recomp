@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A text field's / dropdown's outline on the dark panel: light when
+     focused, dimmer otherwise (Material's own default is too dark to see). -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="?attr/lc_panel_text" android:state_focused="true" />
+    <item android:color="?attr/lc_panel_text" android:state_hovered="true" />
+    <item android:color="?attr/lc_panel_text_dim" android:alpha="0.4" android:state_enabled="false" />
+    <item android:color="?attr/lc_panel_text_dim" />
+</selector>

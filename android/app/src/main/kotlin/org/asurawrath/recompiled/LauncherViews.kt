@@ -22,6 +22,39 @@ import androidx.appcompat.widget.AppCompatTextView
 import androidx.core.content.ContextCompat
 import kotlin.math.min
 
+/**
+ * The launcher's content at a zoom picked since it opened: laid out at the
+ * screen's size / zoom, then scaled by it (touch follows the scale), as the
+ * desktop's zoom. 1: as it is.
+ */
+class ZoomFrame(context: Context) : FrameLayout(context) {
+    var zoom = 1f
+        set(value) {
+            if (field == value) return
+            field = value
+            requestLayout()
+        }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        val h = MeasureSpec.getSize(heightMeasureSpec)
+        setMeasuredDimension(w, h)
+        val cw = MeasureSpec.makeMeasureSpec((w / zoom).toInt(), MeasureSpec.EXACTLY)
+        val ch = MeasureSpec.makeMeasureSpec((h / zoom).toInt(), MeasureSpec.EXACTLY)
+        for (i in 0 until childCount) getChildAt(i).measure(cw, ch)
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        for (i in 0 until childCount) getChildAt(i).apply {
+            layout(0, 0, measuredWidth, measuredHeight)
+            pivotX = 0f
+            pivotY = 0f
+            scaleX = zoom
+            scaleY = zoom
+        }
+    }
+}
+
 /** The launcher's art and fonts, from the APK's assets/ui (the desktop launcher's files). */
 object LauncherArt {
     private val bitmaps = HashMap<String, Bitmap?>()
@@ -186,10 +219,18 @@ class MenuButton @JvmOverloads constructor(context: Context, attrs: AttributeSet
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val matrix = Matrix()
 
+    /** The landscape launcher (for now): no band texture, a plain boxed row. */
+    var plain = false
+        set(value) {
+            field = value
+            background = if (value) ContextCompat.getDrawable(context, R.drawable.box_button) else null
+            invalidate()
+        }
+
     var current = false
         set(value) {
             field = value
-            setTextColor(ContextCompat.getColor(context, if (value) R.color.sidebar_text_selected else R.color.sidebar_text))
+            setTextColor(themeColor(context, if (value) R.attr.lc_sidebar_text_selected else R.attr.lc_sidebar_text))
             invalidate()
         }
 
@@ -214,7 +255,7 @@ class MenuButton @JvmOverloads constructor(context: Context, attrs: AttributeSet
     }
 
     override fun onDraw(canvas: Canvas) {
-        band?.let {
+        band?.takeUnless { plain }?.let {
             val scale = height.toFloat() / it.height
             matrix.setScale(scale, scale)
             paint.shader.setLocalMatrix(matrix)
@@ -229,7 +270,7 @@ class MenuButton @JvmOverloads constructor(context: Context, attrs: AttributeSet
             canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
         }
         if (isFocused) {
-            focusBar.color = ContextCompat.getColor(context, R.color.mark)
+            focusBar.color = themeColor(context, R.attr.lc_mark)
             canvas.drawRect(0f, 0f, 4 * resources.displayMetrics.density, height.toFloat(), focusBar)
         }
         super.onDraw(canvas)

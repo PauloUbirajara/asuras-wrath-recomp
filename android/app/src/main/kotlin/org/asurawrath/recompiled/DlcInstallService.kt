@@ -1,19 +1,8 @@
 package org.asurawrath.recompiled
 
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
-import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.content.pm.ServiceInfo
 import android.net.Uri
-import android.os.Build
-import android.os.Handler
-import android.os.IBinder
-import android.os.Looper
-import android.os.PowerManager
 import android.os.StatFs
 import android.provider.OpenableColumns
 import android.util.Log
@@ -21,7 +10,6 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
 import java.io.RandomAccessFile
-import java.util.concurrent.TimeUnit
 import java.util.zip.ZipInputStream
 
 /**
@@ -34,25 +22,19 @@ import java.util.zip.ZipInputStream
  * A foreground service, so it keeps going with the launcher in the
  * background or the screen off.
  */
-class DlcInstallService : Service() {
-
-    enum class State { IDLE, RUNNING, DONE, STOPPED, FAILED }
+class DlcInstallService : JobService<DlcInstallService.Status>() {
 
     data class Status(
-        val state: State = State.IDLE,
+        override val state: JobState = JobState.IDLE,
         val doneBytes: Long = 0,
         val totalBytes: Long = 0,
         val line: String = "",
         val installed: Int = 0,
         val errors: String = "",
-    )
+    ) : JobStatus
 
     @Volatile private var cancel = false
     private var worker: Thread? = null
-    private var wakeLock: PowerManager.WakeLock? = null
-    private val main = Handler(Looper.getMainLooper())
-
-    override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
@@ -67,17 +49,14 @@ class DlcInstallService : Service() {
 
     private fun start(uris: List<Uri>, files: File) {
         cancel = false
-        publish(Status(State.RUNNING, line = getString(R.string.dlc_reading)))
-        startForeground()
-        wakeLock = (getSystemService(Context.POWER_SERVICE) as PowerManager)
-            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AsurasWrath:dlc")
-            .apply { acquire(TimeUnit.HOURS.toMillis(2)) }
+        publish(Status(JobState.RUNNING, line = getString(R.string.dlc_reading)))
+        goForeground()
         worker = Thread({
             val final = try {
                 installAll(uris, files)
             } catch (e: Exception) {
                 Log.e(AppFolders.TAG, "dlc install", e)
-                status.copy(state = State.FAILED, errors = e.message ?: e.toString())
+                status.copy(state = JobState.FAILED, errors = e.message ?: e.toString())
             }
             main.post { finish(final) }
         }, "dlc-install").apply { start() }
@@ -105,19 +84,19 @@ class DlcInstallService : Service() {
         var installed = 0
         val errors = ArrayList<String>()
         for (uri in uris) {
-            if (cancel) return status.copy(state = State.STOPPED, installed = installed, errors = errors.joinToString("\n"))
+            if (cancel) return status.copy(state = JobState.STOPPED, installed = installed, errors = errors.joinToString("\n"))
             val name = displayName(uri)
             try {
                 installed += installDocument(uri, name, files)
             } catch (e: Dlc.Stopped) {
-                return status.copy(state = State.STOPPED, installed = installed, errors = errors.joinToString("\n"))
+                return status.copy(state = JobState.STOPPED, installed = installed, errors = errors.joinToString("\n"))
             } catch (e: Exception) {
                 Log.e(AppFolders.TAG, "dlc install: $name", e)
                 errors += "$name: ${e.message ?: e}"
             }
         }
         return status.copy(
-            state = if (errors.isEmpty()) State.DONE else State.FAILED,
+            state = if (errors.isEmpty()) JobState.DONE else JobState.FAILED,
             installed = installed, errors = errors.joinToString("\n"),
         )
     }
@@ -243,78 +222,24 @@ class DlcInstallService : Service() {
         publish(status.copy(doneBytes = done))
     }
 
-    private fun finish(final: Status) {
+    override val board get() = shared
+    override val channel = CHANNEL
+    override val channelName = R.string.dlc_channel
+    override val title = R.string.dlc_title
+    override val stopLabel = R.string.cancel
+    override val notificationId = 21
+    override val wakeTag = "dlc"
+    override val wakeHours = 2L
+    override val busy get() = worker != null
+    override fun text(s: Status) = statusText(this, s)
+    override fun progress(s: Status) = byteProgress(s.doneBytes, s.totalBytes)
+    override fun ended() {
         worker = null
-        wakeLock?.takeIf { it.isHeld }?.release()
-        wakeLock = null
-        publish(final)
-        stopForeground(STOP_FOREGROUND_REMOVE)
-        if (final.state == State.DONE || final.state == State.FAILED) {
-            notificationManager().notify(NOTIFICATION_DONE, notification(final, ongoing = false))
-        }
-        stopSelf()
     }
 
     override fun onDestroy() {
         cancel = true
-        wakeLock?.takeIf { it.isHeld }?.release()
         super.onDestroy()
-    }
-
-    private fun notificationManager() = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-
-    private fun startForeground() {
-        notificationManager().createNotificationChannel(
-            NotificationChannel(CHANNEL, getString(R.string.dlc_channel), NotificationManager.IMPORTANCE_LOW),
-        )
-        notificationManager().cancel(NOTIFICATION_DONE)
-        val n = notification(status, ongoing = true)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIFICATION_RUNNING, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-        } else {
-            startForeground(NOTIFICATION_RUNNING, n)
-        }
-    }
-
-    private fun notification(s: Status, ongoing: Boolean): Notification {
-        val open = PendingIntent.getActivity(
-            this, 0, LauncherActivity.openIntent(this),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        val b = Notification.Builder(this, CHANNEL)
-            .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentIntent(open)
-            .setOngoing(ongoing)
-            .setOnlyAlertOnce(true)
-            .setContentTitle(getString(R.string.dlc_title))
-            .setContentText(statusText(this, s))
-        if (ongoing) {
-            if (s.totalBytes > 0) {
-                b.setProgress(1000, (s.doneBytes * 1000 / s.totalBytes).toInt(), false)
-            } else {
-                b.setProgress(0, 0, true)
-            }
-            val stop = PendingIntent.getService(
-                this, 1, Intent(this, DlcInstallService::class.java).setAction(ACTION_STOP),
-                PendingIntent.FLAG_IMMUTABLE,
-            )
-            b.addAction(Notification.Action.Builder(null, getString(R.string.cancel), stop).build())
-        }
-        return b.build()
-    }
-
-    private var lastNotified = 0L
-
-    private fun publish(s: Status) {
-        status = s
-        main.post {
-            listener?.invoke(s)
-            val now = System.currentTimeMillis()
-            if (worker != null && s.state == State.RUNNING && now - lastNotified > 1000) {
-                lastNotified = now
-                notificationManager().notify(NOTIFICATION_RUNNING, notification(s, ongoing = true))
-            }
-        }
     }
 
     companion object {
@@ -323,15 +248,16 @@ class DlcInstallService : Service() {
         private const val EXTRA_URIS = "uris"
         private const val EXTRA_FILES = "files"
         private const val CHANNEL = "dlc"
-        private const val NOTIFICATION_RUNNING = 21
-        private const val NOTIFICATION_DONE = 22
 
-        @Volatile
-        var status = Status()
-            private set
+        private val shared = JobBoard(Status())
+
+        /** The job's status, for the launcher (this process only). */
+        val status: Status get() = shared.status
 
         /** Called on the main thread when the status changes. */
-        var listener: ((Status) -> Unit)? = null
+        var listener: ((Status) -> Unit)?
+            get() = shared.listener
+            set(value) { shared.listener = value }
 
         fun start(context: Context, uris: List<Uri>, files: File) {
             context.startForegroundService(
@@ -342,21 +268,21 @@ class DlcInstallService : Service() {
         }
 
         fun stop(context: Context) {
-            if (status.state != State.RUNNING) return
+            if (status.state != JobState.RUNNING) return
             context.startService(Intent(context, DlcInstallService::class.java).setAction(ACTION_STOP))
         }
 
         fun statusText(context: Context, s: Status): String = when (s.state) {
-            State.RUNNING -> if (s.totalBytes > 0) {
+            JobState.RUNNING -> if (s.totalBytes > 0) {
                 context.getString(R.string.dlc_progress, (s.doneBytes * 100 / s.totalBytes).toInt(), s.line)
             } else {
                 s.line
             }
-            State.DONE -> context.resources.getQuantityString(R.plurals.dlc_added, s.installed, s.installed)
-            State.STOPPED -> context.getString(R.string.dlc_stopped)
-            State.FAILED -> context.resources.getQuantityString(R.plurals.dlc_added, s.installed, s.installed) +
+            JobState.DONE -> context.resources.getQuantityString(R.plurals.dlc_added, s.installed, s.installed)
+            JobState.STOPPED -> context.getString(R.string.dlc_stopped)
+            JobState.FAILED -> context.resources.getQuantityString(R.plurals.dlc_added, s.installed, s.installed) +
                 "\n" + s.errors
-            State.IDLE -> ""
+            JobState.IDLE -> ""
         }
     }
 }

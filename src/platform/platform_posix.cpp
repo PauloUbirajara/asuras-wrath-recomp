@@ -111,6 +111,8 @@ void* LoadedLibrarySymbol(const char* library, const char* symbol) {
 }
 
 void LowerThreadPriority() { setpriority(PRIO_PROCESS, pid_t(syscall(SYS_gettid)), 10); }
+
+bool HostReadable(const void*, size_t) { return true; }  // the guest range is all mapped
 // Linux: the calling thread; threads and processes it starts inherit it.
 void LowerProcessPriority() { setpriority(PRIO_PROCESS, 0, 15); }
 

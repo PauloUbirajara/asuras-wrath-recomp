@@ -17,7 +17,9 @@ class VulkanDevice;
 namespace mantra {
 
 struct CopyPushConstants {
-  int32_t src_offset[2] = {0, 0};
+  // Source pixels added to the destination position (whole pixels, except
+  // RecordHost's placed copies).
+  float src_offset[2] = {0.0f, 0.0f};
   uint32_t sample_mask = 1;
   float scale = 1.0f;
   // Per output component: 0-3 = source component, 4 = 0.0, 5 = 1.0.
@@ -26,8 +28,9 @@ struct CopyPushConstants {
   // 3 = copy with blurred sides (band below; what was drawn out there is
   // kept, unless sample_mask is 0).
   uint32_t mode = 0;
-  // Source pixels per destination pixel (render scales differ), and whether
-  // to filter bilinearly (else the nearest texel).
+  // Source pixels per destination pixel, horizontally (render scales
+  // differ; src_ratio_y below), and whether to filter bilinearly (else the
+  // nearest texel).
   float src_ratio = 1.0f;
   uint32_t linear = 0;
   // mode 3 (present): outside this source rectangle (x0, y0, x1, y1: the
@@ -36,8 +39,9 @@ struct CopyPushConstants {
   // band_scale.
   float band[4] = {0.0f, 0.0f, 0.0f, 0.0f};
   float band_scale = 1.0f;
+  float src_ratio_y = 1.0f;
 };
-static_assert(sizeof(CopyPushConstants) == 64);
+static_assert(sizeof(CopyPushConstants) == 68);
 
 struct CopyRect {
   int32_t x = 0, y = 0;
@@ -63,9 +67,17 @@ class CopyPipelines {
   bool Record(VkCommandBuffer cmd, VkDescriptorPool descriptor_pool, VkImageView src_view,
               bool src_multisampled, VkImageView dst_view, VkFormat dst_format,
               uint32_t dst_width, uint32_t dst_height, const CopyRect& rect,
-              const CopyPushConstants& constants, uint32_t rscale = RenderScaleUnits(),
-              uint32_t src_rscale = 0, bool linear = false,
+              const CopyPushConstants& constants, Scale rscale = RenderScaleUnits(),
+              Scale src_rscale = Scale{0, 0}, bool linear = false,
               VkImageView blur_view = VK_NULL_HANDLE);
+  // As Record, everything in host pixels: `constants` as the shader takes
+  // them (src_ratio, src_ratio_y, src_offset). `clear_outside`: the rest of
+  // the destination is cleared to black in the same pass.
+  bool RecordHost(VkCommandBuffer cmd, VkDescriptorPool descriptor_pool, VkImageView src_view,
+                  bool src_multisampled, VkImageView dst_view, VkFormat dst_format,
+                  uint32_t dst_width, uint32_t dst_height, const CopyRect& rect,
+                  const CopyPushConstants& constants, VkImageView blur_view = VK_NULL_HANDLE,
+                  bool clear_outside = false);
 
  private:
   VkPipeline GetPipeline(VkFormat dst_format, bool src_multisampled);

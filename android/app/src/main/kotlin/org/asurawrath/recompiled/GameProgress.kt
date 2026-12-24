@@ -142,10 +142,8 @@ object GameProgress {
         val titles: Map<String, String>,                // "S000" -> title
     )
 
-    private fun languageCode(language: Int) = when (language) {
+    private fun languageCode(language: Int) = Translation.of(language)?.gameFiles ?: when (language) {
         2 -> "JPN"; 3 -> "DEU"; 4 -> "FRA"; 5 -> "ESN"; 6 -> "ITA"
-        AppFolders.LANGUAGE_PT_BR, AppFolders.LANGUAGE_PT_BR_HAND -> "ESN"  // the Spanish files, translated
-        AppFolders.LANGUAGE_RU -> "INT"  // the English files, translated
         else -> "INT"
     }
 
@@ -215,8 +213,9 @@ object GameProgress {
             cache.getOrPut("$language:${file.path}") {
                 try {
                     parseCoalesced(file.readBytes())?.let { c ->
-                        // The Russian patch's stand-in letters as Cyrillic (RussianText).
-                        if (language == AppFolders.LANGUAGE_RU) Coalesced(c.chapters, c.titles.mapValues { RussianText.decode(it.value) }) else c
+                        // A translation's text as the launcher shows it (the Russian one's
+                        // stand-in letters as Cyrillic).
+                        Translation.of(language)?.let { t -> Coalesced(c.chapters, c.titles.mapValues { t.text(it.value) }) } ?: c
                     }
                 } catch (e: Exception) { null }
             }

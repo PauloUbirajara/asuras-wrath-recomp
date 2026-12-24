@@ -165,17 +165,17 @@ void RenderTargetPool::SetPresentation(const RtKey& key) {
 // Widest guest pitch (pixels) always rendered at native scale.
 constexpr uint32_t kNativePitchMax = 128;
 
-uint32_t RenderTargetPool::ScaleFor(const RtKey& key) const {
-  const uint32_t rscale = RenderScaleUnits();
+Scale RenderTargetPool::ScaleFor(const RtKey& key) const {
+  const Scale rscale = RenderScaleUnits();
   // Narrow targets hold data, not pictures: lookup tables (Episode 2's 16-wide
   // color grading LUT, whose half-scale copy blends neighbouring entries and
   // maps black to green), luminance reductions. Keep them texel-exact.
   if (key.pitch_px <= kNativePitchMax) {
-    return kScaleOne;
+    return kNativeScale;
   }
-  if (rscale < kScaleOne && NativeHud() && key.cls == RtClass::kColor32 &&
+  if (rscale.Below() && NativeHud() && key.cls == RtClass::kColor32 &&
       presentation_keys_.contains(key.Hash())) {
-    return kScaleOne;
+    return kNativeScale;
   }
   return rscale;
 }
@@ -284,10 +284,10 @@ RenderTarget* RenderTargetPool::GetColor(VkCommandBuffer cmd, uint32_t base_tile
 
 RenderTarget* RenderTargetPool::GetDepth(VkCommandBuffer cmd, uint32_t base_tiles,
                                          uint32_t pitch_px, xenos::MsaaSamples msaa,
-                                         uint64_t frame, uint32_t rscale) {
+                                         uint64_t frame, Scale rscale) {
   RtKey key{base_tiles & (xenos::kEdramTileCount - 1), pitch_px, msaa, RtClass::kDepth};
   RenderTarget* rt;
-  if (rscale && rscale != ScaleFor(key)) {
+  if (rscale.x && rscale != ScaleFor(key)) {
     auto it = depth_twins_.find(key.Hash());
     rt = it != depth_twins_.end() ? it->second.get() : Create(cmd, key, true);
   } else {
@@ -437,7 +437,7 @@ RenderTarget* RenderTargetPool::Create(VkCommandBuffer cmd, const RtKey& key, bo
                                        bool work) {
   // A depth twin is native while the pool's target is scaled; a work twin is
   // scaled while the pool's target is native.
-  const uint32_t rscale = twin ? kScaleOne : work ? RenderScaleUnits() : ScaleFor(key);
+  const Scale rscale = twin ? kNativeScale : work ? RenderScaleUnits() : ScaleFor(key);
   if (!key.pitch_px) {
     MANTRA_WARN_ONCE("render target with zero surface pitch");
     return nullptr;
@@ -914,7 +914,7 @@ ResolvedSurface* ResolvedSurfaces::Find(uint32_t address) {
 
 ResolvedSurface* ResolvedSurfaces::Get(uint32_t address, uint32_t pitch, uint32_t height,
                                        xenos::ColorFormat format, uint64_t frame, bool depth,
-                                       uint32_t rscale) {
+                                       Scale rscale) {
   const VkFormat host_format = depth ? VK_FORMAT_R32_SFLOAT : HostFormat(format);
   if (host_format == VK_FORMAT_UNDEFINED) {
     return nullptr;

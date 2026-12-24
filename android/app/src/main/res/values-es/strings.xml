@@ -77,6 +77,7 @@
     <string name="shaders_outdated">Demasiado antigua para esta resolución (versión %1$d). Vuelve a crearla.</string>
     <string name="shaders_unknown">No es una caché de shaders que esta versión pueda usar (versión %1$d). Vuelve a crearla.</string>
     <string name="shaders_hint">Créala aquí una vez (tarda en un teléfono: déjalo cargando; sigue con la pantalla apagada), o créala en un ordenador (lanzador de escritorio: Datos del juego › Shaders) e importa mantra_shaders.mshc (también en las versiones del repositorio: ver Información).</string>
+    <string name="shaders_releases">Descargar la caché de shaders de la última versión</string>
     <string name="shaders_build">Crear la caché de shaders</string>
     <string name="shaders_rebuild">Volver a crear todo</string>
     <string name="shaders_build_continue">Continuar la creación (%1$d shaders hechos)</string>
@@ -136,6 +137,7 @@
     <string name="pad_none_short">No se encontró ningún mando</string>
     <string name="pad_test_hint">Los botones se iluminan como los ve el juego, tras la reasignación; los círculos sombreados son las zonas muertas de los sticks.</string>
     <string name="pad_hold_back">Mantén B (Círculo) un segundo para volver a usar el menú con el mando.</string>
+    <string name="pad_test_hold_back">Mantén B (Círculo) un segundo para volver a usar el cursor (la prueba sigue abierta); toca el mando para volver a probarlo.</string>
     <string name="pad_up">Arriba</string>
     <string name="pad_down">Abajo</string>
     <string name="pad_left">Izquierda</string>
@@ -379,6 +381,10 @@
     <string name="touch_status_pad">Hay un mando conectado.</string>
     <string name="touch_status_none">No hay ningún mando conectado.</string>
     <string name="touch_opacity">Opacidad</string>
+    <string name="touch_zone">Zona táctil</string>
+    <string name="touch_zone_x">Zona izq./der.</string>
+    <string name="touch_zone_y">Zona arriba/abajo</string>
+    <string name="touch_layout_move">Mover este panel</string>
     <string name="touch_hide_with_pad">Ocultarlos si hay un mando conectado</string>
     <string name="section_setup">Configurar el mando</string>
     <string name="setup_none">Sin configurar: asignación propia de SDL</string>
@@ -411,7 +417,7 @@
     <string name="touch_layout_edit">Editar diseño</string>
     <string name="touch_layout_reset">Restablecer</string>
     <string name="touch_layout_done">Listo</string>
-    <string name="touch_layout_pick">Toca un control para elegirlo y arrástralo para moverlo.</string>
+    <string name="touch_layout_pick">Toca un control para elegirlo y arrástralo para moverlo. Arrastra el cuadrado para cambiar el tamaño y el punto del anillo para la zona táctil.</string>
     <string name="touch_layout_size">%1$s: %2$d %%</string>
     <string name="touch_layout_default">Predeterminado</string>
     <string name="touch_left_stick">Stick izquierdo</string>
@@ -688,4 +694,7 @@
     <string name="fxaa">FXAA</string>
     <string name="fxaa_hint">Suaviza los bordes dentados de la imagen final con poco coste: útil con una resolución de renderizado más baja o sin suavizado de bordes. Suaviza un poco la imagen, texto incluido.</string>
     <string name="upscaler_nothing">Nada que ampliar: la imagen ya es tan grande como la pantalla. Baja la resolución de renderizado para usarlo.</string>
+    <string name="pad_test_open">Probar el mando</string>
+    <string name="pad_test_open_hint">Muestra cada botón y stick como los ve el juego, con las zonas muertas de los sticks y la vibración para ajustar.</string>
+    <string name="pad_test_title">Prueba del mando</string>
 </resources>

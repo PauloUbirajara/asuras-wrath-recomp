@@ -184,20 +184,31 @@ bool CopyPipelines::Record(VkCommandBuffer cmd, VkDescriptorPool descriptor_pool
                            VkImageView src_view, bool src_multisampled, VkImageView dst_view,
                            VkFormat dst_format, uint32_t dst_width, uint32_t dst_height,
                            const CopyRect& guest_rect, const CopyPushConstants& guest_constants,
-                           uint32_t rscale, uint32_t src_rscale, bool linear,
+                           Scale rscale, Scale src_rscale, bool linear,
                            VkImageView blur_view) {
-  if (!src_rscale) src_rscale = rscale;
+  if (!src_rscale.x || !src_rscale.y) src_rscale = rscale;
   const VkRect2D host = HostRect(
       {{guest_rect.x, guest_rect.y}, {guest_rect.width, guest_rect.height}}, rscale);
   const CopyRect rect = {host.offset.x, host.offset.y, host.extent.width, host.extent.height};
-  dst_width = HostSize(dst_width, rscale);
-  dst_height = HostSize(dst_height, rscale);
+  dst_width = HostSize(dst_width, rscale.x);
+  dst_height = HostSize(dst_height, rscale.y);
   CopyPushConstants constants = guest_constants;
-  for (int32_t& offset : constants.src_offset) {
-    offset = int32_t(std::lround(double(offset) * src_rscale / double(kScaleOne)));
-  }
-  constants.src_ratio = float(src_rscale) / float(rscale);
+  constants.src_offset[0] =
+      float(std::lround(double(constants.src_offset[0]) * src_rscale.x / double(kScaleOne)));
+  constants.src_offset[1] =
+      float(std::lround(double(constants.src_offset[1]) * src_rscale.y / double(kScaleOne)));
+  constants.src_ratio = float(src_rscale.x) / float(rscale.x);
+  constants.src_ratio_y = float(src_rscale.y) / float(rscale.y);
   constants.linear = linear && !src_multisampled && src_rscale != rscale ? 1u : 0u;
+  return RecordHost(cmd, descriptor_pool, src_view, src_multisampled, dst_view, dst_format,
+                    dst_width, dst_height, rect, constants, blur_view);
+}
+
+bool CopyPipelines::RecordHost(VkCommandBuffer cmd, VkDescriptorPool descriptor_pool,
+                               VkImageView src_view, bool src_multisampled, VkImageView dst_view,
+                               VkFormat dst_format, uint32_t dst_width, uint32_t dst_height,
+                               const CopyRect& rect, const CopyPushConstants& constants,
+                               VkImageView blur_view, bool clear_outside) {
   if (!rect.width || !rect.height) {
     return true;
   }
@@ -242,13 +253,20 @@ bool CopyPipelines::Record(VkCommandBuffer cmd, VkDescriptorPool descriptor_pool
   pass.extent = {dst_width, dst_height};
   pass.area.offset = {rect.x, rect.y};
   pass.area.extent = {rect.width, rect.height};
+  const VkRect2D copied = pass.area;
+  if (clear_outside) {
+    // Black around the copy (integer scaling's borders).
+    pass.color[0].load = VK_ATTACHMENT_LOAD_OP_CLEAR;
+    pass.color[0].clear.color = {{0.0f, 0.0f, 0.0f, 1.0f}};
+    pass.area = {{0, 0}, {dst_width, dst_height}};
+  }
   rendering_->Begin(cmd, pass);
 
   // The viewport spans the whole destination so gl_FragCoord is in
   // destination pixels; the scissor picks the rectangle.
   VkViewport vp = {0.0f, 0.0f, float(dst_width), float(dst_height), 0.0f, 1.0f};
   dfn.vkCmdSetViewport(cmd, 0, 1, &vp);
-  VkRect2D scissor = pass.area;
+  VkRect2D scissor = copied;
   dfn.vkCmdSetScissor(cmd, 0, 1, &scissor);
   dfn.vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
   dfn.vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_layout_, 0, 1, &set,

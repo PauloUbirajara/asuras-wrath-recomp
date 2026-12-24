@@ -3,11 +3,9 @@ package org.asurawrath.recompiled
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.RectF
 import android.os.Build
 import android.os.VibrationEffect
-import android.os.Vibrator
 import android.util.AttributeSet
 import android.view.InputDevice
 import android.view.KeyEvent
@@ -154,17 +152,34 @@ class PadState {
         return true
     }
 
-    /** Vibrates the controller at `percent` (100: half power, as a strong rumble from the game). */
+    /**
+     * Vibrates the controller at `percent` (100: half power, as a strong
+     * rumble from the game): every motor at once (the default vibrator is
+     * one of them, on some controllers a weak one or none). The one in use,
+     * or else any controller with motors (a controller's buttons and its
+     * motors can be different devices).
+     */
     fun vibrate(percent: Int): Boolean {
-        val d = device ?: connectedPad() ?: return false
-        val vibrator: Vibrator = if (Build.VERSION.SDK_INT >= 31) d.vibratorManager.defaultVibrator
-        else @Suppress("DEPRECATION") d.vibrator
-        if (!vibrator.hasVibrator()) return false
+        val pads = (listOfNotNull(device, connectedPad()) +
+            InputDevice.getDeviceIds().asSequence().mapNotNull(InputDevice::getDevice).filter(::isPad)).distinctBy { it.id }
         val amplitude = min(255, 128 * percent / 100).coerceAtLeast(1)
-        vibrator.vibrate(
-            VibrationEffect.createOneShot(600, if (vibrator.hasAmplitudeControl()) amplitude else VibrationEffect.DEFAULT_AMPLITUDE),
-        )
-        return true
+        for (d in pads) {
+            if (Build.VERSION.SDK_INT >= 31) {
+                val manager = d.vibratorManager
+                val ids = manager.vibratorIds
+                if (ids.isEmpty()) continue
+                val strength = if (ids.all { manager.getVibrator(it).hasAmplitudeControl() }) amplitude else VibrationEffect.DEFAULT_AMPLITUDE
+                manager.vibrate(android.os.CombinedVibration.createParallel(VibrationEffect.createOneShot(600, strength)))
+                return true
+            }
+            @Suppress("DEPRECATION") val vibrator = d.vibrator
+            if (!vibrator.hasVibrator()) continue
+            vibrator.vibrate(
+                VibrationEffect.createOneShot(600, if (vibrator.hasAmplitudeControl()) amplitude else VibrationEffect.DEFAULT_AMPLITUDE),
+            )
+            return true
+        }
+        return false
     }
 
     companion object {
@@ -272,15 +287,11 @@ class PadState {
 }
 
 /**
- * The live view (as LauncherDialog::DrawController's test): the triggers,
- * the sticks with their deadzones shaded, and the buttons lit as the game
- * sees them after the remap.
- */
-/**
- * Controls › Test: the controller as the game sees it (after the remap).
- * On top, the buttons laid out like a controller on a 3 × 11 grid: the
- * d-pad at the left, Select / PS / Start in the middle, the face buttons at
- * the right; then LB / LS / RS / RB; then the triggers and sticks.
+ * Controls › Test: the controller as the game sees it (after the remap),
+ * laid out as the desktop's (LauncherDialog::DrawController): on top the
+ * d-pad, Back / Guide / Start and the face buttons; under them LB and RB
+ * over the triggers, and the sticks between (L3 / R3: the stick lit).
+ * Every control is its Kenney art, dimmed while up, on the accent while down.
  */
 class PadTestView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
 
@@ -288,46 +299,68 @@ class PadTestView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     var map = IntArray(PadState.COUNT) { it }
     var deadzoneLeft = 0f
     var deadzoneRight = 0f
-    /** Chip labels, in PadState order. */
+    /** Labels, in PadState order (where a control has no art). */
     var labels = arrayOf("A", "B", "X", "Y", "LB", "RB", "LT", "RT", "Back", "Start", "LS", "RS", "Up", "Down", "Left", "Right")
-    /** PlayStation prompts: the face buttons as shapes, Guide as PS. */
-    var playStation = false
+    /** Whose prompts (PlayStation: Guide is PS). */
+    var style: PadStyle = PadStyle.XboxPadStyle
+        set(value) { field = value; invalidate() }
+    private val art = HashMap<Int, android.graphics.drawable.Drawable>()
 
     private val density = resources.displayMetrics.density
-    private val scaled = resources.displayMetrics.scaledDensity
-    private val line = ContextCompat.getColor(context, R.color.panel_text)
+    private val line = themeColor(context, R.attr.lc_panel_text)
     private val accent = ContextCompat.getColor(context, R.color.accent)
-    private val field = ContextCompat.getColor(context, R.color.field)
-    private val light = ContextCompat.getColor(context, R.color.sidebar_text_selected)
+    private val field = themeColor(context, R.attr.lc_field)
+    private val moved = themeColor(context, R.attr.lc_panel_text_dim)  // a stick's dot, moved
+    private val shade = themeColor(context, R.attr.lc_panel_shade)  // a trigger at rest, the deadzone
+    private val light = themeColor(context, R.attr.lc_sidebar_text_selected)
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.5f * density }
-    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 13 * scaled }
+    private val text = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rect = RectF()
-    private val path = Path()
 
-    // Layout, from the width.
-    private var radius = 0f
-    private var barW = 0f
-    private var gap = 0f
-    private var chipH = 0f
-    private var chipGap = 0f
-    private var cell = 0f
+    // The desktop's sizes (its units), times u: a stick's radius, a
+    // trigger's width, the gap, a chip's size and gap; the grid's cell.
+    private var u = density
+    private val radius get() = 46 * u
+    private val barW get() = 16 * u
+    private val gap get() = 24 * u
+    private val chipW get() = 58 * u
+    private val chipH get() = 26 * u
+    private val chipGap get() = 6 * u
+    private val cell get() = (radius * 2 - 2 * chipGap) / 3
+    private val step get() = cell + chipGap
+    /** Guide / PS: a bit bigger than Back and Start. */
+    private val guideH get() = chipH * 1.5f
 
     init {
         LauncherArt.regularFont(context)?.let { text.typeface = it }
     }
 
+    // In units: the grid's and the sticks' widths, the whole height but the readouts.
+    private val gridUnits: Float get() { val c = (92f - 12) / 3; val st = c + 6; return 2 * c + 4 * st + 1.5f * 24 + 3 * 58 + 2 * 6 }
+    private val sticksUnits = 2 * 58f + 4 * 46 + 3 * 24
+    private val heightUnits: Float get() { val c = (92f - 12) / 3; return 3 * c + 12 + 12 + 26 + 8 + 92 + 4 }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec).toFloat()
-        barW = 18 * density
-        gap = 18 * density
-        // LT, L, R, RT across the width; no bigger than 64dp a stick.
-        radius = min(64 * density, (w - 2 * barW - 3 * gap) / 4)
-        chipH = 34 * density
-        chipGap = 6 * density
-        cell = min(44 * density, (w - 10 * chipGap) / 11)
-        val h = 3 * cell + 2 * chipGap + gap + chipH + gap * 0.5f + radius * 2 + text.textSize + 10 * density
-        setMeasuredDimension(w.toInt(), h.toInt())
+        val readout = 30 * density  // the readouts' line under the sticks
+        // As wide as it may be, up to twice the desktop's size; and no taller
+        // than the page shows at once (a phone in landscape): no scrolling.
+        u = min(2 * density, w / max(gridUnits, sticksUnits))
+        val room = visibleRoom() - 56 * density  // the title above, the margins
+        if (room > readout) u = max(0.5f * density, min(u, (room - readout) / heightUnits))
+        text.textSize = min(16 * density, max(11 * density, 13 * u))
+        setMeasuredDimension(w.toInt(), (heightUnits * u + text.textSize + 10 * density).toInt())
+    }
+
+    /** The height of the scrolling page around this view (else the screen's). */
+    private fun visibleRoom(): Float {
+        var p = parent
+        while (p != null) {
+            if (p is androidx.core.widget.NestedScrollView && p.height > 0) return p.height.toFloat()
+            p = p.parent
+        }
+        return resources.displayMetrics.heightPixels * 0.75f
     }
 
     private fun mappedDown(target: Int): Boolean = state.down(map[target])
@@ -338,150 +371,148 @@ class PadTestView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         else -> if (state.down(source)) 1f else 0f
     }
 
-    /** A key at rect: filled when down, its label (text) centred, shrunk to fit. */
-    private fun key(canvas: Canvas, down: Boolean, label: String?) {
+    private fun drawable(id: Int) = art.getOrPut(id) { ContextCompat.getDrawable(context, id)!!.mutate() }
+
+    /**
+     * Art fitted in rect (by its shape): dimmed while up; while down, on the
+     * accent (backdrop) or itself in the accent (the d-pad's pressed arm,
+     * over its picture). False: no art.
+     */
+    private fun drawArt(canvas: Canvas, id: Int, down: Boolean, backdrop: Boolean = true): Boolean {
+        if (id == 0) return false
+        val d = drawable(id)
+        val iw = d.intrinsicWidth.coerceAtLeast(1).toFloat()
+        val ih = d.intrinsicHeight.coerceAtLeast(1).toFloat()
+        val k = min(rect.width() / iw, rect.height() / ih)
+        val w = iw * k
+        val h = ih * k
+        val l = rect.centerX() - w / 2
+        val t = rect.centerY() - h / 2
+        if (down && backdrop) {
+            fill.color = accent
+            val r = min(w, h) / 2
+            canvas.drawRoundRect(l, t, l + w, t + h, r, r, fill)
+        }
+        d.setBounds(l.toInt(), t.toInt(), (l + w).toInt(), (t + h).toInt())
+        d.colorFilter = if (down && !backdrop)
+            android.graphics.PorterDuffColorFilter(accent, android.graphics.PorterDuff.Mode.SRC_IN) else null
+        d.alpha = if (down) 255 else 150
+        d.draw(canvas)
+        d.colorFilter = null
+        return true
+    }
+
+    /** A labelled chip at rect (a control with no art). */
+    private fun chip(canvas: Canvas, label: String, down: Boolean) {
+        val r = 4 * u
         fill.color = if (down) accent else field
-        val r = 4 * density
         canvas.drawRoundRect(rect, r, r, fill)
         stroke.color = line
         canvas.drawRoundRect(rect, r, r, stroke)
-        if (label == null) return
-        text.color = if (down) light else line
+        label(canvas, label, rect.centerX(), rect.centerY(), rect.width() - 4 * u, if (down) light else line)
+    }
+
+    /** Text centred on cx, cy, smaller if wider than room. */
+    private fun label(canvas: Canvas, label: String, cx: Float, cy: Float, room: Float, color: Int) {
         val size = text.textSize
         val tw = text.measureText(label)
-        val room = rect.width() - 6 * density
-        if (tw > room) text.textSize = size * room / tw
-        canvas.drawText(label, rect.centerX() - text.measureText(label) / 2,
-            rect.centerY() + text.textSize * 0.35f, text)
+        if (tw > room && room > 0) text.textSize = size * room / tw
+        text.color = color
+        canvas.drawText(label, cx - text.measureText(label) / 2, cy + text.textSize * 0.35f, text)
         text.textSize = size
     }
 
-    /** The symbol of a d-pad direction (an arrow head) or PlayStation face button. */
-    private fun symbol(canvas: Canvas, down: Boolean, control: Int) {
-        val c = if (down) light else line
-        val cx = rect.centerX()
-        val cy = rect.centerY()
-        val s = rect.width() * 0.22f
-        fill.color = c
-        stroke.color = c
-        path.reset()
-        when (control) {
-            PadState.UP -> { path.moveTo(cx, cy - s); path.lineTo(cx + s, cy + s * 0.7f); path.lineTo(cx - s, cy + s * 0.7f) }
-            PadState.DOWN -> { path.moveTo(cx, cy + s); path.lineTo(cx + s, cy - s * 0.7f); path.lineTo(cx - s, cy - s * 0.7f) }
-            PadState.LEFT -> { path.moveTo(cx - s, cy); path.lineTo(cx + s * 0.7f, cy - s); path.lineTo(cx + s * 0.7f, cy + s) }
-            PadState.RIGHT -> { path.moveTo(cx + s, cy); path.lineTo(cx - s * 0.7f, cy - s); path.lineTo(cx - s * 0.7f, cy + s) }
-            PadState.A -> { // cross
-                canvas.drawLine(cx - s, cy - s, cx + s, cy + s, stroke)
-                canvas.drawLine(cx - s, cy + s, cx + s, cy - s, stroke)
-            }
-            PadState.B -> canvas.drawCircle(cx, cy, s, stroke)  // circle
-            PadState.X -> canvas.drawRect(cx - s * 0.85f, cy - s * 0.85f, cx + s * 0.85f, cy + s * 0.85f, stroke)  // square
-            PadState.Y -> { // triangle
-                path.moveTo(cx, cy - s); path.lineTo(cx + s, cy + s * 0.75f); path.lineTo(cx - s, cy + s * 0.75f); path.close()
-                canvas.drawPath(path, stroke)
-                stroke.color = line
-                return
-            }
-        }
-        if (control in PadState.UP..PadState.RIGHT) {
-            path.close()
-            canvas.drawPath(path, fill)
-        }
-        stroke.color = line
+    /** A control centred on cx, cy in a w × h box: its art, else a chip. */
+    private fun control(canvas: Canvas, c: Int, cx: Float, cy: Float, w: Float, h: Float,
+                        down: Boolean = mappedDown(c), name: String = labels.getOrElse(c) { "" }) {
+        rect.set(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
+        if (!drawArt(canvas, style.testArt(c), down)) chip(canvas, name, down)
     }
 
     override fun onDraw(canvas: Canvas) {
-        stroke.color = line
-        text.color = line
+        val viewW = max(gridUnits, sticksUnits) * u
+        val originX = (width - viewW) / 2
+        val gridH = 3 * cell + 2 * chipGap
+        val shoulderY = gridH + 12 * u
+        val top = shoulderY + chipH + 8 * u
 
-        // Top to bottom: the controller grid, LB LS RS RB, the triggers and sticks.
-        val gridTop = 0f
-        val shoulderTop = 3 * cell + 2 * chipGap + gap
-        val shoulders = intArrayOf(PadState.LB, PadState.LS, PadState.RS, PadState.RB)
-        val shoulderW = (width - 3 * chipGap) / 4
-        shoulders.forEachIndexed { i, c ->
-            val left = i * (shoulderW + chipGap)
-            rect.set(left, shoulderTop, left + shoulderW, shoulderTop + chipH)
-            key(canvas, mappedDown(c), labels[c])
-        }
-
-        val sticksW = 2 * barW + 4 * radius + 3 * gap
-        var x = (width - sticksW) / 2
-        val top = shoulderTop + chipH + gap * 0.5f
-        fun trigger(value: Float, label: String) {
-            rect.set(x, top, x + barW, top + radius * 2)
+        // The triggers (their shoulder button over them, their art under)
+        // and the sticks, centred.
+        var x = originX + (viewW - sticksUnits * u) / 2
+        val colW = max(barW, chipW)
+        fun trigger(value: Float, t: Int, shoulder: Int) {
+            control(canvas, shoulder, x + colW / 2, shoulderY + chipH / 2, chipW, chipH)
+            val bx = x + (colW - barW) / 2
+            rect.set(bx, top, bx + barW, top + radius * 2)
             fill.color = field
             canvas.drawRect(rect, fill)
             val h = rect.height() * value.coerceIn(0f, 1f)
-            fill.color = if (value > 30f / 255f) accent else 0x28000000
+            val pressed = value > 30f / 255f
+            fill.color = if (pressed) accent else shade
             canvas.drawRect(rect.left, rect.bottom - h, rect.right, rect.bottom, fill)
+            stroke.color = line
             canvas.drawRect(rect, stroke)
-            text.color = line
-            canvas.drawText(label, x, top + radius * 2 + text.textSize + 4 * density, text)
-            x += barW + gap
+            val lh = text.textSize * 1.4f
+            control(canvas, t, x + colW / 2, top + radius * 2 + 2 * u + lh / 2, lh * 2, lh, pressed)
+            x += colW + gap
         }
-        fun stick(sx: Float, sy: Float, deadzone: Float, label: String) {
+        fun stick(sx: Float, sy: Float, deadzone: Float, name: String, click: Int) {
             val cx = x + radius
             val cy = top + radius
-            fill.color = field
+            val pressed = mappedDown(click)
+            fill.color = if (pressed) accent else field  // L3 / R3: the whole stick
             canvas.drawCircle(cx, cy, radius, fill)
             if (deadzone > 0) {
-                fill.color = 0x28000000
+                fill.color = shade
                 canvas.drawCircle(cx, cy, radius * deadzone, fill)
             }
+            stroke.color = line
             canvas.drawCircle(cx, cy, radius, stroke)
+            // Moved (past the deadzone): a lighter tone; orange is L3 / R3's.
             val moving = sqrt(sx * sx + sy * sy) > deadzone && (abs(sx) > 0.01f || abs(sy) > 0.01f)
-            fill.color = if (moving) accent else line
-            canvas.drawCircle(cx + sx.coerceIn(-1f, 1f) * radius, cy - sy.coerceIn(-1f, 1f) * radius, 7 * density, fill)
-            text.color = line
-            canvas.drawText(String.format("%s %+.2f %+.2f", label, sx, sy), x, top + radius * 2 + text.textSize + 4 * density, text)
+            fill.color = if (moving && !pressed) moved else line
+            canvas.drawCircle(cx + sx.coerceIn(-1f, 1f) * radius, cy - sy.coerceIn(-1f, 1f) * radius, 6 * u, fill)
+            label(canvas, String.format("%s  %+.2f %+.2f", name, sx, sy), cx,
+                top + radius * 2 + 2 * u + text.textSize * 0.7f, radius * 2 + gap * 0.8f, line)
             x += radius * 2 + gap
         }
-        trigger(mappedTrigger(PadState.LT), labels[PadState.LT])
-        stick(state.lx, state.ly, deadzoneLeft, "L")
-        stick(state.rx, state.ry, deadzoneRight, "R")
-        trigger(mappedTrigger(PadState.RT), labels[PadState.RT])
+        trigger(mappedTrigger(PadState.LT), PadState.LT, PadState.LB)
+        stick(state.lx, state.ly, deadzoneLeft, "L", PadState.LS)
+        stick(state.rx, state.ry, deadzoneRight, "R", PadState.RS)
+        trigger(mappedTrigger(PadState.RT), PadState.RT, PadState.RB)
 
-        // The 3 × 11 grid, centred, on top.
-        val gridLeft = (width - (11 * cell + 10 * chipGap)) / 2
-        fun at(row: Int, col: Int) {
-            val l = gridLeft + col * (cell + chipGap)
-            val t = gridTop + row * (cell + chipGap)
-            rect.set(l, t, l + cell, t + cell)
-        }
-        // D-pad diamond (columns 0-2).
-        for ((c, rc) in listOf(PadState.UP to (0 to 1), PadState.LEFT to (1 to 0),
-                PadState.RIGHT to (1 to 2), PadState.DOWN to (2 to 1))) {
-            at(rc.first, rc.second)
-            val down = mappedDown(c)
-            key(canvas, down, null)
-            symbol(canvas, down, c)
-        }
-        // Select, Guide / PS, Start: the middle row over columns 3-7.
-        val midLeft = gridLeft + 3 * (cell + chipGap)
-        val midW = 5 * cell + 4 * chipGap
-        val midChip = (midW - 2 * chipGap) / 3
-        val midTop = gridTop + cell + chipGap
-        val middle = listOf(labels[PadState.BACK] to mappedDown(PadState.BACK),
-            (if (playStation) "PS" else "Guide") to state.down(PadState.GUIDE),
-            labels[PadState.START] to mappedDown(PadState.START))
-        middle.forEachIndexed { i, (label, down) ->
-            val l = midLeft + i * (midChip + chipGap)
-            rect.set(l, midTop, l + midChip, midTop + cell)
-            key(canvas, down, label)
-        }
-        // Face diamond (columns 8-10): Y / Triangle top, X / Square left,
-        // B / Circle right, A / Cross bottom.
-        for ((c, rc) in listOf(PadState.Y to (0 to 9), PadState.X to (1 to 8),
-                PadState.B to (1 to 10), PadState.A to (2 to 9))) {
-            at(rc.first, rc.second)
-            val down = mappedDown(c)
-            if (playStation) {
-                key(canvas, down, null)
-                symbol(canvas, down, c)
-            } else {
-                key(canvas, down, labels[c])
+        // On top: the d-pad, Back / Guide / Start, the face buttons.
+        val gridX = originX + (viewW - gridUnits * u) / 2
+        val y1 = step + cell / 2  // the middle row
+        val dx = gridX + cell / 2 + step  // the d-pad's centre
+        val half = step + cell / 2
+        rect.set(dx - half, y1 - half, dx + half, y1 + half)
+        if (drawArt(canvas, style.dpadNone, false)) {
+            for (d in PadState.UP..PadState.RIGHT) {
+                if (mappedDown(d)) {
+                    rect.set(dx - half, y1 - half, dx + half, y1 + half)
+                    drawArt(canvas, style.testArt(d), true, backdrop = false)
+                }
             }
+        }
+        var mx = dx + step + cell / 2 + gap * 0.75f + chipW / 2
+        control(canvas, PadState.BACK, mx, y1, chipW, chipH)
+        mx += chipW + chipGap
+        // Guide never reaches the game: as the controller has it.
+        val guideDown = state.down(PadState.GUIDE)
+        rect.set(mx - chipW / 2, y1 - guideH / 2, mx + chipW / 2, y1 + guideH / 2)
+        if (drawArt(canvas, style.guideArt, guideDown)) {
+            if (style.playStation) label(canvas, "PS", mx, y1, guideH * 0.6f,
+                if (guideDown) light else (line and 0x00FFFFFF) or (150 shl 24))
+        } else {
+            chip(canvas, style.guide(context), guideDown)
+        }
+        mx += chipW + chipGap
+        control(canvas, PadState.START, mx, y1, chipW, chipH)
+        val fx = mx + chipW / 2 + gap * 0.75f + cell / 2 + step
+        for ((c, at) in listOf(PadState.Y to (fx to y1 - step), PadState.X to (fx - step to y1),
+                PadState.B to (fx + step to y1), PadState.A to (fx to y1 + step))) {
+            control(canvas, c, at.first, at.second, cell, cell)
         }
     }
 }

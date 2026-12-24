@@ -300,6 +300,25 @@ std::vector<EpisodeInfo> ReadEpisodes(const std::filesystem::path& game_root, ui
   return episodes;
 }
 
+bool FindEpisode(const std::filesystem::path& game_root, uint32_t language, int id,
+                 EpisodeInfo* out) {
+  const Coalesced* c = LoadCoalesced(game_root, language);
+  if (!c) return false;
+  for (const auto& [section, keys] : c->chapters) {
+    auto get = [&](const char* key) {
+      auto it = keys.find(key);
+      return it == keys.end() ? std::string() : it->second;
+    };
+    if (std::atoi(get("Id").c_str()) != id) continue;
+    out->id = id;
+    out->part = std::atoi(get("ChapterNo").c_str());
+    out->number = get("StoryNo");
+    out->title = EpisodeTitle(game_root, language, id);
+    return true;
+  }
+  return false;
+}
+
 std::string EpisodeTitle(const std::filesystem::path& game_root, uint32_t language, int id) {
   const Coalesced* c = LoadCoalesced(game_root, language);
   if (!c) return {};

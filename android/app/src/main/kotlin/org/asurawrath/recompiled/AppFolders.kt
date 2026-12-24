@@ -34,12 +34,7 @@ class AppFolders(private val context: Context) {
 
     /** A fan translation's unpacked files (src/ui/translation.h), null if `language` isn't one. */
     fun translation(language: Int): File? =
-        when (language) {
-            LANGUAGE_PT_BR -> File(root, "assets/translations/pt-BR")
-            LANGUAGE_RU -> File(root, "assets/translations/ru")
-            LANGUAGE_PT_BR_HAND -> File(root, "assets/translations/pt-BR-hand")
-            else -> null
-        }
+        Translation.of(language)?.let { File(root, "assets/translations/${it.folder}") }
 
     /**
      * Folders, the environment the native code reads, and the unpacked art.
@@ -83,12 +78,13 @@ class AppFolders(private val context: Context) {
         }
     }
 
-    // The APK's assets/ui, assets/translations, assets/buttons and
-    // assets/controllers (the repo's assets/ folder) as files, once per
+    // The APK's assets/ui, assets/translations, assets/buttons,
+    // assets/controllers and assets/game_check (the repo's assets/ folder) as files, once per
     // install: the fan translations' game files take the place of the game's
     // own (src/game/translation.cpp), the PS3 QTE prompts the Xbox ones
     // (src/game/button_prompts.cpp), the controller database feeds SDL
-    // (src/input/controller_mappings.cpp).
+    // (src/input/controller_mappings.cpp), the game file check reads its
+    // reference list (src/game/game_check.cpp).
     private fun unpackAssets() {
         val stamp = File(root, "assets/.installed")
         val version = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime.toString()
@@ -100,6 +96,7 @@ class AppFolders(private val context: Context) {
             File(root, "assets/buttons").deleteRecursively()
             copyAssetDir("buttons", File(root, "assets/buttons"))
             copyAssetDir("controllers", File(root, "assets/controllers"))
+            copyAssetDir("game_check", File(root, "assets/game_check"))
             stamp.writeText(version)
         } catch (e: Exception) {
             Log.e(TAG, "unpacking the assets failed", e)

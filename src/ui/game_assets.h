@@ -39,7 +39,8 @@ bool HaveExtractedUiFonts();
 std::filesystem::path ChapterArtDir();
 bool ExtractChapterArt(const std::filesystem::path& game_dir, const std::filesystem::path& dlc_dir,
                        const std::filesystem::path& out_dir, std::string* error);
-inline constexpr const char* kChapterArtVersion = "2";
+// 3: with cursor_game.rgba, the game's menu cursor (Startup.xxx Buttons_I4E).
+inline constexpr const char* kChapterArtVersion = "3";
 // Empty when `out_dir` (ChapterArtDir()) is up to date with these packages;
 // else what chapters.version would say after extracting (to try each change once).
 std::string ChapterArtWanted(const std::filesystem::path& game_dir,

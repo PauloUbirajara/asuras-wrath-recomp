@@ -83,6 +83,7 @@
     <string name="shaders_outdated">Слишком старый для этого разрешения рендера (версия %1$d). Пересоберите его.</string>
     <string name="shaders_unknown">Этот кэш шейдеров не подходит для этой версии (версия %1$d). Пересоберите его.</string>
     <string name="shaders_hint">Соберите его здесь один раз (на телефоне это долго: держите его на зарядке; сборка продолжается с выключенным экраном) или соберите на компьютере (лаунчер на ПК: Данные игры › Шейдеры) и импортируйте mantra_shaders.mshc (он есть и в релизах репозитория: см. «О программе»).</string>
+    <string name="shaders_releases">Скачать кэш шейдеров из последнего релиза</string>
     <string name="shaders_build">Собрать кэш шейдеров</string>
     <string name="shaders_rebuild">Пересобрать всё</string>
     <string name="shaders_build_continue">Продолжить сборку (готово шейдеров: %1$d)</string>
@@ -142,6 +143,7 @@
     <string name="pad_none_short">Контроллер не найден</string>
     <string name="pad_test_hint">Кнопки подсвечиваются так, как их видит игра, с учётом переназначения; затенённые круги — мёртвые зоны стиков.</string>
     <string name="pad_hold_back">Удерживайте B (Круг) секунду, чтобы снова управлять меню с контроллера.</string>
+    <string name="pad_test_hold_back">Удерживайте B (Круг) секунду, чтобы снова пользоваться курсором (тест остаётся открытым); коснитесь контроллера, чтобы снова тестировать.</string>
     <string name="pad_up">Вверх</string>
     <string name="pad_down">Вниз</string>
     <string name="pad_left">Влево</string>
@@ -385,6 +387,10 @@
     <string name="touch_status_pad">Контроллер подключён.</string>
     <string name="touch_status_none">Контроллер не подключён.</string>
     <string name="touch_opacity">Непрозрачность</string>
+    <string name="touch_zone">Зона касания</string>
+    <string name="touch_zone_x">Зона влево/вправо</string>
+    <string name="touch_zone_y">Зона вверх/вниз</string>
+    <string name="touch_layout_move">Переместить панель</string>
     <string name="touch_hide_with_pad">Скрывать, пока подключён контроллер</string>
     <string name="section_setup">Настройка контроллера</string>
     <string name="setup_none">Не настроен: раскладка SDL</string>
@@ -419,7 +425,7 @@
     <string name="touch_layout_edit">Изменить раскладку</string>
     <string name="touch_layout_reset">Сбросить</string>
     <string name="touch_layout_done">Готово</string>
-    <string name="touch_layout_pick">Нажмите на элемент, чтобы выбрать его, перетащите, чтобы переместить.</string>
+    <string name="touch_layout_pick">Нажмите на элемент, чтобы выбрать его, перетащите, чтобы переместить. Тяните квадрат, чтобы изменить размер, а точку на кольце — для зоны касания.</string>
     <string name="touch_layout_size">%1$s: %2$d%%</string>
     <string name="touch_layout_default">Как по умолчанию</string>
     <string name="touch_left_stick">Левый стик</string>
@@ -707,4 +713,7 @@
     <string name="fxaa">FXAA</string>
     <string name="fxaa_hint">Сглаживает зубчатые края готовой картинки почти без затрат: полезно при пониженном разрешении рендера или без сглаживания краёв. Слегка смягчает картинку, включая текст.</string>
     <string name="upscaler_nothing">Нечего увеличивать: картинка уже размером с экран. Чтобы использовать, понизьте разрешение рендера.</string>
+    <string name="pad_test_open">Проверить контроллер</string>
+    <string name="pad_test_open_hint">Показывает каждую кнопку и стик так, как их видит игра, с настройкой мёртвых зон стиков и вибрации.</string>
+    <string name="pad_test_title">Проверка контроллера</string>
 </resources>

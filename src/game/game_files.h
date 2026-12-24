@@ -9,6 +9,7 @@
 #pragma once
 
 #include <filesystem>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -33,6 +34,14 @@ size_t ReplaceGameFiles(rex::Runtime* runtime, const char* device,
 // game runs (downloadable content). Returns how many were replaced.
 size_t ReplaceFilesInFolder(rex::Runtime* runtime, const std::string& vfs_folder,
                             const std::filesystem::path& host_folder);
+
+// Calls `handler` each time the game mounts a content package (downloadable
+// content): `device_path` is its VFS device ("\\Device\\Content\\1\\"),
+// `package_path` its host folder. The SDK keeps one callback: every user goes
+// through here, and the handlers run in the order they were added.
+void OnContentMounted(
+    std::function<void(const std::string& device_path, const std::filesystem::path& package_path)>
+        handler);
 
 // The game reads its packages by the sizes in BCGame\Xbox360TOC.txt, and an
 // async read past the listed size never completes (the game stalls while

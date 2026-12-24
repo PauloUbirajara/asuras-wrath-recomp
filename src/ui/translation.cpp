@@ -14,20 +14,49 @@ namespace asura::ui {
 namespace fs = std::filesystem;
 
 namespace {
-// Each translation: its launcher.cfg language, the game language whose files
-// it replaces, its folder under assets/translations.
-struct Translation {
-  uint32_t language, game_language;
-  const char* tag;
+std::string RussianText(const std::string& text);
+
+// A fan translation: its launcher.cfg language, the game language whose files
+// it replaces, its folder under assets/translations, its credit, and how its
+// text reads as Unicode. One implementation per translation that differs.
+class Translation {
+ public:
+  constexpr Translation(uint32_t language, uint32_t game_language, const char* tag,
+                        const char* credit)
+      : language_(language), game_language_(game_language), tag_(tag), credit_(credit) {}
+  virtual ~Translation() = default;
+  uint32_t Language() const { return language_; }
+  uint32_t GameLanguage() const { return game_language_; }
+  const char* Tag() const { return tag_; }
+  const char* Credit() const { return credit_; }
+  // Its text (a save's titles...) as Unicode: as it is, but for one drawn
+  // with redrawn glyphs.
+  virtual std::string Text(const std::string& text) const { return text; }
+
+ private:
+  uint32_t language_, game_language_;
+  const char* tag_;
+  const char* credit_;
 };
-constexpr Translation kTranslations[] = {
-    {kLanguagePortugueseBrazil, 5, "pt-BR"},  // over Spanish
-    {kLanguageRussian, 1, "ru"},              // over English
-    {kLanguagePortugueseBrazilHand, 5, "pt-BR-hand"},  // over Spanish
+
+// Cyrillic drawn with redrawn Latin-1 glyphs (RussianText).
+class RussianTranslation final : public Translation {
+ public:
+  using Translation::Translation;
+  std::string Text(const std::string& text) const override { return RussianText(text); }
 };
+
 const Translation* Find(uint32_t language) {
-  for (const auto& t : kTranslations) {
-    if (t.language == language) return &t;
+  static const Translation portuguese(
+      kLanguagePortugueseBrazil, 5, "pt-BR",  // over Spanish
+      "Fan translation by XEX Brasil and Brazilian Warriors (joao13traducoes.com).");
+  static const RussianTranslation russian(kLanguageRussian, 1, "ru",  // over English
+                                          "Fan translation by void2012 (of the PS3 release).");
+  static const Translation portuguese_hand(kLanguagePortugueseBrazilHand, 5,
+                                           "pt-BR-hand",  // over Spanish
+                                           "The project's own translation, based on the English text.");
+  for (const Translation* t : {&portuguese, static_cast<const Translation*>(&russian), &portuguese_hand}) {
+    if (t->Language() == language) return t;
   }
   return nullptr;
 }
@@ -37,20 +66,12 @@ bool IsTranslation(uint32_t language) { return Find(language) != nullptr; }
 
 uint32_t GameLanguage(uint32_t language) {
   const Translation* t = Find(language);
-  return t ? t->game_language : language;
+  return t ? t->GameLanguage() : language;
 }
 
 const char* TranslationCredit(uint32_t language) {
-  switch (language) {
-    case kLanguagePortugueseBrazil:
-      return "Fan translation by XEX Brasil and Brazilian Warriors (joao13traducoes.com).";
-    case kLanguageRussian:
-      return "Fan translation by void2012 (of the PS3 release).";
-    case kLanguagePortugueseBrazilHand:
-      return "The project's own translation, based on the English text.";
-    default:
-      return "";
-  }
+  const Translation* t = Find(language);
+  return t ? t->Credit() : "";
 }
 
 fs::path TranslationDir(uint32_t language) {
@@ -60,7 +81,7 @@ fs::path TranslationDir(uint32_t language) {
   if (const char* dir = std::getenv("ASURA_TRANSLATION_DIR"); dir && *dir) return fs::path(dir);
   const fs::path exe = asura::platform::ExePath();
   if (exe.empty()) return {};
-  const fs::path dir = exe.parent_path() / "assets" / "translations" / t->tag;
+  const fs::path dir = exe.parent_path() / "assets" / "translations" / t->Tag();
   std::error_code ec;
   return fs::is_directory(dir / "BCGame", ec) ? dir : fs::path();
 }
@@ -156,10 +177,9 @@ char32_t Lookalike(char32_t c) {
   return i == std::u32string::npos ? 0 : kCyr[i];
 }
 
-}  // namespace
-
-std::string TranslationText(uint32_t language, const std::string& text) {
-  if (language != kLanguageRussian) return text;
+// The Russian patch's text as Unicode: its glyphs, and Latin lookalikes in
+// its words, as the Cyrillic letters they draw.
+std::string RussianText(const std::string& text) {
   const std::u32string in = Utf8ToCodepoints(text);
   bool russian = false;
   for (char32_t c : in) russian = russian || RussianLetter(c);
@@ -188,6 +208,13 @@ std::string TranslationText(uint32_t language, const std::string& text) {
     a = b;
   }
   return out;
+}
+
+}  // namespace
+
+std::string TranslationText(uint32_t language, const std::string& text) {
+  const Translation* t = Find(language);
+  return t ? t->Text(text) : text;
 }
 
 }  // namespace asura::ui

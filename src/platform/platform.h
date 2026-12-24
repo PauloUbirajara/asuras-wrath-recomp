@@ -9,6 +9,7 @@
 #pragma once
 
 #include <atomic>
+#include <cstddef>
 #include <ctime>
 #include <cstdint>
 #include <filesystem>
@@ -74,6 +75,13 @@ void* LoadedLibrarySymbol(const char* library, const char* symbol);
 
 // Puts the calling thread below normal priority (background work).
 void LowerThreadPriority();
+
+// Whether `size` bytes at `p` can be read without faulting. The guest memory
+// is reserved, then committed page by page: on Windows a reserved page that
+// was never committed faults when read, though the SDK's page table gives it
+// read access; elsewhere the whole range is mapped, so this is always true.
+// For hooks that follow pointers they are not sure of (game/scaleform_layout).
+bool HostReadable(const void* p, size_t size);
 // The whole process (and the processes it starts) at background priority.
 void LowerProcessPriority();
 #ifdef __ANDROID__

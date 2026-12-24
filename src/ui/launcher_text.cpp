@@ -1,6 +1,9 @@
 #include "launcher_text.h"
 
 #include <atomic>
+#include <map>
+#include <mutex>
+#include <string>
 #include <string_view>
 #include <unordered_map>
 #include <utility>
@@ -127,8 +130,14 @@ constexpr Entry kEntries[] = {
      "Pulsa un botón...", "Premi un tasto..."},
     {"Play with the keyboard", "キーボードを使用する", "Mit der Tastatur spielen", "Jouer au clavier",
      "Jugar con el teclado", "Gioca con la tastiera"},
-    {"Mouse moves the camera", "マウスでカメラを操作", "Maus bewegt die Kamera",
-     "La souris déplace la caméra", "El ratón mueve la cámara", "Il mouse muove la visuale"},
+    {"Keyboard only", "キーボードのみ", "Nur Tastatur", "Clavier seul", "Solo teclado",
+     "Solo tastiera"},
+    {"Keyboard and mouse", "キーボードとマウス", "Tastatur und Maus", "Clavier et souris",
+     "Teclado y ratón", "Tastiera e mouse"},
+    {"Mouse sensitivity", "マウス感度", "Mausempfindlichkeit", "Sensibilité de la souris",
+     "Sensibilidad del ratón", "Sensibilità del mouse"},
+    {"Smooth the mouse", "マウスをなめらかに", "Maus glätten", "Lisser la souris", "Suavizar el ratón",
+     "Mouse fluido"},
     {"Click a key to change it, right-click to clear it.",
      "クリックで変更、右クリックで解除します。",
      "Klicke zum Ändern, Rechtsklick zum Entfernen.",
@@ -514,6 +523,9 @@ constexpr Entry kEntries[] = {
     {"Close the game before importing settings.", "設定を読み込む前にゲームを閉じてください。",
      "Schließe das Spiel, bevor du Einstellungen importierst.", "Fermez le jeu avant d'importer des paramètres.",
      "Cierra el juego antes de importar ajustes.", "Chiudi il gioco prima di importare le impostazioni."},
+    {"Download the shader cache from the latest release", "最新リリースからシェーダーキャッシュをダウンロード",
+     "Shader-Cache aus dem neuesten Release herunterladen", "Télécharger le cache de shaders depuis la dernière version",
+     "Descargar la caché de shaders de la última versión", "Scarica la cache degli shader dall'ultima versione"},
     {"A shader cache (.mshc) from another player or from the repository's releases (see About) works too: import it, or drop it on this window.",
      "他のプレイヤーやリポジトリのリリース（「PC情報」参照）のシェーダーキャッシュ（.mshc）も使えます。読み込むか、このウィンドウにドロップしてください。",
      "Ein Shader-Cache (.mshc) eines anderen Spielers oder aus den Releases des Repositorys (siehe Über) geht auch: importieren oder auf dieses Fenster ziehen.",
@@ -695,6 +707,25 @@ constexpr Entry kEntries[] = {
      "Icone dei pulsanti"},
     {"Cross", "バツ", "Kreuz", "Croix", "Equis", "Croce"},
     {"Circle", "マル", "Kreis", "Rond", "Círculo", "Cerchio"},
+    {"Test the controller", "コントローラーをテスト", "Controller testen", "Tester la manette", "Probar el mando", "Prova il controller"},
+    {"Test the buttons again", "ボタンを再テスト", "Tasten erneut testen", "Tester à nouveau les boutons", "Probar los botones de nuevo", "Prova di nuovo i pulsanti"},
+    {"The controller moves the menu meanwhile.", "その間はコントローラーでメニューを操作できます。", "Der Controller bedient solange das Menü.", "La manette contrôle le menu en attendant.", "Mientras tanto, el mando maneja el menú.", "Nel frattempo il controller muove il menu."},
+    {"The game's", "ゲームのもの", "Aus dem Spiel", "Celui du jeu", "El del juego", "Quello del gioco"},
+    {"Cursor speed", "カーソルの速さ", "Cursorgeschwindigkeit", "Vitesse du curseur", "Velocidad del cursor", "Velocità del cursore"},
+    {"Cursor size", "カーソルの大きさ", "Cursorgröße", "Taille du curseur", "Tamaño del cursor", "Dimensione del cursore"},
+    {"Ring", "リング", "Ring", "Anneau", "Anillo", "Anello"},
+    {"Arrow", "矢印", "Pfeil", "Flèche", "Flecha", "Freccia"},
+    {"Cursor", "カーソル", "Cursor", "Curseur", "Cursor", "Cursore"},
+    {"The left stick moves a cursor, A clicks, the right stick scrolls.", "左スティックでカーソル移動、Aでクリック、右スティックでスクロール。", "Linker Stick bewegt einen Cursor, A klickt, rechter Stick scrollt.", "Le stick gauche déplace un curseur, A clique, le stick droit fait défiler.", "El stick izquierdo mueve un cursor, A hace clic, el derecho desplaza.", "Lo stick sinistro muove un cursore, A clicca, il destro scorre."},
+    {"The left stick moves a cursor, A clicks, the right stick scrolls. The game's cursor shows once the game folder is set (a ring until then).", "左スティックでカーソル移動、Aでクリック、右スティックでスクロール。ゲームのカーソルはゲームフォルダーを設定すると表示されます（それまではリング）。", "Linker Stick bewegt einen Cursor, A klickt, rechter Stick scrollt. Der Cursor des Spiels erscheint, sobald der Spielordner gesetzt ist (bis dahin ein Ring).", "Le stick gauche déplace un curseur, A clique, le stick droit fait défiler. Le curseur du jeu apparaît une fois le dossier du jeu choisi (un anneau d'ici là).", "El stick izquierdo mueve un cursor, A hace clic, el derecho desplaza. El cursor del juego aparece al elegir la carpeta del juego (hasta entonces, un anillo).", "Lo stick sinistro muove un cursore, A clicca, il destro scorre. Il cursore del gioco appare una volta impostata la cartella del gioco (fino ad allora un anello)."},
+    {"(renders at %s)", "(%s で描画)", "(gerendert mit %s)", "(rendu en %s)", "(se renderiza a %s)", "(renderizzato a %s)"},
+    {"Controller test", "コントローラーテスト", "Controller-Test", "Test de la manette", "Prueba del mando", "Test del controller"},
+    {"Shows every button and stick as the game sees them, with the stick deadzones and vibration to set.",
+     "ゲームが受け取るとおりにボタンとスティックを表示し、スティックのデッドゾーンと振動を設定できます。",
+     "Zeigt jede Taste und jeden Stick so, wie das Spiel sie sieht, mit den Stick-Totzonen und der Vibration zum Einstellen.",
+     "Affiche chaque bouton et stick tels que le jeu les voit, avec les zones mortes des sticks et la vibration à régler.",
+     "Muestra cada botón y stick como los ve el juego, con las zonas muertas de los sticks y la vibración para ajustar.",
+     "Mostra ogni tasto e stick come li vede il gioco, con le zone morte degli stick e la vibrazione da regolare."},
     {"Hold %s for a second to use the menu with the controller again.", "%sを1秒長押しすると、コントローラーでメニューを操作できるようになります。",
      "Halte %s eine Sekunde gedrückt, um das Menü wieder mit dem Controller zu bedienen.",
      "Maintenez %s une seconde pour utiliser à nouveau le menu à la manette.",
@@ -1048,6 +1079,29 @@ constexpr Entry kEntries[] = {
     {"Show achievements", "実績を表示する", "Erfolge anzeigen", "Afficher les succès",
      "Mostrar logros", "Mostra gli obiettivi"},
     {"Enhancements", "拡張設定", "Verbesserungen", "Améliorations", "Mejoras", "Miglioramenti"},
+    {"Separate width and height", "幅と高さを別々に", "Breite und Höhe getrennt",
+     "Largeur et hauteur séparées", "Ancho y alto por separado", "Larghezza e altezza separate"},
+    {"Width", "幅", "Breite", "Largeur", "Ancho", "Larghezza"},
+    {"Height", "高さ", "Höhe", "Hauteur", "Alto", "Altezza"},
+    {"Integer scaling", "整数倍スケーリング", "Ganzzahlige Skalierung", "Mise à l'échelle entière",
+     "Escalado entero", "Scaling intero"},
+    {"Enlarge by whole multiples only", "整数倍でのみ拡大", "Nur um ganze Vielfache vergrößern",
+     "Agrandir uniquement par multiples entiers", "Ampliar solo por múltiplos enteros",
+     "Ingrandisci solo di multipli interi"},
+    {"Pixel-perfect: the Render resolution moves to the nearest that fills the window by a whole multiple (50% in 1920 x 1080: 640 x 360, shown 3x), every pixel a sharp square. Black only around a few leftover pixels. Sharp HUD is off with it, and the Upscaler isn't used.",
+     "ピクセルパーフェクト：描画解像度が、ウィンドウを整数倍でちょうど埋める最も近い値に変わります（1920 x 1080 で 50%：640 x 360 を 3倍で表示）。各ピクセルはくっきりした正方形になり、黒くなるのは余った数ピクセルの周りだけです。オンの間は「低い描画スケールでもHUDを鮮明に」はオフになり、アップスケーラーは使われません。",
+     "Pixelgenau: Die Renderauflösung wechselt zur nächsten, die das Fenster mit einem ganzzahligen Vielfachen füllt (50 % bei 1920 x 1080: 640 x 360, 3x gezeigt), jedes Pixel ein scharfes Quadrat. Schwarz nur um ein paar übrige Pixel. Das scharfe HUD ist dabei aus, und der Upscaler wird nicht verwendet.",
+     "Pixel parfait : la résolution de rendu passe à la plus proche qui remplit la fenêtre par un multiple entier (50 % en 1920 x 1080 : 640 x 360, affiché en 3x), chaque pixel un carré net. Du noir seulement autour de quelques pixels restants. Le HUD net est alors désactivé, et le filtre d'agrandissement n'est pas utilisé.",
+     "Píxel perfecto: la resolución de renderizado pasa a la más cercana que llena la ventana por un múltiplo entero (50 % en 1920 x 1080: 640 x 360, mostrado a 3x), cada píxel un cuadrado nítido. Negro solo alrededor de unos pocos píxeles sobrantes. El HUD nítido se desactiva con ella y el escalador no se usa.",
+     "Pixel perfetto: la risoluzione di rendering passa alla più vicina che riempie la finestra per un multiplo intero (50% a 1920 x 1080: 640 x 360, mostrato a 3x), ogni pixel un quadrato nitido. Nero solo intorno a pochi pixel avanzati. L'HUD nitido è disattivato e l'upscaler non viene usato."},
+    {"Off with Integer scaling: the HUD gets the same pixels as the rest.", "整数倍スケーリング中はオフ：HUDも他と同じピクセルになります。",
+     "Aus bei ganzzahliger Skalierung: Das HUD bekommt dieselben Pixel wie der Rest.",
+     "Désactivé avec la mise à l'échelle entière : le HUD a les mêmes pixels que le reste.",
+     "Desactivado con el escalado entero: el HUD tiene los mismos píxeles que el resto.",
+     "Disattivato con lo scaling intero: l'HUD ha gli stessi pixel del resto."},
+    {"Not used with Integer scaling.", "整数倍スケーリング中は使われません。",
+     "Bei ganzzahliger Skalierung nicht verwendet.", "Non utilisé avec la mise à l'échelle entière.",
+     "No se usa con el escalado entero.", "Non usato con lo scaling intero."},
     {"Lower is faster (menus and text stay sharp). Above 100% is sharper but slower.",
      "低くすると軽くなります（メニューと文字はきれいなまま）。100% より上はよりきれいですが重くなります。",
      "Niedriger ist schneller (Menüs und Text bleiben scharf). Über 100% ist schärfer, aber langsamer.",
@@ -1372,6 +1426,26 @@ constexpr Entry kEntries[] = {
     {"Close the game before adding downloadable content.", "ダウンロードコンテンツを追加する前にゲームを終了してください。", "Schließe das Spiel, bevor du Zusatzinhalte hinzufügst.", "Fermez le jeu avant d'ajouter du contenu téléchargeable.", "Cierra el juego antes de añadir contenido descargable.", "Chiudi il gioco prima di aggiungere contenuti scaricabili."},
     {"No downloadable content for this game there: ", "このゲームのダウンロードコンテンツがありません: ", "Dort sind keine Zusatzinhalte für dieses Spiel: ", "Aucun contenu téléchargeable pour ce jeu ici : ", "No hay contenido descargable para este juego ahí: ", "Nessun contenuto scaricabile per questo gioco lì: "},
     {"buttons wrong? Map them in Controls > Controller setup.", "ボタンの割り当てが違う？ 操作設定 > コントローラー設定 で設定してください。", "Tasten falsch? Belege sie unter Steuerung > Controller einrichten.", "Boutons incorrects ? Assignez-les dans Commandes > Configurer la manette.", "¿Botones cambiados? Asígnalos en Controles > Configurar el mando.", "Tasti sbagliati? Assegnali in Comandi > Configura il controller."},
+    // Discord status (discord_presence.cpp) and its setting
+    {"Starting the game", "ゲームを起動中", "Startet das Spiel", "Lancement du jeu", "Iniciando el juego", "Avvio del gioco"},
+    {"In the main menu", "メインメニュー", "Im Hauptmenü", "Dans le menu principal", "En el menú principal", "Nel menu principale"},
+    {"Choosing an episode", "エピソードを選択中", "Wählt eine Episode", "Choisit un épisode", "Eligiendo un episodio", "Sceglie un episodio"},
+    {"Looking at the extras", "エクストラを閲覧中", "Sieht sich die Extras an", "Regarde les bonus", "Viendo los extras", "Guarda gli extra"},
+    {"Watching the credits", "エンドロールを視聴中", "Sieht den Abspann", "Regarde le générique", "Viendo los créditos", "Guarda i titoli di coda"},
+    {"Episode %s", "エピソード %s", "Episode %s", "Épisode %s", "Episodio %s", "Episodio %s"},
+    {"Lost Episode %s", "ロストエピソード %s", "Lost Episode %s", "Lost Episode %s", "Lost Episode %s", "Lost Episode %s"},
+    {"Playing an episode", "エピソードをプレイ中", "Spielt eine Episode", "Joue un épisode", "Jugando un episodio", "Gioca un episodio"},
+    {"In the options", "オプション", "In den Optionen", "Dans les options", "En las opciones", "Nelle opzioni"},
+    {"Paused", "ポーズ中", "Pausiert", "En pause", "En pausa", "In pausa"},
+    {"Discord", "Discord", "Discord", "Discord", "Discord", "Discord"},
+    {"Show what I'm playing on Discord", "プレイ中の内容を Discord に表示", "Auf Discord zeigen, was ich spiele",
+     "Afficher sur Discord ce à quoi je joue", "Mostrar en Discord a qué juego", "Mostra su Discord cosa sto giocando"},
+    {"Your Discord status shows the menu or the episode you're in, when the Discord app is running on this PC.",
+     "このPCで Discord アプリが起動中なら、Discord のステータスに現在のメニューやエピソードが表示されます。",
+     "Dein Discord-Status zeigt das Menü oder die Episode, in der du bist, wenn die Discord-App auf diesem PC läuft.",
+     "Votre statut Discord indique le menu ou l'épisode où vous êtes, quand l'application Discord est ouverte sur ce PC.",
+     "Tu estado de Discord muestra el menú o el episodio en el que estás, si la aplicación de Discord está abierta en este PC.",
+     "Il tuo stato su Discord mostra il menu o l'episodio in cui sei, quando l'app Discord è aperta su questo PC."},
 };
 
 // Português (Brasil) (language=9, the fan translation: translation.h), by the
@@ -1427,7 +1501,10 @@ constexpr std::pair<const char*, const char*> kPortugueseBrazil[] = {
     {"Controller button", "Botão do controle"},
     {"Press a button...", "Pressione um botão..."},
     {"Play with the keyboard", "Jogar com o teclado"},
-    {"Mouse moves the camera", "O mouse move a câmera"},
+    {"Keyboard only", "Só teclado"},
+    {"Keyboard and mouse", "Teclado e mouse"},
+    {"Mouse sensitivity", "Sensibilidade do mouse"},
+    {"Smooth the mouse", "Suavizar o mouse"},
     {"Click a key to change it, right-click to clear it.",
      "Clique em uma tecla para alterá-la, clique com o botão direito para limpá-la."},
     {"Press the new key (combos like Shift+Up work), Esc to cancel.",
@@ -1446,8 +1523,8 @@ constexpr std::pair<const char*, const char*> kPortugueseBrazil[] = {
     {"Console", "Console"},
     {"Left trigger", "Gatilho esquerdo"},
     {"Right trigger", "Gatilho direito"},
-    {"Left shoulder", "Botão de ombro esquerdo"},
-    {"Right shoulder", "Botão de ombro direito"},
+    {"Left shoulder", "Gatilho superior esquerdo"},
+    {"Right shoulder", "Gatilho superior direito"},
     {"Left stick up", "Analógico esquerdo para cima"},
     {"Left stick down", "Analógico esquerdo para baixo"},
     {"Left stick left", "Analógico esquerdo para a esquerda"},
@@ -1628,6 +1705,7 @@ constexpr std::pair<const char*, const char*> kPortugueseBrazil[] = {
     {"Could not write ", "Não foi possível gravar "},
     {"Not a settings file: ", "Não é um arquivo de configurações: "},
     {"Close the game before importing settings.", "Feche o jogo antes de importar configurações."},
+    {"Download the shader cache from the latest release", "Baixar o cache de shaders da versão mais recente"},
     {"A shader cache (.mshc) from another player or from the repository's releases (see About) works too: import it, or drop it on this window.",
      "O cache de shaders (.mshc) de outro jogador ou das versões do repositório (veja Sobre) também serve: importe-o ou solte-o nesta janela."},
     {"Close the game and wait for the shader build before importing a cache.",
@@ -1717,6 +1795,20 @@ constexpr std::pair<const char*, const char*> kPortugueseBrazil[] = {
     {"Button prompts", "Ícones dos botões"},
     {"Cross", "Xis"},
     {"Circle", "Círculo"},
+    {"Test the controller", "Testar o controle"},
+    {"Test the buttons again", "Testar os botões de novo"},
+    {"The controller moves the menu meanwhile.", "Enquanto isso, o controle navega no menu."},
+    {"The game's", "O do jogo"},
+    {"Cursor speed", "Velocidade do cursor"},
+    {"Cursor size", "Tamanho do cursor"},
+    {"Ring", "Anel"},
+    {"Arrow", "Seta"},
+    {"Cursor", "Cursor"},
+    {"The left stick moves a cursor, A clicks, the right stick scrolls.", "O analógico esquerdo move um cursor, A clica, o direito rola."},
+    {"The left stick moves a cursor, A clicks, the right stick scrolls. The game's cursor shows once the game folder is set (a ring until then).", "O analógico esquerdo move um cursor, A clica, o direito rola. O cursor do jogo aparece quando a pasta do jogo é definida (um anel até lá)."},
+    {"(renders at %s)", "(renderiza em %s)"},
+    {"Controller test", "Teste do controle"},
+    {"Shows every button and stick as the game sees them, with the stick deadzones and vibration to set.", "Mostra cada botão e analógico como o jogo os vê, com as zonas mortas dos analógicos e a vibração para ajustar."},
     {"Hold %s for a second to use the menu with the controller again.", "Segure %s por um segundo para voltar a usar o menu com o controle."},
     {"Square", "Quadrado"},
     {"Triangle", "Triângulo"},
@@ -1815,8 +1907,8 @@ constexpr std::pair<const char*, const char*> kPortugueseBrazil[] = {
     {"Press Circle (the right face button)", "Pressione Círculo (o botão frontal da direita)"},
     {"Press Square (the left face button)", "Pressione Quadrado (o botão frontal da esquerda)"},
     {"Press Triangle (the top face button)", "Pressione Triângulo (o botão frontal de cima)"},
-    {"Press the left bumper (LB / L1)", "Pressione o botão de ombro esquerdo (LB / L1)"},
-    {"Press the right bumper (RB / R1)", "Pressione o botão de ombro direito (RB / R1)"},
+    {"Press the left bumper (LB / L1)", "Pressione o gatilho superior esquerdo (LB / L1)"},
+    {"Press the right bumper (RB / R1)", "Pressione o gatilho superior direito (RB / R1)"},
     {"Pull the left trigger (LT / L2)", "Puxe o gatilho esquerdo (LT / L2)"},
     {"Pull the right trigger (RT / R2)", "Puxe o gatilho direito (RT / R2)"},
     {"Press Back (Select, View, Share)", "Pressione Back (Select, View, Share)"},
@@ -1915,6 +2007,14 @@ constexpr std::pair<const char*, const char*> kPortugueseBrazil[] = {
     {"Building the shader cache", "Criando o cache de shaders"},
     {"Show achievements", "Mostrar conquistas"},
     {"Enhancements", "Melhorias"},
+    {"Separate width and height", "Largura e altura separadas"},
+    {"Width", "Largura"},
+    {"Height", "Altura"},
+    {"Integer scaling", "Escala inteira"},
+    {"Enlarge by whole multiples only", "Ampliar só por múltiplos inteiros"},
+    {"Pixel-perfect: the Render resolution moves to the nearest that fills the window by a whole multiple (50% in 1920 x 1080: 640 x 360, shown 3x), every pixel a sharp square. Black only around a few leftover pixels. Sharp HUD is off with it, and the Upscaler isn't used.", "Pixel perfeito: a Resolução de renderização muda para a mais próxima que preenche a janela por um múltiplo inteiro (50% em 1920 x 1080: 640 x 360, mostrado em 3x), cada pixel um quadrado nítido. Preto só em volta de poucos pixels que sobram. O HUD nítido fica desativado com ela, e o Upscaler não é usado."},
+    {"Off with Integer scaling: the HUD gets the same pixels as the rest.", "Desativado com a Escala inteira: o HUD fica com os mesmos pixels que o resto."},
+    {"Not used with Integer scaling.", "Não é usado com a Escala inteira."},
     {"Lower is faster (menus and text stay sharp). Above 100% is sharper but slower.", "Mais baixo é mais rápido (menus e textos continuam nítidos). Acima de 100% é mais nítido, mas mais lento."},
     {"Undoes the changes made here and goes back to the game.",
      "Desfaz as mudanças feitas aqui e volta ao jogo."},
@@ -2062,6 +2162,20 @@ constexpr std::pair<const char*, const char*> kPortugueseBrazil[] = {
     {"Close the game before adding downloadable content.", "Feche o jogo antes de adicionar conteúdo para download."},
     {"No downloadable content for this game there: ", "Nenhum conteúdo para download deste jogo aí: "},
     {"buttons wrong? Map them in Controls > Controller setup.", "botões errados? Mapeie-os em Controles > Configuração do controle."},
+    // Discord status (discord_presence.cpp) and its setting
+    {"Starting the game", "Iniciando o jogo"},
+    {"In the main menu", "No menu principal"},
+    {"Choosing an episode", "Escolhendo um episódio"},
+    {"Looking at the extras", "Vendo os extras"},
+    {"Watching the credits", "Assistindo aos créditos"},
+    {"Episode %s", "Episódio %s"},
+    {"Lost Episode %s", "Lost Episode %s"},
+    {"Playing an episode", "Jogando um episódio"},
+    {"In the options", "Nas opções"},
+    {"Paused", "Pausado"},
+    {"Show what I'm playing on Discord", "Mostrar no Discord o que estou jogando"},
+    {"Your Discord status shows the menu or the episode you're in, when the Discord app is running on this PC.",
+     "Seu status do Discord mostra o menu ou o episódio em que você está, quando o app do Discord está aberto neste PC."},
 };
 
 // Русский (language=12, the fan translation: translation.h), by the English
@@ -2112,7 +2226,10 @@ constexpr std::pair<const char*, const char*> kRussian[] = {
     {"Controller button", "Кнопка контроллера"},
     {"Press a button...", "Нажмите кнопку..."},
     {"Play with the keyboard", "Играть на клавиатуре"},
-    {"Mouse moves the camera", "Мышь управляет камерой"},
+    {"Keyboard only", "Только клавиатура"},
+    {"Keyboard and mouse", "Клавиатура и мышь"},
+    {"Mouse sensitivity", "Чувствительность мыши"},
+    {"Smooth the mouse", "Сглаживать мышь"},
     {"Click a key to change it, right-click to clear it.", "Нажмите на клавишу, чтобы изменить её, правый щелчок — очистить."},
     {"Press the new key (combos like Shift+Up work), Esc to cancel.", "Нажмите новую клавишу (сочетания вроде Shift+Up работают), Esc — отмена."},
     {"Key", "Клавиша"},
@@ -2300,6 +2417,7 @@ constexpr std::pair<const char*, const char*> kRussian[] = {
     {"Could not write ", "Не удалось записать "},
     {"Not a settings file: ", "Это не файл настроек: "},
     {"Close the game before importing settings.", "Закройте игру перед импортом настроек."},
+    {"Download the shader cache from the latest release", "Скачать кэш шейдеров из последнего релиза"},
     {"A shader cache (.mshc) from another player or from the repository's releases (see About) works too: import it, or drop it on this window.", "Подойдёт и кэш шейдеров (.mshc) другого игрока или из релизов репозитория (см. «О программе»): импортируйте его или перетащите в это окно."},
     {"Close the game and wait for the shader build before importing a cache.", "Закройте игру и дождитесь сборки шейдеров, прежде чем импортировать кэш."},
     {"Not a shader cache this version can use: ", "Этот кэш шейдеров не подходит для этой версии: "},
@@ -2382,6 +2500,20 @@ constexpr std::pair<const char*, const char*> kRussian[] = {
     {"Button prompts", "Значки кнопок"},
     {"Cross", "Крест"},
     {"Circle", "Круг"},
+    {"Test the controller", "Проверить контроллер"},
+    {"Test the buttons again", "Проверить кнопки снова"},
+    {"The controller moves the menu meanwhile.", "Пока что контроллер управляет меню."},
+    {"The game's", "Из игры"},
+    {"Cursor speed", "Скорость курсора"},
+    {"Cursor size", "Размер курсора"},
+    {"Ring", "Кольцо"},
+    {"Arrow", "Стрелка"},
+    {"Cursor", "Курсор"},
+    {"The left stick moves a cursor, A clicks, the right stick scrolls.", "Левый стик двигает курсор, A — щелчок, правый стик прокручивает."},
+    {"The left stick moves a cursor, A clicks, the right stick scrolls. The game's cursor shows once the game folder is set (a ring until then).", "Левый стик двигает курсор, A — щелчок, правый стик прокручивает. Курсор игры появится, когда будет указана папка игры (до тех пор — кольцо)."},
+    {"(renders at %s)", "(рендер в %s)"},
+    {"Controller test", "Проверка контроллера"},
+    {"Shows every button and stick as the game sees them, with the stick deadzones and vibration to set.", "Показывает каждую кнопку и стик так, как их видит игра, с настройкой мёртвых зон стиков и вибрации."},
     {"Hold %s for a second to use the menu with the controller again.", "Удерживайте %s секунду, чтобы снова управлять меню с контроллера."},
     {"Square", "Квадрат"},
     {"Triangle", "Треугольник"},
@@ -2570,6 +2702,14 @@ constexpr std::pair<const char*, const char*> kRussian[] = {
     {"Building the shader cache", "Сборка кэша шейдеров"},
     {"Show achievements", "Показать достижения"},
     {"Enhancements", "Улучшения"},
+    {"Separate width and height", "Ширина и высота отдельно"},
+    {"Width", "Ширина"},
+    {"Height", "Высота"},
+    {"Integer scaling", "Целочисленное масштабирование"},
+    {"Enlarge by whole multiples only", "Увеличивать только в целое число раз"},
+    {"Pixel-perfect: the Render resolution moves to the nearest that fills the window by a whole multiple (50% in 1920 x 1080: 640 x 360, shown 3x), every pixel a sharp square. Black only around a few leftover pixels. Sharp HUD is off with it, and the Upscaler isn't used.", "Пиксель в пиксель: разрешение рендеринга меняется на ближайшее, которое заполняет окно целым кратным (50% при 1920 x 1080: 640 x 360, показано в 3 раза), каждый пиксель — чёткий квадрат. Чёрное только вокруг нескольких оставшихся пикселей. Чёткий HUD при этом выключен, апскейлер не используется."},
+    {"Off with Integer scaling: the HUD gets the same pixels as the rest.", "Выключено при целочисленном масштабировании: у HUD те же пиксели, что и у остального."},
+    {"Not used with Integer scaling.", "Не используется при целочисленном масштабировании."},
     {"Lower is faster (menus and text stay sharp). Above 100% is sharper but slower.", "Ниже — быстрее (меню и текст остаются чёткими). Выше 100% — чётче, но медленнее."},
     {"Undoes the changes made here and goes back to the game.", "Отменяет сделанные здесь изменения и возвращает в игру."},
     {"On screens that aren't 16:9 (ultrawide, 16:10, 4:3), how the game's 16:9 picture fills the rest.", "На экранах не 16:9 (ультраширокие, 16:10, 4:3) — как картинка игры 16:9 заполняет остальное."},
@@ -2691,65 +2831,130 @@ constexpr std::pair<const char*, const char*> kRussian[] = {
     {"Close the game before adding downloadable content.", "Закройте игру, прежде чем добавлять загружаемый контент."},
     {"No downloadable content for this game there: ", "Там нет загружаемого контента для этой игры: "},
     {"buttons wrong? Map them in Controls > Controller setup.", "кнопки не те? Назначьте их в Управление > Настройка контроллера."},
+    // Discord status (discord_presence.cpp) and its setting
+    {"Starting the game", "Запуск игры"},
+    {"In the main menu", "В главном меню"},
+    {"Choosing an episode", "Выбирает эпизод"},
+    {"Looking at the extras", "Смотрит дополнительные материалы"},
+    {"Watching the credits", "Смотрит титры"},
+    {"Episode %s", "Эпизод %s"},
+    {"Lost Episode %s", "Lost Episode %s"},
+    {"Playing an episode", "Проходит эпизод"},
+    {"In the options", "В настройках"},
+    {"Paused", "Пауза"},
+    {"Show what I'm playing on Discord", "Показывать в Discord, во что я играю"},
+    {"Your Discord status shows the menu or the episode you're in, when the Discord app is running on this PC.",
+     "Ваш статус в Discord показывает меню или эпизод, в котором вы находитесь, если приложение Discord запущено на этом ПК."},
 };
 
+// One implementation per kind of table; LanguageFor picks the language's.
+class Language {
+ public:
+  virtual ~Language() = default;
+  // `english` in this language, else `english` itself.
+  virtual const char* Text(const char* english) const = 0;
+};
+
+class English final : public Language {
+ public:
+  const char* Text(const char* english) const override { return english; }
+};
+
+// The game's languages: a column of kEntries.
+class GameLanguage final : public Language {
+ public:
+  explicit constexpr GameLanguage(const char* Entry::*column) : column_(column) {}
+  const char* Text(const char* english) const override {
+    static const auto table = [] {
+      std::unordered_map<std::string_view, const Entry*> map;
+      for (const Entry& e : kEntries) map.emplace(e.en, &e);
+      return map;
+    }();
+    const auto it = table.find(english);
+    if (it == table.end()) return english;
+    const char* text = it->second->*column_;
+    return text && *text ? text : english;
+  }
+
+ private:
+  const char* Entry::*column_;
+};
+
+// A fan translation's own (English, translation) list.
+class PairLanguage final : public Language {
+ public:
+  template <size_t N>
+  explicit PairLanguage(const std::pair<const char*, const char*> (&pairs)[N]) {
+    for (const auto& [en, text] : pairs) map_.emplace(en, text);
+  }
+  const char* Text(const char* english) const override {
+    const auto it = map_.find(english);
+    return it == map_.end() ? english : it->second;
+  }
+
+ private:
+  std::unordered_map<std::string_view, const char*> map_;
+};
+
+// launcher.cfg's language= (XLanguage, or a fan translation's, translation.h).
+const Language& LanguageFor(uint32_t language) {
+  static const English english;
+  static const GameLanguage japanese(&Entry::ja), german(&Entry::de), french(&Entry::fr),
+      spanish(&Entry::es), italian(&Entry::it);
+  switch (language) {
+    case 2: return japanese;
+    case 3: return german;
+    case 4: return french;
+    case 5: return spanish;
+    case 6: return italian;
+    case 9:   // kLanguagePortugueseBrazil
+    case 13: {  // kLanguagePortugueseBrazilHand: the launcher's text is the same
+      static const PairLanguage portuguese(kPortugueseBrazil);
+      return portuguese;
+    }
+    case 12: {  // kLanguageRussian
+      static const PairLanguage russian(kRussian);
+      return russian;
+    }
+    default: return english;
+  }
+}
+
 std::atomic<uint32_t> g_language{1};
-
-const std::unordered_map<std::string_view, const char*>& PortugueseTable() {
-  static const auto table = [] {
-    std::unordered_map<std::string_view, const char*> map;
-    for (const auto& [en, pt] : kPortugueseBrazil) map.emplace(en, pt);
-    return map;
-  }();
-  return table;
-}
-
-const std::unordered_map<std::string_view, const char*>& RussianTable() {
-  static const auto table = [] {
-    std::unordered_map<std::string_view, const char*> map;
-    for (const auto& [en, ru] : kRussian) map.emplace(en, ru);
-    return map;
-  }();
-  return table;
-}
-
-const std::unordered_map<std::string_view, const Entry*>& Table() {
-  static const auto table = [] {
-    std::unordered_map<std::string_view, const Entry*> map;
-    for (const Entry& e : kEntries) map.emplace(e.en, &e);
-    return map;
-  }();
-  return table;
-}
+std::atomic<const Language*> g_text{nullptr};
 
 }  // namespace
 
-void SetLauncherLanguage(uint32_t language) { g_language = language; }
+void SetLauncherLanguage(uint32_t language) {
+  g_text = &LanguageFor(language);
+  g_language = language;
+}
 uint32_t LauncherLanguage() { return g_language; }
 
 const char* T(const char* english) {
-  const uint32_t language = g_language;
-  if ((language == 9 || language == 13) && english) {  // kLanguagePortugueseBrazil(Hand)
-    const auto& table = PortugueseTable();
-    const auto it = table.find(english);
-    return it == table.end() ? english : it->second;
+  if (!english) return english;
+  const Language* language = g_text.load();
+  return language ? language->Text(english) : english;
+}
+
+const char* TPad(const char* english) {
+  static constexpr std::pair<std::string_view, const char*> kCodes[] = {
+      {"Left shoulder", "LB / L1"}, {"Right shoulder", "RB / R1"},
+      {"Left trigger", "LT / L2"},  {"Right trigger", "RT / R2"},
+  };
+  const char* text = T(english);
+  if (!english) return text;
+  for (const auto& [name, codes] : kCodes) {
+    if (name != english) continue;
+    // One string per name and language, kept for good.
+    static std::map<std::string, std::string> cache;
+    static std::mutex mutex;
+    std::lock_guard lock(mutex);
+    std::string& full = cache[text];
+    if (full.empty()) full = std::string(text) + " (" + codes + ")";
+    return full.c_str();
   }
-  if (language == 12 && english) {  // kLanguageRussian
-    const auto& table = RussianTable();
-    const auto it = table.find(english);
-    return it == table.end() ? english : it->second;
-  }
-  if (language <= 1 || language > 6 || !english) return english;
-  const auto& table = Table();
-  const auto it = table.find(english);
-  if (it == table.end()) return english;
-  const Entry& e = *it->second;
-  const char* text = language == 2   ? e.ja
-                     : language == 3 ? e.de
-                     : language == 4 ? e.fr
-                     : language == 5 ? e.es
-                                     : e.it;
-  return text && *text ? text : english;
+  return text;
 }
 
 }  // namespace asura::ui

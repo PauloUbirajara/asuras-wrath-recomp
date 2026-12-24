@@ -87,3 +87,5 @@ android/app/build/
 android/app/.cxx/
 android/local.properties
 *.apk
+# local build settings (Discord application id, see CMakeLists.txt)
+.env

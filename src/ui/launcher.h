@@ -94,13 +94,14 @@ struct LauncherSettings {
   double deadzone_left = 0, deadzone_right = 0;  // stick deadzones, fraction of the range
   int vibration = 100;                       // controller vibration strength, percent
   uint32_t button_prompts = 0;               // game/button_prompts.h: 0 Xbox 360, 1 PlayStation 3
-  uint16_t menu_button = 0;                  // controller buttons for the in-game menu (input::SetMenuButtons)
-  uint16_t trace_button = 0;                 // controller buttons that trace the next frame (input::SetTraceButtons)
+  uint16_t menu_button = 0x0400;             // controller buttons for the in-game menu (input::SetMenuButtons): Guide
+  uint16_t trace_button = 0x0020 | 0x0010;   // controller buttons that trace the next frame (input::SetTraceButtons): Back+Start
   bool menu_back_twice = false;              // Android: Back opens the in-game menu on a second press (GameActivity)
   bool show_fps = false;                     // frame rate counter on screen
   int fps_corner = 0;                        // 0 top left, 1 top right, 2 bottom left, 3 bottom right
   int fps_cap = 30;                          // frame rate limit, 30 = the game's, 0 = unlimited
   bool skip_intro = false;                   // skip the logos and the autosave notice at start
+  bool discord_status = false;               // Discord shows where the player is (ui/discord_presence.h)
   bool no_letterbox = false;                 // realtime cutscenes without black bars (game/cutscene_bars.h)
   bool smooth_cutscenes = true;              // even cutscene camera motion above 30 fps (game/matinee_curves.h)
   bool native_hud = true;                    // HUD at full resolution below 1x render scale (MANTRA_NATIVE_HUD)
@@ -115,10 +116,22 @@ struct LauncherSettings {
   bool log_files = true;                     // Report an issue > Logs: off = no log files (memory/console only)
   uint32_t turbo = 0;                        // Turbo: held controls repeat (bit = PadControl)
   bool hide_cursor = true;                   // mouse cursor hides while it isn't moving, in game
+  std::string pad_cursor = "game";           // the launcher's controller cursor: game, ring, arrow (launcher_nav.h)
+  int pad_cursor_speed = 100;                // its cursor's speed, % (100: across the window in ~2 s)
+  int pad_cursor_size = 100;                 // its cursor's size, % (50..250)
   bool mute_background = false;              // no sound while the window isn't focused
   bool live_apply = false;                   // in game: changes apply as they're made, not on Resume
-  // Internal resolution, % of the game's 1280x720 (5..400, steps of 5).
+  // Internal resolution, % of the game's 1280x720 (5..400, steps of 5): the
+  // width's, and the height's too unless render_scale_y is set (> 0: Separate
+  // width and height).
   int render_scale = 100;
+  int render_scale_y = 0;
+  // A size typed in pixels (launcher.cfg render_size=WxH; 0: from the %s
+  // above, which then only show it rounded). Rendered at exactly that size.
+  int render_px_w = 0, render_px_h = 0;
+  // The presented frame enlarged by whole multiples only (2x, 3x...), black
+  // around (mantra_set_integer_scaling).
+  bool integer_scaling = false;
   // Below 100%: how the picture is enlarged (kUpscalers, mantra_set_upscaler's
   // order) and FSR 1 sharpening after it, 0 (off) to 100.
   int upscaler = 0;
@@ -142,6 +155,8 @@ struct LauncherSettings {
   int trace_notice_position = 1;             // 0..2 top left/centre/right, 3..5 bottom
   // The launcher's own size, % of what fits the window (the − / + under the logo).
   int ui_zoom = 100;                         // 50..200, steps of 10
+  // Settings > System > Theme: launcher_theme.h's Id().
+  std::string theme = "dark";
 
   static std::filesystem::path PathIn(const std::filesystem::path& user_data_root);
   // Where launcher.cfg lives: next to the launcher (platform::LauncherDir())
@@ -192,8 +207,12 @@ void SetGameWindowSize(uint32_t width, uint32_t height);
 // Whether the shader cache works with the given settings.
 enum class ShaderCacheFit { kReady, kMissing, kOutdated };
 ShaderCacheFit ShaderCacheFitFor(const LauncherSettings& s);
-// The render scale mantra uses, as a factor (1 = the game's 1280x720).
+// The render scale mantra uses, as a factor (1 = the game's 1280x720): the
+// width's and the height's.
 double RenderScale(const LauncherSettings& s);
+double RenderScaleY(const LauncherSettings& s);
+// Render resolution height % (render_scale_y, or the width's when not set apart).
+int RenderScaleYPercent(const LauncherSettings& s);
 bool NeedsRestart(const LauncherSettings& before, const LauncherSettings& after);
 // Settings > Advanced: sets the variables in this process (the game Play
 // starts inherits them). One removed since the last call gets back the value
@@ -295,6 +314,21 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
 
  private:
   enum class Page { kSaves, kControls, kAchievements, kSettings, kReport, kAbout };
+  // A page of the launcher: its title (the sidebar's too), how it's drawn and
+  // which tab LB / RB asked for. Pages() lists them in the sidebar's order.
+  class LauncherPage {
+   public:
+    virtual ~LauncherPage() = default;
+    virtual Page Id() const = 0;
+    virtual const char* Title() const = 0;  // English; T() translates
+    // With tabs, the cursor goes into the page from its tab; else at once.
+    virtual bool Tabbed() const = 0;
+    virtual void Draw(LauncherDialog& dialog, float scale) const = 0;
+    virtual void RequestTab(LauncherDialog& dialog, int tab) const = 0;
+  };
+  class DialogPage;
+  static const std::vector<const LauncherPage*>& Pages();
+  const LauncherPage& CurrentPage() const;
   struct Image {
     std::unique_ptr<rex::ui::ImmediateTexture> texture;
     float width = 0, height = 0;
@@ -395,6 +429,38 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   };
 
   Image LoadImage(const std::filesystem::path& path, bool repeat = false);
+  // A control's art in the controller test (assets/buttons/<family>, the touch
+  // controls' own; Xbox or PlayStation as the button prompts). Null: none.
+  const Image* PadArt(int control);
+  // A file in the family's art folder (pad_style.h), without .png.
+  const Image* PadArtFile(const class PadStyle& style, const char* file);
+  // A row's control art (PadArt, the D-pad's arms, kGuideArt), null if none.
+  static constexpr int kGuideArt = ControllerSetup::kGuideArt;
+  // The Trace row's: a camera (drawn, as Android's ic_camera), no pad art.
+  static constexpr int kTraceArt = kGuideArt + 1;
+  // A stick's direction (ControllerSetup::kStickArt): the stick's art with an arrow.
+  static constexpr int kStickArt = ControllerSetup::kStickArt;
+  const Image* PadArtFor(int control);
+  // A keyboard key's art (assets/buttons/keyboard/<key>.png), null if none.
+  const Image* KeyArt(const std::string& key);
+  static float ArtWidth(const Image* image, float height);
+  static bool DrawArt(ImDrawList* draw, const Image* image, ImVec2 at, float height, float alpha = 1.0f);
+  // A table row's leading art: the control's, in a fixed-width box.
+  // Draws a control's art (PadArtFor, kTraceArt) on a dark square backing,
+  // side wide, at p (as Android's icon_backing).
+  void DrawRowArt(int control, ImVec2 p, float side, float scale);
+  // A control's row, as Android's (ControllerSetup.kt Rows): a boxed field
+  // the page's width, the control's art (-1 none) and name at the left, its
+  // input at the right in the tone given, and (live 0 / 1) a dot lit while
+  // held. True: clicked (right-click: ImGui::IsItemClicked after it).
+  enum class RowTone { kNormal, kDim, kListening };
+  bool BoxRow(const char* id, int control, const char* name, const std::string& value, RowTone tone,
+              int live, float scale);
+  void RowArt(int control, float scale);
+  // A binding's button: the keys' art and the text (Kenney's keys).
+  bool KeysButton(const char* id, const std::string& keys, const std::string& text, float scale,
+                  ImVec2 size = ImVec2(-1, 0));
+  std::map<std::string, Image> pad_art_;  // by file name, loaded once (empty: missing)
   void StartAssetJob();
   void ScanSaves();
   void DrawSaves(float scale);
@@ -444,8 +510,9 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   // opened by a menu button in the panel's top band.
   void DrawCompact(const ImVec2& display, float scale);
   bool MenuButton(const ImVec2& at, float size, float scale);
-  bool drawer_open_ = false;
+  bool drawer_open_ = true;        // open at first on the home screen (closed over the game)
   float drawer_t_ = 0.0f;           // 0 closed .. 1 open (slides)
+  bool first_layout_ = true;
   bool sidebar_notice_ = false;     // the sidebar shows a notice (last frame)
   void DrawControls(float scale);
   // test: the live view (Controls > Test); else the bindings and sliders.
@@ -462,6 +529,12 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   std::vector<SDL_Gamepad*> nav_pads_;  // opened here for the navigation
   bool nav_subsystem_ = false;          // SDL_INIT_GAMEPAD held for it
   uint32_t nav_held_ = 0;               // last frame's buttons (bit = SDL_GamepadButton)
+  uint32_t nav_blocked_ = 0;            // held while the menu had no controller: ignored until let go
+  // How the controller moves through the launcher (launcher_nav.h).
+  std::unique_ptr<class ControllerNav> nav_;
+  std::string nav_look_;      // the look it has (Settings::pad_cursor), "" none yet
+  Image cursor_art_;          // the game's cursor (ChapterArtDir()/cursor_game.rgba)
+  bool cursor_art_loaded_ = false;
   void SetPadSource(int target, int source);
   void DrawAchievements(float scale);
   void DrawSystem(float scale);  // Settings > System
@@ -643,6 +716,8 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   int capture_slot_ = 0;            // 0 = primary key, 1 = alternate
   int controls_tab_ = 0;            // 0 test, 1 controller, 2 keyboard, 3 setup, 4 extras
   int controls_tab_request_ = -1;   // a tab to switch to (controller navigation)
+  bool pad_test_dialog_ = false;    // Controls > Test's dialog is open
+  bool pad_test_on_ = false;        // and has the controller (B held gives it back to the menu)
   // Controller LB / RB: the tabs of the page drawn last (their ids, in order,
   // those the controller steps through) and the one shown; past the first or
   // last, the page before or after, opened on its last or first tab.
@@ -714,7 +789,9 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   enum { kSavesInfo, kSavesProgress, kSavesFolders, kSavesShaders, kSavesDlc };
   int settings_tab_request_ = -1;   // Settings tab to open on the next frame
   int saves_tab_request_ = -1;      // Saves tab to open on the next frame
+  int report_tab_request_ = -1;     // Report an issue tab to open on the next frame
   bool link_hovered_ = false;       // About's repository link, last frame
+  bool releases_link_hovered_ = false;  // Shaders' releases link, last frame
   double copied_at_ = -10.0;        // About > Copy (ImGui time; -2 = failed)
   std::string copy_error_;          // why it failed
   SDL_Gamepad* pad_ = nullptr;      // opened while Controls is shown

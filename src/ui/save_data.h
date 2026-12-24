@@ -42,6 +42,9 @@ struct EpisodeInfo {
 // The main story's episodes in order, from <game>/BCGame/CookedXbox360.
 // `language` is an XLanguage (1 English ... 6 Italian). Empty if not found.
 std::vector<EpisodeInfo> ReadEpisodes(const std::filesystem::path& game_root, uint32_t language);
+// Any episode by stage id, downloadable ones too; false if not in the config.
+bool FindEpisode(const std::filesystem::path& game_root, uint32_t language, int id,
+                 EpisodeInfo* out);
 // Title of any stage id ("S<id>" in [Title]), e.g. DLC episodes; empty if none.
 std::string EpisodeTitle(const std::filesystem::path& game_root, uint32_t language, int id);
 

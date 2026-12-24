@@ -5,10 +5,16 @@
     android:id="@+id/drawer"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/sidebar"
+    android:background="?attr/lc_sidebar"
     android:fitsSystemWindows="true">
 
-    <include layout="@layout/launcher_panel" />
+    <!-- The panel, and Controls › Test's dialog over it. -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+        <include layout="@layout/launcher_panel" />
+        <include layout="@layout/pad_test_dialog" />
+    </FrameLayout>
 
     <include
         layout="@layout/launcher_sidebar"

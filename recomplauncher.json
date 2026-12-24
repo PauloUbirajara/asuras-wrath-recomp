@@ -1,0 +1,40 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "repo": "PauloUbirajara/asuras-wrath-recomp",
+  "name": "Asura's Wrath Recompiled",
+  "inputs": [
+    {
+      "id": "game",
+      "role": "game",
+      "label": "Asura's Wrath (Xbox 360)",
+      "help": "Your own copy: the disc image (.iso), or its extracted folder with default.xex.",
+      "formats": [
+        { "type": "file", "extensions": ["iso", "xiso"] },
+        { "type": "folder" }
+      ],
+      "check": { "file": "default.xex", "xdvdfs": "default.xex", "ids": ["43430817"] }
+    }
+  ],
+  "prepare": {
+    "program": ["asura_wrath.exe", "asuras-wrath-recomp.AppImage", "asura_wrath"],
+    "args": ["--prepare", "--game={input:game}"],
+    "label": "Unpacking the game and building the shaders (about 10 minutes, once)",
+    "env": { "ASURA_DATA_DIR": "{data}" },
+    "done": ["{data}/cache/mantra_shaders.mshc"]
+  },
+  "start": {
+    "program": ["asura_wrath.exe", "asuras-wrath-recomp.AppImage", "asura_wrath"],
+    "args": ["--game={input:game}"],
+    "env": { "ASURA_DATA_DIR": "{data}" }
+  },
+  "saves": ["{data}/B13EBABEBABEBABE", "{data}/save_slots"],
+  "folders": {
+    "saves": [{ "path": "{data}/B13EBABEBABEBABE" }],
+    "logs": [{ "path": "{data}/logs" }]
+  },
+  "actions": [
+    { "id": "saves", "label": "Open Saves Folder", "open": "saves" },
+    { "id": "logs", "label": "Open Logs Folder", "open": "logs" }
+  ]
+}

@@ -15,6 +15,11 @@
 // 0.05..4. Takes effect at the next frame.
 MANTRA_EXPORT void mantra_set_render_scale(double factor);
 inline constexpr const char* kMantraSetRenderScale = "mantra_set_render_scale";
+// Width and height apart (render resolution width % x height %), each
+// clamped to 0.05..4. Unequal ones need a shader cache from version 12 (with
+// an older one the height follows the width).
+MANTRA_EXPORT void mantra_set_render_scale_xy(double factor_x, double factor_y);
+inline constexpr const char* kMantraSetRenderScaleXy = "mantra_set_render_scale_xy";
 
 // Below 100% render scale, how the picture is enlarged to the game's
 // resolution (upscale_pass.h Upscaler): 0 bilinear (the game's own), 1
@@ -35,6 +40,16 @@ inline constexpr const char* kMantraSetWindowSize = "mantra_set_window_size";
 // presented frame's real size (wider than 1280 in widescreen).
 MANTRA_EXPORT int mantra_frame_enlarges(double render_scale);
 inline constexpr const char* kMantraFrameEnlarges = "mantra_frame_enlarges";
+// As mantra_frame_enlarges, the width and height scales apart.
+MANTRA_EXPORT int mantra_frame_enlarges_xy(double scale_x, double scale_y);
+inline constexpr const char* kMantraFrameEnlargesXy = "mantra_frame_enlarges_xy";
+
+// Integer scaling: the presented frame enlarged to the window by whole
+// multiples only (2x, 3x...), centered with black around, each source pixel
+// a sharp block (the upscaler is then not used). 0 off, 1 on. Takes effect
+// at the next frame.
+MANTRA_EXPORT void mantra_set_integer_scaling(int on);
+inline constexpr const char* kMantraSetIntegerScaling = "mantra_set_integer_scaling";
 
 // FXAA on the presented frame, any render scale (upscale_pass.h): 0 off, 1 on.
 MANTRA_EXPORT void mantra_set_fxaa(int on);

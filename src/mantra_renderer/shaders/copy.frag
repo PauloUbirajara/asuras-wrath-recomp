@@ -14,7 +14,7 @@ layout(set = 0, binding = 1) uniform texture2D blur_texture;
 #endif
 
 layout(push_constant) uniform PushConstants {
-  ivec2 src_offset;
+  vec2 src_offset;
   uint sample_mask;
   float scale;
   // Per output component: 0-3 = source component, 4 = 0.0, 5 = 1.0.
@@ -32,6 +32,8 @@ layout(push_constant) uniform PushConstants {
   // Scalars, not a vec4: laid out as the C++ struct (no 16-byte alignment).
   float band_x0, band_y0, band_x1, band_y1;
   float band_scale;
+  // Source pixels per destination pixel, vertically (src_ratio: across).
+  float src_ratio_y;
 } pc;
 
 // Xenos 7e3: 3-bit exponent (bias 3), 7-bit mantissa, [0, 31.875].
@@ -107,7 +109,7 @@ vec4 BlurredSide(vec2 src_pos) {
 
 void main() {
   // Source position (render scales may differ between the two images).
-  vec2 src_pos = gl_FragCoord.xy * pc.src_ratio + vec2(pc.src_offset);
+  vec2 src_pos = gl_FragCoord.xy * vec2(pc.src_ratio, pc.src_ratio_y) + pc.src_offset;
   ivec2 coord = ivec2(floor(src_pos));
 #ifndef MULTISAMPLE
   // The picture's outermost columns / rows are only partly drawn (its edge

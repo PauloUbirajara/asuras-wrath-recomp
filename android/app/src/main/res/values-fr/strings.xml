@@ -77,6 +77,7 @@
     <string name="shaders_outdated">Trop ancien pour cette résolution de rendu (version %1$d). Recréez-le.</string>
     <string name="shaders_unknown">Pas un cache de shaders utilisable par cette version (version %1$d). Recréez-le.</string>
     <string name="shaders_hint">Créez-le ici, une fois (c\'est long sur un téléphone : laissez-le en charge ; ça continue écran éteint), ou sur un ordinateur (lanceur de bureau : Données du jeu › Shaders) puis importez mantra_shaders.mshc (aussi dans les versions publiées du dépôt : voir À propos).</string>
+    <string name="shaders_releases">Télécharger le cache de shaders depuis la dernière version</string>
     <string name="shaders_build">Créer le cache des shaders</string>
     <string name="shaders_rebuild">Tout recréer</string>
     <string name="shaders_build_continue">Reprendre la création (%1$d shaders faits)</string>
@@ -136,6 +137,7 @@
     <string name="pad_none_short">Aucune manette trouvée</string>
     <string name="pad_test_hint">Les boutons s\'allument comme le jeu les voit, après la réaffectation ; les cercles ombrés sont les zones mortes des sticks.</string>
     <string name="pad_hold_back">Maintenez B (Rond) une seconde pour utiliser à nouveau le menu à la manette.</string>
+    <string name="pad_test_hold_back">Maintenez B (Rond) une seconde pour reprendre le curseur (le test reste ouvert) ; touchez la manette pour la tester à nouveau.</string>
     <string name="pad_up">Haut</string>
     <string name="pad_down">Bas</string>
     <string name="pad_left">Gauche</string>
@@ -379,6 +381,10 @@
     <string name="touch_status_pad">Une manette est connectée.</string>
     <string name="touch_status_none">Aucune manette connectée.</string>
     <string name="touch_opacity">Opacité</string>
+    <string name="touch_zone">Zone tactile</string>
+    <string name="touch_zone_x">Zone gauche/droite</string>
+    <string name="touch_zone_y">Zone haut/bas</string>
+    <string name="touch_layout_move">Déplacer ce panneau</string>
     <string name="touch_hide_with_pad">Les masquer quand une manette est connectée</string>
     <string name="section_setup">Configurer la manette</string>
     <string name="setup_none">Non configurée : correspondance de SDL</string>
@@ -411,7 +417,7 @@
     <string name="touch_layout_edit">Modifier la disposition</string>
     <string name="touch_layout_reset">Rétablir</string>
     <string name="touch_layout_done">Terminé</string>
-    <string name="touch_layout_pick">Touchez une commande pour la choisir, faites-la glisser pour la déplacer.</string>
+    <string name="touch_layout_pick">Touchez une commande pour la choisir, faites-la glisser pour la déplacer. Faites glisser le carré pour la taille, le point sur l\'anneau pour la zone tactile.</string>
     <string name="touch_layout_size">%1$s : %2$d %%</string>
     <string name="touch_layout_default">Par défaut</string>
     <string name="touch_left_stick">Stick gauche</string>
@@ -688,4 +694,7 @@
     <string name="fxaa">FXAA</string>
     <string name="fxaa_hint">Adoucit les bords crénelés de l\'image finale, à faible coût : utile avec une résolution de rendu plus basse ou sans lissage des bords. Rend l\'image un peu plus douce, texte compris.</string>
     <string name="upscaler_nothing">Rien à agrandir : l\'image est déjà aussi grande que l\'écran. Baissez la résolution de rendu pour l\'utiliser.</string>
+    <string name="pad_test_open">Tester la manette</string>
+    <string name="pad_test_open_hint">Affiche chaque bouton et stick tels que le jeu les voit, avec les zones mortes des sticks et la vibration à régler.</string>
+    <string name="pad_test_title">Test de la manette</string>
 </resources>

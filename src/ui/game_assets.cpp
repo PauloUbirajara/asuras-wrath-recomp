@@ -827,6 +827,32 @@ bool ExtractChapterArt(const fs::path& game_dir, const fs::path& dlc_dir, const 
       ++written;
     }
   }
+  // The game's menu cursor (Buttons.Buttons_I4E in Startup.xxx, 64 x 64): the
+  // launcher's controller cursor (launcher_nav.h GameCursor, MenuNav.kt).
+  {
+    Package pkg;
+    const fs::path source = game_dir / "BCGame" / "CookedXbox360" / "Startup.xxx";
+    if (UnpackXxx(source, pkg.data) && ParsePackage(pkg)) {
+      for (const auto& e : pkg.exports) {
+        if (pkg.ObjectName(e.class_index) != "Texture2D" || e.name != "Buttons_I4E") continue;
+        uint32_t w = 0, h = 0;
+        Bytes rgba;
+        if (!DecodeDxt5Rgba(pkg, e, w, h, rgba)) break;
+        Bytes file(12);
+        std::memcpy(file.data(), "RGBA", 4);
+        std::memcpy(file.data() + 4, &w, 4);
+        std::memcpy(file.data() + 8, &h, 4);
+        file.insert(file.end(), rgba.begin(), rgba.end());
+        const fs::path target = out_dir / "cursor_game.rgba";
+        fs::path temporary = target;
+        temporary += ".tmp";
+        if (WriteFile(temporary, file.data(), file.size())) fs::rename(temporary, target, ec);
+        break;
+      }
+    } else {
+      Fail(error, "cannot read " + source.string());
+    }
+  }
   if (!written) return false;
   const std::string stamp = ChapterArtStamp(packages);
   return WriteFile(out_dir / "chapters.version", reinterpret_cast<const uint8_t*>(stamp.data()),

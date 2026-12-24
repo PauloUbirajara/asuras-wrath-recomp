@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The launcher theme's colours (LauncherTheme.kt): each theme a Palette.*
+     style in themes.xml setting all of them. -->
+<resources>
+    <attr name="lc_background" format="color" />
+    <!-- The menu's side (the logo, the pages, the breadcrumb). -->
+    <attr name="lc_sidebar" format="color" />
+    <attr name="lc_sidebar_text" format="color" />
+    <attr name="lc_sidebar_text_selected" format="color" />
+    <attr name="lc_sidebar_text_dim" format="color" />
+    <!-- The page. -->
+    <attr name="lc_panel" format="color" />
+    <attr name="lc_panel_text" format="color" />
+    <attr name="lc_panel_text_dim" format="color" />
+    <attr name="lc_field" format="color" />
+    <attr name="lc_field_pressed" format="color" />
+    <attr name="lc_panel_shade" format="color" />
+    <attr name="lc_row_stroke" format="color" />
+    <attr name="lc_mark" format="color" />
+    <attr name="lc_good" format="color" />
+    <attr name="lc_bad" format="color" />
+    <!-- In game, over the dimmed game. -->
+    <attr name="lc_in_game_panel" format="color" />
+    <attr name="lc_in_game_sidebar" format="color" />
+</resources>

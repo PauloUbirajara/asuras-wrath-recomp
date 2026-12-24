@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The page in the landscape launcher (activity_launcher_split.xml): the
+     panel without its parchment for now (PanelLayout.plain); the breadcrumb
+     is above it. The in-game parts stay hidden (they're the drawer layout's). -->
+<org.asurawrath.recompiled.PanelLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/panel"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="?attr/lc_panel">
+
+    <LinearLayout
+        android:id="@+id/panel_header"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:visibility="gone">
+        <FrameLayout
+            android:id="@+id/menu_button"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:visibility="gone">
+            <ImageView
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:importantForAccessibility="no" />
+            <View
+                android:id="@+id/menu_notice"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:visibility="gone" />
+        </FrameLayout>
+        <Button
+            android:id="@+id/quit"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+        <androidx.core.widget.NestedScrollView
+            android:id="@+id/panel_scroll"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:scrollbarStyle="outsideOverlay">
+            <include layout="@layout/launcher_pages" />
+        </androidx.core.widget.NestedScrollView>
+        <LinearLayout
+            android:id="@+id/in_game_bar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:visibility="gone">
+            <Button android:id="@+id/trace" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+            <Button android:id="@+id/restart" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+            <Button android:id="@+id/resume" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+        </LinearLayout>
+    </LinearLayout>
+</org.asurawrath.recompiled.PanelLayout>

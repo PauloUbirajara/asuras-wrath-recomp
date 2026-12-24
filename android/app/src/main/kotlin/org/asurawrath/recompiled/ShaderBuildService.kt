@@ -1,21 +1,10 @@
 package org.asurawrath.recompiled
 
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
-import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.content.pm.ServiceInfo
 import android.os.Build
-import android.os.Handler
-import android.os.IBinder
-import android.os.Looper
-import android.os.PowerManager
 import android.util.Log
 import java.io.File
-import java.util.concurrent.TimeUnit
 
 /**
  * The shader cache build on the phone: mantra_shadergen (the same tool as
@@ -28,26 +17,20 @@ import java.util.concurrent.TimeUnit
  * its progress (<cache>.stop, as the desktop launcher does); the next build
  * continues from <cache>.partial.
  */
-class ShaderBuildService : Service() {
-
-    enum class State { IDLE, RUNNING, DONE, STOPPED, FAILED }
+class ShaderBuildService : JobService<ShaderBuildService.Status>() {
 
     /** What the launcher shows; changed on the tool's reader thread. */
     data class Status(
-        val state: State = State.IDLE,
+        override val state: JobState = JobState.IDLE,
         val done: Int = 0,
         val total: Int = 0,
         val read: Int = 0,
         val packages: Int = 0,
         val line: String = "",
-    )
+    ) : JobStatus
 
     private var process: Process? = null
-    private var wakeLock: PowerManager.WakeLock? = null
     private var out: File? = null
-    private val main = Handler(Looper.getMainLooper())
-
-    override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
@@ -90,11 +73,8 @@ class ShaderBuildService : Service() {
             val dlc = Dlc.folder(files)
             if (dlc.isDirectory) args += listOf("--dlc", dlc.absolutePath)
         }
-        publish(Status(State.RUNNING, line = getString(R.string.shaders_build_starting)))
-        startForeground()
-        wakeLock = (getSystemService(Context.POWER_SERVICE) as PowerManager)
-            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AsurasWrath:shaders")
-            .apply { acquire(TimeUnit.HOURS.toMillis(6)) }
+        publish(Status(JobState.RUNNING, line = getString(R.string.shaders_build_starting)))
+        goForeground()
         val p = try {
             ProcessBuilder(args).redirectErrorStream(true).apply {
                 // libdxcompiler.so and libc++_shared.so are next to it; its
@@ -104,7 +84,7 @@ class ShaderBuildService : Service() {
             }.start()
         } catch (e: Exception) {
             Log.e(AppFolders.TAG, "shader build: cannot start", e)
-            finish(Status(State.FAILED, line = e.message ?: e.toString()))
+            finish(Status(JobState.FAILED, line = e.message ?: e.toString()))
             return
         }
         process = p
@@ -130,9 +110,9 @@ class ShaderBuildService : Service() {
         }
         val code = p.waitFor()
         val state = when (code) {
-            0 -> State.DONE
-            EXIT_STOPPED -> State.STOPPED
-            else -> State.FAILED
+            0 -> JobState.DONE
+            EXIT_STOPPED -> JobState.STOPPED
+            else -> JobState.FAILED
         }
         main.post { finish(s.copy(state = state)) }
     }
@@ -145,80 +125,29 @@ class ShaderBuildService : Service() {
         main.postDelayed({ if (process === p) p.destroyForcibly() }, 20_000)
     }
 
-    private fun finish(final: Status) {
+    override val board get() = shared
+    override val channel = CHANNEL
+    override val channelName = R.string.shaders_build_channel
+    override val title = R.string.section_shaders
+    override val stopLabel = R.string.shaders_build_stop
+    override val notificationId = 1
+    override val wakeTag = "shaders"
+    override val wakeHours = 6L
+    override val busy get() = process != null
+    override fun text(s: Status) = statusText(this, s)
+    override fun progress(s: Status) = when {
+        s.total > 0 -> s.total to s.done
+        s.packages > 0 -> s.packages to s.read
+        else -> null
+    }
+    override fun ended() {
         process = null
         out?.let { File(it.path + ".stop").delete() }
-        wakeLock?.takeIf { it.isHeld }?.release()
-        wakeLock = null
-        publish(final)
-        stopForeground(STOP_FOREGROUND_REMOVE)
-        if (final.state == State.DONE || final.state == State.FAILED) {
-            notificationManager().notify(NOTIFICATION_DONE, notification(final, ongoing = false))
-        }
-        stopSelf()
     }
 
     override fun onDestroy() {
         process?.destroyForcibly()
-        wakeLock?.takeIf { it.isHeld }?.release()
         super.onDestroy()
-    }
-
-    // --- Notification ----------------------------------------------------------
-
-    private fun notificationManager() = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-
-    private fun startForeground() {
-        notificationManager().createNotificationChannel(
-            NotificationChannel(CHANNEL, getString(R.string.shaders_build_channel), NotificationManager.IMPORTANCE_LOW),
-        )
-        notificationManager().cancel(NOTIFICATION_DONE)
-        val n = notification(status, ongoing = true)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIFICATION_RUNNING, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-        } else {
-            startForeground(NOTIFICATION_RUNNING, n)
-        }
-    }
-
-    private fun notification(s: Status, ongoing: Boolean): Notification {
-        val open = PendingIntent.getActivity(
-            this, 0, LauncherActivity.openIntent(this),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        val b = Notification.Builder(this, CHANNEL)
-            .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentIntent(open)
-            .setOngoing(ongoing)
-            .setOnlyAlertOnce(true)
-            .setContentTitle(getString(R.string.section_shaders))
-            .setContentText(statusText(this, s))
-        if (ongoing) {
-            if (s.total > 0) b.setProgress(s.total, s.done, false)
-            else if (s.packages > 0) b.setProgress(s.packages, s.read, false)
-            else b.setProgress(0, 0, true)
-            val stop = PendingIntent.getService(
-                this, 1, Intent(this, ShaderBuildService::class.java).setAction(ACTION_STOP),
-                PendingIntent.FLAG_IMMUTABLE,
-            )
-            b.addAction(Notification.Action.Builder(null, getString(R.string.shaders_build_stop), stop).build())
-        }
-        return b.build()
-    }
-
-    private var lastNotified = 0L
-
-    private fun publish(s: Status) {
-        status = s
-        main.post {
-            listener?.invoke(s)
-            // The notification at most once a second.
-            val now = System.currentTimeMillis()
-            if (process != null && s.state == State.RUNNING && now - lastNotified > 1000) {
-                lastNotified = now
-                notificationManager().notify(NOTIFICATION_RUNNING, notification(s, ongoing = true))
-            }
-        }
     }
 
     companion object {
@@ -230,17 +159,17 @@ class ShaderBuildService : Service() {
         private const val EXTRA_UPDATE = "update"
         private const val EXTRA_REQUESTED_ONLY = "requested_only"
         private const val CHANNEL = "shaders"
-        private const val NOTIFICATION_RUNNING = 1
-        private const val NOTIFICATION_DONE = 2
         private const val EXIT_STOPPED = 5  // mantra_shadergen's kExitStopped
 
-        /** The build's state, for the launcher (this process only). */
-        @Volatile
-        var status = Status()
-            private set
+        private val shared = JobBoard(Status())
+
+        /** The job's status, for the launcher (this process only). */
+        val status: Status get() = shared.status
 
         /** Called on the main thread when the status changes. */
-        var listener: ((Status) -> Unit)? = null
+        var listener: ((Status) -> Unit)?
+            get() = shared.listener
+            set(value) { shared.listener = value }
 
         fun start(context: Context, game: File, out: File, fresh: Boolean, update: Boolean = false,
                   requestedOnly: Boolean = false) {
@@ -255,7 +184,7 @@ class ShaderBuildService : Service() {
         }
 
         fun stop(context: Context) {
-            if (status.state != State.RUNNING) return
+            if (status.state != JobState.RUNNING) return
             context.startService(Intent(context, ShaderBuildService::class.java).setAction(ACTION_STOP))
         }
 
@@ -272,14 +201,14 @@ class ShaderBuildService : Service() {
         }
 
         fun statusText(context: Context, s: Status): String = when {
-            s.state == State.RUNNING && s.total > 0 ->
+            s.state == JobState.RUNNING && s.total > 0 ->
                 context.getString(R.string.shaders_build_translating, s.done, s.total)
-            s.state == State.RUNNING && s.packages > 0 ->
+            s.state == JobState.RUNNING && s.packages > 0 ->
                 context.getString(R.string.shaders_build_reading, s.read, s.packages)
-            s.state == State.RUNNING -> s.line
-            s.state == State.DONE -> context.getString(R.string.shaders_build_done)
-            s.state == State.STOPPED -> context.getString(R.string.shaders_build_stopped)
-            s.state == State.FAILED -> context.getString(R.string.shaders_build_failed, s.line)
+            s.state == JobState.RUNNING -> s.line
+            s.state == JobState.DONE -> context.getString(R.string.shaders_build_done)
+            s.state == JobState.STOPPED -> context.getString(R.string.shaders_build_stopped)
+            s.state == JobState.FAILED -> context.getString(R.string.shaders_build_failed, s.line)
             else -> ""
         }
     }

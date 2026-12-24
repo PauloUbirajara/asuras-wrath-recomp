@@ -140,7 +140,7 @@ class RenderTargetPool {
   // `rscale` (0: ScaleFor): a depth buffer for a pass at another scale (a
   // native HUD pass) is a twin of the scaled one; depth fills clear both.
   RenderTarget* GetDepth(VkCommandBuffer cmd, uint32_t base_tiles, uint32_t pitch_px,
-                         xenos::MsaaSamples msaa, uint64_t frame, uint32_t rscale = 0);
+                         xenos::MsaaSamples msaa, uint64_t frame, Scale rscale = Scale{0, 0});
 
   VkImageView GetView(RenderTarget& rt, VkFormat format);
   // Depth-aspect-only view of a depth target, for sampling it.
@@ -243,7 +243,7 @@ class RenderTargetPool {
 
   // The native twin of a scaled depth buffer, if one was made.
   RenderTarget* DepthTwin(const RenderTarget& rt);
-  uint32_t ScaleFor(const RtKey& key) const;
+  Scale ScaleFor(const RtKey& key) const;
   // Frees targets replaced at another scale once `completed_frame` is done.
   void Collect(uint64_t completed_frame);
 
@@ -307,7 +307,7 @@ class ResolvedSurfaces {
   // A replaced surface is destroyed once submission `frame` has completed.
   // `rscale`: the image's render scale (RenderScaleUnits() units).
   ResolvedSurface* Get(uint32_t address, uint32_t pitch, uint32_t height,
-                       xenos::ColorFormat format, uint64_t frame, bool depth, uint32_t rscale);
+                       xenos::ColorFormat format, uint64_t frame, bool depth, Scale rscale);
   // The surface last resolved to `address`, if any.
   ResolvedSurface* Find(uint32_t address);
   // Call before each write: zeroes a new surface, and if it grew from an older

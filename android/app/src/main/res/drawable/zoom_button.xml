@@ -1,11 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The launcher's − / + zoom buttons: a thin frame, as on the desktop. -->
+<!-- The launcher's − / + zoom buttons: a thin frame, as on the desktop.
+     Inset a little: at a zoom's fractional scale (ZoomFrame) a stroke on
+     the view's very edge could fall outside it and vanish. -->
 <ripple xmlns:android="http://schemas.android.com/apk/res/android"
     android:color="#29FFFFFF">
     <item>
-        <shape android:shape="rectangle">
-            <solid android:color="#08FFFFFF" />
-            <stroke android:width="1dp" android:color="#FF525257" />
-        </shape>
+        <inset android:inset="1dp">
+            <shape android:shape="rectangle">
+                <solid android:color="#08FFFFFF" />
+                <stroke android:width="1dp" android:color="?attr/lc_sidebar_text_dim" />
+            </shape>
+        </inset>
     </item>
 </ripple>

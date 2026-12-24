@@ -161,10 +161,9 @@ void ApplyTranslation(rex::Runtime* runtime, uint32_t language) {
   const fs::path dlc = dir / "DLC";
   std::error_code ec;
   if (!fs::is_directory(dlc, ec) && frames.empty()) return;
-  rex::system::xam::SetContentMountedCallback(
+  OnContentMounted(
       [runtime, dlc, frames, frames_folder](const std::string& device_path,
-                                            const fs::path& package_path,
-                                            const rex::system::xam::XCONTENT_AGGREGATE_DATA&) {
+                                            const fs::path& package_path) {
         std::error_code ec;
         size_t count = 0;
         std::string vfs_root = device_path;

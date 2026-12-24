@@ -137,7 +137,7 @@ trap 'rm -rf "$WORK"' EXIT
 # would be packaged under the new version's name).
 check_fresh() {
   local newer
-  newer="$(cd "$REPO_ROOT" && find src assets CMakeLists.txt "${@:3}" -type f -newer "$1" \
+  newer="$(cd "$REPO_ROOT" && find src assets CMakeLists.txt $([ -f .env ] && echo .env) "${@:3}" -type f -newer "$1" \
     -not -path '*/build/*' -not -path '*/.gradle/*' -print -quit 2>/dev/null)"
   if [ -n "$newer" ]; then
     echo "[!] $1 is older than $newer: rebuild first ($2)" >&2
@@ -195,6 +195,8 @@ if $WINDOWS; then
     [ -e "$STAGE/$(basename "$f")" ] || cp -L "$f" "$STAGE/"
   done
   cp -r "$REPO_ROOT/assets" "$STAGE/assets"
+  # RecompLauncher reads it next to the executable (src/ui/recomp_launcher.h).
+  cp "$REPO_ROOT/recomplauncher.json" "$STAGE/"
   sed -e "s/@LABEL@/$WIN_LABEL/g" -e "s/@REDIST@/${WIN_LABEL,,}/g" -e 's/$/\r/' \
     > "$STAGE/README.txt" <<'TXT'
 Asura's Wrath Recompiled (Windows @LABEL@)
@@ -263,6 +265,8 @@ for f in "${FILES[@]}"; do
   cp -L "$BUILD_DIR/$f" "$STAGE/"
 done
 cp -r "$REPO_ROOT/assets" "$STAGE/assets"
+# RecompLauncher reads it next to the executable (src/ui/recomp_launcher.h).
+cp "$REPO_ROOT/recomplauncher.json" "$STAGE/"
 cat > "$STAGE/README.txt" <<TXT
 Asura's Wrath Recompiled (Linux $ARCH)
 
@@ -322,6 +326,8 @@ if $APPIMAGE; then
   rm -rf "$APPDIR"
   mkdir -p "$APPDIR/usr/bin"
   cp -r "$STAGE"/. "$APPDIR/usr/bin/"
+  # RecompLauncher reads /recomplauncher.json in the AppImage without running it.
+  cp "$REPO_ROOT/recomplauncher.json" "$APPDIR/"
   cat > "$APPDIR/AppRun" <<'SH'
 #!/bin/sh
 HERE="$(dirname "$(readlink -f "$0")")"

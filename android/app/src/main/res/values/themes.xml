@@ -1,33 +1,72 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.AsurasWrath" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="lc_background">@color/dark_background</item>
+        <item name="lc_sidebar">@color/dark_sidebar</item>
+        <item name="lc_sidebar_text">@color/dark_sidebar_text</item>
+        <item name="lc_sidebar_text_selected">@color/dark_sidebar_text_selected</item>
+        <item name="lc_sidebar_text_dim">@color/dark_sidebar_text_dim</item>
+        <item name="lc_panel">@color/dark_panel</item>
+        <item name="lc_panel_text">@color/dark_panel_text</item>
+        <item name="lc_panel_text_dim">@color/dark_panel_text_dim</item>
+        <item name="lc_field">@color/dark_field</item>
+        <item name="lc_field_pressed">@color/dark_field_pressed</item>
+        <item name="lc_panel_shade">@color/dark_panel_shade</item>
+        <item name="lc_row_stroke">@color/dark_row_stroke</item>
+        <item name="lc_mark">@color/dark_mark</item>
+        <item name="lc_good">@color/dark_good</item>
+        <item name="lc_bad">@color/dark_bad</item>
+        <item name="lc_in_game_panel">@color/dark_in_game_panel</item>
+        <item name="lc_in_game_sidebar">@color/dark_in_game_sidebar</item>
         <item name="colorPrimary">@color/accent</item>
-        <item name="colorOnPrimary">@color/sidebar_text</item>
-        <item name="colorSurface">@color/sidebar</item>
-        <item name="colorOnSurface">@color/sidebar_text</item>
-        <item name="android:colorBackground">@color/background</item>
-        <item name="android:statusBarColor">@color/sidebar</item>
-        <item name="android:navigationBarColor">@color/sidebar</item>
+        <item name="colorOnPrimary">@color/ink_on_dark</item>
+        <item name="colorSurface">?attr/lc_sidebar</item>
+        <item name="colorOnSurface">?attr/lc_sidebar_text</item>
+        <item name="android:colorBackground">?attr/lc_background</item>
+        <item name="android:statusBarColor">?attr/lc_sidebar</item>
+        <item name="android:navigationBarColor">?attr/lc_sidebar</item>
         <item name="android:windowLightStatusBar">false</item>
+        <!-- The whole screen from the first frame (LauncherActivity.hideSystemBars
+             hides the navigation bar too): no status bar, and in landscape
+             past the camera's cutout, as the game. -->
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+        <!-- Every dialog (MaterialAlertDialogBuilder) in the theme's page colours. -->
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.AsurasWrath.Dialog</item>
+    </style>
+
+    <!-- The launcher's dialogs: the page's colour (Dark: dark brown), its text, the mark's buttons. -->
+    <style name="ThemeOverlay.AsurasWrath.Dialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="colorSurface">?attr/lc_panel</item>
+        <item name="colorSurfaceContainerHigh">?attr/lc_panel</item>
+        <item name="colorSurfaceContainer">?attr/lc_panel</item>
+        <item name="colorOnSurface">?attr/lc_panel_text</item>
+        <item name="colorOnSurfaceVariant">?attr/lc_panel_text_dim</item>
+        <item name="colorPrimary">?attr/lc_mark</item>
+        <item name="colorSecondary">?attr/lc_mark</item>
+        <item name="colorOutline">?attr/lc_panel_text_dim</item>
+        <item name="android:textColorPrimary">?attr/lc_panel_text</item>
+        <item name="android:textColorSecondary">?attr/lc_panel_text_dim</item>
+        <item name="android:textColorAlertDialogListItem">?attr/lc_panel_text</item>
     </style>
 
     <!-- The pages, on the parchment: dark ink, beige fields, a dark red mark. -->
     <style name="ThemeOverlay.AsurasWrath.Paper" parent="ThemeOverlay.Material3.Light">
-        <item name="colorPrimary">@color/mark</item>
-        <item name="colorOnPrimary">@color/sidebar_text</item>
-        <item name="colorPrimaryContainer">@color/field</item>
-        <item name="colorOnPrimaryContainer">@color/panel_text</item>
-        <item name="colorSecondaryContainer">@color/field</item>
-        <item name="colorOnSecondaryContainer">@color/panel_text</item>
-        <item name="colorSurface">@color/field</item>
-        <item name="colorSurfaceContainer">@color/field</item>
-        <item name="colorSurfaceContainerHigh">@color/field</item>
-        <item name="colorSurfaceContainerHighest">@color/field_pressed</item>
-        <item name="colorOnSurface">@color/panel_text</item>
-        <item name="colorOnSurfaceVariant">@color/panel_text_dim</item>
-        <item name="colorOutline">@color/panel_text_dim</item>
-        <item name="android:textColorPrimary">@color/panel_text</item>
-        <item name="android:textColorSecondary">@color/panel_text_dim</item>
+        <item name="colorPrimary">?attr/lc_mark</item>
+        <item name="colorOnPrimary">@color/ink_on_dark</item>
+        <item name="colorPrimaryContainer">?attr/lc_field</item>
+        <item name="colorOnPrimaryContainer">?attr/lc_panel_text</item>
+        <item name="colorSecondaryContainer">?attr/lc_field</item>
+        <item name="colorOnSecondaryContainer">?attr/lc_panel_text</item>
+        <item name="colorSurface">?attr/lc_field</item>
+        <item name="colorSurfaceContainer">?attr/lc_field</item>
+        <item name="colorSurfaceContainerHigh">?attr/lc_field</item>
+        <item name="colorSurfaceContainerHighest">?attr/lc_field_pressed</item>
+        <item name="colorOnSurface">?attr/lc_panel_text</item>
+        <item name="colorOnSurfaceVariant">?attr/lc_panel_text_dim</item>
+        <item name="colorOutline">?attr/lc_panel_text_dim</item>
+        <item name="android:textColorPrimary">?attr/lc_panel_text</item>
+        <item name="android:textColorSecondary">?attr/lc_panel_text_dim</item>
     </style>
 
     <!-- Back in game (InGameMenuActivity): see-through, so the paused game
@@ -49,36 +88,36 @@
     </style>
 
     <style name="Text.Paper.Heading" parent="TextAppearance.Material3.TitleMedium">
-        <item name="android:textColor">@color/panel_text</item>
+        <item name="android:textColor">?attr/lc_panel_text</item>
         <item name="android:textSize">19sp</item>
         <item name="android:textStyle">bold</item>
     </style>
     <style name="Text.Paper.Body" parent="TextAppearance.Material3.BodyLarge">
-        <item name="android:textColor">@color/panel_text</item>
+        <item name="android:textColor">?attr/lc_panel_text</item>
         <item name="android:textSize">16sp</item>
     </style>
     <style name="Text.Paper.Hint" parent="TextAppearance.Material3.BodyMedium">
-        <item name="android:textColor">@color/panel_text_dim</item>
+        <item name="android:textColor">?attr/lc_panel_text_dim</item>
         <item name="android:textSize">14sp</item>
     </style>
     <style name="Text.Paper.Path" parent="TextAppearance.Material3.BodyMedium">
-        <item name="android:textColor">@color/panel_text</item>
+        <item name="android:textColor">?attr/lc_panel_text</item>
         <item name="android:textSize">14sp</item>
     </style>
 
     <!-- The desktop launcher's "Browse..." buttons: flat beige fields. -->
     <style name="Widget.Paper.Button" parent="Widget.Material3.Button.UnelevatedButton">
-        <item name="backgroundTint">@color/field</item>
-        <item name="android:textColor">@color/panel_text</item>
+        <item name="backgroundTint">?attr/lc_field</item>
+        <item name="android:textColor">?attr/lc_panel_text</item>
         <item name="cornerRadius">0dp</item>
         <item name="android:textSize">15sp</item>
         <item name="android:textAllCaps">false</item>
-        <item name="rippleColor">@color/field_pressed</item>
+        <item name="rippleColor">?attr/lc_field_pressed</item>
     </style>
     <!-- Play / Resume, at the page's bottom right. -->
     <style name="Widget.Paper.Play" parent="Widget.Material3.Button.UnelevatedButton">
-        <item name="backgroundTint">@color/mark</item>
-        <item name="android:textColor">@color/sidebar_text</item>
+        <item name="backgroundTint">?attr/lc_mark</item>
+        <item name="android:textColor">@color/ink_on_dark</item>
         <item name="cornerRadius">0dp</item>
         <item name="android:textSize">22sp</item>
         <item name="android:textAllCaps">false</item>
@@ -96,8 +135,8 @@
         <item name="android:paddingEnd">16dp</item>
     </style>
     <style name="Widget.Paper.Toggle" parent="Widget.Material3.Button.OutlinedButton">
-        <item name="android:textColor">@color/panel_text</item>
-        <item name="strokeColor">@color/panel_text_dim</item>
+        <item name="android:textColor">?attr/lc_panel_text</item>
+        <item name="strokeColor">?attr/lc_panel_text_dim</item>
         <item name="cornerRadius">0dp</item>
         <item name="android:textSize">15sp</item>
         <item name="android:textAllCaps">false</item>
@@ -105,6 +144,26 @@
     </style>
 
     <!-- A section of a page (launcher_pages.xml): its groups, spaced. -->
+    <!-- The landscape launcher's breadcrumb, on the dark side: the words
+         alone (a ripple on a tap), close together. -->
+    <style name="Text.Crumb" parent="">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:background">?android:attr/selectableItemBackground</item>
+        <item name="android:gravity">center</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:paddingStart">6dp</item>
+        <item name="android:paddingEnd">6dp</item>
+        <item name="android:textColor">?attr/lc_sidebar_text</item>
+        <item name="android:textSize">22sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <!-- The landscape launcher's menu (the pages), on the right. -->
+    <style name="Widget.MenuButton.Split" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">54dp</item>
+        <item name="android:textSize">20sp</item>
+    </style>
     <style name="Section">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
@@ -114,12 +173,12 @@
         <item name="android:visibility">gone</item>
     </style>
     <style name="Text.Paper.Label" parent="TextAppearance.Material3.LabelLarge">
-        <item name="android:textColor">@color/panel_text_dim</item>
+        <item name="android:textColor">?attr/lc_panel_text_dim</item>
         <item name="android:textSize">14sp</item>
         <item name="android:textStyle">bold</item>
     </style>
     <style name="Text.Paper.Link" parent="TextAppearance.Material3.BodyMedium">
-        <item name="android:textColor">@color/mark</item>
+        <item name="android:textColor">?attr/lc_mark</item>
         <item name="android:textSize">15sp</item>
         <item name="android:minHeight">40dp</item>
         <item name="android:gravity">center_vertical</item>
@@ -127,7 +186,7 @@
     </style>
     <!-- A section row (Game data's list): a beige field, the name and a summary. -->
     <style name="Text.Paper.RowTitle" parent="TextAppearance.Material3.TitleMedium">
-        <item name="android:textColor">@color/panel_text</item>
+        <item name="android:textColor">?attr/lc_panel_text</item>
         <item name="android:textSize">18sp</item>
         <item name="android:textStyle">bold</item>
     </style>
@@ -136,24 +195,24 @@
         <item name="android:layout_height">wrap_content</item>
         <item name="android:minHeight">48dp</item>
         <item name="android:textSize">17sp</item>
-        <item name="android:textColor">@color/panel_text</item>
+        <item name="android:textColor">?attr/lc_panel_text</item>
     </style>
     <style name="Widget.Paper.Radio" parent="">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:minHeight">48dp</item>
         <item name="android:textSize">16sp</item>
-        <item name="android:textColor">@color/panel_text</item>
-        <item name="buttonTint">@color/mark</item>
+        <item name="android:textColor">?attr/lc_panel_text</item>
+        <item name="buttonTint">?attr/lc_mark</item>
     </style>
     <!-- A suggestion (Frame rate limit): a beige badge, outlined when chosen. -->
     <style name="Widget.Paper.Chip" parent="Widget.Material3.Chip.Filter">
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:textSize">15sp</item>
-        <item name="android:textColor">@color/panel_text</item>
+        <item name="android:textColor">?attr/lc_panel_text</item>
         <item name="chipBackgroundColor">@color/paper_toggle</item>
-        <item name="chipStrokeColor">@color/panel_text_dim</item>
+        <item name="chipStrokeColor">?attr/lc_panel_text_dim</item>
         <item name="chipCornerRadius">16dp</item>
     </style>
     <!-- A chip with only an icon (Achievements' list / grid). -->
@@ -168,5 +227,67 @@
         <item name="iconEndPadding">0dp</item>
         <item name="textStartPadding">0dp</item>
         <item name="textEndPadding">0dp</item>
+    </style>
+    <!-- The launcher themes' colours (LauncherTheme.kt applies one over the
+         activity's theme; Theme.AsurasWrath's own are Dark's). -->
+    <!-- Dark: dark brown pages, the menu beside the page. -->
+    <style name="Palette.Dark" parent="">
+        <item name="lc_background">@color/dark_background</item>
+        <item name="lc_sidebar">@color/dark_sidebar</item>
+        <item name="lc_sidebar_text">@color/dark_sidebar_text</item>
+        <item name="lc_sidebar_text_selected">@color/dark_sidebar_text_selected</item>
+        <item name="lc_sidebar_text_dim">@color/dark_sidebar_text_dim</item>
+        <item name="lc_panel">@color/dark_panel</item>
+        <item name="lc_panel_text">@color/dark_panel_text</item>
+        <item name="lc_panel_text_dim">@color/dark_panel_text_dim</item>
+        <item name="lc_field">@color/dark_field</item>
+        <item name="lc_field_pressed">@color/dark_field_pressed</item>
+        <item name="lc_panel_shade">@color/dark_panel_shade</item>
+        <item name="lc_row_stroke">@color/dark_row_stroke</item>
+        <item name="lc_mark">@color/dark_mark</item>
+        <item name="lc_good">@color/dark_good</item>
+        <item name="lc_bad">@color/dark_bad</item>
+        <item name="lc_in_game_panel">@color/dark_in_game_panel</item>
+        <item name="lc_in_game_sidebar">@color/dark_in_game_sidebar</item>
+    </style>
+    <!-- Parchment: the earlier look, the pages on the parchment image (the menu side stays dark). -->
+    <style name="Palette.Parchment" parent="">
+        <item name="lc_background">@color/dark_background</item>
+        <item name="lc_sidebar">@color/dark_sidebar</item>
+        <item name="lc_sidebar_text">@color/dark_sidebar_text</item>
+        <item name="lc_sidebar_text_selected">@color/dark_sidebar_text_selected</item>
+        <item name="lc_sidebar_text_dim">@color/dark_sidebar_text_dim</item>
+        <item name="lc_panel">@color/parchment_panel</item>
+        <item name="lc_panel_text">@color/parchment_panel_text</item>
+        <item name="lc_panel_text_dim">@color/parchment_panel_text_dim</item>
+        <item name="lc_field">@color/parchment_field</item>
+        <item name="lc_field_pressed">@color/parchment_field_pressed</item>
+        <item name="lc_panel_shade">@color/parchment_panel_shade</item>
+        <item name="lc_row_stroke">@color/parchment_row_stroke</item>
+        <item name="lc_mark">@color/parchment_mark</item>
+        <item name="lc_good">@color/parchment_good</item>
+        <item name="lc_bad">@color/parchment_bad</item>
+        <item name="lc_in_game_panel">@color/parchment_in_game_panel</item>
+        <item name="lc_in_game_sidebar">@color/dark_in_game_sidebar</item>
+    </style>
+    <!-- Light: warm white pages and menu. -->
+    <style name="Palette.Light" parent="">
+        <item name="lc_background">@color/light_background</item>
+        <item name="lc_sidebar">@color/light_sidebar</item>
+        <item name="lc_sidebar_text">@color/light_sidebar_text</item>
+        <item name="lc_sidebar_text_selected">@color/light_sidebar_text_selected</item>
+        <item name="lc_sidebar_text_dim">@color/light_sidebar_text_dim</item>
+        <item name="lc_panel">@color/light_panel</item>
+        <item name="lc_panel_text">@color/light_panel_text</item>
+        <item name="lc_panel_text_dim">@color/light_panel_text_dim</item>
+        <item name="lc_field">@color/light_field</item>
+        <item name="lc_field_pressed">@color/light_field_pressed</item>
+        <item name="lc_panel_shade">@color/light_panel_shade</item>
+        <item name="lc_row_stroke">@color/light_row_stroke</item>
+        <item name="lc_mark">@color/light_mark</item>
+        <item name="lc_good">@color/light_good</item>
+        <item name="lc_bad">@color/light_bad</item>
+        <item name="lc_in_game_panel">@color/light_in_game_panel</item>
+        <item name="lc_in_game_sidebar">@color/light_in_game_sidebar</item>
     </style>
 </resources>

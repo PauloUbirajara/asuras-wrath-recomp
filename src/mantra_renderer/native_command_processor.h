@@ -282,7 +282,7 @@ class NativeCommandProcessor : public CommandProcessor,
   // submit, so call before anything else of the draw is recorded).
   // `draw_rscale`: the draw's render scale (DrawScaleUnits); a scaled
   // picture sampled by a full-resolution draw goes through the upscaler.
-  void PrepareTextures(const MantraShader* vs, const MantraShader* ps, uint32_t draw_rscale,
+  void PrepareTextures(const MantraShader* vs, const MantraShader* ps, mantra::Scale draw_rscale,
                        TextureBindings& out);
   // The descriptor set for `bindings` in the current submission (reused while
   // unchanged); VK_NULL_HANDLE when the slot's pool is exhausted.
@@ -319,7 +319,7 @@ class NativeCommandProcessor : public CommandProcessor,
     uint32_t color_count = 0;  // the pass's colorAttachmentCount
     mantra::RenderTarget* depth = nullptr;
     VkRect2D area = {};
-    uint32_t rscale = 40;  // kScaleOne; of all the attachments
+    mantra::Scale rscale;  // of all the attachments
     uint64_t vertices = 0;  // drawn in this pass (pass_split_vertices_)
   };
   ActiveRendering rendering_;
@@ -331,13 +331,13 @@ class NativeCommandProcessor : public CommandProcessor,
   uint64_t pass_split_vertices_ = 0;
   // Render scale a draw with these targets renders at (see
   // RenderTargetPool::ScaleFor): its first color target's, else the scale.
-  uint32_t DrawScaleUnits(uint32_t color_mask) const;
+  mantra::Scale DrawScaleUnits(uint32_t color_mask) const;
   // Depth-only passes render at the scale of the last color pass this frame
   // (a HUD stencil mask after the native tonemap; the scene's depth prepass
   // before it): reset to the render scale at each swap.
-  uint32_t last_color_rscale_ = 40;  // kScaleOne
+  mantra::Scale last_color_rscale_;
   // Resolved surfaces: native with a native HUD (resolves upscale the scene).
-  static uint32_t SurfaceScaleUnits();
+  static mantra::Scale SurfaceScaleUnits();
 
   struct GuestDrawStats {
     uint64_t drawn = 0;
@@ -669,7 +669,7 @@ class NativeCommandProcessor : public CommandProcessor,
   void SnapshotScene();
   // (Re)creates `side` as a single-sampled `format` image; false if it can't.
   bool EnsureSideImage(SideImage& side, VkFormat format, uint32_t width, uint32_t height,
-                       uint32_t rscale);
+                       mantra::Scale rscale);
   void DestroySideImage(SideImage& side);
   // Set at the first VK_ERROR_DEVICE_LOST: nothing is recorded or submitted
   // after it (the device can't recover) and the player is told.

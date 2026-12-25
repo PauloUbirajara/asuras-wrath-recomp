@@ -118,7 +118,7 @@ open class LauncherActivity : AppCompatActivity() {
     /** The zoom shown: uiZoom, or one picked since (the content scaled, ZoomFrame, until the next start). */
     private var shownZoom = 100
     /** Settings › System › Theme (LauncherTheme.kt), read in attachBaseContext. */
-    private var launcherTheme: LauncherTheme = DarkTheme
+    private var launcherTheme: LauncherTheme = ParchmentTheme
     private lateinit var zoomFrame: ZoomFrame
 
     /**
@@ -380,6 +380,15 @@ open class LauncherActivity : AppCompatActivity() {
         // Imported settings the last run didn't get going with: the previous ones back.
         val putBack = ImportGuard.restoreIfFailed(folders.config)
         config = LauncherConfig.load(folders.config)
+        // Settings › System › Start the game directly: decided by each new
+        // launcher the app's icon opens. Not per process: after Back the
+        // process often stays cached, and the next open found it already used.
+        // A recreated launcher (language, rotation, a restored task) keeps the
+        // decision; the menu over the game never starts one.
+        if (savedInstanceState == null && !inGame) {
+            autoStart = config.bool("skip_launcher", false) &&
+                intent?.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER)
+        }
         // The launcher's language is the game's (Settings › System); set
         // again at each start (Android before 13 doesn't keep it).
         applyLanguage()
@@ -547,7 +556,29 @@ open class LauncherActivity : AppCompatActivity() {
             val what = restart.readText().trim()
             restart.delete()
             if (what == "game") startGame()
+        } else if (!inGame && !recreating && autoStart) {
+            autoStart = false
+            if (readyToStart()) startGame()
         }
+    }
+
+    /**
+     * Start the game directly: Play's checks without its prompts. Anything
+     * missing (Files folder, game, access, shaders, a job running, a debug
+     * run's summary to show) leaves the launcher up, where Play says what.
+     */
+    private fun readyToStart(): Boolean {
+        if (!filesChosen() || debugPrefs.getBoolean("active", false)) return false
+        if (IsoExtractService.status.state == JobState.RUNNING ||
+            ShaderBuildService.status.state == JobState.RUNNING) return false
+        val game = gameFolder()?.takeIf { gameFound() } ?: return false
+        if (!game.absolutePath.startsWith(folders.root.absolutePath) && !StorageAccess.granted(this)) return false
+        if (shaderState(folders.shaderCache(config)).first != ShaderState.READY) return false
+        if (config["game_data"].isNullOrEmpty()) {
+            config["game_data"] = game.absolutePath  // as Play
+            config.save()
+        }
+        return true
     }
 
     override fun onPause() {
@@ -690,11 +721,10 @@ open class LauncherActivity : AppCompatActivity() {
                         lastBack = android.os.SystemClock.uptimeMillis()
                         toast(getString(R.string.press_back_again))
                     }
-                    else -> {
-                        isEnabled = false
-                        onBackPressedDispatcher.onBackPressed()
-                        isEnabled = true
-                    }
+                    // Closes it. Android 12+ only moves a task's root to the
+                    // back on Back, so the next open found the same launcher
+                    // (no Start the game directly, the old page).
+                    else -> finish()
                 }
             }
         })
@@ -3459,6 +3489,14 @@ open class LauncherActivity : AppCompatActivity() {
                 save()
             }
         }
+        // Integer scaling: the upscaler and Sharp HUD go unused with it.
+        findViewById<MaterialSwitch>(R.id.integer_scaling).setOnCheckedChangeListener { _, checked ->
+            if (!binding) {
+                config.setBool("integer_scaling", checked)
+                save()
+                showRenderScale()
+            }
+        }
         findViewById<Slider>(R.id.sharpness).addOnChangeListener { _, value, fromUser ->
             showSharpness(value.toInt())
             if (fromUser && !binding) {
@@ -3577,6 +3615,7 @@ open class LauncherActivity : AppCompatActivity() {
         R.id.fx_distortion to "fx_distortion",
         // Touch controls (TouchControlsView).
         R.id.touch_show to "touch_show", R.id.touch_hide_with_pad to "touch_hide_with_pad",
+        R.id.skip_launcher to "skip_launcher",
     )
     // Turbo chips -> PadState.NAMES (launcher.cfg turbo=a,b,...).
     private val turboChips = listOf(
@@ -3590,6 +3629,7 @@ open class LauncherActivity : AppCompatActivity() {
         "fx_bloom" to true, "fx_depth_of_field" to true, "fx_motion_blur" to true, "fx_radial_blur" to true,
         "fx_ambient_occlusion" to true, "fx_light_shafts" to true, "fx_lens_flares" to true,
         "fx_distortion" to true, "touch_show" to true, "touch_hide_with_pad" to true,
+        "skip_launcher" to false,
     )
 
     /** The Touch layout line: as it comes, or how many are moved or resized. */
@@ -3935,14 +3975,24 @@ open class LauncherActivity : AppCompatActivity() {
         val metrics = resources.displayMetrics
         val long = maxOf(metrics.widthPixels, metrics.heightPixels)
         val short = minOf(metrics.widthPixels, metrics.heightPixels)
-        val canEnlarge = width < 1280 || height < 720 || long >= width + width / 16 || short >= height + height / 16
+        // Integer scaling (launcher.cpp's): whole multiples, no upscaler, and
+        // Sharp HUD off (the launcher.cpp side forces MANTRA_NATIVE_HUD=0).
+        val integer = config.bool("integer_scaling", false)
+        val canEnlarge = !integer &&
+            (width < 1280 || height < 720 || long >= width + width / 16 || short >= height + height / 16)
         val group = findViewById<View>(R.id.upscaler_group)
         group.alpha = if (canEnlarge) 1f else 0.5f
         (findViewById<View>(R.id.upscaler_select).parent.parent as? View)?.isEnabled = canEnlarge
         findViewById<View>(R.id.upscaler_select).isEnabled = canEnlarge
         findViewById<View>(R.id.sharpness).isEnabled = canEnlarge
-        findViewById<TextView>(R.id.upscaler_hint).setText(
-            if (canEnlarge) R.string.upscaler_hint else R.string.upscaler_nothing)
+        findViewById<TextView>(R.id.upscaler_hint).setText(when {
+            integer -> R.string.upscaler_integer
+            canEnlarge -> R.string.upscaler_hint
+            else -> R.string.upscaler_nothing
+        })
+        findViewById<View>(R.id.native_hud).isEnabled = !integer
+        findViewById<TextView>(R.id.native_hud_hint).setText(
+            if (integer) R.string.native_hud_integer else R.string.native_hud_hint)
         findViewById<View>(R.id.render_scale_y_group).visibility = if (separate) View.VISIBLE else View.GONE
         findViewById<TextView>(R.id.render_scale_value).text = when {
             separate -> getString(R.string.render_resolution_width, percent, width)
@@ -4007,6 +4057,7 @@ open class LauncherActivity : AppCompatActivity() {
             findViewById<Slider>(R.id.render_scale).value = ((renderPercentX() + 2) / 5 * 5).coerceIn(5, 400).toFloat()
             findViewById<Slider>(R.id.render_scale_y).value = ((renderPercentY() + 2) / 5 * 5).coerceIn(5, 400).toFloat()
             findViewById<MaterialSwitch>(R.id.render_scale_separate).isChecked = renderSeparate()
+            findViewById<MaterialSwitch>(R.id.integer_scaling).isChecked = config.bool("integer_scaling", false)
             showRenderScale()
             findViewById<TextView>(R.id.gpu_driver_value).text = currentDriverLabel()
             showBackAndPrompts()
@@ -4257,6 +4308,8 @@ open class LauncherActivity : AppCompatActivity() {
     private fun restartNeeded(): Boolean {
         val start = GameActivity.startConfig ?: return false
         fun fill(c: LauncherConfig) = c["aspect"] == "fill"
+        // Sharp HUD as the game uses it: integer scaling turns it off (it applies live itself).
+        fun sharpHud(c: LauncherConfig) = c.bool("native_hud", true) && !c.bool("integer_scaling", false)
         return fill(start) != fill(config) ||
             start.int("language", 1) != config.int("language", 1) ||
             (start["game_data"] ?: "") != (config["game_data"] ?: "") ||
@@ -4264,7 +4317,7 @@ open class LauncherActivity : AppCompatActivity() {
             start.bool("no_letterbox", false) != config.bool("no_letterbox", false) ||
             start.bool("smooth_cutscenes", true) != config.bool("smooth_cutscenes", true) ||
             start.bool("native_video", true) != config.bool("native_video", true) ||
-            start.bool("native_hud", true) != config.bool("native_hud", true) ||
+            sharpHud(start) != sharpHud(config) ||
             start.bool("msaa", true) != config.bool("msaa", true) ||
             start.bool("no_compression", false) != config.bool("no_compression", false) ||
             start.withPrefix(ENV_PREFIX).toMap() != config.withPrefix(ENV_PREFIX).toMap() ||
@@ -4993,6 +5046,9 @@ open class LauncherActivity : AppCompatActivity() {
         // per process (the activity can be created twice at start: language,
         // rotation; askForFiles).
         private var askedForFiles = false
+
+        /** Start the game directly (skip_launcher): set by a new launcher, used once by its onResume. */
+        private var autoStart = false
 
         /** What extractPictures last ran for (game, Files folder, add-ons). */
         private var picturesTried = ""

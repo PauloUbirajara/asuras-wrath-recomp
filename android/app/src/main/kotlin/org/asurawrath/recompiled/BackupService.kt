@@ -202,6 +202,9 @@ class BackupService : JobService<BackupService.Status>() {
     override val notificationId = 31
     override val wakeTag = "backup"
     override val wakeHours = 4L
+    override fun requestStop() {
+        cancel = true
+    }
     override val busy get() = worker != null
     override fun text(s: Status) = statusText(this, s)
     override fun progress(s: Status) = byteProgress(s.doneBytes, s.totalBytes)

@@ -83,6 +83,7 @@
     <string name="shaders_build_continue">Continuar la creación (%1$d shaders hechos)</string>
     <string name="shaders_build_start_over">Empezar de nuevo</string>
     <string name="shaders_build_stop">Detener la creación</string>
+    <string name="job_time_limit">Android solo permite trabajo en segundo plano unas 6 horas al día, así que se detuvo aquí. Vuelve a iniciarlo más tarde: la creación de shaders sigue donde se detuvo.</string>
     <string name="shaders_build_starting">Iniciando…</string>
     <string name="shaders_build_reading">Leyendo los archivos del juego: %1$d de %2$d</string>
     <string name="shaders_build_translating">Traduciendo shaders: %1$d de %2$d</string>
@@ -149,15 +150,34 @@
     <string name="deadzone_right">Zona muerta stick derecho</string>
     <string name="deadzone_hint">Cuánto se mueve un stick antes de que el juego lo note: súbela si la cámara o el personaje se mueven solos.</string>
     <string name="language">Idioma</string>
+    <string name="theme">Tema</string>
+    <string name="pad_cursor">Cursor del mando</string>
+    <string name="pad_cursor_game">El del juego</string>
+    <string name="pad_cursor_ring">Anillo</string>
+    <string name="pad_cursor_arrow">Flecha</string>
+    <string name="pad_cursor_hint">El stick izquierdo mueve el cursor, A toca y el stick derecho desplaza.</string>
+    <string name="pad_cursor_hint_no_art">El stick izquierdo mueve el cursor, A toca y el stick derecho desplaza. El cursor del juego aparece cuando se elige la carpeta del juego (hasta entonces, una flecha).</string>
+    <string name="pad_cursor_speed">Velocidad del cursor: %1$d%%</string>
+    <string name="pad_cursor_size">Tamaño del cursor: %1$d%%</string>
+    <string name="theme_dark">Oscuro</string>
+    <string name="theme_parchment">Pergamino (menú en un panel lateral)</string>
+    <string name="theme_light">Claro</string>
+    <string name="menu_at_start">Abrir el menú al iniciar</string>
     <string name="language_hint">Menús y subtítulos del juego, los logros y este lanzador.</string>
+    <string name="skip_launcher">Iniciar el juego directamente</string>
+    <string name="skip_launcher_hint">Abre el juego en cuanto se inicia la app. El menú del juego sigue teniendo estos ajustes, y al salir del juego se vuelve aquí.</string>
     <string name="toasts">Avisos de logros</string>
     <string name="toasts_hint">Un aviso en el juego al desbloquear un logro.</string>
     <string name="render_resolution">Resolución de renderizado</string>
     <string name="render_resolution_game">%1$d%% (%2$d × %3$d, original)</string>
     <string name="render_resolution_separate">Ancho y alto por separado</string>
+    <string name="integer_scaling">Ampliar solo por múltiplos enteros (escalado entero)</string>
+    <string name="integer_scaling_hint" formatted="false">Píxel perfecto: la resolución de renderizado pasa a la más cercana que llena la pantalla por un múltiplo entero (50 % en una pantalla de 2400 x 1080: 640 x 360, mostrado a 3x), cada píxel un cuadrado nítido. Negro solo alrededor de unos pocos píxeles sobrantes. El HUD nítido se desactiva con él y el escalado no se usa.</string>
+    <string name="native_hud_integer">Desactivado con el escalado entero: el HUD tiene los mismos píxeles que el resto.</string>
+    <string name="upscaler_integer">No se usa con el escalado entero.</string>
     <string name="render_resolution_width">Ancho %1$d%% (%2$d px)</string>
     <string name="render_resolution_height">Alto %1$d%% (%2$d px)</string>
-    <string name="render_resolution_hint">Más bajo es más rápido, para teléfonos menos potentes (los menús y el texto siguen nítidos). Por encima del 100 % es más nítido y experimental.</string>
+    <string name="render_resolution_hint" formatted="false">Más bajo es más rápido, para teléfonos menos potentes (los menús y el texto siguen nítidos). Por encima del 100 % es más nítido y experimental.</string>
     <string name="texture_resolution">Resolución de texturas</string>
     <string name="texture_resolution_auto">Automática</string>
     <string name="texture_resolution_full">Completa</string>
@@ -419,6 +439,19 @@
     <string name="touch_layout_text">Dónde va cada control táctil, su tamaño y su opacidad: muévelos con el dedo en una pantalla completa como la del juego y ajusta el tamaño y la opacidad del que elijas.</string>
     <string name="touch_layout_edit">Editar diseño</string>
     <string name="touch_layout_reset">Restablecer</string>
+    <string name="touch_skin">Aspecto</string>
+    <string name="touch_skin_auto">Kenney (sigue los iconos de botones)</string>
+    <string name="touch_skin_kenney">Kenney %1$s</string>
+    <string name="touch_skin_import">Añadir un aspecto…</string>
+    <string name="touch_skin_delete">Quitar</string>
+    <string name="touch_skin_delete_title">¿Quitar el aspecto?</string>
+    <string name="touch_skin_delete_text">%1$s se quita de este dispositivo; los controles táctiles vuelven a los dibujos de Kenney.</string>
+    <string name="touch_skin_added">%1$s añadido (%2$d de %3$d controles; el resto conserva los dibujos de Kenney)</string>
+    <string name="touch_skin_too_big">Ese archivo es demasiado grande para un aspecto (64 MB como máximo).</string>
+    <string name="touch_skin_unreadable">No se pudo leer ese archivo.</string>
+    <string name="touch_skin_not_zip">Un aspecto es un archivo .zip.</string>
+    <string name="touch_skin_empty">No contiene dibujos de ningún control: nombra los PNG a.png, b.png… (o enuméralos en skin.txt).</string>
+    <string name="touch_skin_hint">Los dibujos de Kenney siguen los iconos de botones (Xbox 360 o PlayStation 3). Para añadir los tuyos, elige un .zip de PNG con el nombre de los controles: a, b, x, y, lb, rb, lt, rt, back, start, ls, rs (a.png…). Un skin.txt dentro puede dar nombre al aspecto (name=Mi aspecto) y asignar a un control cualquier archivo del .zip (a=cross.png). Los controles que falten conservan los dibujos de Kenney.</string>
     <string name="touch_layout_done">Listo</string>
     <string name="touch_layout_pick">Toca un control para elegirlo y arrástralo para moverlo. Arrastra el cuadrado para cambiar el tamaño y el punto del anillo para la zona táctil.</string>
     <string name="touch_layout_size">%1$s: %2$d %%</string>
@@ -641,6 +674,7 @@
     <string name="remap_dialog_menu">Pulsa a la vez los botones que abrirán el menú y suéltalos</string>
     <!-- Debug run (the checkbox under Play) and its summary. -->
     <string name="debug_run">Ejecución de depuración</string>
+    <string name="debug">Depuración</string>
     <string name="debug_run_time">%1$d min %2$02d s</string>
     <string name="debug_run_failed">El juego se cerró con un error tras %1$s (ver el registro).</string>
     <string name="debug_run_ok">El juego funcionó %1$s y se cerró.</string>
@@ -692,7 +726,7 @@
     <string name="upscaler_hint">Cómo se amplía la imagen más pequeña a la pantalla. Vecino más cercano mantiene píxeles cuadrados; Bilineal nítido los mantiene nítidos pero uniformes; Bicúbico es más nítido; FSR 1, NIS y Snapdragon GSR mantienen los bordes nítidos (Snapdragon GSR es más ligero, para móviles).</string>
     <string name="sharpening">Nitidez</string>
     <string name="sharpening_hint">Nitidez de AMD FSR 1 (RCAS) después del escalado.</string>
-    <string name="sharpening_hint_nis">Nitidez propia de NVIDIA NIS: 50 % es su valor predeterminado.</string>
+    <string name="sharpening_hint_nis" formatted="false">Nitidez propia de NVIDIA NIS: 50 % es su valor predeterminado.</string>
     <string name="sharpening_off">Desactivada</string>
     <string name="fxaa">FXAA</string>
     <string name="fxaa_hint">Suaviza los bordes dentados de la imagen final con poco coste: útil con una resolución de renderizado más baja o sin suavizado de bordes. Suaviza un poco la imagen, texto incluido.</string>

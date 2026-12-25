@@ -119,6 +119,7 @@ set(ASURAWRATH_SOURCES
     src/ui/save_slots.cpp
     src/ui/translation.cpp
     src/ui/window_icon.cpp
+    src/ui/window_fit.cpp
     $<$<PLATFORM_ID:Windows>:src/res/asura_wrath.rc>
     $<$<PLATFORM_ID:Windows>:src/res/utf8.manifest>
 )

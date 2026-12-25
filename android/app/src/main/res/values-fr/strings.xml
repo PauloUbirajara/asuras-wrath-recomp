@@ -83,6 +83,7 @@
     <string name="shaders_build_continue">Reprendre la création (%1$d shaders faits)</string>
     <string name="shaders_build_start_over">Tout reprendre à zéro</string>
     <string name="shaders_build_stop">Arrêter la création</string>
+    <string name="job_time_limit">Android n\'autorise le travail en arrière-plan qu\'environ 6 heures par jour : il s\'est donc arrêté ici. Relancez-le plus tard : la création des shaders reprend là où elle s\'était arrêtée.</string>
     <string name="shaders_build_starting">Démarrage…</string>
     <string name="shaders_build_reading">Lecture des fichiers du jeu : %1$d sur %2$d</string>
     <string name="shaders_build_translating">Traduction des shaders : %1$d sur %2$d</string>
@@ -149,15 +150,34 @@
     <string name="deadzone_right">Zone morte stick droit</string>
     <string name="deadzone_hint">La course d\'un stick avant que le jeu la voie : augmentez-la si la caméra ou le personnage dérive.</string>
     <string name="language">Langue</string>
+    <string name="theme">Thème</string>
+    <string name="pad_cursor">Curseur de la manette</string>
+    <string name="pad_cursor_game">Celui du jeu</string>
+    <string name="pad_cursor_ring">Anneau</string>
+    <string name="pad_cursor_arrow">Flèche</string>
+    <string name="pad_cursor_hint">Le stick gauche déplace le curseur, A appuie, le stick droit fait défiler.</string>
+    <string name="pad_cursor_hint_no_art">Le stick gauche déplace le curseur, A appuie, le stick droit fait défiler. Le curseur du jeu apparaît une fois le dossier du jeu choisi (une flèche d\'ici là).</string>
+    <string name="pad_cursor_speed">Vitesse du curseur : %1$d%%</string>
+    <string name="pad_cursor_size">Taille du curseur : %1$d%%</string>
+    <string name="theme_dark">Sombre</string>
+    <string name="theme_parchment">Parchemin (menu dans un tiroir)</string>
+    <string name="theme_light">Clair</string>
+    <string name="menu_at_start">Ouvrir le menu au démarrage</string>
     <string name="language_hint">Les menus et sous-titres du jeu, les succès et ce lanceur.</string>
+    <string name="skip_launcher">Lancer le jeu directement</string>
+    <string name="skip_launcher_hint">Lance le jeu dès l\'ouverture de l\'application. Le menu en jeu garde ces réglages, et quitter le jeu ramène ici.</string>
     <string name="toasts">Notifications de succès</string>
     <string name="toasts_hint">Une notification en jeu quand un succès est débloqué.</string>
     <string name="render_resolution">Résolution de rendu</string>
     <string name="render_resolution_game">%1$d%% (%2$d × %3$d, d\'origine)</string>
     <string name="render_resolution_separate">Largeur et hauteur séparées</string>
+    <string name="integer_scaling">Agrandir uniquement par multiples entiers (mise à l\'échelle entière)</string>
+    <string name="integer_scaling_hint" formatted="false">Pixel parfait : la résolution de rendu passe à la plus proche qui remplit l\'écran par un multiple entier (50 % sur un écran 2400 x 1080 : 640 x 360, affiché en 3x), chaque pixel un carré net. Du noir seulement autour de quelques pixels restants. Le HUD net est alors désactivé, et la mise à l\'échelle n\'est pas utilisée.</string>
+    <string name="native_hud_integer">Désactivé avec la mise à l\'échelle entière : le HUD a les mêmes pixels que le reste.</string>
+    <string name="upscaler_integer">Non utilisé avec la mise à l\'échelle entière.</string>
     <string name="render_resolution_width">Largeur %1$d%% (%2$d px)</string>
     <string name="render_resolution_height">Hauteur %1$d%% (%2$d px)</string>
-    <string name="render_resolution_hint">Plus bas est plus rapide, pour les téléphones moins puissants (les menus et le texte restent nets). Au-delà de 100 %, c\'est plus net et expérimental.</string>
+    <string name="render_resolution_hint" formatted="false">Plus bas est plus rapide, pour les téléphones moins puissants (les menus et le texte restent nets). Au-delà de 100 %, c\'est plus net et expérimental.</string>
     <string name="texture_resolution">Résolution des textures</string>
     <string name="texture_resolution_auto">Automatique</string>
     <string name="texture_resolution_full">Complète</string>
@@ -419,6 +439,19 @@
     <string name="touch_layout_text">La place, la taille et l\'opacité de chaque commande tactile : déplacez-les du doigt sur un plein écran comme celui du jeu et réglez la taille et l\'opacité de celle choisie.</string>
     <string name="touch_layout_edit">Modifier la disposition</string>
     <string name="touch_layout_reset">Rétablir</string>
+    <string name="touch_skin">Apparence</string>
+    <string name="touch_skin_auto">Kenney (suit les icônes des boutons)</string>
+    <string name="touch_skin_kenney">Kenney %1$s</string>
+    <string name="touch_skin_import">Ajouter une apparence…</string>
+    <string name="touch_skin_delete">Supprimer</string>
+    <string name="touch_skin_delete_title">Supprimer l\'apparence ?</string>
+    <string name="touch_skin_delete_text">%1$s est retiré de cet appareil ; les commandes tactiles reprennent les dessins de Kenney.</string>
+    <string name="touch_skin_added">%1$s ajouté (%2$d commandes sur %3$d ; les autres gardent les dessins de Kenney)</string>
+    <string name="touch_skin_too_big">Ce fichier est trop gros pour une apparence (64 Mo au plus).</string>
+    <string name="touch_skin_unreadable">Ce fichier n\'a pas pu être lu.</string>
+    <string name="touch_skin_not_zip">Une apparence est un fichier .zip.</string>
+    <string name="touch_skin_empty">Aucun dessin de commande dedans : nommez les PNG a.png, b.png… (ou listez-les dans skin.txt).</string>
+    <string name="touch_skin_hint">Les dessins de Kenney suivent les icônes des boutons (Xbox 360 ou PlayStation 3). Pour ajouter les vôtres, choisissez un .zip de PNG nommés d\'après les commandes : a, b, x, y, lb, rb, lt, rt, back, start, ls, rs (a.png…). Un skin.txt dedans peut nommer l\'apparence (name=Mon apparence) et associer une commande à n\'importe quel fichier du .zip (a=cross.png). Les commandes absentes gardent les dessins de Kenney.</string>
     <string name="touch_layout_done">Terminé</string>
     <string name="touch_layout_pick">Touchez une commande pour la choisir, faites-la glisser pour la déplacer. Faites glisser le carré pour la taille, le point sur l\'anneau pour la zone tactile.</string>
     <string name="touch_layout_size">%1$s : %2$d %%</string>
@@ -641,6 +674,7 @@
     <string name="remap_dialog_menu">Appuyez ensemble sur les boutons qui ouvriront le menu, puis relâchez</string>
     <!-- Debug run (the checkbox under Play) and its summary. -->
     <string name="debug_run">Session de débogage</string>
+    <string name="debug">Débogage</string>
     <string name="debug_run_time">%1$d min %2$02d s</string>
     <string name="debug_run_failed">Le jeu s\'est fermé sur une erreur après %1$s (voir le journal).</string>
     <string name="debug_run_ok">Le jeu a tourné %1$s puis s\'est fermé.</string>
@@ -692,7 +726,7 @@
     <string name="upscaler_hint">Comment l\'image plus petite est agrandie à l\'écran. Plus proche voisin garde des pixels carrés ; Bilinéaire net les garde nets mais réguliers ; Bicubique est plus net ; FSR 1, NIS et Snapdragon GSR gardent les contours nets (Snapdragon GSR est plus léger, pour les téléphones).</string>
     <string name="sharpening">Netteté</string>
     <string name="sharpening_hint">Netteté AMD FSR 1 (RCAS) après la mise à l\'échelle.</string>
-    <string name="sharpening_hint_nis">Netteté propre à NVIDIA NIS : 50 % est sa valeur par défaut.</string>
+    <string name="sharpening_hint_nis" formatted="false">Netteté propre à NVIDIA NIS : 50 % est sa valeur par défaut.</string>
     <string name="sharpening_off">Désactivée</string>
     <string name="fxaa">FXAA</string>
     <string name="fxaa_hint">Adoucit les bords crénelés de l\'image finale, à faible coût : utile avec une résolution de rendu plus basse ou sans lissage des bords. Rend l\'image un peu plus douce, texte compris.</string>

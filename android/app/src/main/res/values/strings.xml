@@ -100,6 +100,7 @@
     <string name="shaders_build_continue">Continue the build (%1$d shaders done)</string>
     <string name="shaders_build_start_over">Start over</string>
     <string name="shaders_build_stop">Stop the build</string>
+    <string name="job_time_limit">Android allows background work about 6 hours a day, so it stopped here. Start it again later: the shader build carries on where it stopped.</string>
     <string name="shaders_build_starting">Starting…</string>
     <string name="shaders_build_reading">Reading the game files: %1$d of %2$d</string>
     <string name="shaders_build_translating">Translating shaders: %1$d of %2$d</string>
@@ -189,6 +190,8 @@
     <string name="theme_light">Light</string>
     <string name="menu_at_start">Open the menu at start</string>
     <string name="language_hint">The game\'s menus and subtitles, the achievements and this launcher.</string>
+    <string name="skip_launcher">Start the game directly</string>
+    <string name="skip_launcher_hint">Opens the game as soon as the app starts. The in-game menu still has these settings, and quitting the game comes back here.</string>
     <!-- Not translated: it only shows for Português (Brasil) (values-pt-rBR has it in Portuguese). -->
     <string name="language_credit_ptbr" translatable="false">Fan translation by XEX Brasil and Brazilian Warriors (joao13traducoes.com).</string>
     <string name="language_credit_ptbr_hand" translatable="false">The project\'s own translation, based on the English text.</string>
@@ -201,6 +204,10 @@
     <string name="render_resolution_value" translatable="false">%1$d%% (%2$d × %3$d)</string>
     <string name="render_resolution_game">%1$d%% (%2$d × %3$d, the game\'s)</string>
     <string name="render_resolution_separate">Separate width and height</string>
+    <string name="integer_scaling">Enlarge by whole multiples only (integer scaling)</string>
+    <string name="integer_scaling_hint" formatted="false">Pixel-perfect: the Render resolution moves to the nearest that fills the screen by a whole multiple (50% on a 2400 x 1080 screen: 640 x 360, shown 3x), every pixel a sharp square. Black only around a few leftover pixels. Sharp HUD is off with it, and the Upscaler isn\'t used.</string>
+    <string name="native_hud_integer">Off with integer scaling: the HUD gets the same pixels as the rest.</string>
+    <string name="upscaler_integer">Not used with integer scaling.</string>
     <string name="render_resolution_width">Width %1$d%% (%2$d px)</string>
     <string name="render_resolution_height">Height %1$d%% (%2$d px)</string>
     <string name="render_resolution_hint">Lower is faster, for weaker phones (the menus and text stay sharp). Above 100% is sharper and experimental.</string>

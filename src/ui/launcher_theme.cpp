@@ -123,7 +123,7 @@ const LauncherTheme& LauncherThemeFor(std::string_view id) {
   for (const LauncherTheme* theme : kThemes) {
     if (id == theme->Id()) return *theme;
   }
-  return kDark;
+  return kParchmentTheme;  // the default
 }
 
 std::span<const LauncherTheme* const> LauncherThemes() { return kThemes; }

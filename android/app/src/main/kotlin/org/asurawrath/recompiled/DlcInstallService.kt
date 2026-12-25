@@ -230,6 +230,9 @@ class DlcInstallService : JobService<DlcInstallService.Status>() {
     override val notificationId = 21
     override val wakeTag = "dlc"
     override val wakeHours = 2L
+    override fun requestStop() {
+        cancel = true
+    }
     override val busy get() = worker != null
     override fun text(s: Status) = statusText(this, s)
     override fun progress(s: Status) = byteProgress(s.doneBytes, s.totalBytes)

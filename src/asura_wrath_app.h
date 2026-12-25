@@ -73,6 +73,7 @@
 #include "game/game_state.h"
 #include "ui/notice_toast.h"
 #include "ui/window_icon.h"
+#include "ui/window_fit.h"
 
 REXCVAR_DECLARE(bool, launcher);
 
@@ -625,6 +626,21 @@ class AsuraWrathApp : public rex::ReXApp {
     } else {
       launcher_settings_.game_data = paths.game_data_root.string();
     }
+    // Settings > System > Start the game directly: this process is the game
+    // at once (as Play would start it), unless --launcher was given. When it
+    // can't start yet (no folder, no shader cache) the launcher presses Play.
+    if (REXCVAR_GET(launcher) && launcher_settings_.skip_launcher &&
+        asura::platform::CanStartSelf() &&
+        rex::cvar::GetFlagSource("launcher") == rex::cvar::Source::kDefault) {
+      if (asura::ui::CanStartDirectly(launcher_settings_)) {
+        REXLOG_INFO("Start the game directly: skipping the launcher");
+        start_directly_ = true;
+        asura::ui::ApplyEnvironment(launcher_settings_);
+      } else {
+        REXLOG_INFO("Start the game directly: not ready yet, the launcher presses Play");
+        play_at_start_ = true;
+      }
+    }
   }
 
   // The launcher (ui/launcher.h) runs here: the window is up, the game isn't
@@ -635,6 +651,9 @@ class AsuraWrathApp : public rex::ReXApp {
       const rex::PathConfig& defaults, std::function<void(rex::PathConfig)> resume) override {
     // The window is up: its icon (assets/ui/icon.png), launcher and game alike.
     asura::ui::ApplyWindowIcon();
+    // On the screen whole: at 150% scaling a 1280x720 window is taller than
+    // a 1080-line screen (title bar and Play out of reach).
+    asura::ui::FitWindowsOnScreen();
     // Esc in game: the launcher over the running game. Registered before the
     // saved keys are applied, so a rebound key sticks.
     // While the keyboard plays and a game bind shares its key (Esc is also
@@ -685,6 +704,7 @@ class AsuraWrathApp : public rex::ReXApp {
     asura::ui::ApplyLauncherDefaults(launcher_settings_);
     if (!LauncherWanted() || !imgui_drawer()) {
       asura::ui::ApplyWindowSettings(launcher_settings_);
+      FitWindowsLater();
       UpdateFpsCounter();
       game_running_ = true;
       UpdateCursor();
@@ -701,6 +721,7 @@ class AsuraWrathApp : public rex::ReXApp {
       settings_put_back_ = false;
       launcher_->NoteSettingsPutBack();
     }
+    if (std::exchange(play_at_start_, false)) launcher_->PlayAtStart();
     // Settings' "Show an example" before the game runs (the SDK makes the
     // game's toast dialog once it starts).
     if (!toast_) {
@@ -720,6 +741,7 @@ class AsuraWrathApp : public rex::ReXApp {
             startup_settings_ = s;
             asura::ui::ApplyLauncherDefaults(s);
             asura::ui::ApplyWindowSettings(s);
+            FitWindowsLater();
             asura::ui::ApplyLiveSettings(s);
             rex::PathConfig paths = defaults;
             if (!s.game_data.empty()) paths.game_data_root = s.game_data;
@@ -880,6 +902,7 @@ class AsuraWrathApp : public rex::ReXApp {
           // doesn't undo them.
           launcher_settings_ = s;
           asura::ui::ApplyWindowSettings(s);
+          FitWindowsLater();
           asura::ui::ApplyLiveSettings(s);
           UpdateFpsCounter();
           UpdateCursor();
@@ -888,13 +911,19 @@ class AsuraWrathApp : public rex::ReXApp {
         [this](const asura::ui::LauncherSettings& s) {
           launcher_settings_ = s;
           asura::ui::ApplyWindowSettings(s);
+          FitWindowsLater();
           asura::ui::ApplyLiveSettings(s);
           UpdateFpsCounter();
         });
   }
 
-  static bool LauncherWanted() {
-    return REXCVAR_GET(launcher) && !std::getenv("ASURA_INPUT_SCRIPT");
+  // After a window size change (applied by the SDK on the UI thread).
+  void FitWindowsLater() {
+    app_context().CallInUIThreadDeferred([] { asura::ui::FitWindowsOnScreen(); });
+  }
+
+  bool LauncherWanted() const {
+    return REXCVAR_GET(launcher) && !start_directly_ && !std::getenv("ASURA_INPUT_SCRIPT");
   }
 
   // Runs this executable again with the same arguments, skipping the
@@ -902,7 +931,8 @@ class AsuraWrathApp : public rex::ReXApp {
   static void Restart(bool show_launcher) {
     std::vector<std::string> args = asura::platform::ExeArgs();
     if (args.empty()) return;
-    if (!show_launcher) args.push_back("--launcher=false");
+    // Explicitly, so Start the game directly doesn't skip a launcher asked for.
+    args.push_back(show_launcher ? "--launcher=true" : "--launcher=false");
     REXLOG_INFO("Restarting ({})", show_launcher ? "launcher" : "graphics settings");
     rex::FlushLogging();
     asura::platform::ReplaceProcess(asura::platform::ExePath(), args);
@@ -1074,6 +1104,8 @@ class AsuraWrathApp : public rex::ReXApp {
   uint32_t running_language_ = 0;
   bool settings_put_back_ = false;  // RestoreSettingsIfImportFailed at start
   bool game_running_ = false;
+  bool start_directly_ = false;  // Start the game directly: no launcher this run
+  bool play_at_start_ = false;   // Start the game directly, not ready: the launcher presses Play
   bool muted_in_background_ = false;  // audio_mute set by OnWindowFocusChanged  // past the launcher (bind_launcher works from then on)
   std::filesystem::path launcher_settings_path_;
   std::filesystem::path log_dir_;

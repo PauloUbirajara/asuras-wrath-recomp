@@ -117,9 +117,13 @@ class ShaderBuildService : JobService<ShaderBuildService.Status>() {
         main.post { finish(s.copy(state = state)) }
     }
 
-    private fun requestStop() {
+    /** A stop was asked for: the build is saving its progress. */
+    private var stopping = false
+
+    override fun requestStop() {
         val p = process ?: return
         val o = out ?: return
+        stopping = true
         File(o.path + ".stop").writeText("stop\n")
         // It checks a few times a second; saving takes a moment.
         main.postDelayed({ if (process === p) p.destroyForcibly() }, 20_000)
@@ -146,7 +150,9 @@ class ShaderBuildService : JobService<ShaderBuildService.Status>() {
     }
 
     override fun onDestroy() {
-        process?.destroyForcibly()
+        // Not while it saves after a stop (Android's time limit ends the
+        // service at once): requestStop's own timer ends it if it hangs.
+        if (!stopping) process?.destroyForcibly()
         super.onDestroy()
     }
 

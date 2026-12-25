@@ -99,6 +99,7 @@
     <string name="shaders_build_continue">Continuar a criação (%1$d shaders prontos)</string>
     <string name="shaders_build_start_over">Recomeçar</string>
     <string name="shaders_build_stop">Parar a criação</string>
+    <string name="job_time_limit">O Android só permite trabalho em segundo plano por cerca de 6 horas por dia, então ele parou aqui. Comece de novo mais tarde: a criação dos shaders continua de onde parou.</string>
     <string name="shaders_build_starting">Iniciando…</string>
     <string name="shaders_build_reading">Lendo os arquivos do jogo: %1$d de %2$d</string>
     <string name="shaders_build_translating">Traduzindo shaders: %1$d de %2$d</string>
@@ -173,7 +174,22 @@
 
     <!-- Settings › System -->
     <string name="language">Idioma</string>
+    <string name="theme">Tema</string>
+    <string name="pad_cursor">Cursor do controle</string>
+    <string name="pad_cursor_game">O do jogo</string>
+    <string name="pad_cursor_ring">Anel</string>
+    <string name="pad_cursor_arrow">Seta</string>
+    <string name="pad_cursor_hint">O analógico esquerdo move o cursor, A toca e o analógico direito rola.</string>
+    <string name="pad_cursor_hint_no_art">O analógico esquerdo move o cursor, A toca e o analógico direito rola. O cursor do jogo aparece quando a pasta do jogo é escolhida (até lá, uma seta).</string>
+    <string name="pad_cursor_speed">Velocidade do cursor: %1$d%%</string>
+    <string name="pad_cursor_size">Tamanho do cursor: %1$d%%</string>
+    <string name="theme_dark">Escuro</string>
+    <string name="theme_parchment">Pergaminho (menu em uma gaveta)</string>
+    <string name="theme_light">Claro</string>
+    <string name="menu_at_start">Abrir o menu ao iniciar</string>
     <string name="language_hint">Os menus e legendas do jogo, as conquistas e este launcher.</string>
+    <string name="skip_launcher">Iniciar o jogo diretamente</string>
+    <string name="skip_launcher_hint">Abre o jogo assim que o app inicia. O menu do jogo continua com estas configurações, e sair do jogo volta para cá.</string>
     <string name="language_credit_ptbr">Tradução de fãs por XEX Brasil e Brazilian Warriors (joao13traducoes.com).</string>
     <string name="language_credit_ptbr_hand">Tradução própria do projeto, baseada no texto em inglês.</string>
     <string name="toasts">Avisos de conquistas</string>
@@ -183,6 +199,10 @@
     <string name="render_resolution">Resolução de renderização</string>
     <string name="render_resolution_game">%1$d%% (%2$d × %3$d, a do jogo)</string>
     <string name="render_resolution_separate">Largura e altura separadas</string>
+    <string name="integer_scaling">Ampliar só por múltiplos inteiros (escala inteira)</string>
+    <string name="integer_scaling_hint" formatted="false">Pixel perfeito: a resolução de renderização muda para a mais próxima que preenche a tela por um múltiplo inteiro (50% numa tela de 2400 x 1080: 640 x 360, mostrado em 3x), cada pixel um quadrado nítido. Preto só em volta de poucos pixels que sobram. O HUD nítido fica desativado com ela, e o Upscaler não é usado.</string>
+    <string name="native_hud_integer">Desativado com a escala inteira: o HUD fica com os mesmos pixels que o resto.</string>
+    <string name="upscaler_integer">Não é usado com a escala inteira.</string>
     <string name="render_resolution_width">Largura %1$d%% (%2$d px)</string>
     <string name="render_resolution_height">Altura %1$d%% (%2$d px)</string>
     <string name="render_resolution_hint">Menor é mais rápido, para celulares mais fracos (os menus e textos continuam nítidos). Acima de 100% é mais nítido e experimental.</string>
@@ -458,6 +478,19 @@
     <string name="touch_layout_text">Onde fica cada controle de toque, o tamanho e a opacidade dele: mova-os com o dedo em uma tela cheia como a do jogo e ajuste o tamanho e a opacidade do que escolher.</string>
     <string name="touch_layout_edit">Editar layout</string>
     <string name="touch_layout_reset">Restaurar</string>
+    <string name="touch_skin">Skin</string>
+    <string name="touch_skin_auto">Kenney (segue os ícones dos botões)</string>
+    <string name="touch_skin_kenney">Kenney %1$s</string>
+    <string name="touch_skin_import">Adicionar uma skin…</string>
+    <string name="touch_skin_delete">Remover</string>
+    <string name="touch_skin_delete_title">Remover a skin?</string>
+    <string name="touch_skin_delete_text">%1$s sai deste aparelho; os controles de toque voltam à arte do Kenney.</string>
+    <string name="touch_skin_added">%1$s adicionada (%2$d de %3$d controles; o resto mantém a arte do Kenney)</string>
+    <string name="touch_skin_too_big">Esse arquivo é grande demais para uma skin (no máximo 64 MB).</string>
+    <string name="touch_skin_unreadable">Não foi possível ler esse arquivo.</string>
+    <string name="touch_skin_not_zip">Uma skin é um arquivo .zip.</string>
+    <string name="touch_skin_empty">Não há arte de nenhum controle nele: nomeie os PNGs a.png, b.png… (ou liste-os em skin.txt).</string>
+    <string name="touch_skin_hint">A arte do Kenney segue os ícones dos botões (Xbox 360 ou PlayStation 3). Para adicionar a sua, escolha um .zip de PNGs com o nome dos controles: a, b, x, y, lb, rb, lt, rt, back, start, ls, rs (a.png…). Um skin.txt dentro dele pode dar nome à skin (name=Minha skin) e apontar um controle para qualquer arquivo do .zip (a=cross.png). Os controles que ficarem de fora mantêm a arte do Kenney.</string>
     <string name="touch_layout_done">Pronto</string>
     <string name="touch_layout_pick">Toque em um controle para escolhê-lo, arraste-o para movê-lo. Arraste o quadrado para mudar o tamanho, e o ponto no anel para a área de toque.</string>
     <string name="touch_layout_size">%1$s: %2$d%%</string>
@@ -681,6 +714,7 @@
     <string name="remap_dialog_menu">Pressione juntos os botões que vão abrir o menu e depois solte</string>
     <!-- Debug run (the checkbox under Play) and its summary. -->
     <string name="debug_run">Modo depuração</string>
+    <string name="debug">Depuração</string>
     <string name="debug_run_time">%1$d min %2$02d s</string>
     <string name="debug_run_failed">O jogo fechou com um erro após %1$s (veja o log).</string>
     <string name="debug_run_ok">O jogo rodou por %1$s e fechou.</string>

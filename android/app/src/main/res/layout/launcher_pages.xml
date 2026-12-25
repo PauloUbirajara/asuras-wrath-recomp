@@ -759,6 +759,13 @@
             <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/menu_at_start"
                 style="@style/Widget.Paper.Switch" android:text="@string/menu_at_start"
                 android:layout_marginTop="8dp" />
+            <!-- skip_launcher=: Play at the launcher's start (LauncherActivity.autoStart). -->
+            <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/skip_launcher"
+                style="@style/Widget.Paper.Switch" android:text="@string/skip_launcher"
+                android:layout_marginTop="8dp" />
+            <TextView style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/skip_launcher_hint" />
         </LinearLayout>
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="vertical">
@@ -847,6 +854,12 @@
             <TextView style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:text="@string/render_resolution_hint" />
+            <!-- integer_scaling= (MANTRA_INTEGER_SCALING): whole multiples, nearest texel. -->
+            <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/integer_scaling"
+                style="@style/Widget.Paper.Switch" android:text="@string/integer_scaling" />
+            <TextView style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/integer_scaling_hint" />
         </LinearLayout>
         <!-- Below 100% only (showRenderScale): the upscaler and sharpening. -->
         <LinearLayout android:id="@+id/upscaler_group"
@@ -1389,7 +1402,7 @@
                 style="@style/Widget.Paper.Switch" android:text="@string/native_hud" />
             <TextView style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:text="@string/native_hud_hint" />
+                android:id="@+id/native_hud_hint" android:text="@string/native_hud_hint" />
         </LinearLayout>
         <!-- Experimental (no_compression=, MANTRA_NO_COMPRESSION): for custom
              drivers that compress images the game reads in several formats. -->

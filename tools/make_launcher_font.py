@@ -2,7 +2,7 @@
 """Make the launcher's bundled Japanese font: the characters the launcher's
 own text uses (src/ui/launcher_text.cpp) plus kana and Japanese punctuation,
 rendered from Noto Serif CJK JP into an .awf bitmap font (the format of the
-game's fonts, see tools/awf_tool.py). The full CJK font is ~26 MB; this is a
+game's fonts, read by src/ui/game_font.h). The full CJK font is ~26 MB; this is a
 small subset, used with assets/ui/NotoSerif-*.ttf when the game's own fonts
 aren't available yet. Rerun after adding Japanese text to the launcher:
 

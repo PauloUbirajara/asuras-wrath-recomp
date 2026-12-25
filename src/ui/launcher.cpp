@@ -461,6 +461,7 @@ bool LauncherSettings::Load(const std::filesystem::path& path) {
     else if (key == "mute_background") mute_background = on;
     else if (key == "live_apply") live_apply = on;
     else if (key == "skip_intro") skip_intro = on;
+    else if (key == "skip_launcher") skip_launcher = on;
     else if (key == "discord_status") discord_status = on;
     else if (key == "no_letterbox") no_letterbox = on;
     else if (key == "smooth_cutscenes") smooth_cutscenes = on;
@@ -653,7 +654,8 @@ std::string LauncherSettings::Serialize() const {
       << "\nhide_cursor=" << hide_cursor << "\npad_cursor=" << pad_cursor
       << "\npad_cursor_speed=" << pad_cursor_speed << "\npad_cursor_size=" << pad_cursor_size
       << "\nmute_background=" << mute_background << "\nlive_apply=" << live_apply
-      << "\nskip_intro=" << skip_intro << "\ndiscord_status=" << discord_status
+      << "\nskip_intro=" << skip_intro << "\nskip_launcher=" << skip_launcher
+      << "\ndiscord_status=" << discord_status
       << "\nno_letterbox=" << no_letterbox << "\nsmooth_cutscenes=" << smooth_cutscenes
       << "\nnative_video=" << native_video
       << "\nnative_hud=" << native_hud << "\nmsaa=" << msaa << "\nfxaa=" << fxaa
@@ -1372,6 +1374,16 @@ ShaderCacheFit ShaderCacheFitFor(const LauncherSettings& s) {
                           : scaled ? 8
                                                                    : sc::kMinVersion;
   return version < needed ? ShaderCacheFit::kOutdated : ShaderCacheFit::kReady;
+}
+
+bool CanStartDirectly(const LauncherSettings& s) {
+  std::error_code ec;
+  if (s.game_data.empty() ||
+      !std::filesystem::is_regular_file(std::filesystem::path(s.game_data) / "default.xex", ec)) {
+    return false;
+  }
+  return !std::filesystem::is_regular_file(ShadergenPath(), ec) ||
+         ShaderCacheFitFor(s) == ShaderCacheFit::kReady;
 }
 
 double RenderScale(const LauncherSettings& s) {
@@ -3503,6 +3515,10 @@ void LauncherDialog::DrawSidebar(const ImVec2& pos, const ImVec2& size, float sc
   // Esc while a confirmation is open closes it (it takes the request).
   const bool esc_resume = std::exchange(resume_requested_, false) && in_game;
   bool play = ((clicked && !restart) || restart_confirmed || esc_resume) && !busy;
+  if (play_at_start_ && !busy && !in_game) {
+    play_at_start_ = false;
+    play = true;
+  }
   // Play started the shader build: the game starts once it is done.
   if (play_after_build_ && shader_build_.state != ShaderBuild::kRunning) {
     play_after_build_ = false;
@@ -6083,6 +6099,16 @@ void LauncherDialog::DrawSystem(float scale) {
                    "Those marked * still wait for a restart; Cancel still undoes them."));
   ImGui::PopTextWrapPos();
 
+  if (platform::CanStartSelf()) {
+    label(T("At start"));
+    changed |= ImGui::Checkbox(T("Start the game directly"), &settings_.skip_launcher);
+    ColumnX(label_w);
+    ImGui::PushTextWrapPos(0);
+    HintText("%s", T("Skips this launcher. Esc in game still opens it, and so does starting "
+                     "with --launcher."));
+    ImGui::PopTextWrapPos();
+  }
+
   SubHeading(HeadingFont(), T("Achievement pop-ups"), scale);
   label(T("Show achievements"));
   changed |= ImGui::Checkbox("##toasts", &settings_.toasts);
@@ -6150,6 +6176,7 @@ void LauncherDialog::DrawSystem(float scale) {
     settings_.toast_size = defaults.toast_size;
     settings_.toast_seconds = defaults.toast_seconds;
     settings_.live_apply = defaults.live_apply;
+    settings_.skip_launcher = defaults.skip_launcher;
     changed = true;
     if (!SetElsewhere("user_language")) set_language(1);
   }

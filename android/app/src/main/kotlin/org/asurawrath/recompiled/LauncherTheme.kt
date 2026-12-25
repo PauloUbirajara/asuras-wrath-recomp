@@ -66,8 +66,8 @@ object LauncherThemes {
     /** Settings' order. */
     val ALL: List<LauncherTheme> = listOf(DarkTheme, LightTheme, ParchmentTheme)
 
-    /** The theme with that config name; Dark when unknown. */
-    fun of(id: String?): LauncherTheme = ALL.firstOrNull { it.id == id } ?: DarkTheme
+    /** The theme with that config name; Parchment (the default) when unknown. */
+    fun of(id: String?): LauncherTheme = ALL.firstOrNull { it.id == id } ?: ParchmentTheme
 
     /** The saved one (launcher.cfg), for an activity about to set its theme. */
     fun saved(context: Context): LauncherTheme =

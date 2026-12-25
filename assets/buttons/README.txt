@@ -11,9 +11,8 @@ keyboard/     The keys drawn over the game's prompts while the keyboard is in us
 xbox/         The launcher's controller art (Controls > Controller > Test the controller),
 playstation/  one folder per button family (src/ui/pad_style.h). From Kenney's Input
               Prompts pack, CC0 (www.kenney.nl); most are the Android touch controls'
-              own (android/app/src/main/res/drawable-nodpi/touch_*.png; PlayStation
-              ones made by tools/make_ps_buttons.py). Android keeps them flat with
-              prefixes, as its res/ folders can't have subfolders.
+              own (android/app/src/main/res/drawable-nodpi/touch_*.png). Android keeps
+              them flat with prefixes, as its res/ folders can't have subfolders.
 
 Android's controller test (Controls > Test) also has the d-pad, Guide and
 PS ones, as drawable-nodpi/pad_dpad_*.png, pad_guide.png, pad_ps_dpad_*.png

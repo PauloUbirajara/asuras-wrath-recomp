@@ -83,6 +83,7 @@
     <string name="shaders_build_continue">作成を続ける（%1$d 個完了）</string>
     <string name="shaders_build_start_over">最初から作り直す</string>
     <string name="shaders_build_stop">作成を止める</string>
+    <string name="job_time_limit">Android はバックグラウンドの作業を1日に約6時間までしか許さないため、ここで止まりました。後でもう一度始めてください。シェーダーの作成は止まったところから続きます。</string>
     <string name="shaders_build_starting">開始中…</string>
     <string name="shaders_build_reading">ゲームファイルを読み込み中: %1$d / %2$d</string>
     <string name="shaders_build_translating">シェーダーを変換中: %1$d / %2$d</string>
@@ -149,12 +150,31 @@
     <string name="deadzone_right">右スティックのデッドゾーン</string>
     <string name="deadzone_hint">ゲームが反応するまでのスティックの動きの幅です。カメラやキャラクターが勝手に動くときは上げてください。</string>
     <string name="language">言語</string>
+    <string name="theme">テーマ</string>
+    <string name="pad_cursor">コントローラーのカーソル</string>
+    <string name="pad_cursor_game">ゲームのもの</string>
+    <string name="pad_cursor_ring">リング</string>
+    <string name="pad_cursor_arrow">矢印</string>
+    <string name="pad_cursor_hint">左スティックでカーソルを動かし、A でタップ、右スティックでスクロールします。</string>
+    <string name="pad_cursor_hint_no_art">左スティックでカーソルを動かし、A でタップ、右スティックでスクロールします。ゲームのカーソルはゲームフォルダーを設定すると表示されます（それまでは矢印）。</string>
+    <string name="pad_cursor_speed">カーソルの速さ：%1$d%%</string>
+    <string name="pad_cursor_size">カーソルの大きさ：%1$d%%</string>
+    <string name="theme_dark">ダーク</string>
+    <string name="theme_parchment">羊皮紙（メニューは引き出し）</string>
+    <string name="theme_light">ライト</string>
+    <string name="menu_at_start">起動時にメニューを開く</string>
     <string name="language_hint">ゲームのメニューと字幕、実績、このランチャーの言語です。</string>
+    <string name="skip_launcher">ゲームを直接起動する</string>
+    <string name="skip_launcher_hint">アプリを開くとすぐにゲームを起動します。設定はゲーム中のメニューからも変えられ、ゲームを終了するとここに戻ります。</string>
     <string name="toasts">実績の通知</string>
     <string name="toasts_hint">実績を解除したとき、ゲーム中に通知を表示します。</string>
     <string name="render_resolution">内部解像度</string>
     <string name="render_resolution_game">%1$d%%（%2$d × %3$d、標準）</string>
     <string name="render_resolution_separate">幅と高さを別々に</string>
+    <string name="integer_scaling">整数倍でのみ拡大（整数倍スケーリング）</string>
+    <string name="integer_scaling_hint" formatted="false">ピクセルパーフェクト：描画解像度が、画面を整数倍でちょうど埋める最も近い値に変わります（2400 x 1080 の画面で 50%：640 x 360 を 3倍で表示）。各ピクセルはくっきりした正方形になり、黒くなるのは余った数ピクセルの周りだけです。オンの間は「低い描画スケールでもHUDを鮮明に」はオフになり、アップスケーラーは使われません。</string>
+    <string name="native_hud_integer">整数倍スケーリング中はオフ：HUDも他と同じピクセルになります。</string>
+    <string name="upscaler_integer">整数倍スケーリング中は使われません。</string>
     <string name="render_resolution_width">幅 %1$d%%（%2$d px）</string>
     <string name="render_resolution_height">高さ %1$d%%（%2$d px）</string>
     <string name="render_resolution_hint">低いほど軽くなり、性能の低いスマートフォン向けです（メニューと文字はくっきりしたまま）。100% より上はよりくっきりしますが、テスト中です。</string>
@@ -416,6 +436,19 @@
     <string name="touch_layout_text">各タッチ操作の位置・大きさ・不透明度: ゲームと同じ全画面で指で動かし、選んだものの大きさと不透明度を変えられます。</string>
     <string name="touch_layout_edit">配置を編集</string>
     <string name="touch_layout_reset">元に戻す</string>
+    <string name="touch_skin">スキン</string>
+    <string name="touch_skin_auto">Kenney（ボタン表示に合わせる）</string>
+    <string name="touch_skin_kenney">Kenney %1$s</string>
+    <string name="touch_skin_import">スキンを追加…</string>
+    <string name="touch_skin_delete">削除</string>
+    <string name="touch_skin_delete_title">スキンを削除しますか？</string>
+    <string name="touch_skin_delete_text">%1$s をこの端末から削除し、タッチ操作は Kenney の絵に戻ります。</string>
+    <string name="touch_skin_added">%1$s を追加しました（%3$d 個中 %2$d 個の操作。残りは Kenney の絵のまま）</string>
+    <string name="touch_skin_too_big">このファイルはスキンには大きすぎます（最大 64 MB）。</string>
+    <string name="touch_skin_unreadable">このファイルは読み込めませんでした。</string>
+    <string name="touch_skin_not_zip">スキンは .zip ファイルです。</string>
+    <string name="touch_skin_empty">操作の絵が入っていません：PNG を a.png、b.png… と名付けてください（または skin.txt に書きます）。</string>
+    <string name="touch_skin_hint">Kenney の絵はボタン表示（Xbox 360 または PlayStation 3）に合わせます。自分のものを追加するには、操作の名前を付けた PNG の .zip を選びます：a、b、x、y、lb、rb、lt、rt、back、start、ls、rs（a.png…）。中の skin.txt でスキンに名前を付けたり（name=マイスキン）、操作に .zip 内の任意のファイルを指定したりできます（a=cross.png）。含まれない操作は Kenney の絵のままです。</string>
     <string name="touch_layout_done">完了</string>
     <string name="touch_layout_pick">操作をタップして選び、ドラッグで動かします。四角をドラッグで大きさを、輪の点で判定範囲を変えます。</string>
     <string name="touch_layout_size">%1$s: %2$d%%</string>
@@ -633,6 +666,7 @@
     <string name="remap_dialog_menu">メニューを開くボタンを同時に押してから離してください</string>
     <!-- Debug run (the checkbox under Play) and its summary. -->
     <string name="debug_run">デバッグ実行</string>
+    <string name="debug">デバッグ</string>
     <string name="debug_run_time">%1$d 分 %2$02d 秒</string>
     <string name="debug_run_failed">ゲームは %1$s 後にエラーで終了しました (ログを参照)。</string>
     <string name="debug_run_ok">ゲームは %1$s 動作して終了しました。</string>

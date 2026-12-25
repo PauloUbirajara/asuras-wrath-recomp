@@ -32,6 +32,7 @@ tools/*
 !tools/xxx_unpack/
 !tools/winpack/
 !tools/*.sh
+!tools/*.ps1
 !tools/*.cmake
 
 # Codegen Stamps, Dependency Files & Intermediate Build Objects

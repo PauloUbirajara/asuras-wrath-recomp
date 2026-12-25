@@ -234,6 +234,9 @@ class IsoExtractService : JobService<IsoExtractService.Status>() {
     override val notificationId = 11
     override val wakeTag = "iso"
     override val wakeHours = 2L
+    override fun requestStop() {
+        cancel = true
+    }
     override val busy get() = worker != null
     override fun text(s: Status) = statusText(this, s)
     override fun progress(s: Status) = byteProgress(s.doneBytes, s.totalBytes)

@@ -58,9 +58,17 @@ else()
                                ${CMAKE_SOURCE_DIR}/src/platform/platform_linux.cpp)
 endif()
 
+# What the desktop and Android apps do differently (src/app/platform_app.h).
+if(ANDROID)
+    set(ASURA_APP_VARIANT_SOURCE src/app/platform_app_android.cpp)
+else()
+    set(ASURA_APP_VARIANT_SOURCE src/app/platform_app_desktop.cpp)
+endif()
+
 # Sources
 set(ASURAWRATH_SOURCES
     src/main.cpp
+    ${ASURA_APP_VARIANT_SOURCE}
     src/debug/fault_report.cpp
     src/debug/compact_log_sink.cpp
     src/game/frame_rate.cpp

@@ -15,6 +15,8 @@
 
 namespace asura::platform {
 
+const char* TargetName() { return "Android"; }
+
 // The activity unpacks the APK's assets/ under $ASURA_APP_DIR (its files
 // folder) and sets the variable before the library starts: ExePath() stands
 // for a program there, so ExePath().parent_path() / "assets" finds them.

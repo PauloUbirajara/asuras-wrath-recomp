@@ -13,12 +13,15 @@
 #include <tlhelp32.h>
 #include <winternl.h>
 
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
 #include <cwchar>
 #include <process.h>
 
 namespace asura::platform {
+
+const char* TargetName() { return "Windows"; }
 namespace {
 
 std::wstring Widen(const std::string& s) {
@@ -192,14 +195,39 @@ void* LoadedLibrarySymbol(const char* library, const char* symbol) {
 
 void LowerThreadPriority() { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL); }
 
+// VirtualQuery is a system call that can take long on the guest's large
+// mapping, and the Scaleform hooks check thousands of pointers a frame (0.5.0:
+// loading screens froze for up to a minute). Pages found committed are
+// remembered per thread for a short while: the game doesn't decommit memory
+// its movies are using within that time.
 bool HostReadable(const void* p, size_t size) {
+  constexpr uintptr_t kPage = 4096;
+  constexpr size_t kSlots = 256;
+  constexpr ULONGLONG kKeepMs = 250;
+  struct Slot {
+    uintptr_t page = 0;  // page number + 1 (0 = empty)
+    ULONGLONG until = 0;
+  };
+  thread_local Slot known[kSlots];
+  const ULONGLONG now = GetTickCount64();
   auto at = reinterpret_cast<uintptr_t>(p);
   const uintptr_t end = at + size;
   while (at < end) {
+    const uintptr_t page = at / kPage;
+    Slot& slot = known[page % kSlots];
+    if (slot.page == page + 1 && now < slot.until) {
+      at = (page + 1) * kPage;
+      continue;
+    }
     MEMORY_BASIC_INFORMATION info;
     if (!VirtualQuery(reinterpret_cast<const void*>(at), &info, sizeof(info))) return false;
     if (info.State != MEM_COMMIT || (info.Protect & (PAGE_NOACCESS | PAGE_GUARD))) return false;
-    at = reinterpret_cast<uintptr_t>(info.BaseAddress) + info.RegionSize;
+    const uintptr_t region_end = reinterpret_cast<uintptr_t>(info.BaseAddress) + info.RegionSize;
+    // Remember the pages of this range the region covers.
+    for (uintptr_t q = page; q * kPage < std::min(region_end, end); ++q) {
+      known[q % kSlots] = {q + 1, now + kKeepMs};
+    }
+    at = region_end;
   }
   return true;
 }

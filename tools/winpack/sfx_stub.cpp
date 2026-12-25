@@ -28,6 +28,7 @@
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
+#include <functional>
 #include <fstream>
 #include <string>
 #include <system_error>
@@ -96,11 +97,64 @@ bool Get(const std::vector<char>& data, size_t& at, T& out) {
   return true;
 }
 
-// Unpacks every file into `dir`. Returns an error message, or "" on success.
+// A small window while the first start unpacks (it takes a while, and
+// nothing else shows until the game's window opens).
+class SetupWindow {
+ public:
+  SetupWindow() {
+    WNDCLASSW wc{};
+    wc.lpfnWndProc = DefWindowProcW;
+    wc.hInstance = GetModuleHandleW(nullptr);
+    wc.lpszClassName = L"AsuraWrathSetup";
+    wc.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32514))  /* IDC_WAIT */;
+    wc.hIcon = LoadIconW(wc.hInstance, MAKEINTRESOURCEW(1));
+    wc.hbrBackground = HBRUSH(COLOR_WINDOW + 1);
+    RegisterClassW(&wc);
+    const int w = 440, h = 120;
+    window_ = CreateWindowExW(0, wc.lpszClassName, L"Asura's Wrath Recompiled",
+                              WS_CAPTION | WS_VISIBLE, (GetSystemMetrics(SM_CXSCREEN) - w) / 2,
+                              (GetSystemMetrics(SM_CYSCREEN) - h) / 2, w, h, nullptr, nullptr,
+                              wc.hInstance, nullptr);
+    if (!window_) return;
+    RECT r;
+    GetClientRect(window_, &r);
+    text_ = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE | SS_CENTER, 10, 18,
+                            r.right - 20, r.bottom - 30, window_, nullptr, wc.hInstance, nullptr);
+    SendMessageW(text_, WM_SETFONT, WPARAM(GetStockObject(DEFAULT_GUI_FONT)), TRUE);
+    Update(0);
+  }
+  ~SetupWindow() {
+    if (window_) DestroyWindow(window_);
+  }
+  void Update(int percent) {
+    if (!window_ || percent == percent_) return;
+    percent_ = percent;
+    const std::wstring line = L"Setting up the game for its first start: " +
+                              std::to_wstring(percent) + L"%\n\nIt starts by itself when done.";
+    SetWindowTextW(text_, line.c_str());
+    MSG msg;
+    while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
+      TranslateMessage(&msg);
+      DispatchMessageW(&msg);
+    }
+  }
+
+ private:
+  HWND window_ = nullptr;
+  HWND text_ = nullptr;
+  int percent_ = -1;
+};
+
+// Unpacks every file into `dir`, calling `progress` (0-100) as it goes.
+// Returns an error message, or "" on success.
 std::wstring Extract(std::ifstream& file, uint64_t payload_at, const std::vector<Entry>& entries,
-                     const fs::path& dir) {
+                     const fs::path& dir, const std::function<void(int)>& progress) {
   std::vector<char> stored, data;
+  uint64_t total = 0, done = 0;
+  for (const Entry& e : entries) total += e.size;
   for (const Entry& e : entries) {
+    progress(total ? int(done * 100 / total) : 100);
+    done += e.size;
     const fs::path out = dir / fs::path(Widen(e.path)).make_preferred();
     std::error_code ec;
     fs::create_directories(out.parent_path(), ec);
@@ -196,7 +250,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     fs::remove_all(work, ec);
     fs::create_directories(work, ec);
     if (ec) return Fail(L"Cannot create " + work.wstring());
-    const std::wstring error = Extract(file, payload_at, entries, work);
+    std::wstring error;
+    {
+      SetupWindow setup;
+      error = Extract(file, payload_at, entries, work, [&setup](int p) { setup.Update(p); });
+    }
     if (!error.empty()) {
       fs::remove_all(work, ec);
       return Fail(error);

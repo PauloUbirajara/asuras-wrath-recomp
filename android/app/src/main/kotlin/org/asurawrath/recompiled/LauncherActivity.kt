@@ -237,7 +237,7 @@ open class LauncherActivity : AppCompatActivity() {
         },
         DISPLAY(R.id.section_display, R.string.section_display) {
             override fun summary(a: LauncherActivity) = with(a) {
-                getString(R.string.summary_display, config.int("render_scale", 100),
+                getString(R.string.summary_display, renderPercentText(),
                     getString(aspectName(config["aspect"] ?: "widescreen")))
             }
         },
@@ -1367,8 +1367,14 @@ open class LauncherActivity : AppCompatActivity() {
         if (version < BuildConfig.SHADER_CACHE_MIN_VERSION || version > BuildConfig.SHADER_CACHE_VERSION) {
             return ShaderState.UNKNOWN to version
         }
-        // A render scale other than 100% needs format 8 (scaled resolves).
-        val needed = if (config.int("render_scale", 100) != 100) 8 else BuildConfig.SHADER_CACHE_MIN_VERSION
+        // As launcher.cpp ShaderCacheFitFor: a render resolution other than the
+        // game's needs format 8 (scaled resolves), unequal width and height 12.
+        val (renderW, renderH) = renderPixels()
+        val needed = when {
+            renderW * 720 != renderH * 1280 -> 12
+            renderW != 1280 || renderH != 720 -> 8
+            else -> BuildConfig.SHADER_CACHE_MIN_VERSION
+        }
         return (if (version < needed) ShaderState.OUTDATED else ShaderState.READY) to version
     }
 
@@ -3429,10 +3435,27 @@ open class LauncherActivity : AppCompatActivity() {
         findViewById<Button>(R.id.gpu_driver_install).setOnClickListener {
             pickDriver.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
         }
+        // The width's % (both axes' unless Separate width and height), the
+        // height's, and the switch: as the desktop launcher's sliders, moving
+        // one drops a size typed there (render_size).
         findViewById<Slider>(R.id.render_scale).addOnChangeListener { _, value, fromUser ->
-            showRenderScale(value.toInt())
             if (fromUser && !binding) {
                 config["render_scale"] = value.toInt().toString()
+                config.remove("render_size")
+                save()
+            }
+        }
+        findViewById<Slider>(R.id.render_scale_y).addOnChangeListener { _, value, fromUser ->
+            if (fromUser && !binding) {
+                config["render_scale_y"] = value.toInt().toString()
+                config.remove("render_size")
+                save()
+            }
+        }
+        findViewById<MaterialSwitch>(R.id.render_scale_separate).setOnCheckedChangeListener { _, checked ->
+            if (!binding) {
+                config["render_scale_y"] = if (checked) renderPercentX().toString() else "0"
+                config.remove("render_size")
                 save()
             }
         }
@@ -3880,16 +3903,39 @@ open class LauncherActivity : AppCompatActivity() {
             if (percent == 0) getString(R.string.sharpening_off) else "$percent%"
     }
 
-    private fun showRenderScale(percent: Int) {
-        val width = (1280 * percent + 50) / 100
-        val height = (720 * percent + 50) / 100
+    // launcher.cfg's render resolution, as launcher.cpp reads it: render_scale
+    // (the width's %, or both axes'), render_scale_y (the height's, 0 = the
+    // width's) and render_size (exact pixels typed in the desktop launcher,
+    // 0x0 = none), which wins over the %s.
+    private fun renderPercentX() = config.int("render_scale", 100).coerceIn(5, 400)
+    private fun renderSeparate() = config.int("render_scale_y", 0) > 0
+    private fun renderPercentY() =
+        if (renderSeparate()) config.int("render_scale_y", 0).coerceIn(5, 400) else renderPercentX()
+    private fun renderPixels(): Pair<Int, Int> {
+        val size = config["render_size"]?.trim()?.split('x')?.mapNotNull { it.toIntOrNull() }
+        if (size != null && size.size == 2 && size[0] > 0 && size[1] > 0) {
+            return size[0].coerceIn(64, 5120) to size[1].coerceIn(36, 2880)
+        }
+        return (1280 * renderPercentX() + 50) / 100 to (720 * renderPercentY() + 50) / 100
+    }
+    /** "50%", or "50% × 75%" with the width and height apart (the summary). */
+    private fun renderPercentText(): String {
+        val (x, y) = renderPercentX() to renderPercentY()
+        return if (x == y) "$x%" else "$x% × $y%"
+    }
+
+    private fun showRenderScale() {
+        val percent = renderPercentX()
+        val percentY = renderPercentY()
+        val separate = renderSeparate()
+        val (width, height) = renderPixels()
         // The upscaler enlarges a smaller picture to 1280x720 and the frame to
         // the screen: greyed out when the frame is already as large as the
         // screen (the game runs landscape, full screen).
         val metrics = resources.displayMetrics
         val long = maxOf(metrics.widthPixels, metrics.heightPixels)
         val short = minOf(metrics.widthPixels, metrics.heightPixels)
-        val canEnlarge = percent < 100 || long >= width + width / 16 || short >= height + height / 16
+        val canEnlarge = width < 1280 || height < 720 || long >= width + width / 16 || short >= height + height / 16
         val group = findViewById<View>(R.id.upscaler_group)
         group.alpha = if (canEnlarge) 1f else 0.5f
         (findViewById<View>(R.id.upscaler_select).parent.parent as? View)?.isEnabled = canEnlarge
@@ -3897,10 +3943,14 @@ open class LauncherActivity : AppCompatActivity() {
         findViewById<View>(R.id.sharpness).isEnabled = canEnlarge
         findViewById<TextView>(R.id.upscaler_hint).setText(
             if (canEnlarge) R.string.upscaler_hint else R.string.upscaler_nothing)
-        findViewById<TextView>(R.id.render_scale_value).text = getString(
-            if (percent == 100) R.string.render_resolution_game else R.string.render_resolution_value,
-            percent, width, height,
-        )
+        findViewById<View>(R.id.render_scale_y_group).visibility = if (separate) View.VISIBLE else View.GONE
+        findViewById<TextView>(R.id.render_scale_value).text = when {
+            separate -> getString(R.string.render_resolution_width, percent, width)
+            percent == 100 && width == 1280 && height == 720 -> getString(R.string.render_resolution_game, percent, width, height)
+            else -> getString(R.string.render_resolution_value, percent, width, height)
+        }
+        findViewById<TextView>(R.id.render_scale_y_value).text =
+            getString(R.string.render_resolution_height, percentY, height)
     }
 
     // --- About -----------------------------------------------------------------
@@ -3953,9 +4003,11 @@ open class LauncherActivity : AppCompatActivity() {
             refreshFiles()
 
             findViewById<MaterialAutoCompleteTextView>(R.id.language).setText(languageName(), false)
-            val renderScale = config.int("render_scale", 100).coerceIn(5, 400) / 5 * 5
-            findViewById<Slider>(R.id.render_scale).value = renderScale.toFloat()
-            showRenderScale(config.int("render_scale", 100))
+            // The sliders step 5%: a typed size's % shows rounded.
+            findViewById<Slider>(R.id.render_scale).value = ((renderPercentX() + 2) / 5 * 5).coerceIn(5, 400).toFloat()
+            findViewById<Slider>(R.id.render_scale_y).value = ((renderPercentY() + 2) / 5 * 5).coerceIn(5, 400).toFloat()
+            findViewById<MaterialSwitch>(R.id.render_scale_separate).isChecked = renderSeparate()
+            showRenderScale()
             findViewById<TextView>(R.id.gpu_driver_value).text = currentDriverLabel()
             showBackAndPrompts()
             showButtonNames()

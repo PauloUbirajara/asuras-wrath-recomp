@@ -33,7 +33,7 @@
     <string name="section_enhancements">Mejoras</string>
     <string name="summary_game">Juego encontrado: %1$s</string>
     <string name="summary_saves">Guardada %1$s</string>
-    <string name="summary_display">Resolución de renderizado %1$d%% · %2$s</string>
+    <string name="summary_display">Resolución de renderizado %1$s · %2$s</string>
     <string name="summary_enhancements">Límite de fotogramas: %1$s</string>
     <string name="notice_game">Elige la carpeta del juego: Datos del juego › Carpetas</string>
     <string name="notice_shaders">Los shaders aún no están creados: Datos del juego › Caché de shaders</string>
@@ -154,6 +154,9 @@
     <string name="toasts_hint">Un aviso en el juego al desbloquear un logro.</string>
     <string name="render_resolution">Resolución de renderizado</string>
     <string name="render_resolution_game">%1$d%% (%2$d × %3$d, original)</string>
+    <string name="render_resolution_separate">Ancho y alto por separado</string>
+    <string name="render_resolution_width">Ancho %1$d%% (%2$d px)</string>
+    <string name="render_resolution_height">Alto %1$d%% (%2$d px)</string>
     <string name="render_resolution_hint">Más bajo es más rápido, para teléfonos menos potentes (los menús y el texto siguen nítidos). Por encima del 100 % es más nítido y experimental.</string>
     <string name="texture_resolution">Resolución de texturas</string>
     <string name="texture_resolution_auto">Automática</string>

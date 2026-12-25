@@ -830,6 +830,20 @@
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:valueFrom="5" android:valueTo="400" android:stepSize="5"
                 app:labelBehavior="gone" app:tickVisible="false" />
+            <!-- With "Separate width and height" (render_scale_y): the height's %. -->
+            <LinearLayout android:id="@+id/render_scale_y_group"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical" android:visibility="gone">
+                <TextView android:id="@+id/render_scale_y_value" style="@style/Text.Paper.Hint"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content" />
+                <com.google.android.material.slider.Slider
+                    android:id="@+id/render_scale_y"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:valueFrom="5" android:valueTo="400" android:stepSize="5"
+                    app:labelBehavior="gone" app:tickVisible="false" />
+            </LinearLayout>
+            <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/render_scale_separate"
+                style="@style/Widget.Paper.Switch" android:text="@string/render_resolution_separate" />
             <TextView style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:text="@string/render_resolution_hint" />

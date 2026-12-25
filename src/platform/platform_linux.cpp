@@ -15,6 +15,8 @@ extern char** environ;
 
 namespace asura::platform {
 
+const char* TargetName() { return "Linux"; }
+
 std::filesystem::path ExePath() {
   std::error_code ec;
   auto exe = std::filesystem::read_symlink("/proc/self/exe", ec);

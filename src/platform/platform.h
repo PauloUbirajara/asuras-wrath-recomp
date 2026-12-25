@@ -24,6 +24,10 @@ namespace asura::platform {
 // logs/. $ASURA_DATA_DIR (the launcher's "Files folder" setting; set at start
 // for this process, the game it starts and the mantra plugin), else
 // DefaultFilesDir().
+// The OS this build is for, as logs and Settings > About name it
+// ("Windows", "Linux", "Android").
+const char* TargetName();
+
 std::filesystem::path FilesDir();
 // The SDK's user folder: $XDG_DATA_HOME/asura_wrath_recomp or
 // ~/.local/share/asura_wrath_recomp; Documents\asura_wrath_recomp on Windows.

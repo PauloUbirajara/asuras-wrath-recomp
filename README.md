@@ -216,7 +216,7 @@ Everything the game writes goes to one *Files folder*, set in **Game data > Fold
 
 Inside: saves and achievements (`<profile>/43430817/`, the same layout as Xenia's `content` folder), `cache/` (shader cache, fonts), `logs/`, `traces/` and installed DLC.
 
-`launcher.cfg` (the launcher's settings) sits next to the launcher (the program, `.AppImage` or `.exe`). If that folder isn't writable, it goes in the default *Files folder*. The single `.exe` unpacks its program files to `%LOCALAPPDATA%\asura_wrath_recomp\app\`.
+`launcher.cfg` (the launcher's settings) sits next to the launcher (the program, `.AppImage` or `.exe`). If that folder isn't writable, it goes in the default *Files folder*. The single `.exe` unpacks its program files to `%LOCALAPPDATA%\asura_wrath_recomp\app\` (a small window shows the progress on its first start; then the launcher opens).
 
 ### Launcher
 
@@ -230,20 +230,6 @@ The launcher opens first:
 | **Settings** | Language (incl. PT-BR and Russian translations), display (widescreen), graphics, frame rate, skip intro, cutscene options |
 | **Report an issue** | Logs, frame traces, and one `.zip` for a bug report |
 | **About** | Version and system details |
-
-**Play** starts the game; **Esc** in game opens the launcher over it; changes apply on Resume, or as they're made with *Settings > System > Changes in game* (off by default). Keys (rebindable): F3 trace a frame, F7 achievements, `` ` `` console. The − 100% + under the logo sizes the launcher.
-
-To report a bug: if the picture looks wrong, trace that moment (F3, or Back › Trace / the Trace touch button on Android), then *Report an issue > Create report* and attach the `.zip` to your issue with what you did and what went wrong. Or tick **Debug run** under Play (Android: the **Debug** button beside Play): the game runs with detailed logs, and when it closes the launcher shows its traces and a **Create report** button. For motion bugs, `MANTRA_TRACE_FRAMES=<n>` (*Settings > Advanced*) makes one trace cover *n* frames in a row. A debug run also checks the game files against a known-good list (`cache/game_check.txt`, added to the report). Logs fold repeated lines (`(+499x)`); `ASURA_FULL_LOG=1` keeps every line.
-
-*Settings > Display* defaults to **Widescreen**: the game is drawn for the window's shape, with the HUD, QTE prompts and menus undistorted and spread to the sides (DLC episodes included), and pre-rendered movies, eyecatches, the pause menu and full-screen cut-ins shown with blurred sides (*Movie sides*: Black, Fill, Stretch or Blurred). The *Fit* options keep the original 16:9 picture.
-
-*Settings > Enhancements > Cutscenes* can remove the black bars of in-game cutscenes and, above 30 fps, smooth their camera (on by default): the cutscenes are recorded at 30 fps, so their camera otherwise judders at higher rates.
-
-*Settings > Display > Upscaler*, under *Render resolution*, chooses how the picture is enlarged: Off (the game's bilinear, the default), Nearest, Sharp bilinear, Bicubic, AMD FSR 1, NVIDIA NIS (both with optional sharpening) or (Android) Snapdragon GSR. It enlarges a Render resolution below 100% to the game's 1280x720, and the finished frame to a larger window or screen (for example 720p at 100% to a 1440p or 4K monitor); it's greyed out when there's nothing to enlarge. Both can be changed in game. *FXAA* (under it, next to *Smooth edges*, off by default) smooths jagged edges in the finished picture at any render resolution, and can also be changed in game.
-
-*Settings > Enhancements > Rendering path* picks how the picture reaches the GPU driver: *Classic* (render passes, every driver), *Dynamic* (Vulkan 1.3 dynamic rendering) or *Automatic* (classic on Intel's Windows driver, which crashed with dynamic rendering; dynamic elsewhere). Same picture either way: if the game crashes or draws wrongly right after Play, try the other one. If the GPU driver crashes while building a pipeline, that pipeline is skipped from the next start (its draws are left out and logged); delete `cache/pipelines/*.skip` to try it again.
-
-*Settings > Graphics* changes the game's own Unreal Engine settings (next start): Low / Medium / High (= Xbox 360) / Ultra where the game has more, and effects that can be turned off.
 
 ### Android (experimental)
 

@@ -1,11 +1,17 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <!-- The process's ANSI code page is UTF-8 (Windows 10 1903+), so std::string
      paths (path::string(), fopen, getenv) hold any folder name instead of
-     throwing or mangling one outside the system's code page. -->
+     throwing or mangling one outside the system's code page.
+     Per-monitor DPI aware (v2, with per-monitor as the fallback before
+     Windows 10 1703) from the start, so Windows never stretches the window
+     as a blurry bitmap at scaling above 100%. SDL declares the same at video
+     init; this covers anything shown before that (message boxes). -->
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
   <application xmlns="urn:schemas-microsoft-com:asm.v3">
     <windowsSettings>
       <activeCodePage xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">UTF-8</activeCodePage>
+      <dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true/pm</dpiAware>
+      <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2, PerMonitor</dpiAwareness>
     </windowsSettings>
   </application>
 </assembly>

@@ -9,10 +9,7 @@
       "role": "game",
       "label": "Asura's Wrath (Xbox 360)",
       "help": "Your own copy: the disc image (.iso), or its extracted folder with default.xex.",
-      "formats": [
-        { "type": "file", "extensions": ["iso", "xiso"] },
-        { "type": "folder" }
-      ],
+      "formats": [{ "type": "file", "extensions": ["iso", "xiso"] }, { "type": "folder" }],
       "check": { "file": "default.xex", "xdvdfs": "default.xex", "ids": ["43430817"] }
     }
   ],
@@ -28,13 +25,254 @@
     "args": ["--game={input:game}"],
     "env": { "ASURA_DATA_DIR": "{data}" }
   },
+  "config": [
+    {
+      "id": "main",
+      "format": "ini",
+      "file": [
+        { "path": "{install}/launcher.cfg", "if": "{install}/launcher.cfg" },
+        { "path": "{data}/launcher.cfg", "if": "{data}/launcher.cfg" },
+        { "path": "{install}/launcher.cfg" }
+      ]
+    }
+  ],
   "saves": ["{data}/B13EBABEBABEBABE", "{data}/save_slots"],
   "folders": {
     "saves": [{ "path": "{data}/B13EBABEBABEBABE" }],
-    "logs": [{ "path": "{data}/logs" }]
+    "logs": [{ "path": "{data}/logs" }],
+    "cache": [{ "path": "{data}/cache" }]
   },
+  "settings": [
+    {
+      "id": "launcher",
+      "label": "Game's own launcher",
+      "group": "Game",
+      "help": "Skip goes straight into the game; Esc in game still opens the game's launcher with every setting.",
+      "choices": [
+        { "label": "Show it", "set": { "skip_launcher": "0" } },
+        { "label": "Skip it", "set": { "skip_launcher": "1" } }
+      ],
+      "defaults": { "skip_launcher": "0" }
+    },
+    {
+      "id": "language",
+      "label": "Language",
+      "group": "Game",
+      "help": "The game's menus and subtitles, its achievements and its launcher.",
+      "choices": [
+        { "label": "English", "set": { "language": "1" } },
+        { "label": "Deutsch", "set": { "language": "3" } },
+        { "label": "Español", "set": { "language": "5" } },
+        { "label": "Français", "set": { "language": "4" } },
+        { "label": "Italiano", "set": { "language": "6" } },
+        { "label": "日本語", "set": { "language": "2" } },
+        { "label": "Português (Brasil) - joao13", "set": { "language": "9" } },
+        { "label": "Português (Brasil) - tradução própria", "set": { "language": "13" } },
+        { "label": "Русский - void2012", "set": { "language": "12" } }
+      ],
+      "defaults": { "language": "1" }
+    },
+    {
+      "id": "skip_intro",
+      "label": "Logos at start",
+      "group": "Game",
+      "help": "Skip goes straight to the title screen, without the autosave notice.",
+      "choices": [
+        { "label": "Show them", "set": { "skip_intro": "0" } },
+        { "label": "Skip them", "set": { "skip_intro": "1" } }
+      ],
+      "defaults": { "skip_intro": "0" }
+    },
+    {
+      "id": "prompts",
+      "label": "Button prompts",
+      "group": "Game",
+      "help": "The buttons the game shows on screen.",
+      "choices": [
+        { "label": "Xbox 360", "set": { "button_prompts": "xbox360" } },
+        { "label": "PlayStation 3", "set": { "button_prompts": "ps3" } }
+      ],
+      "defaults": { "button_prompts": "xbox360" }
+    },
+    {
+      "id": "window",
+      "label": "Window",
+      "group": "Display",
+      "help": "Fullscreen fills your screen and lets you switch apps quickly. Exclusive gives the game the screen to itself. Windowed uses Window size.",
+      "choices": [
+        { "label": "Fullscreen", "set": { "fullscreen": "1", "exclusive": "0" } },
+        { "label": "Exclusive", "set": { "fullscreen": "1", "exclusive": "1" } },
+        { "label": "Windowed", "set": { "fullscreen": "0" } }
+      ],
+      "defaults": { "fullscreen": "1", "exclusive": "0" }
+    },
+    {
+      "id": "window_size",
+      "label": "Window size",
+      "group": "Display",
+      "help": "The game's window in Windowed mode. A window larger than your screen is shrunk to fit.",
+      "choices": [
+        { "label": "1280 x 720", "set": { "window": "0x0" } },
+        { "label": "1600 x 900", "set": { "window": "1600x900" } },
+        { "label": "1920 x 1080", "set": { "window": "1920x1080" } },
+        { "label": "2560 x 1440", "set": { "window": "2560x1440" } }
+      ],
+      "defaults": { "window": "0x0" },
+      "when": { "fullscreen": "0" }
+    },
+    {
+      "id": "vsync",
+      "label": "VSync",
+      "group": "Display",
+      "help": "Waits for the screen's refresh: no tearing. Off can tear but shows frames sooner.",
+      "choices": [{ "label": "On", "set": { "vsync": "1" } }, { "label": "Off", "set": { "vsync": "0" } }],
+      "defaults": { "vsync": "1" }
+    },
+    {
+      "id": "aspect",
+      "label": "Picture shape",
+      "group": "Display",
+      "help": "Widescreen shows more to the sides on wide screens. Fit keeps the console's 16:9 with bars. Fill crops, Stretch stretches.",
+      "choices": [
+        { "label": "Widescreen", "set": { "aspect": "widescreen" } },
+        { "label": "Fit (16:9)", "set": { "aspect": "fit" } },
+        { "label": "Fill", "set": { "aspect": "fill" } },
+        { "label": "Stretch", "set": { "aspect": "stretch" } }
+      ],
+      "defaults": { "aspect": "widescreen" }
+    },
+    {
+      "id": "resolution",
+      "label": "Resolution",
+      "group": "Graphics",
+      "help": "What the game draws at. 720p is the console's own. 1440p is sharp on a 1080p screen. 4K needs a fast graphics card.",
+      "choices": [
+        { "label": "540p", "set": { "render_scale": "75", "render_scale_y": "0", "render_size": "0x0" } },
+        {
+          "label": "720p",
+          "set": { "render_scale": "100", "render_scale_y": "0", "render_size": "0x0" }
+        },
+        {
+          "label": "1080p",
+          "set": { "render_scale": "150", "render_scale_y": "0", "render_size": "0x0" }
+        },
+        {
+          "label": "1440p",
+          "set": { "render_scale": "200", "render_scale_y": "0", "render_size": "0x0" }
+        },
+        { "label": "4K", "set": { "render_scale": "300", "render_scale_y": "0", "render_size": "0x0" } }
+      ],
+      "defaults": { "render_scale": "100", "render_scale_y": "0", "render_size": "0x0" }
+    },
+    {
+      "id": "upscaler",
+      "label": "Upscaling",
+      "group": "Graphics",
+      "help": "How a picture drawn below your screen's size is enlarged. FSR 1 and SGSR keep edges sharp.",
+      "choices": [
+        { "label": "Bilinear", "set": { "upscaler": "bilinear" } },
+        { "label": "Sharp bilinear", "set": { "upscaler": "sharp_bilinear" } },
+        { "label": "Bicubic", "set": { "upscaler": "bicubic" } },
+        { "label": "FSR 1", "set": { "upscaler": "fsr1" } },
+        { "label": "SGSR", "set": { "upscaler": "sgsr" } },
+        { "label": "NIS", "set": { "upscaler": "nis" } },
+        { "label": "Nearest", "set": { "upscaler": "nearest" } }
+      ],
+      "defaults": { "upscaler": "bilinear" }
+    },
+    {
+      "id": "frame_rate",
+      "label": "Frame rate limit",
+      "group": "Graphics",
+      "help": "30 is the game's own. Higher is smoother; the game's timing is adjusted for it.",
+      "choices": [
+        { "label": "30 (the game's)", "set": { "fps_cap": "30" } },
+        { "label": "60", "set": { "fps_cap": "60" } },
+        { "label": "120", "set": { "fps_cap": "120" } },
+        { "label": "Unlimited", "set": { "fps_cap": "0" } }
+      ],
+      "defaults": { "fps_cap": "30" }
+    },
+    {
+      "id": "msaa",
+      "label": "Smooth edges",
+      "group": "Graphics",
+      "help": "The game's own anti-aliasing (MSAA). Off is faster on weak GPUs.",
+      "choices": [{ "label": "On", "set": { "msaa": "1" } }, { "label": "Off", "set": { "msaa": "0" } }],
+      "defaults": { "msaa": "1" }
+    },
+    {
+      "id": "fxaa",
+      "label": "FXAA",
+      "group": "Graphics",
+      "help": "Extra edge smoothing over the whole picture. Costs little, softens the picture a bit.",
+      "choices": [{ "label": "Off", "set": { "fxaa": "0" } }, { "label": "On", "set": { "fxaa": "1" } }],
+      "defaults": { "fxaa": "0" }
+    },
+    {
+      "id": "letterbox",
+      "label": "Cutscene black bars",
+      "group": "Graphics",
+      "help": "Remove shows realtime cutscenes on the whole screen.",
+      "choices": [
+        { "label": "Keep", "set": { "no_letterbox": "0" } },
+        { "label": "Remove", "set": { "no_letterbox": "1" } }
+      ],
+      "defaults": { "no_letterbox": "0" }
+    },
+    {
+      "id": "fps",
+      "label": "Show FPS",
+      "group": "Graphics",
+      "help": "The frame rate in a corner of the game.",
+      "choices": [{ "label": "Off", "set": { "show_fps": "0" } }, { "label": "On", "set": { "show_fps": "1" } }],
+      "defaults": { "show_fps": "0" }
+    },
+    {
+      "id": "fov",
+      "label": "Field of view",
+      "group": "Graphics",
+      "help": "Percent of the game's own.",
+      "slider": { "key": "fov", "min": 50, "max": 200, "step": 5, "format": "%.0f%%" },
+      "defaults": { "fov": "100" }
+    },
+    {
+      "id": "keyboard",
+      "label": "Keyboard",
+      "group": "Controls",
+      "help": "Play with the keyboard (and mouse) instead of a controller.",
+      "choices": [{ "label": "Off", "set": { "keyboard": "0" } }, { "label": "On", "set": { "keyboard": "1" } }],
+      "defaults": { "keyboard": "0" }
+    },
+    {
+      "id": "vibration",
+      "label": "Vibration",
+      "group": "Controls",
+      "help": "Controller vibration strength, percent.",
+      "slider": { "key": "vibration", "min": 0, "max": 200, "step": 10, "format": "%.0f%%" },
+      "defaults": { "vibration": "100" }
+    },
+    {
+      "id": "discord",
+      "label": "Discord status",
+      "group": "Other",
+      "advanced": true,
+      "help": "Shows on Discord where you are in the game.",
+      "choices": [
+        { "label": "Off", "set": { "discord_status": "0" } },
+        { "label": "On", "set": { "discord_status": "1" } }
+      ],
+      "defaults": { "discord_status": "0" }
+    }
+  ],
   "actions": [
     { "id": "saves", "label": "Open Saves Folder", "open": "saves" },
-    { "id": "logs", "label": "Open Logs Folder", "open": "logs" }
+    { "id": "logs", "label": "Open Logs Folder", "open": "logs" },
+    {
+      "id": "cache",
+      "label": "Shader cache",
+      "help": "Shaders built for your copy. Clearing only helps if graphics look wrong after an update; they're built again on the next start.",
+      "clear": "cache"
+    }
   ]
 }

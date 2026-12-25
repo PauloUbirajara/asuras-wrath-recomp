@@ -101,6 +101,7 @@ struct LauncherSettings {
   int fps_corner = 0;                        // 0 top left, 1 top right, 2 bottom left, 3 bottom right
   int fps_cap = 30;                          // frame rate limit, 30 = the game's, 0 = unlimited
   bool skip_intro = false;                   // skip the logos and the autosave notice at start
+  bool skip_launcher = false;                // Play at once on start (Esc in game opens the launcher)
   bool discord_status = false;               // Discord shows where the player is (ui/discord_presence.h)
   bool no_letterbox = false;                 // realtime cutscenes without black bars (game/cutscene_bars.h)
   bool smooth_cutscenes = true;              // even cutscene camera motion above 30 fps (game/matinee_curves.h)
@@ -218,6 +219,9 @@ bool NeedsRestart(const LauncherSettings& before, const LauncherSettings& after)
 // starts inherits them). One removed since the last call gets back the value
 // it had before (the shell's, or none).
 void ApplyEnvironment(const LauncherSettings& settings);
+// Settings > System > Start the game directly: the game can start without
+// the launcher (game folder set, shader cache ready or no tool to build it).
+bool CanStartDirectly(const LauncherSettings& settings);
 // A variable name the environment takes: letters, digits, _ (not first a digit).
 bool ValidEnvName(const std::string& name);
 // NAME=value lines (env.txt, a shell's export lines; # comments) into `env`,
@@ -291,6 +295,10 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   void SetPlayInThisProcess(std::function<void(const LauncherSettings&)> play) {
     play_here_ = std::move(play);
   }
+  // Settings > System > Start the game directly when the game couldn't
+  // start at once (CanStartDirectly): Play is pressed on the first frame
+  // (it asks for the folder or builds the shader cache, then starts it).
+  void PlayAtStart() { play_at_start_ = true; }
   // Esc / Android's Back: closes what is on top (a key being rebound, the
   // drawer, a confirmation), else, in game, resumes like Resume (changes that
   // need a restart wait for the next start). Nothing on the launcher's own
@@ -835,6 +843,7 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   bool playing_ = false;
   bool play_without_shaders_ = false;  // Play was pressed once without a shader cache
   bool play_after_build_ = false;  // Play started the shader build: play when it's done
+  bool play_at_start_ = false;     // StartDirectly couldn't: press Play on the first frame
   // Debug run (the checkbox under Play): the game started from here gets
   // detailed logs, and when it ends a summary offers a report .zip.
   bool debug_run_ = false;

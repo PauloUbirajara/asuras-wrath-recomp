@@ -721,11 +721,10 @@ open class LauncherActivity : AppCompatActivity() {
                         lastBack = android.os.SystemClock.uptimeMillis()
                         toast(getString(R.string.press_back_again))
                     }
-                    else -> {
-                        isEnabled = false
-                        onBackPressedDispatcher.onBackPressed()
-                        isEnabled = true
-                    }
+                    // Closes it. Android 12+ only moves a task's root to the
+                    // back on Back, so the next open found the same launcher
+                    // (no Start the game directly, the old page).
+                    else -> finish()
                 }
             }
         })

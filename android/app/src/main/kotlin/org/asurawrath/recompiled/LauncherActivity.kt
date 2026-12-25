@@ -380,10 +380,14 @@ open class LauncherActivity : AppCompatActivity() {
         // Imported settings the last run didn't get going with: the previous ones back.
         val putBack = ImportGuard.restoreIfFailed(folders.config)
         config = LauncherConfig.load(folders.config)
-        // Settings › System › Start the game directly: decided once per process,
-        // at the app's own start (not a restored task, nor the menu over the game).
-        if (autoStart == null) {
-            autoStart = !inGame && savedInstanceState == null && config.bool("skip_launcher", false)
+        // Settings › System › Start the game directly: decided by each new
+        // launcher the app's icon opens. Not per process: after Back the
+        // process often stays cached, and the next open found it already used.
+        // A recreated launcher (language, rotation, a restored task) keeps the
+        // decision; the menu over the game never starts one.
+        if (savedInstanceState == null && !inGame) {
+            autoStart = config.bool("skip_launcher", false) &&
+                intent?.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER)
         }
         // The launcher's language is the game's (Settings › System); set
         // again at each start (Android before 13 doesn't keep it).
@@ -552,7 +556,7 @@ open class LauncherActivity : AppCompatActivity() {
             val what = restart.readText().trim()
             restart.delete()
             if (what == "game") startGame()
-        } else if (!inGame && !recreating && autoStart == true) {
+        } else if (!inGame && !recreating && autoStart) {
             autoStart = false
             if (readyToStart()) startGame()
         }
@@ -5044,8 +5048,8 @@ open class LauncherActivity : AppCompatActivity() {
         // rotation; askForFiles).
         private var askedForFiles = false
 
-        /** Start the game directly (skip_launcher): null until the first launcher decides. */
-        private var autoStart: Boolean? = null
+        /** Start the game directly (skip_launcher): set by a new launcher, used once by its onResume. */
+        private var autoStart = false
 
         /** What extractPictures last ran for (game, Files folder, add-ons). */
         private var picturesTried = ""

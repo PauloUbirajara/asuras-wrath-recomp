@@ -242,6 +242,8 @@ Android 9+, arm64 (or x86_64), Vulkan 1.1.
 3. Build the shader cache on the phone (slow; keep it charging), or **Import** one built on a computer (the `.mshc` works on every platform).
 4. **Play**. Back opens the in-game menu.
 
+*Settings > System > Start the game directly* opens the game as soon as the app starts (once the game and shader cache are ready); quitting the game comes back to the launcher.
+
 Touch controls hide while a controller is connected; *Controls › Touch controls › Edit layout* moves them. *Controls › Touch controls › Skin* picks their art: Kenney's follows *Button prompts* (Xbox 360 or PlayStation 3), or add your own as a `.zip` of PNGs named after the controls (`a b x y lb rb lt rt back start ls rs`, e.g. `a.png`); a `skin.txt` in it can set `name=` and point a control at another file (`a=cross.png`). Controls it leaves out keep Kenney's art. `tools/make_sample_touch_skin.py` builds a sample to start from (`out/sample_touch_skin.zip`). Snapdragon and Mali phones can load a custom driver such as Turnip or PanVK (*Settings > GPU driver*). Expect low frame rates on mid-range phones; lower *Render resolution* and *Graphics* settings help. More: [android/README.md](android/README.md).
 
 ## 5. Credits

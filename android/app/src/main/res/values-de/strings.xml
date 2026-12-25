@@ -83,6 +83,7 @@
     <string name="shaders_build_continue">Erstellen fortsetzen (%1$d Shader fertig)</string>
     <string name="shaders_build_start_over">Von vorn beginnen</string>
     <string name="shaders_build_stop">Erstellen anhalten</string>
+    <string name="job_time_limit">Android erlaubt Hintergrundarbeit nur etwa 6 Stunden am Tag, daher wurde hier angehalten. Später erneut starten: Das Erstellen der Shader macht dort weiter, wo es aufgehört hat.</string>
     <string name="shaders_build_starting">Wird gestartet…</string>
     <string name="shaders_build_reading">Spieldateien werden gelesen: %1$d von %2$d</string>
     <string name="shaders_build_translating">Shader werden übersetzt: %1$d von %2$d</string>
@@ -149,12 +150,31 @@
     <string name="deadzone_right">Totzone rechter Stick</string>
     <string name="deadzone_hint">Wie weit sich ein Stick bewegen muss, bevor das Spiel es merkt: erhöhen, wenn Kamera oder Figur driften.</string>
     <string name="language">Sprache</string>
+    <string name="theme">Design</string>
+    <string name="pad_cursor">Controller-Zeiger</string>
+    <string name="pad_cursor_game">Der des Spiels</string>
+    <string name="pad_cursor_ring">Ring</string>
+    <string name="pad_cursor_arrow">Pfeil</string>
+    <string name="pad_cursor_hint">Der linke Stick bewegt den Zeiger, A tippt, der rechte Stick scrollt.</string>
+    <string name="pad_cursor_hint_no_art">Der linke Stick bewegt den Zeiger, A tippt, der rechte Stick scrollt. Der Zeiger des Spiels erscheint, sobald der Spielordner gewählt ist (bis dahin ein Pfeil).</string>
+    <string name="pad_cursor_speed">Zeigertempo: %1$d%%</string>
+    <string name="pad_cursor_size">Zeigergröße: %1$d%%</string>
+    <string name="theme_dark">Dunkel</string>
+    <string name="theme_parchment">Pergament (Menü in einer Schublade)</string>
+    <string name="theme_light">Hell</string>
+    <string name="menu_at_start">Menü beim Start öffnen</string>
     <string name="language_hint">Menüs und Untertitel des Spiels, die Erfolge und dieser Launcher.</string>
+    <string name="skip_launcher">Spiel direkt starten</string>
+    <string name="skip_launcher_hint">Startet das Spiel, sobald die App geöffnet wird. Das Menü im Spiel hat diese Einstellungen weiterhin, und nach dem Beenden des Spiels geht es hierher zurück.</string>
     <string name="toasts">Erfolgs-Einblendungen</string>
     <string name="toasts_hint">Eine Einblendung im Spiel, wenn ein Erfolg freigeschaltet wird.</string>
     <string name="render_resolution">Renderauflösung</string>
     <string name="render_resolution_game">%1$d%% (%2$d × %3$d, Original)</string>
     <string name="render_resolution_separate">Breite und Höhe getrennt</string>
+    <string name="integer_scaling">Nur um ganze Vielfache vergrößern (ganzzahlige Skalierung)</string>
+    <string name="integer_scaling_hint" formatted="false">Pixelgenau: Die Renderauflösung wechselt zur nächsten, die den Bildschirm mit einem ganzzahligen Vielfachen füllt (50 % bei 2400 x 1080: 640 x 360, 3x gezeigt), jedes Pixel ein scharfes Quadrat. Schwarz nur um ein paar übrige Pixel. Das scharfe HUD ist dabei aus, und die Hochskalierung wird nicht verwendet.</string>
+    <string name="native_hud_integer">Aus bei ganzzahliger Skalierung: Das HUD bekommt dieselben Pixel wie der Rest.</string>
+    <string name="upscaler_integer">Bei ganzzahliger Skalierung nicht verwendet.</string>
     <string name="render_resolution_width">Breite %1$d%% (%2$d px)</string>
     <string name="render_resolution_height">Höhe %1$d%% (%2$d px)</string>
     <string name="render_resolution_hint">Niedriger ist schneller, für schwächere Handys (Menüs und Text bleiben scharf). Über 100 % ist schärfer und experimentell.</string>
@@ -419,6 +439,19 @@
     <string name="touch_layout_text">Wo jede Touch-Steuerung sitzt, wie groß und wie deckend sie ist: Verschiebe sie mit dem Finger auf einem Vollbild wie im Spiel und stelle Größe und Deckkraft der gewählten ein.</string>
     <string name="touch_layout_edit">Anordnung bearbeiten</string>
     <string name="touch_layout_reset">Zurücksetzen</string>
+    <string name="touch_skin">Skin</string>
+    <string name="touch_skin_auto">Kenney (folgt den Tastensymbolen)</string>
+    <string name="touch_skin_kenney">Kenney %1$s</string>
+    <string name="touch_skin_import">Skin hinzufügen…</string>
+    <string name="touch_skin_delete">Entfernen</string>
+    <string name="touch_skin_delete_title">Skin entfernen?</string>
+    <string name="touch_skin_delete_text">%1$s wird von diesem Gerät entfernt; die Touch-Steuerung nutzt wieder Kenneys Grafiken.</string>
+    <string name="touch_skin_added">%1$s hinzugefügt (%2$d von %3$d Bedienelementen; der Rest behält Kenneys Grafiken)</string>
+    <string name="touch_skin_too_big">Diese Datei ist für einen Skin zu groß (höchstens 64 MB).</string>
+    <string name="touch_skin_unreadable">Diese Datei konnte nicht gelesen werden.</string>
+    <string name="touch_skin_not_zip">Ein Skin ist eine .zip-Datei.</string>
+    <string name="touch_skin_empty">Keine Grafik für ein Bedienelement darin: Benenne die PNGs a.png, b.png… (oder liste sie in skin.txt auf).</string>
+    <string name="touch_skin_hint">Kenneys Grafiken folgen den Tastensymbolen (Xbox 360 oder PlayStation 3). Für eigene eine .zip mit PNGs wählen, die nach den Bedienelementen benannt sind: a, b, x, y, lb, rb, lt, rt, back, start, ls, rs (a.png…). Eine skin.txt darin kann den Skin benennen (name=Mein Skin) und ein Bedienelement auf eine beliebige Datei der .zip zeigen lassen (a=cross.png). Fehlende Bedienelemente behalten Kenneys Grafiken.</string>
     <string name="touch_layout_done">Fertig</string>
     <string name="touch_layout_pick">Tippe auf eine Steuerung, um sie zu wählen, ziehe sie zum Verschieben. Zieh das Quadrat für die Größe, den Punkt auf dem Ring für die Berührzone.</string>
     <string name="touch_layout_size">%1$s: %2$d %%</string>
@@ -640,6 +673,7 @@
     <string name="remap_dialog_menu">Drücke die Tasten, die das Menü öffnen sollen, gleichzeitig und lass dann los</string>
     <!-- Debug run (the checkbox under Play) and its summary. -->
     <string name="debug_run">Debug-Lauf</string>
+    <string name="debug">Debug</string>
     <string name="debug_run_time">%1$d min %2$02d s</string>
     <string name="debug_run_failed">Das Spiel wurde nach %1$s mit einem Fehler beendet (siehe Log).</string>
     <string name="debug_run_ok">Das Spiel lief %1$s und wurde beendet.</string>

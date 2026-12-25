@@ -83,6 +83,7 @@
     <string name="shaders_build_continue">Continua la creazione (%1$d shader fatti)</string>
     <string name="shaders_build_start_over">Ricomincia da capo</string>
     <string name="shaders_build_stop">Ferma la creazione</string>
+    <string name="job_time_limit">Android consente il lavoro in background solo per circa 6 ore al giorno, quindi si è fermato qui. Riavvialo più tardi: la creazione degli shader riprende da dove si era fermata.</string>
     <string name="shaders_build_starting">Avvio…</string>
     <string name="shaders_build_reading">Lettura dei file del gioco: %1$d di %2$d</string>
     <string name="shaders_build_translating">Traduzione degli shader: %1$d di %2$d</string>
@@ -149,12 +150,31 @@
     <string name="deadzone_right">Zona morta levetta destra</string>
     <string name="deadzone_hint">Quanto si muove una levetta prima che il gioco la veda: alzala se la visuale o il personaggio si spostano da soli.</string>
     <string name="language">Lingua</string>
+    <string name="theme">Tema</string>
+    <string name="pad_cursor">Cursore del controller</string>
+    <string name="pad_cursor_game">Quello del gioco</string>
+    <string name="pad_cursor_ring">Anello</string>
+    <string name="pad_cursor_arrow">Freccia</string>
+    <string name="pad_cursor_hint">La levetta sinistra muove il cursore, A tocca, la levetta destra scorre.</string>
+    <string name="pad_cursor_hint_no_art">La levetta sinistra muove il cursore, A tocca, la levetta destra scorre. Il cursore del gioco appare una volta scelta la cartella del gioco (fino ad allora una freccia).</string>
+    <string name="pad_cursor_speed">Velocità del cursore: %1$d%%</string>
+    <string name="pad_cursor_size">Dimensione del cursore: %1$d%%</string>
+    <string name="theme_dark">Scuro</string>
+    <string name="theme_parchment">Pergamena (menu in un cassetto)</string>
+    <string name="theme_light">Chiaro</string>
+    <string name="menu_at_start">Apri il menu all\'avvio</string>
     <string name="language_hint">Menu e sottotitoli del gioco, gli obiettivi e questo launcher.</string>
+    <string name="skip_launcher">Avvia direttamente il gioco</string>
+    <string name="skip_launcher_hint">Apre il gioco appena si avvia l\'app. Il menu di gioco ha ancora queste impostazioni, e uscendo dal gioco si torna qui.</string>
     <string name="toasts">Notifiche degli obiettivi</string>
     <string name="toasts_hint">Una notifica in gioco quando si sblocca un obiettivo.</string>
     <string name="render_resolution">Risoluzione di rendering</string>
     <string name="render_resolution_game">%1$d%% (%2$d × %3$d, originale)</string>
     <string name="render_resolution_separate">Larghezza e altezza separate</string>
+    <string name="integer_scaling">Ingrandisci solo di multipli interi (scaling intero)</string>
+    <string name="integer_scaling_hint" formatted="false">Pixel perfetto: la risoluzione di rendering passa alla più vicina che riempie lo schermo per un multiplo intero (50% su uno schermo 2400 x 1080: 640 x 360, mostrato a 3x), ogni pixel un quadrato nitido. Nero solo intorno a pochi pixel avanzati. L\'HUD nitido è disattivato e l\'upscaler non viene usato.</string>
+    <string name="native_hud_integer">Disattivato con lo scaling intero: l\'HUD ha gli stessi pixel del resto.</string>
+    <string name="upscaler_integer">Non usato con lo scaling intero.</string>
     <string name="render_resolution_width">Larghezza %1$d%% (%2$d px)</string>
     <string name="render_resolution_height">Altezza %1$d%% (%2$d px)</string>
     <string name="render_resolution_hint">Più bassa è più veloce, per telefoni meno potenti (menu e testo restano nitidi). Oltre il 100% è più nitida e sperimentale.</string>
@@ -419,6 +439,19 @@
     <string name="touch_layout_text">Dove si trova ogni comando touch, quanto è grande e la sua opacità: spostali col dito su uno schermo intero come quello del gioco e regola dimensione e opacità di quello scelto.</string>
     <string name="touch_layout_edit">Modifica disposizione</string>
     <string name="touch_layout_reset">Ripristina</string>
+    <string name="touch_skin">Skin</string>
+    <string name="touch_skin_auto">Kenney (segue le icone dei pulsanti)</string>
+    <string name="touch_skin_kenney">Kenney %1$s</string>
+    <string name="touch_skin_import">Aggiungi una skin…</string>
+    <string name="touch_skin_delete">Rimuovi</string>
+    <string name="touch_skin_delete_title">Rimuovere la skin?</string>
+    <string name="touch_skin_delete_text">%1$s viene rimossa da questo dispositivo; i comandi touch tornano alla grafica di Kenney.</string>
+    <string name="touch_skin_added">%1$s aggiunta (%2$d comandi su %3$d; gli altri mantengono la grafica di Kenney)</string>
+    <string name="touch_skin_too_big">Questo file è troppo grande per una skin (64 MB al massimo).</string>
+    <string name="touch_skin_unreadable">Impossibile leggere questo file.</string>
+    <string name="touch_skin_not_zip">Una skin è un file .zip.</string>
+    <string name="touch_skin_empty">Nessuna grafica dei comandi al suo interno: chiama i PNG a.png, b.png… (o elencali in skin.txt).</string>
+    <string name="touch_skin_hint">La grafica di Kenney segue le icone dei pulsanti (Xbox 360 o PlayStation 3). Per aggiungerne una tua, scegli un .zip di PNG chiamati come i comandi: a, b, x, y, lb, rb, lt, rt, back, start, ls, rs (a.png…). Un skin.txt al suo interno può dare un nome alla skin (name=La mia skin) e assegnare a un comando qualsiasi file del .zip (a=cross.png). I comandi mancanti mantengono la grafica di Kenney.</string>
     <string name="touch_layout_done">Fatto</string>
     <string name="touch_layout_pick">Tocca un comando per sceglierlo, trascinalo per spostarlo. Trascina il quadrato per la dimensione, il punto sull\'anello per la zona di tocco.</string>
     <string name="touch_layout_size">%1$s: %2$d%%</string>
@@ -641,6 +674,7 @@
     <string name="remap_dialog_menu">Premi insieme i tasti che apriranno il menu, poi rilasciali</string>
     <!-- Debug run (the checkbox under Play) and its summary. -->
     <string name="debug_run">Sessione di debug</string>
+    <string name="debug">Debug</string>
     <string name="debug_run_time">%1$d min %2$02d s</string>
     <string name="debug_run_failed">Il gioco si è chiuso con un errore dopo %1$s (vedi il log).</string>
     <string name="debug_run_ok">Il gioco è rimasto in esecuzione per %1$s e si è chiuso.</string>

@@ -13,6 +13,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.util.Log
 import java.util.concurrent.TimeUnit
 
 /** Where a background job is (the shader build, ISO extract, DLC install, backup). */
@@ -65,10 +66,14 @@ abstract class JobService<S : JobStatus> : Service() {
     protected abstract fun progress(s: S): Pair<Int, Int>?
     /** The job ended: drop the worker (before the final status goes out). */
     protected abstract fun ended()
+    /** As the notification's Stop: the worker winds down and then calls [finish]. */
+    protected abstract fun requestStop()
 
     protected val main = Handler(Looper.getMainLooper())
     private var wakeLock: PowerManager.WakeLock? = null
     private var lastNotified = 0L
+    /** Android ended the job's foreground time ([onTimeout]). */
+    private var timedOut = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -109,7 +114,27 @@ abstract class JobService<S : JobStatus> : Service() {
         stopForeground(STOP_FOREGROUND_REMOVE)
         if (final.state == JobState.DONE || final.state == JobState.FAILED) {
             notificationManager().notify(notificationId + 1, notification(final, ongoing = false))
+        } else if (timedOut) {
+            notificationManager().notify(notificationId + 1,
+                notification(final, ongoing = false, text = getString(R.string.job_time_limit)))
         }
+        stopSelf()
+    }
+
+    /**
+     * Android 15+: the data sync jobs together may run 6 hours a day in the
+     * foreground (the shader build's wake lock alone allows 6). Past that the
+     * service must stop within seconds or the app is ended (ANR). The worker
+     * is asked to stop as by Stop (the shader build saves its progress and
+     * carries on next time), and the service leaves the foreground at once;
+     * the worker's [finish] still publishes the end.
+     */
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        Log.w(AppFolders.TAG, "${javaClass.simpleName}: Android's foreground time limit reached, stopping")
+        timedOut = true
+        requestStop()
+        releaseWakeLock()
+        stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
 
@@ -125,7 +150,7 @@ abstract class JobService<S : JobStatus> : Service() {
 
     private fun notificationManager() = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
-    private fun notification(s: S, ongoing: Boolean): Notification {
+    private fun notification(s: S, ongoing: Boolean, text: String = text(s)): Notification {
         val open = PendingIntent.getActivity(
             this, 0, LauncherActivity.openIntent(this),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
@@ -136,7 +161,8 @@ abstract class JobService<S : JobStatus> : Service() {
             .setOngoing(ongoing)
             .setOnlyAlertOnce(true)
             .setContentTitle(getString(title))
-            .setContentText(text(s))
+            .setContentText(text)
+            .apply { if (!ongoing && timedOut) style = Notification.BigTextStyle().bigText(text) }
         if (ongoing) {
             val p = progress(s)
             if (p != null) b.setProgress(p.first, p.second, false) else b.setProgress(0, 0, true)

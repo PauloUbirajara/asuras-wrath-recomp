@@ -46,8 +46,8 @@ import kotlin.math.min
  * the controls are dragged instead of pressed, and nothing reaches the game.
  *
  * Button art: a [TouchSkin] (touch_skin=): by default kenney.nl input
- * prompts (CC0), Xbox or PlayStation after the button family
- * (tools/make_ps_buttons.py); or one the player added (TouchSkins.import).
+ * prompts (CC0), Xbox or PlayStation after the button family;
+ * or one the player added (TouchSkins.import).
  */
 class TouchControlsView(context: Context, private val editing: Boolean = false) : View(context) {
 

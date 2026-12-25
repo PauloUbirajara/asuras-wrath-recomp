@@ -89,6 +89,7 @@
     <string name="shaders_build_continue">Продолжить сборку (готово шейдеров: %1$d)</string>
     <string name="shaders_build_start_over">Начать заново</string>
     <string name="shaders_build_stop">Остановить сборку</string>
+    <string name="job_time_limit">Android разрешает фоновую работу лишь около 6 часов в сутки, поэтому она остановлена. Запустите её позже: сборка шейдеров продолжится с места остановки.</string>
     <string name="shaders_build_starting">Запуск…</string>
     <string name="shaders_build_reading">Чтение файлов игры: %1$d из %2$d</string>
     <string name="shaders_build_translating">Перевод шейдеров: %1$d из %2$d</string>
@@ -155,12 +156,31 @@
     <string name="deadzone_right">Мёртвая зона правого стика</string>
     <string name="deadzone_hint">Насколько должен отклониться стик, прежде чем игра это заметит: увеличьте, если камера или персонаж сами смещаются.</string>
     <string name="language">Язык</string>
+    <string name="theme">Тема</string>
+    <string name="pad_cursor">Курсор геймпада</string>
+    <string name="pad_cursor_game">Игровой</string>
+    <string name="pad_cursor_ring">Кольцо</string>
+    <string name="pad_cursor_arrow">Стрелка</string>
+    <string name="pad_cursor_hint">Левый стик двигает курсор, A нажимает, правый стик прокручивает.</string>
+    <string name="pad_cursor_hint_no_art">Левый стик двигает курсор, A нажимает, правый стик прокручивает. Игровой курсор появится, когда будет выбрана папка игры (до этого — стрелка).</string>
+    <string name="pad_cursor_speed">Скорость курсора: %1$d%%</string>
+    <string name="pad_cursor_size">Размер курсора: %1$d%%</string>
+    <string name="theme_dark">Тёмная</string>
+    <string name="theme_parchment">Пергамент (меню в выдвижной панели)</string>
+    <string name="theme_light">Светлая</string>
+    <string name="menu_at_start">Открывать меню при запуске</string>
     <string name="language_hint">Меню и субтитры игры, достижения и этот лаунчер.</string>
+    <string name="skip_launcher">Сразу запускать игру</string>
+    <string name="skip_launcher_hint">Запускает игру сразу при открытии приложения. Эти настройки по-прежнему есть в меню игры, а после выхода из игры вы вернётесь сюда.</string>
     <string name="toasts">Всплывающие достижения</string>
     <string name="toasts_hint">Уведомление в игре при получении достижения.</string>
     <string name="render_resolution">Разрешение рендера</string>
     <string name="render_resolution_game">%1$d%% (%2$d × %3$d, игровое)</string>
     <string name="render_resolution_separate">Ширина и высота отдельно</string>
+    <string name="integer_scaling">Увеличивать только в целое число раз (целочисленное масштабирование)</string>
+    <string name="integer_scaling_hint" formatted="false">Пиксель в пиксель: разрешение рендеринга меняется на ближайшее, которое заполняет экран целым кратным (50% на экране 2400 x 1080: 640 x 360, показано в 3 раза), каждый пиксель — чёткий квадрат. Чёрное только вокруг нескольких оставшихся пикселей. Чёткий HUD при этом выключен, апскейлер не используется.</string>
+    <string name="native_hud_integer">Выключено при целочисленном масштабировании: у HUD те же пиксели, что и у остального.</string>
+    <string name="upscaler_integer">Не используется при целочисленном масштабировании.</string>
     <string name="render_resolution_width">Ширина %1$d%% (%2$d px)</string>
     <string name="render_resolution_height">Высота %1$d%% (%2$d px)</string>
     <string name="render_resolution_hint">Ниже — быстрее, для слабых телефонов (меню и текст остаются чёткими). Выше 100% — чётче, экспериментально.</string>
@@ -427,6 +447,19 @@
     <string name="touch_layout_text">Где находится каждый сенсорный элемент, какого он размера и насколько прозрачен: перемещайте их пальцем на полноэкранной картинке, как в игре, и настраивайте размер и непрозрачность выбранного.</string>
     <string name="touch_layout_edit">Изменить раскладку</string>
     <string name="touch_layout_reset">Сбросить</string>
+    <string name="touch_skin">Скин</string>
+    <string name="touch_skin_auto">Kenney (по значкам кнопок)</string>
+    <string name="touch_skin_kenney">Kenney %1$s</string>
+    <string name="touch_skin_import">Добавить скин…</string>
+    <string name="touch_skin_delete">Удалить</string>
+    <string name="touch_skin_delete_title">Удалить скин?</string>
+    <string name="touch_skin_delete_text">%1$s будет удалён с устройства; сенсорное управление вернётся к рисункам Kenney.</string>
+    <string name="touch_skin_added">Добавлен %1$s (%2$d из %3$d элементов; остальные сохраняют рисунки Kenney)</string>
+    <string name="touch_skin_too_big">Файл слишком большой для скина (не больше 64 МБ).</string>
+    <string name="touch_skin_unreadable">Не удалось прочитать файл.</string>
+    <string name="touch_skin_not_zip">Скин — это файл .zip.</string>
+    <string name="touch_skin_empty">В нём нет рисунков элементов: назовите PNG a.png, b.png… (или перечислите их в skin.txt).</string>
+    <string name="touch_skin_hint">Рисунки Kenney следуют значкам кнопок (Xbox 360 или PlayStation 3). Чтобы добавить свои, выберите .zip с PNG, названными по элементам управления: a, b, x, y, lb, rb, lt, rt, back, start, ls, rs (a.png…). Файл skin.txt внутри может задать имя скина (name=Мой скин) и указать для элемента любой файл из .zip (a=cross.png). Элементы, которых нет в архиве, сохраняют рисунки Kenney.</string>
     <string name="touch_layout_done">Готово</string>
     <string name="touch_layout_pick">Нажмите на элемент, чтобы выбрать его, перетащите, чтобы переместить. Тяните квадрат, чтобы изменить размер, а точку на кольце — для зоны касания.</string>
     <string name="touch_layout_size">%1$s: %2$d%%</string>
@@ -658,6 +691,7 @@
     <string name="remap_dialog_menu">Нажмите вместе кнопки, открывающие меню, затем отпустите</string>
     <!-- Debug run (the checkbox under Play) and its summary. -->
     <string name="debug_run">Отладочный запуск</string>
+    <string name="debug">Отладка</string>
     <string name="debug_run_time">%1$d мин %2$02d с</string>
     <string name="debug_run_failed">Игра завершилась с ошибкой через %1$s (см. журнал).</string>
     <string name="debug_run_ok">Игра работала %1$s и закрылась.</string>

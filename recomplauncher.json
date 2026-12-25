@@ -84,6 +84,18 @@
       "defaults": { "skip_intro": "0" }
     },
     {
+      "id": "theme",
+      "label": "Launcher look",
+      "group": "Game",
+      "help": "How the game's own launcher and its in-game menu look.",
+      "choices": [
+        { "label": "Parchment", "set": { "theme": "parchment" } },
+        { "label": "Dark", "set": { "theme": "dark" } },
+        { "label": "Light", "set": { "theme": "light" } }
+      ],
+      "defaults": { "theme": "parchment" }
+    },
+    {
       "id": "prompts",
       "label": "Button prompts",
       "group": "Game",

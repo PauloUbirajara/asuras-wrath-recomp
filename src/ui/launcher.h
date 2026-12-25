@@ -157,7 +157,7 @@ struct LauncherSettings {
   // The launcher's own size, % of what fits the window (the − / + under the logo).
   int ui_zoom = 100;                         // 50..200, steps of 10
   // Settings > System > Theme: launcher_theme.h's Id().
-  std::string theme = "dark";
+  std::string theme = "parchment";
 
   static std::filesystem::path PathIn(const std::filesystem::path& user_data_root);
   // Where launcher.cfg lives: next to the launcher (platform::LauncherDir())

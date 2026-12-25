@@ -37,6 +37,9 @@ std::pair<std::string_view, std::string_view> SplitMessage(std::string_view text
   return {text, {}};
 }
 
+std::mutex g_errors_mutex;
+std::vector<std::string> g_errors;  // the first errors logged (RecentErrors)
+
 class CompactFileSink final : public spdlog::sinks::base_sink<std::mutex> {
  public:
   CompactFileSink(const std::filesystem::path& path, const std::string& pattern)
@@ -63,6 +66,10 @@ class CompactFileSink final : public spdlog::sinks::base_sink<std::mutex> {
         return;
       }
       if (msg.level >= spdlog::level::warn) WriteAll();
+      if (msg.level >= spdlog::level::err) {
+        std::lock_guard<std::mutex> lock(g_errors_mutex);
+        if (g_errors.size() < 16) g_errors.emplace_back(text);
+      }
       Log(msg);
       last_.logger.assign(msg.logger_name.data(), msg.logger_name.size());
       last_.level = msg.level;
@@ -208,6 +215,11 @@ std::shared_ptr<spdlog::sinks::sink> MakeCompactFileSink(const std::filesystem::
   auto sink = std::make_shared<CompactFileSink>(path, pattern);
   sink->set_level(spdlog::level::trace);
   return sink;
+}
+
+std::vector<std::string> FirstErrors() {
+  std::lock_guard<std::mutex> lock(g_errors_mutex);
+  return g_errors;
 }
 
 }  // namespace asura::debug

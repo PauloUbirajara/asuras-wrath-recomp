@@ -30,10 +30,7 @@
 #include <rex/ui/window.h>
 #include <imgui.h>
 #include <SDL3/SDL_events.h>
-#ifdef __ANDROID__
-#include <jni.h>
-#include <SDL3/SDL_system.h>
-#endif
+#include <SDL3/SDL_messagebox.h>
 #include <rex/system/achievement_manager.h>
 #include <rex/system/kernel_state.h>
 #include <rex/system/util/xdbf_utils.h>
@@ -41,10 +38,7 @@
 #include "platform/platform.h"
 #include "platform/gpu_driver.h"
 #include "platform/stop_thread.h"
-#ifdef __ANDROID__
-#include <rex/system/interfaces/graphics.h>
-#include "platform/android_surface.h"
-#endif
+#include "app/platform_app.h"
 
 #include <rex/input/input_system.h>
 
@@ -87,20 +81,7 @@ class AsuraWrathApp : public rex::ReXApp {
   using rex::ReXApp::ReXApp;
   ~AsuraWrathApp() override {
     SDL_RemoveEventWatch(&AsuraWrathApp::BackWatch, this);
-#ifdef __ANDROID__
-    if (android_app_ == this) android_app_ = nullptr;
-#endif
   }
-
-#ifdef __ANDROID__
-  // InGameMenuActivity closed (GameActivity.nativeMenuClosed, any thread):
-  // the game may not get a foreground event under a translucent activity.
-  static void NotifyMenuClosed() {
-    if (AsuraWrathApp* app = android_app_) {
-      app->app_context().CallInUIThreadDeferred([app] { app->OnMenuClosed(); });
-    }
-  }
-#endif
 
   static std::unique_ptr<rex::ui::WindowedApp> Create(
       rex::ui::WindowedAppContext& ctx) {
@@ -177,13 +158,7 @@ class AsuraWrathApp : public rex::ReXApp {
 #else
       constexpr const char* kArch = "unknown";
 #endif
-#if defined(__ANDROID__)
-      constexpr const char* kTarget = "Android";
-#elif defined(_WIN32)
-      constexpr const char* kTarget = "Windows";
-#else
-      constexpr const char* kTarget = "Linux";
-#endif
+      const char* const kTarget = asura::platform::TargetName();
       REXLOG_INFO("Asura's Wrath recomp {} ({} {}), commit {} on {} ({}), built {} with {}",
                   build.version, kTarget, kArch, build.commit.empty() ? "?" : build.commit,
                   build.branch.empty() ? "?" : build.branch, build.commit_date, build.build_date,
@@ -238,16 +213,7 @@ class AsuraWrathApp : public rex::ReXApp {
     // The language of text the game shows itself (Android has no ImGui
     // launcher to set it): the controller setup hint, the trace note.
     asura::ui::SetLauncherLanguage(launcher_settings_.language);
-#ifdef __ANDROID__
-    // Settings > GPU driver (Android: a custom one: before the GPU is set up).
-    asura::platform::LoadCustomGpuDriver(launcher_settings_.gpu_driver);
-    // Audio queued ahead of the output: the SDK's 8 frames (~43 ms) run dry
-    // at every phone hitch (a pipeline build, a load) and the gaps crackle;
-    // 32 (~170 ms) ride them out.
-    if (rex::cvar::GetFlagSource("audio_maxqframes") == rex::cvar::Source::kDefault) {
-      rex::cvar::SetFlagByName("audio_maxqframes", "32");
-    }
-#endif
+    platform_app_->BeforeRuntimeSetup();
     // The launcher opens in a window; Play applies the fullscreen setting.
     if (LauncherWanted()) {
       asura::ui::UseWindowForLauncher();
@@ -264,12 +230,32 @@ class AsuraWrathApp : public rex::ReXApp {
   }
   // void OnLoadXexImage(std::string& xex_image) override {}
   // void OnPostLoadXexImage() override {}
+  // The GPU could not be set up (no window yet): say so, instead of a start
+  // that ends with nothing on screen. A GPU plugin that failed to load has
+  // its own box (the SDK's).
+  bool SetupPresentation() override {
+    if (rex::ReXApp::SetupPresentation()) return true;
+    if (window()) return false;
+    std::string cause;
+    for (const std::string& error : asura::debug::FirstErrors()) {
+      if (error.starts_with("Failed to load GPU plugin")) return false;
+      if (cause.empty() && error.find("Vulkan") != std::string::npos) cause = error;
+    }
+    std::string text =
+        "The game could not set up the graphics card.\n\n"
+        "It needs a GPU with Vulkan 1.1 or later and an up-to-date driver from its "
+        "maker (NVIDIA, AMD or Intel). A virtual machine or a Remote Desktop session "
+        "usually has no Vulkan.";
+    if (!cause.empty()) text += "\n\n(" + cause + ")";
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Asura's Wrath Recompiled", text.c_str(),
+                             nullptr);
+    return false;
+  }
+
   void OnPostSetup() override {
     asura::debug::InstallFaultReport(runtime());
     asura::debug::InstallDeviceLostHandler();
-#ifdef __ANDROID__
-    REXLOG_INFO("audio threads at audio priority: {}", asura::platform::RaiseAudioThreadPriority());
-#endif
+    platform_app_->AfterRuntimeSetup();
     // The F3 overlay's FPS (mantra's swap count).
     SetGuestFrameStats(asura::ui::GuestFrameStats);
     // Debug: ASURA_INPUT_SCRIPT drives a scripted gamepad (debug/script_input.h).
@@ -551,38 +537,11 @@ class AsuraWrathApp : public rex::ReXApp {
     // launcher.cfg next to the launcher (it names the Files folder, so it
     // can't live in it).
     launcher_settings_path_ = asura::ui::LauncherSettings::Locate(paths.user_data_root);
-#ifndef __ANDROID__  // Android's launcher is LauncherActivity, which checks
-    // Only the launcher's starts count (not the game Play starts).
-    if (LauncherWanted()) {
-      settings_put_back_ = asura::ui::RestoreSettingsIfImportFailed(launcher_settings_path_);
-    }
-#endif
+    platform_app_->BeforeSettingsLoad();
     std::error_code cfg_ec;
     const bool fresh_install = !std::filesystem::exists(launcher_settings_path_, cfg_ec);
     launcher_settings_.Load(launcher_settings_path_);
-#ifndef __ANDROID__
-    // A fresh install (no launcher.cfg yet): what the player keeps next to
-    // the launcher (the extracted game; a Files folder with saves, ours or
-    // Xenia's "content"; add-ons, which the launcher adds). Never once the
-    // launcher has settings: the folders chosen there stay.
-    asura::ui::SetFreshInstall(fresh_install);
-    if (fresh_install) {
-      const auto beside = asura::ui::ScanBesideLauncher(asura::platform::LauncherDir());
-      bool changed = false;
-      if (launcher_settings_.data_folder.empty() && !beside.files.empty() &&
-          !asura::ui::HasSaveData(paths.user_data_root) &&
-          asura::platform::IsWritable(beside.files)) {
-        launcher_settings_.data_folder = beside.files.string();
-        changed = true;
-      }
-      if (launcher_settings_.game_data.empty() && !beside.game.empty() &&
-          rex::cvar::GetFlagSource("game_data_root") == rex::cvar::Source::kDefault) {
-        launcher_settings_.game_data = beside.game.string();
-        changed = true;
-      }
-      if (changed) launcher_settings_.Save(launcher_settings_path_);
-    }
-#endif
+    platform_app_->AfterSettingsLoad(fresh_install, paths.user_data_root);
     // Controls > Setup's mappings, beside it (SDL reads them when its
     // gamepad subsystem starts: the launcher's and the game's).
     asura::input::SetControllerMappingsFile(launcher_settings_path_.parent_path() /
@@ -703,19 +662,7 @@ class AsuraWrathApp : public rex::ReXApp {
         ToggleLauncherInGame();
       });
     });
-#ifdef __ANDROID__
-    android_app_ = this;
-    // Home, Recents, another app: the swapchain lets go of the surface
-    // before Android destroys it, and comes back with the new one.
-    surface_lifecycle_ = std::make_unique<asura::platform::AndroidSurfaceLifecycle>(
-        app_context(), [this] { return window(); },
-        [this]() -> rex::ui::Presenter* {
-          auto* graphics = runtime() ? runtime()->graphics_system() : nullptr;
-          return graphics ? graphics->presenter() : nullptr;
-        });
-    // Controls › Controller setup (the app's menu, ControllerSetup.kt).
-    asura::input::ApplyAndroidControllerSetup(AndroidControllerSetupFile());
-#endif
+    platform_app_->OnWindowReady();
     // F3 in game: trace the next frame (Report an issue > Traces). The SDK's
     // performance overlay, F3 by default, gets no key (ApplyLauncherDefaults).
     rex::ui::RegisterBind("bind_trace", "F3", "Trace the next frame (in game)", [this] {
@@ -816,8 +763,12 @@ class AsuraWrathApp : public rex::ReXApp {
       down_ = true;
       Post(asura::game::PointerAction::kDown, asura::input::GestureAction::kDown, e);
     }
+    // Only a drag (a finger on Android, the left button held): a mouse just
+    // moving would drag the menu's own cursor along under it, away from
+    // where the controller put it. Hovering a row with the mouse in use is
+    // keyboard_mouse.cpp's (HoverArmed).
     void OnMouseMove(rex::ui::MouseEvent& e) override {
-      if (active_()) Post(asura::game::PointerAction::kMove, asura::input::GestureAction::kMove, e);
+      if (down_ && active_()) Post(asura::game::PointerAction::kMove, asura::input::GestureAction::kMove, e);
     }
     void OnMouseUp(rex::ui::MouseEvent& e) override {
       if (e.button() != rex::ui::MouseEvent::Button::kLeft || !down_) return;
@@ -867,12 +818,7 @@ class AsuraWrathApp : public rex::ReXApp {
         !e->key.repeat) {
       app->app_context().CallInUIThreadDeferred([app] { app->OnBack(); });
     }
-#ifdef __ANDROID__
-    // Back from the Android menu (GameActivity.openMenu): its changes.
-    if (e->type == SDL_EVENT_DID_ENTER_FOREGROUND) {
-      app->app_context().CallInUIThreadDeferred([app] { app->OnMenuClosed(); });
-    }
-#endif
+    app->platform_app_->OnSdlEvent(*e);
     return true;
   }
 
@@ -887,67 +833,6 @@ class AsuraWrathApp : public rex::ReXApp {
     }
   }
 
-#ifdef __ANDROID__
-  // GameActivity.openMenu() (InGameMenuActivity, the launcher's pages with
-  // Resume, Restart and Quit). False if the activity has no such method.
-  bool OpenAndroidMenu() {
-    auto* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
-    auto activity = static_cast<jobject>(SDL_GetAndroidActivity());
-    if (!env || !activity) return false;
-    jclass cls = env->GetObjectClass(activity);
-    jmethodID open = env->GetMethodID(cls, "openMenu", "()V");
-    if (open) {
-      env->CallVoidMethod(activity, open);
-    }
-    if (env->ExceptionCheck()) {
-      env->ExceptionClear();
-      open = nullptr;
-    }
-    env->DeleteLocalRef(cls);
-    env->DeleteLocalRef(activity);
-    return open != nullptr;
-  }
-
-  // The game is back in front: the menu may have changed launcher.cfg (the
-  // live settings apply now; the others at the next start, as the menu said)
-  // or the controller setup, or asked for an example toast (a note next to
-  // launcher.cfg).
-  void OnMenuClosed() {
-    std::error_code ec;
-    const auto dir = launcher_settings_path_.parent_path();
-    // The note is for this close only: one left over (the game wasn't
-    // running) must not show on a later one.
-    const bool toast_example = std::filesystem::remove(dir / ".toast_example", ec);
-    if (!game_running_) return;
-    asura::ui::LauncherSettings s;
-    if (s.Load(launcher_settings_path_)) {
-      launcher_settings_ = s;
-      asura::ui::ApplyLiveSettings(s);
-      asura::ui::SetLauncherLanguage(s.language);
-      UpdateFpsCounter();
-    }
-    asura::input::ApplyAndroidControllerSetup(AndroidControllerSetupFile());
-    // Settings' "Show an example": the first achievement, as a toast.
-    if (toast_example) {
-      rex::system::AchievementEvent sample;
-      const auto list = achievements().ListAchievements();
-      if (!list.empty()) {
-        sample.achievement = list.front();
-      } else {
-        sample.achievement.label = "Achievement";
-        sample.achievement.gamerscore = 20;
-      }
-      asura::ui::PreviewToast(sample);
-    }
-  }
-#endif
-
-#ifdef __ANDROID__
-  std::filesystem::path AndroidControllerSetupFile() const {
-    return launcher_settings_path_.parent_path() / "controller_setup_android.txt";
-  }
-#endif
-
   // bind_launcher (Esc): opens the launcher over the game, or resumes from it.
   // The game keeps running underneath.
   // On Android every way in (Back, Esc, a pad's bind) opens the app's own
@@ -960,10 +845,7 @@ class AsuraWrathApp : public rex::ReXApp {
       launcher_->Back();
       return;
     }
-#ifdef __ANDROID__
-    if (!OpenAndroidMenu()) REXLOG_WARN("GameActivity.openMenu failed");
-    return;
-#endif
+    if (platform_app_->OpenInGameMenu()) return;
     if (window()) window()->SetCursorVisibility(rex::ui::Window::CursorVisibility::kVisible);
     asura::input::SetTouchControlsSuspended(true);
     asura::input::SetPadsToMenu(true);
@@ -1200,46 +1082,9 @@ class AsuraWrathApp : public rex::ReXApp {
   bool log_files_ = true;  // Report an issue > Logs > Write log files (or an explicit --log_file)
   std::unique_ptr<asura::ui::LauncherDialog> launcher_;
   std::unique_ptr<asura::ui::FpsCounterDialog> fps_counter_;
-#ifdef __ANDROID__
-  static inline AsuraWrathApp* android_app_ = nullptr;
-  std::unique_ptr<asura::platform::AndroidSurfaceLifecycle> surface_lifecycle_;
-#endif
+  std::unique_ptr<asura::app::PlatformApp> platform_app_ = asura::app::PlatformApp::Create(*this);
+
+  friend class asura::app::DesktopApp;
+  friend class asura::app::AndroidApp;
 };
 
-#ifdef __ANDROID__
-extern "C" JNIEXPORT void JNICALL
-Java_org_asurawrath_recompiled_GameActivity_nativeMenuClosed(JNIEnv*, jclass) {
-  AsuraWrathApp::NotifyMenuClosed();
-}
-
-// The launcher's process (GameProgress.extractPictures): the episodes'
-// round pictures (and the add-ons' in <files>), into the app's own cache
-// (`out_dir`), so Progress has them before the game ever starts. Null: up
-// to date; "": written; else why none could be.
-extern "C" JNIEXPORT jstring JNICALL
-Java_org_asurawrath_recompiled_GameProgress_nativeExtractPictures(JNIEnv* env, jclass,
-                                                                    jstring game_dir,
-                                                                    jstring files_dir,
-                                                                    jstring out_dir) {
-  auto text = [env](jstring s) {
-    const char* chars = env->GetStringUTFChars(s, nullptr);
-    std::string out = chars ? chars : "";
-    if (chars) env->ReleaseStringUTFChars(s, chars);
-    return out;
-  };
-  const std::filesystem::path game = text(game_dir);
-  const std::filesystem::path files = text(files_dir);
-  const std::filesystem::path out = text(out_dir);
-  const std::filesystem::path dlc = asura::ui::DlcFolder(files);
-  std::error_code ec;
-  if (!std::filesystem::is_regular_file(game / "default.xex", ec)) {
-    return env->NewStringUTF("no default.xex in the game folder");
-  }
-  if (asura::ui::ChapterArtWanted(game, dlc, out).empty()) return nullptr;
-  std::string error;
-  if (!asura::ui::ExtractChapterArt(game, dlc, out, &error)) {
-    return env->NewStringUTF(error.empty() ? "no pictures found" : error.c_str());
-  }
-  return env->NewStringUTF("");
-}
-#endif

@@ -21,6 +21,8 @@
 #include <chrono>
 #include <filesystem>
 #include <memory>
+#include <string>
+#include <vector>
 
 #include <spdlog/sinks/sink.h>
 
@@ -32,5 +34,9 @@ constexpr std::chrono::milliseconds kCompactAge{2000};
 // A file sink (appending to `path`) using `pattern` (spdlog's) for each line.
 std::shared_ptr<spdlog::sinks::sink> MakeCompactFileSink(const std::filesystem::path& path,
                                                          const std::string& pattern);
+
+// The first errors the sink wrote (at most 16), for a message box when the
+// start fails (AsuraWrathApp::SetupPresentation). Empty without the sink.
+std::vector<std::string> FirstErrors();
 
 }  // namespace asura::debug

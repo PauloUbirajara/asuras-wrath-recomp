@@ -44,7 +44,7 @@
         <item quantity="many">%1$d logs</item>
         <item quantity="other">%1$d logs</item>
     </plurals>
-    <string name="summary_display">Resolução de renderização %1$d%% · %2$s</string>
+    <string name="summary_display">Resolução de renderização %1$s · %2$s</string>
     <string name="summary_enhancements">Limite de quadros: %1$s</string>
 
     <string name="notice_game">Escolha a pasta do jogo: Dados do jogo › Pastas</string>
@@ -182,6 +182,9 @@
     <!-- Settings › Display -->
     <string name="render_resolution">Resolução de renderização</string>
     <string name="render_resolution_game">%1$d%% (%2$d × %3$d, a do jogo)</string>
+    <string name="render_resolution_separate">Largura e altura separadas</string>
+    <string name="render_resolution_width">Largura %1$d%% (%2$d px)</string>
+    <string name="render_resolution_height">Altura %1$d%% (%2$d px)</string>
     <string name="render_resolution_hint">Menor é mais rápido, para celulares mais fracos (os menus e textos continuam nítidos). Acima de 100% é mais nítido e experimental.</string>
     <string name="texture_resolution">Resolução das texturas</string>
     <string name="texture_resolution_auto">Automática</string>

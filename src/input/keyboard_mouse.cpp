@@ -6,6 +6,7 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <functional>
 #include <mutex>
@@ -249,9 +250,7 @@ class KeyboardMouseDriver final : public InputDriver,
   }
   void OnMouseMove(rex::ui::MouseEvent& e) override {
     if (menu_mouse_ && window_) {
-      if (e.x() != hover_x_ || e.y() != hover_y_) {
-        hover_x_ = e.x();
-        hover_y_ = e.y();
+      if ((e.x() != hover_x_ || e.y() != hover_y_) && HoverArmed(e.x(), e.y())) {
         game::PostMenuHover(e.x(), e.y(), int(window_->GetActualPhysicalWidth()),
                             int(window_->GetActualPhysicalHeight()));
       }
@@ -261,6 +260,31 @@ class KeyboardMouseDriver final : public InputDriver,
     mouse_dx_ += e.dx();
     mouse_dy_ += e.dy();
   }
+  // Hovering picks rows only while the mouse is what the player uses: once
+  // it has moved a real distance (kHoverArm of the window's height) since
+  // the controller or a key was last used. A mouse nudged, or resting while
+  // the controller walks the menu, leaves the cursor where the pad put it.
+  bool HoverArmed(int x, int y) {
+    const uint32_t pads = ControllerUses();
+    if (pads != hover_pads_ || keys_used_.exchange(false)) {
+      hover_pads_ = pads;
+      hover_armed_ = false;
+      hover_travel_ = 0;
+    }
+    const bool first = hover_x_ < 0;
+    const int dx = first ? 0 : x - hover_x_, dy = first ? 0 : y - hover_y_;
+    hover_x_ = x;
+    hover_y_ = y;
+    if (hover_armed_) return true;
+    hover_travel_ += std::abs(dx) + std::abs(dy);
+    const int height = window_ ? int(window_->GetActualPhysicalHeight()) : 720;
+    if (hover_travel_ < std::max(16, int(height * kHoverArm))) return false;
+    hover_armed_ = true;
+    NoteKeyboard();
+    return true;
+  }
+  static constexpr float kHoverArm = 0.04f;
+
   void OnLostFocus(rex::ui::UISetupEvent&) override {
     std::lock_guard lock(mutex_);
     focus_ = false;
@@ -328,7 +352,11 @@ class KeyboardMouseDriver final : public InputDriver,
     std::lock_guard lock(mutex_);
     // Only a key that plays (a bind's): Alt+Tab or a screenshot key leaves
     // the prompts alone.
-    if (down && !down_[vk] && UsedByBind(vk)) NoteKeyboard();
+    if (down && !down_[vk] && UsedByBind(vk)) {
+      NoteKeyboard();
+      // A key (not a mouse button): the menu's cursor is the keys' now.
+      if (vk > uint32_t(VirtualKey::kXButton2)) keys_used_ = true;
+    }
     down_[vk] = down;
   }
   static void NoteKeyboard() {
@@ -508,6 +536,12 @@ class KeyboardMouseDriver final : public InputDriver,
   std::atomic<bool> menu_mouse_{false};  // the mouse points at a menu (MenuMouse)
   std::atomic<bool> menu_back_{false};   // ...its right button held: B
   int hover_x_ = -1, hover_y_ = -1;      // UI thread
+  // HoverArmed (UI thread): the mouse's travel since the controller or a
+  // key was last used, and whether it has been far enough.
+  uint32_t hover_pads_ = 0;
+  int hover_travel_ = 0;
+  bool hover_armed_ = false;
+  std::atomic<bool> keys_used_{false};
   // The launcher's key (TakeLauncherKey): a hold going on since hold_start_;
   // the press that opened or closed the launcher still held (latched_); a
   // tap's brief press of the same key's game bind (pulse_vk_).

@@ -10,9 +10,11 @@ namespace {
 std::atomic<InputDevice> g_device{InputDevice::kController};
 std::atomic<uint32_t> g_changes{0};
 std::atomic<void (*)(InputDevice)> g_listener{nullptr};
+std::atomic<uint32_t> g_controller_uses{0};
 }  // namespace
 
 void NoteInputDevice(InputDevice device) {
+  if (device == InputDevice::kController) g_controller_uses.fetch_add(1, std::memory_order_relaxed);
   if (g_device.exchange(device, std::memory_order_relaxed) == device) return;
   g_changes.fetch_add(1, std::memory_order_relaxed);
   REXLOG_DEBUG("Input device: {}", device == InputDevice::kKeyboard ? "keyboard" : "controller");
@@ -24,6 +26,8 @@ void SetInputDeviceListener(void (*listener)(InputDevice)) {
 }
 
 InputDevice LastInputDevice() { return g_device.load(std::memory_order_relaxed); }
+
+uint32_t ControllerUses() { return g_controller_uses.load(std::memory_order_relaxed); }
 
 uint32_t InputDeviceChanges() { return g_changes.load(std::memory_order_relaxed); }
 

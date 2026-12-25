@@ -39,7 +39,7 @@
         <item quantity="many">%1$d логов</item>
         <item quantity="other">%1$d лога</item>
     </plurals>
-    <string name="summary_display">Разрешение рендера %1$d%% · %2$s</string>
+    <string name="summary_display">Разрешение рендера %1$s · %2$s</string>
     <string name="summary_enhancements">Ограничение частоты кадров: %1$s</string>
     <string name="notice_game">Выберите папку игры: Данные игры › Папки</string>
     <string name="notice_shaders">Шейдеры ещё не собраны: Данные игры › Кэш шейдеров</string>
@@ -160,6 +160,9 @@
     <string name="toasts_hint">Уведомление в игре при получении достижения.</string>
     <string name="render_resolution">Разрешение рендера</string>
     <string name="render_resolution_game">%1$d%% (%2$d × %3$d, игровое)</string>
+    <string name="render_resolution_separate">Ширина и высота отдельно</string>
+    <string name="render_resolution_width">Ширина %1$d%% (%2$d px)</string>
+    <string name="render_resolution_height">Высота %1$d%% (%2$d px)</string>
     <string name="render_resolution_hint">Ниже — быстрее, для слабых телефонов (меню и текст остаются чёткими). Выше 100% — чётче, экспериментально.</string>
     <string name="texture_resolution">Разрешение текстур</string>
     <string name="texture_resolution_auto">Автоматически</string>

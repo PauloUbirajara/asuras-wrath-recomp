@@ -33,7 +33,7 @@
     <string name="section_enhancements">拡張設定</string>
     <string name="summary_game">ゲームを確認しました: %1$s</string>
     <string name="summary_saves">最終セーブ %1$s</string>
-    <string name="summary_display">内部解像度 %1$d%% · %2$s</string>
+    <string name="summary_display">内部解像度 %1$s · %2$s</string>
     <string name="summary_enhancements">フレームレート上限: %1$s</string>
     <string name="notice_game">ゲームフォルダを選んでください: ゲームデータ › フォルダ</string>
     <string name="notice_shaders">シェーダーがまだ作成されていません: ゲームデータ › シェーダーキャッシュ</string>
@@ -154,6 +154,9 @@
     <string name="toasts_hint">実績を解除したとき、ゲーム中に通知を表示します。</string>
     <string name="render_resolution">内部解像度</string>
     <string name="render_resolution_game">%1$d%%（%2$d × %3$d、標準）</string>
+    <string name="render_resolution_separate">幅と高さを別々に</string>
+    <string name="render_resolution_width">幅 %1$d%%（%2$d px）</string>
+    <string name="render_resolution_height">高さ %1$d%%（%2$d px）</string>
     <string name="render_resolution_hint">低いほど軽くなり、性能の低いスマートフォン向けです（メニューと文字はくっきりしたまま）。100% より上はよりくっきりしますが、テスト中です。</string>
     <string name="texture_resolution">テクスチャ解像度</string>
     <string name="texture_resolution_auto">自動</string>

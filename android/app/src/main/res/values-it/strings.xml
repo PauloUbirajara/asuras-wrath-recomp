@@ -33,7 +33,7 @@
     <string name="section_enhancements">Miglioramenti</string>
     <string name="summary_game">Gioco trovato: %1$s</string>
     <string name="summary_saves">Ultimo salvataggio %1$s</string>
-    <string name="summary_display">Risoluzione di rendering %1$d%% · %2$s</string>
+    <string name="summary_display">Risoluzione di rendering %1$s · %2$s</string>
     <string name="summary_enhancements">Limite di fotogrammi: %1$s</string>
     <string name="notice_game">Scegli la cartella del gioco: Dati di gioco › Cartelle</string>
     <string name="notice_shaders">Gli shader non sono ancora creati: Dati di gioco › Cache degli shader</string>
@@ -154,6 +154,9 @@
     <string name="toasts_hint">Una notifica in gioco quando si sblocca un obiettivo.</string>
     <string name="render_resolution">Risoluzione di rendering</string>
     <string name="render_resolution_game">%1$d%% (%2$d × %3$d, originale)</string>
+    <string name="render_resolution_separate">Larghezza e altezza separate</string>
+    <string name="render_resolution_width">Larghezza %1$d%% (%2$d px)</string>
+    <string name="render_resolution_height">Altezza %1$d%% (%2$d px)</string>
     <string name="render_resolution_hint">Più bassa è più veloce, per telefoni meno potenti (menu e testo restano nitidi). Oltre il 100% è più nitida e sperimentale.</string>
     <string name="texture_resolution">Risoluzione delle texture</string>
     <string name="texture_resolution_auto">Automatica</string>

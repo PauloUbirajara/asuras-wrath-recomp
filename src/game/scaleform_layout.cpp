@@ -28,6 +28,8 @@
 #include <cstring>
 #include <mutex>
 #include <string>
+#include <unordered_map>
+#include <vector>
 
 #include <rex/logging.h>
 #include <rex/memory/utils.h>
@@ -102,20 +104,99 @@ std::string GuestText(uint8_t* base, uint32_t address) {
 }
 
 // The movie's name ("MovieView \"Huds\"": the renderer's label), searched
-// within a few pointers of its root sprite (the path varies).
-std::string MovieName(uint8_t* base, uint32_t object, int levels) {
+// within a few pointers of its root sprite (the path varies). 0.5.0 searched
+// every path each time: a new movie took ~500k pointer checks, a long freeze
+// on Windows, where each check asks the system. Now the paths names were
+// found on are tried first; the search is depth-first in offset order, and
+// skips objects already searched with as many levels left (same answer).
+struct NameSearch {
+  std::unordered_map<uint32_t, int> searched;
+  uint8_t path[8] = {};  // offsets / 4 from the sprite to the name's pointer
+  int depth = 0;
+};
+
+// The paths seen (2026-12-24, title and menus): sprite +128 +96, then +116 or
+// +132 (another of the same object's fields elsewhere), then +64. Paths found
+// by a search are added in front.
+std::mutex g_name_paths_mutex;
+std::vector<std::vector<uint8_t>> g_name_paths = {{32, 24, 29, 16}, {32, 24, 33, 16}};
+std::string NameAt(uint8_t* base, uint32_t p) {
+  if (!Readable(p, 16)) return {};
+  std::string text = GuestText(base, p);
+  if (text.rfind("MovieView", 0) != 0) return {};
+  return text.substr(std::min<size_t>(text.size(), 10));
+}
+
+std::string SearchName(uint8_t* base, uint32_t object, int levels, NameSearch& search) {
+  if (auto it = search.searched.find(object); it != search.searched.end() && it->second >= levels) {
+    return {};
+  }
   if (!Readable(object, 256)) return {};
   for (uint32_t off = 0; off < 256; off += 4) {
     const uint32_t p = Load32(base, object + off);
-    if (!Readable(p, 16)) continue;
-    std::string text = GuestText(base, p);
-    if (text.rfind("MovieView", 0) == 0) return text.substr(std::min<size_t>(text.size(), 10));
-    if (levels > 1 && p != object) {
-      text = MovieName(base, p, levels - 1);
-      if (!text.empty()) return text;
+    search.path[search.depth] = uint8_t(off / 4);
+    if (std::string name = NameAt(base, p); !name.empty()) {
+      ++search.depth;
+      return name;
+    }
+    if (levels > 1 && p != object && Readable(p, 16)) {
+      ++search.depth;
+      std::string name = SearchName(base, p, levels - 1, search);
+      if (!name.empty()) return name;
+      --search.depth;
     }
   }
+  int& done = search.searched[object];
+  done = std::max(done, levels);
   return {};
+}
+
+std::string MovieName(uint8_t* base, uint32_t object, int levels) {
+  std::vector<std::vector<uint8_t>> paths;
+  {
+    std::lock_guard lock(g_name_paths_mutex);
+    paths = g_name_paths;
+  }
+  for (const auto& path : paths) {
+    if (int(path.size()) > levels) continue;
+    uint32_t at = object;
+    for (size_t i = 0; i < path.size() && at; ++i) {
+      at = Readable(at, 256) ? Load32(base, at + path[i] * 4u) : 0;
+      if (i + 1 == path.size()) {
+        if (std::string name = NameAt(base, at); !name.empty()) return name;
+      }
+    }
+  }
+  // The seen paths' shape, with any field in third place (64 checks).
+  if (levels >= 4 && Readable(object, 256)) {
+    const uint32_t a = Load32(base, object + 128);
+    const uint32_t b = Readable(a, 256) ? Load32(base, a + 96) : 0;
+    if (Readable(b, 256)) {
+      for (uint32_t off = 0; off < 256; off += 4) {
+        const uint32_t c = Load32(base, b + off);
+        if (!Readable(c, 256)) continue;
+        if (std::string name = NameAt(base, Load32(base, c + 64)); !name.empty()) {
+          std::vector<uint8_t> path = {32, 24, uint8_t(off / 4), 16};
+          std::lock_guard lock(g_name_paths_mutex);
+          std::erase(g_name_paths, path);
+          g_name_paths.insert(g_name_paths.begin(), std::move(path));
+          if (g_name_paths.size() > 8) g_name_paths.pop_back();
+          return name;
+        }
+      }
+    }
+  }
+  NameSearch search;
+  std::string name = SearchName(base, object, levels, search);
+  if (!name.empty()) REXLOG_DEBUG("Scaleform: {} named by a full search ({} levels)", name, search.depth);
+  if (!name.empty()) {
+    std::vector<uint8_t> path(search.path, search.path + search.depth);
+    std::lock_guard lock(g_name_paths_mutex);
+    std::erase(g_name_paths, path);
+    g_name_paths.insert(g_name_paths.begin(), std::move(path));
+    if (g_name_paths.size() > 8) g_name_paths.pop_back();
+  }
+  return name;
 }
 
 // The movies whose viewport was changed here (to put back when widescreen

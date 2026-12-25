@@ -45,7 +45,7 @@
         <item quantity="one">%1$d log</item>
         <item quantity="other">%1$d logs</item>
     </plurals>
-    <string name="summary_display">Render resolution %1$d%% · %2$s</string>
+    <string name="summary_display">Render resolution %1$s · %2$s</string>
     <string name="summary_enhancements">Frame rate limit: %1$s</string>
 
     <string name="notice_game">Choose the game folder: Game data › Folders</string>
@@ -200,6 +200,9 @@
     <string name="render_resolution">Render resolution</string>
     <string name="render_resolution_value" translatable="false">%1$d%% (%2$d × %3$d)</string>
     <string name="render_resolution_game">%1$d%% (%2$d × %3$d, the game\'s)</string>
+    <string name="render_resolution_separate">Separate width and height</string>
+    <string name="render_resolution_width">Width %1$d%% (%2$d px)</string>
+    <string name="render_resolution_height">Height %1$d%% (%2$d px)</string>
     <string name="render_resolution_hint">Lower is faster, for weaker phones (the menus and text stay sharp). Above 100% is sharper and experimental.</string>
     <string name="texture_resolution">Texture resolution</string>
     <string name="texture_resolution_auto">Automatic</string>

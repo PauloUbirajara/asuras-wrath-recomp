@@ -11,6 +11,8 @@ enum class InputDevice : uint8_t { kController, kKeyboard };
 // From the drivers, on any press (or a stick pushed past a third).
 void NoteInputDevice(InputDevice device);
 InputDevice LastInputDevice();
+// Goes up at each controller use (each NoteInputDevice(kController)).
+uint32_t ControllerUses();
 // Goes up each time the device changes.
 uint32_t InputDeviceChanges();
 // Called on each change (from the thread that noticed it); one listener.

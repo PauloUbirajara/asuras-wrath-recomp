@@ -217,7 +217,8 @@ Visual C++ Redistributable (@LABEL@): https://aka.ms/vs/17/release/vc_redist.@RE
 Files: everything the game makes (saves, shader and pipeline caches in cache\,
 logs in logs\) goes in Documents\asura_wrath_recomp, or the folder chosen in
 Game data > Folders > Files folder.
-Skip the launcher with --launcher=false (e.g. --launcher=false --game_data_root=<folder>).
+To skip the launcher: Settings > System > Start the game directly (Esc in game
+still opens it; --launcher shows it once), or --launcher=false.
 TXT
   ZIP="$OUT/$BASE.zip"
   rm -f "$ZIP"
@@ -284,7 +285,8 @@ driver (Mesa 23+ or NVIDIA 535+).
 Files: everything the game makes (saves, shader and pipeline caches in
 cache/, logs in logs/) goes in ~/.local/share/asura_wrath_recomp, or the folder
 chosen in Game data > Folders > Files folder.
-Skip the launcher with --launcher=false (e.g. --launcher=false --game_data_root=<folder>).
+To skip the launcher: Settings > System > Start the game directly (Esc in game
+still opens it; --launcher shows it once), or --launcher=false.
 TXT
 # Libraries are found through RUNPATH $ORIGIN; drop build-tree entries.
 if command -v patchelf >/dev/null; then

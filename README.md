@@ -227,9 +227,11 @@ The launcher opens first:
 | **Game data** | Game folder or `.iso`, *Files folder*, shader cache (build, import, add the missing shaders), DLC, saves |
 | **Controls** | Button test, remapping, deadzones, vibration, keyboard/mouse, controller setup; Extras: button prompts (Xbox / PlayStation) and Turbo |
 | **Achievements** | Unlocked / locked |
-| **Settings** | Language (incl. PT-BR and Russian translations), display (widescreen), graphics, frame rate, skip intro, cutscene options |
+| **Settings** | Language (incl. PT-BR and Russian translations), start the game directly, display (widescreen), graphics, frame rate, skip intro, cutscene options |
 | **Report an issue** | Logs, frame traces, and one `.zip` for a bug report |
 | **About** | Version and system details |
+
+*Settings > System > Start the game directly* skips the launcher on later starts (when the game folder and shader cache are ready; otherwise it opens and presses **Play** by itself). **Esc** in game still opens it, and starting with `--launcher` shows it once. A window larger than the screen (e.g. 1280x720 at 150% Windows scaling on a 1080-line screen) is shrunk to fit, so its title bar and **Play** stay on screen.
 
 ### Android (experimental)
 

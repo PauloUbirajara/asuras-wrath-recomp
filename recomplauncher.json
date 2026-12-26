@@ -17,23 +17,20 @@
     "program": ["asura_wrath.exe", "asuras-wrath-recomp.AppImage", "asura_wrath"],
     "args": ["--prepare", "--game={input:game}"],
     "label": "Unpacking the game and building the shaders (about 10 minutes, once)",
-    "env": { "ASURA_DATA_DIR": "{data}" },
+    "env": { "ASURA_DATA_DIR": "{data}", "ASURA_LAUNCHER_CONFIG": "{data}/launcher.cfg" },
     "done": ["{data}/cache/mantra_shaders.mshc"]
   },
   "start": {
     "program": ["asura_wrath.exe", "asuras-wrath-recomp.AppImage", "asura_wrath"],
     "args": ["--game={input:game}"],
-    "env": { "ASURA_DATA_DIR": "{data}" }
+    "env": { "ASURA_DATA_DIR": "{data}", "ASURA_LAUNCHER_CONFIG": "{data}/launcher.cfg" },
+    "opens": "launcher"
   },
   "config": [
     {
       "id": "main",
       "format": "ini",
-      "file": [
-        { "path": "{install}/launcher.cfg", "if": "{install}/launcher.cfg" },
-        { "path": "{data}/launcher.cfg", "if": "{data}/launcher.cfg" },
-        { "path": "{install}/launcher.cfg" }
-      ]
+      "file": [{ "path": "{data}/launcher.cfg" }]
     }
   ],
   "saves": ["{data}/B13EBABEBABEBABE", "{data}/save_slots"],
@@ -263,18 +260,6 @@
       "help": "Controller vibration strength, percent.",
       "slider": { "key": "vibration", "min": 0, "max": 200, "step": 10, "format": "%.0f%%" },
       "defaults": { "vibration": "100" }
-    },
-    {
-      "id": "discord",
-      "label": "Discord status",
-      "group": "Other",
-      "advanced": true,
-      "help": "Shows on Discord where you are in the game.",
-      "choices": [
-        { "label": "Off", "set": { "discord_status": "0" } },
-        { "label": "On", "set": { "discord_status": "1" } }
-      ],
-      "defaults": { "discord_status": "0" }
     }
   ],
   "actions": [
@@ -286,5 +271,18 @@
       "help": "Shaders built for your copy. Clearing only helps if graphics look wrong after an update; they're built again on the next start.",
       "clear": "cache"
     }
-  ]
+  ],
+  "system": {
+    "windows": {
+      "version": "10",
+      "graphics": { "vulkan": "1.1" },
+      "minimum": { "os": "Windows 10+ (x64 or ARM64)" }
+    },
+    "linux": {
+      "glibc": "2.38",
+      "graphics": { "vulkan": "1.1" },
+      "minimum": { "os": "64-bit Linux" }
+    },
+    "minimum": { "gpu": "A GPU with Vulkan 1.1+ and up-to-date drivers" }
+  }
 }

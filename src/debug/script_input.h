@@ -10,7 +10,8 @@
 // MOVE<x>/<y>: the mouse resting there (a menu hover, game::PostMenuHover);
 // MOUSE<dx>/<dy>/<ms>: the mouse moved dx, dy counts over ms (relative, as
 // it turns the camera); POINT<x>/<y>: the pointer at x%, y% of the window;
-// CLICKL / CLICKR (/<ms>, 120 by default): a button pressed there. These go
+// CLICKL / CLICKR (/<ms>, 120 by default): a button pressed there; WHEEL<n>:
+// the wheel turned n notches there (+ up, - down). These go
 // through SDL's event queue, as a real mouse's do. SET<flag>=<value>: a cvar
 // set (mnk_sensitivity=2). PAD: logs the keyboard pad and the mouse capture.
 // SWIPEUP/DOWN/LEFT/RIGHT, HOLD: menu gestures (ASURA_MENU_GESTURES=1). LSUP<n>: left stick pushed up n% for 3 s. TRACE touches $MANTRA_TRACE_TRIGGER (the renderer traces the next
@@ -32,6 +33,7 @@
 #include <rex/cvar.h>
 #include <rex/input/input_driver.h>
 
+#include "../game/button_prompts.h"
 #include "../game/scaleform_pointer.h"
 #include "../input/active_device.h"
 #include "../input/menu_gestures.h"
@@ -99,7 +101,7 @@ class ScriptInputDriver : public rex::input::InputDriver {
 
   static bool IsMouseAction(const std::string& a) {
     return a.rfind("MOUSE", 0) == 0 || a.rfind("POINT", 0) == 0 || a.rfind("CLICK", 0) == 0 ||
-           a.rfind("SET", 0) == 0 || a == "PAD";
+           a.rfind("WHEEL", 0) == 0 || a.rfind("SET", 0) == 0 || a == "PAD";
   }
 
   // The game's window (the first SDL window): its id and size in SDL's units.
@@ -136,6 +138,7 @@ class ScriptInputDriver : public rex::input::InputDriver {
       if (eq == std::string::npos) return;
       const bool ok = rex::cvar::SetFlagByName(rest.substr(0, eq), rest.substr(eq + 1));
       REXLOG_INFO("ASURA_INPUT_SCRIPT: set {} {}", rest, ok ? "" : "(failed)");
+      asura::game::RefreshKeyboardPrompts();  // as the launcher does: the keys drawn follow
       return;
     }
     if (action.rfind("POINT", 0) == 0) {
@@ -149,6 +152,17 @@ class ScriptInputDriver : public rex::input::InputDriver {
       event.motion.y = pointer_y_;
       SDL_PushEvent(&event);
       REXLOG_INFO("ASURA_INPUT_SCRIPT: pointer at {:.0f},{:.0f} of {}x{}", pointer_x_, pointer_y_, w, h);
+      return;
+    }
+    if (action.rfind("WHEEL", 0) == 0) {
+      SDL_Event event{};
+      event.type = SDL_EVENT_MOUSE_WHEEL;
+      event.wheel.windowID = id;
+      event.wheel.y = float(std::atof(action.c_str() + 5));
+      event.wheel.mouse_x = pointer_x_;
+      event.wheel.mouse_y = pointer_y_;
+      SDL_PushEvent(&event);
+      REXLOG_INFO("ASURA_INPUT_SCRIPT: wheel {:.0f}", event.wheel.y);
       return;
     }
     if (action.rfind("CLICK", 0) == 0) {
@@ -267,6 +281,7 @@ class ScriptInputDriver : public rex::input::InputDriver {
       if (IsMouseAction(e.action)) {
         if (!e.done) {
           e.done = true;
+          asura::input::DebugKeys("", false);  // scripted: the driver plays unfocused
           Mouse(e.action);
         }
         continue;

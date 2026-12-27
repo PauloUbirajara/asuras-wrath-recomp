@@ -1,5 +1,7 @@
 #include "frame_rate.h"
 
+
+#include "aim_shot.h"
 #include "camera.h"
 #include "cutscene_bars.h"
 #include "script_frame_scale.h"
@@ -102,6 +104,7 @@ void StartFrameRateHook(rex::Runtime* runtime) {
         StartScriptFrameScale(runtime);
         StartCutsceneBars(runtime);
         StartCameraHooks(runtime);
+        StartAimShotWatch(runtime);
         return;
       }
       std::this_thread::sleep_for(std::chrono::milliseconds(100));

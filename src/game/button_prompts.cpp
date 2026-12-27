@@ -927,6 +927,11 @@ struct KeyboardPrompts {
   std::vector<uint8_t> help_bar_menu;
   std::atomic<bool> on_menu{false};
   bool sent_menu = false;
+  // The QTE prompts drawn with the fights' keys, for a fight's prompts
+  // (KeyboardPromptsOnCounter); by `which`, empty for the others.
+  std::vector<std::vector<uint8_t>> counter;
+  std::atomic<bool> on_counter{false};
+  bool sent_counter = false;
   fs::path game_data, ps3_folder, art_folder;
   bool loaded = false;
   SetSwaps set = nullptr;
@@ -981,15 +986,19 @@ bool HelpBarTexture(const PromptTexture& spec) { return spec.path == "Common.Com
 // With g_keys.mutex held.
 void SendKeyboardPrompts() {
   const bool menu = g_keys.on_menu.load() && !g_keys.help_bar_menu.empty();
+  const bool counter = g_keys.on_counter.load();
   std::vector<MantraTextureSwap> swaps;
   for (size_t i = 0; i < g_keys.which.size(); ++i) {
     const uint8_t* keys = menu && int(i) == g_keys.help_bar ? g_keys.help_bar_menu.data()
-                                                            : g_keys.replacements[i].data();
+                          : counter && i < g_keys.counter.size() && !g_keys.counter[i].empty()
+                              ? g_keys.counter[i].data()
+                              : g_keys.replacements[i].data();
     swaps.push_back({g_keys.which[i]->mip.data(), keys, uint32_t(g_keys.which[i]->mip.size()),
                      uint32_t(g_keys.which[i]->spec->width), uint32_t(g_keys.which[i]->spec->height)});
   }
   g_keys.set(swaps.data(), int(swaps.size()));
   g_keys.sent_menu = menu;
+  g_keys.sent_counter = counter;
 }
 
 // Draws the keys for the binds now and gives the set to the renderer.
@@ -1012,11 +1021,14 @@ void BuildKeyboardPrompts() {
   std::vector<const Original*> which;
   int help_bar = -1;
   std::vector<uint8_t> help_bar_menu;
-  const auto draw = [&](const Original& o, bool menu, std::vector<uint8_t>* out) {
+  std::vector<std::vector<uint8_t>> counter;
+  const auto draw = [&](const Original& o, bool menu, std::vector<uint8_t>* out, bool qte_keys = true) {
     const PromptTexture& spec = *o.spec;
     Rgba img = DecodeDxt5(o.mip.data(), spec.width, spec.height);
     bool drawn = false;
-    for (const Region& r : spec.regions) drawn |= DrawGlyph(img, r, art, mouse, QteTexture(spec), menu);
+    for (const Region& r : spec.regions) {
+      drawn |= DrawGlyph(img, r, art, mouse, qte_keys && QteTexture(spec), menu);
+    }
     if (!drawn) return false;
     *out = o.mip;
     return WriteDxt5(img.px.data(), img.w, img.h, spec.width, spec.height, out->data(), out->size());
@@ -1027,11 +1039,17 @@ void BuildKeyboardPrompts() {
     if (mouse && HelpBarTexture(*o.spec) && draw(o, true, &help_bar_menu)) {
       help_bar = int(which.size());
     }
+    std::vector<uint8_t> fight;
+#ifndef __ANDROID__  // fights' prompts (game/qte_prompt_style.h): desktop only
+    if (QteTexture(*o.spec) && (!draw(o, false, &fight, false) || fight == mip)) fight.clear();
+#endif
+    counter.push_back(std::move(fight));
     replacements.push_back(std::move(mip));
     which.push_back(&o);
   }
   g_keys.which = std::move(which);
   g_keys.replacements = std::move(replacements);
+  g_keys.counter = std::move(counter);
   g_keys.help_bar = help_bar;
   g_keys.help_bar_menu = help_bar < 0 ? std::vector<uint8_t>() : std::move(help_bar_menu);
   SendKeyboardPrompts();
@@ -1073,6 +1091,15 @@ void StartKeyboardPrompts(rex::Runtime* runtime, uint32_t prompts) {
 void RefreshKeyboardPrompts() {
   if (!g_keys.set) return;
   std::thread(BuildKeyboardPrompts).detach();
+}
+
+void KeyboardPromptsOnCounter(bool counter) {
+  if (g_keys.on_counter.exchange(counter) == counter || !g_keys.set) return;
+  std::thread([] {
+    std::lock_guard lock(g_keys.mutex);
+    if (g_keys.which.empty()) return;
+    if (g_keys.sent_counter != g_keys.on_counter.load()) SendKeyboardPrompts();
+  }).detach();
 }
 
 void KeyboardPromptsOnMenu(bool menu) {

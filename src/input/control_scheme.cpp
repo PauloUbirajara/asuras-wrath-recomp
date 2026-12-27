@@ -10,6 +10,7 @@
 
 #include "../game/camera.h"
 #include "../game/game_state.h"
+#include "../game/qte_prompt_style.h"
 
 REXCVAR_DEFINE_STRING(mnk_scheme, "pc", "Input",
                       "Keyboard and mouse controls: pc (binds and mouse for each kind of play: "
@@ -150,7 +151,9 @@ class PcControls final : public ControlScheme {
 const char* SectionName(Section section) { return kSectionNames[int(section)]; }
 
 Section CurrentSection() {
-  if (game::QtePromptShown()) return Section::kQte;
+  // A fight's prompts (a counter, the attack on a fallen enemy) are the
+  // fights' keys' (their button is the player's action button), not WASD's.
+  if (game::QtePromptShown() && !game::FightPromptShown()) return Section::kQte;
   if (game::ShootingMode()) return Section::kRail;
   return Section::kFight;
 }

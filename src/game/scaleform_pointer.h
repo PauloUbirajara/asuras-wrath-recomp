@@ -26,6 +26,14 @@ void PostMenuTap(int x, int y, int width, int height);
 // cursor to the row under it, without A; elsewhere nothing.
 void PostMenuHover(int x, int y, int width, int height);
 
+// Back pressed on a menu (desktop right click; the pad's B goes too): in a
+// Yes/No dialog with no cancel of its own ("Start episode?"), picks No.
+// Thread-safe.
+void PostMenuBack();
+// The mouse wheel on a menu: `steps` rows down (up if negative), as the
+// pad's Down / Up. Thread-safe.
+void PostMenuWheel(int steps);
+
 // A menu movie (pause, options, title, episode select, ...) was drawn in the
 // last half second: taps belong to it, not to the touch controls.
 bool MenuOnScreen();

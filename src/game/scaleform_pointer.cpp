@@ -11,6 +11,8 @@
 // release go in different advances.
 #include "scaleform_pointer.h"
 
+#include "gfx_script.h"
+#include "qte_prompt_style.h"
 #include "scaleform_layout.h"
 #include "../input/pad_remap.h"
 
@@ -26,6 +28,7 @@
 #include <mutex>
 #include <set>
 #include <string>
+#include <utility>
 
 #include <rex/logging.h>
 #include <rex/ppc/context.h>
@@ -608,6 +611,402 @@ void PressKeys(PPCContext& ctx, uint8_t* base, uint32_t root, uint32_t key, int 
   }
 }
 
+// ---- Menus through their own ActionScript ---------------------------------
+//
+// The menus the hooks know: their items, cursor and the methods that move it,
+// called as their pad handlers would (gfx_script.h). The rest go by their
+// pictures (MenuLists, below).
+//
+// The dialog (BCDialog: _root.mcInst_CmnDialog in each movie, the Common
+// movie's own included; its code is Common's): its timeline's tl_opend (open
+// and taking the pad), tl_type (2: a choice), tl_cancel (B closes it); the
+// choices a Menu.Selector at .mcInst_Dialog.mcInst_Select (items
+// mcInst_Sel1.., m_items, m_cursor) moved by the dialog's AddCursor(n). A
+// Yes/No: Yes 0, No 1.
+// The episode menu (ChapterMenu) _root.mcInst_Main (ChapterMain: m_state 0
+// the list, 1 an episode's panel, 2 its record, 3 a message; m_input):
+//   the list .mcInst_Bar (ChapterSelector): rows mcInst_Bar0..4 showing
+//     m_select from m_selectTop, m_cursor; AddCursor(n, false); AddPage(n)
+//     the part (m_episode: the parts), its arrows
+//     .mcInst_Base.mcInst_Cursor.mcInst_CursorL / R;
+//   the panel .mcInst_Detail (ChapterDetail: m_state 0 PLAY / RECORD, 1 the
+//     missions, 2 the dialog): .mcInst_Sammary.mcInst_Sel1.., m_items,
+//     m_cursor, AddCursor(n);
+//   the missions .mcInst_Mission (AddCursor(n), IsOpend()) .mcInst_List
+//     (MissionList: mcInst_Sel1.., m_items, m_cursor).
+// The title menu (TitleMenu): _root.mcInst_Main.mcInst_Select.mcInst_Select
+// (Menu.TitleSelector: m_state 0 "press start", 1 the list, others its
+// dialogs; m_input; mcInst_Sel1.., m_items, m_cursor, AddCursor(n)).
+// The options (OptionMenu) _root.mcInst_Main (OptionMain: m_state 1 the
+// list has the pad, 7 a part's settings; others opening, closing, saving):
+//   the list .mcInst_Ling_L.mcInst_Select.mcInst_Select (OptionSelector:
+//     mcInst_Sel1.., m_items, m_cursor, SetTopSelect(n): no sound);
+//   the parts .mcInst_Ling_R.mcInst_Details.mcInst_Details (OptionDetails:
+//     m_clauseId 0 difficulty .. 6 defaults; part n at .mcInst_Detail<n+1>,
+//     3 the control type, 6 a dialog). The difficulty: .mcInst_Select
+//     .mcInst_Sel1..3, m_details, m_cursor, SetSelect(n) (no sound). The
+//     others (OptionDetail): rows mcInst_Title1.. over their values
+//     mcInst_Sel1.., m_details, m_cursor, SetSelect(n), SetOptionSelect(n)
+//     (the value by n; a choice wraps).
+// The pause menu (PauseMenu) _root.mcInst_Main (PauseMain: m_proc 0 the
+// list, 1 a setting; m_input):
+//   the list .mcInst_Select.mcInst_Select.mcInst_Select (PauseMenu.Selector:
+//     mcInst_Sel1.., m_items, m_cursor, AddCursor(n); m_proc 0 the menu, 10
+//     the controls' list, whose pad handler also shows the part: moved by
+//     the pad's keys there; others its dialog);
+//   the settings .mcInst_Option (PauseMenu.OptionSelector: m_menuType 1 the
+//     camera, 2 vibration, 3 the control type; SetOptionSelect(n) the
+//     vibration's): the camera .mcInst_Option.mcInst_Camera (DetailCamera:
+//     rows mcInst_Sel1.., m_details, m_cursor, SetSelect(n),
+//     SetOptionSelect(n)), vibration .mcInst_Option.mcInst_Vibration.
+// A value: a choice's two clips mcInst_ChoiceL / R (OptionMenu) or
+// .mcInst_Select.mcInst_TextL / R (the pause menu), 0 / 1; a slider's
+// cursor .mcInst_ModulateCursor at (value - (max - 1) / 2) * 18 in its
+// parent (GetParam, GetParamMax).
+
+// GFx key codes of the pad's A / B (gfx.managers.InputDelegate).
+constexpr uint32_t kKeyPadA = 96, kKeyPadB = 97;
+
+struct ScriptList {
+  std::string item;     // an item's clip but its number
+  int first = 1;        // the first item's number
+  int count = 0;
+  int cursor = -1;      // the item the cursor is on
+  std::string move;     // moves the cursor by n
+  bool repeat = false;  // `move` takes (n, bRepeat)
+  int no = -1;          // the item Back decides (a Yes/No with no cancel), or -1
+  std::string alt;      // the items' other clips (their titles), or none
+  bool keys = false;    // moved by the pad's up / down instead of `move`
+  bool sound = false;   // `move` makes no sound: the menu's select sound after
+  std::string adjust;   // changes the item's value by n (a setting), or none
+};
+
+struct ScriptMenu {
+  bool ready = false;        // it has the pad (not opening or closing)
+  ScriptList list;           // the list that has the pad (count 0: none)
+  std::string prev, next;    // clips that page back / on (the episode menu's arrows)
+  std::string page;          // the method paging by n
+};
+
+const std::string kDialog = "_root.mcInst_CmnDialog";
+const std::string kChapter = "_root.mcInst_Main";
+
+// A list of items `item`1.. counted and moved by the clip `at` (m_items,
+// m_cursor).
+ScriptList ListOf(GfxScript& as, const std::string& at, const std::string& count, const std::string& move) {
+  return {at + ".mcInst_Sel", 1, int(as.Number(at + "." + count + ".length", 0)), int(as.Number(at + ".m_cursor")),
+          at + "." + move};
+}
+
+bool LookAtTitle(GfxScript& as, ScriptMenu* m) {
+  const std::string sel = "_root.mcInst_Main.mcInst_Select.mcInst_Select";
+  const GfxValue state = as.Get(sel + ".m_state");
+  // "Press start": a tap is Start, as anywhere.
+  if (!state.defined() || state.Number() == 0) return false;
+  m->ready = state.Number() == 1 && as.Truthy(sel + ".m_input");
+  if (m->ready) m->list = ListOf(as, sel, "m_items", "AddCursor");
+  return true;
+}
+
+bool LookAtOptions(GfxScript& as, ScriptMenu* m) {
+  const std::string main = "_root.mcInst_Main";
+  const GfxValue state = as.Get(main + ".m_state");
+  if (!state.defined()) return false;
+  if (state.Number() == 1) {
+    const std::string sel = main + ".mcInst_Ling_L.mcInst_Select.mcInst_Select";
+    m->ready = as.Truthy(sel + ".m_input");
+    m->list = ListOf(as, sel, "m_items", "SetTopSelect");
+    m->list.sound = true;
+  } else if (state.Number() == 7) {
+    const std::string details = main + ".mcInst_Ling_R.mcInst_Details.mcInst_Details";
+    const int clause = int(as.Number(details + ".m_clauseId"));
+    const std::string part = details + ".mcInst_Detail" + std::to_string(clause + 1);
+    m->ready = as.Truthy(part + ".m_input");
+    if (clause == 0) {
+      m->list = {part + ".mcInst_Select.mcInst_Sel", 1, int(as.Number(part + ".m_details.length", 0)),
+                 int(as.Number(part + ".m_cursor")), part + ".SetSelect"};
+      m->list.sound = true;
+    } else if (clause != 3 && clause < 6) {
+      m->list = ListOf(as, part, "m_details", "SetSelect");
+      m->list.alt = part + ".mcInst_Title";
+      m->list.adjust = part + ".SetOptionSelect";
+    }
+  }
+  return true;
+}
+
+bool LookAtPause(GfxScript& as, ScriptMenu* m) {
+  const std::string main = "_root.mcInst_Main";
+  const GfxValue proc = as.Get(main + ".m_proc");
+  if (!proc.defined()) return false;
+  m->ready = as.Truthy(main + ".m_input");
+  if (!m->ready) return true;
+  if (proc.Number() == 0) {
+    const std::string sel = main + ".mcInst_Select.mcInst_Select.mcInst_Select";
+    const int at = int(as.Number(sel + ".m_proc"));
+    if (at != 0 && at != 10) {
+      m->ready = false;  // its dialog opening, or chosen
+      return true;
+    }
+    m->list = ListOf(as, sel, "m_items", "AddCursor");
+    m->list.keys = at == 10;
+  } else if (proc.Number() == 1) {
+    const std::string option = main + ".mcInst_Option";
+    const int type = int(as.Number(option + ".m_menuType"));
+    if (type == 1) {
+      const std::string camera = option + ".mcInst_Option.mcInst_Camera";
+      m->list = ListOf(as, camera, "m_details", "SetSelect");
+      m->list.adjust = camera + ".SetOptionSelect";
+    } else if (type == 2) {
+      m->list = {option + ".mcInst_Option.mcInst_Vibration", -1, 1, 0};
+      m->list.adjust = option + ".SetOptionSelect";
+    }
+  }
+  return true;
+}
+
+// Whether the movie's menu is one the hooks know; what has the pad if so.
+bool LookAt(GfxScript& as, const std::string& name, ScriptMenu* m) {
+  if (as.Truthy(kDialog + ".tl_opend")) {
+    // A message (no choices): a tap is OK, as for any menu.
+    if (as.Number(kDialog + ".tl_type") != 2) return false;
+    const std::string sel = kDialog + ".mcInst_Dialog.mcInst_Select";
+    m->ready = true;
+    m->list = {sel + ".mcInst_Sel", 1, int(as.Number(sel + ".m_items.length", 0)),
+               int(as.Number(sel + ".m_cursor")), kDialog + ".AddCursor"};
+    if (m->list.count == 2 && !as.Truthy(kDialog + ".tl_cancel")) m->list.no = 1;
+    return true;
+  }
+  if (name == "TitleMenu") return LookAtTitle(as, m);
+  if (name == "OptionMenu") return LookAtOptions(as, m);
+  if (name == "PauseMenu") return LookAtPause(as, m);
+  if (name != "ChapterMenu" || !as.Get(kChapter + ".m_state").defined()) return false;
+  m->ready = as.Truthy(kChapter + ".m_input");
+  if (!m->ready) return true;
+  switch (int(as.Number(kChapter + ".m_state"))) {
+    case 0: {
+      const std::string bar = kChapter + ".mcInst_Bar";
+      const int top = int(as.Number(bar + ".m_selectTop", 0));
+      const int rows = std::min(5, int(as.Number(bar + ".m_select.length", 0)) - top);
+      m->list = {bar + ".mcInst_Bar", 0, std::max(rows, 0), int(as.Number(bar + ".m_cursor")) - top,
+                 bar + ".AddCursor", true};
+      if (as.Number(bar + ".m_episode.length", 0) > 1) {
+        const std::string arrows = kChapter + ".mcInst_Base.mcInst_Cursor";
+        m->prev = arrows + ".mcInst_CursorL";
+        m->next = arrows + ".mcInst_CursorR";
+        m->page = bar + ".AddPage";
+      }
+      break;
+    }
+    case 1: {
+      const std::string detail = kChapter + ".mcInst_Detail";
+      const int state = int(as.Number(detail + ".m_state"));
+      if (state == 0) {
+        m->list = {detail + ".mcInst_Sammary.mcInst_Sel", 1, int(as.Number(detail + ".m_items.length", 0)),
+                   int(as.Number(detail + ".m_cursor")), detail + ".AddCursor"};
+      } else if (state == 1) {
+        const std::string missions = kChapter + ".mcInst_Mission";
+        GfxValue open;
+        as.Call(missions + ".IsOpend", {}, &open);
+        if (!open.Truthy()) {
+          m->ready = false;
+          break;
+        }
+        m->list = {missions + ".mcInst_List.mcInst_Sel", 1,
+                   int(as.Number(missions + ".mcInst_List.m_items.length", 0)),
+                   int(as.Number(missions + ".mcInst_List.m_cursor")), missions + ".AddCursor"};
+      } else {
+        m->ready = false;  // its dialog opening
+      }
+      break;
+    }
+    default: break;  // the record: nothing to point at
+  }
+  return true;
+}
+
+// The item of `l` under the stage point (x, y), or -1: on its shapes, else
+// in its bounds (an item of words only).
+// Item i's clip (`alt`: its other one); a list of one (first < 0) is the clip.
+std::string ItemClip(const ScriptList& l, int i, bool alt = false) {
+  const std::string& item = alt ? l.alt : l.item;
+  return l.first < 0 ? item : item + std::to_string(l.first + i);
+}
+
+// The stage x (or y) in the clip at `path`'s own space (its parents' _x,
+// _xscale undone: the menus turn none of theirs).
+float Local(GfxScript& as, const std::string& path, float v, bool y = false) {
+  for (size_t at = 0; at != std::string::npos;) {
+    at = path.find('.', at + 1);
+    const std::string clip = path.substr(0, at);
+    const double scale = as.Number(clip + (y ? "._yscale" : "._xscale"), 100.0);
+    v = float((v - as.Number(clip + (y ? "._y" : "._x"), 0.0)) / (scale != 0.0 ? scale / 100.0 : 1.0));
+  }
+  return v;
+}
+
+// The item of `l` under the stage point (x, y), or -1: on its label (its
+// mcInst_Text), else on its shapes, else in its bounds (an item of words
+// only). Items whose clips overlap (the title menu's glow) go by the nearest
+// row.
+int ItemAt(GfxScript& as, const ScriptList& l, float x, float y) {
+  // Each way in turn; of the items it finds, the row nearest y. Many found
+  // (clips over each other) and none within 3/4 of a row: off the list.
+  const float spacing = l.count > 1 ? std::fabs(float(as.Number(ItemClip(l, 1) + "._y", 0) -
+                                                      as.Number(ItemClip(l, 0) + "._y", 0)))
+                                    : 0.0f;
+  for (int way = 0; way < 4; ++way) {
+    const bool shape = way % 2 == 0, label = way < 2;
+    int best = -1, found = 0;
+    float nearest = 0.0f;
+    for (int i = 0; i < l.count; ++i) {
+      const std::string clip = ItemClip(l, i);
+      const bool hit = label ? as.Hit(clip + ".mcInst_Text", x, y, shape)
+                             : as.Hit(clip, x, y, shape) || (!l.alt.empty() && as.Hit(ItemClip(l, i, true), x, y, shape));
+      if (!hit) continue;
+      ++found;
+      const size_t dot = clip.rfind('.');
+      const float away = dot == std::string::npos
+                             ? 0.0f
+                             : std::fabs(Local(as, clip.substr(0, dot), y, true) - float(as.Number(clip + "._y", 0)));
+      if (best < 0 || away < nearest) best = i, nearest = away;
+    }
+    if (found > 1 && spacing > 0.0f && nearest > spacing * 0.75f) return -1;
+    if (best >= 0) return best;
+  }
+  return -1;
+}
+
+void MoveTo(PPCContext& ctx, uint8_t* base, uint32_t root, GfxScript& as, const ScriptList& l, int i) {
+  if (i == l.cursor || l.cursor < 0) return;
+  if (l.keys) {
+    PressKeys(ctx, base, root, i > l.cursor ? kKeyDown : kKeyUp, std::abs(i - l.cursor));
+    return;
+  }
+  if (l.repeat) {
+    as.Call(l.move, {i - l.cursor, false});
+  } else {
+    as.Call(l.move, {i - l.cursor});
+  }
+  if (l.sound && !as.Call("_global.BCGame.PlaySoundSelect")) as.Call("BCGame.PlaySoundSelect");
+}
+
+// A tap on item i's value (a setting): a choice's side, or a slider's step,
+// set through `adjust`. Whether it was on one.
+bool SetValueAt(GfxScript& as, const ScriptList& l, int i, float x, float y) {
+  if (l.adjust.empty()) return false;
+  const std::string row = ItemClip(l, i);
+  GfxValue now;
+  if (!as.Call(row + ".GetParam", {}, &now) || !now.defined()) return false;
+  const int value = int(now.Number());
+  int want = -1;
+  for (const std::string space : {row + ".mcInst_Modulate", row}) {
+    if (want >= 0 || !as.Get(space + ".mcInst_ModulateCursor").defined()) continue;
+    if (!as.Hit(space, x, y, false)) return false;
+    GfxValue most;
+    as.Call(row + ".GetParamMax", {}, &most);
+    const int max = std::max(2, int(most.Number(10)));
+    want = std::clamp(int(std::lround(Local(as, space, x) / 18.0f + (max - 1) / 2.0f)), 0, max - 1);
+  }
+  for (const std::string choice : {row + ".mcInst_Choice", row + ".mcInst_Select.mcInst_Text"}) {
+    for (const bool shape : {true, false}) {
+      if (want < 0 && as.Hit(choice + "L", x, y, shape)) want = 0;
+      if (want < 0 && as.Hit(choice + "R", x, y, shape)) want = 1;
+    }
+  }
+  if (want < 0) return false;
+  if (want != value) as.Call(l.adjust, {want - value});
+  return true;
+}
+
+// The pad's button the menus decide with (BCGame.GAMEPAD_DECIDE: B where
+// the game says so, else A).
+uint32_t DecideKey(GfxScript& as) {
+  std::string key = as.Get("_global.BCGame.GAMEPAD_DECIDE").text;
+  if (key.empty()) key = as.Get("BCGame.GAMEPAD_DECIDE").text;
+  return key.find("gamepad_B") != std::string::npos ? kKeyPadB : kKeyPadA;
+}
+
+enum class Scripted { kNo, kWait, kTaken };
+
+Scripted ScriptTap(PPCContext& ctx, uint8_t* base, uint32_t root, const Tap& tap, float x, float y) {
+  const std::string name = ScaleformMovieName(base, root);
+  GfxScript as(ctx, base, root);
+  ScriptMenu m;
+  if (!LookAt(as, name, &m)) return Scripted::kNo;
+  if (!m.ready) {
+    // Opening or closing: a tap waits a moment for it, a hover doesn't.
+    return tap.press_a && Clock::now() < tap.at + std::chrono::milliseconds(600) ? Scripted::kWait
+                                                                                 : Scripted::kTaken;
+  }
+  if (tap.press_a && !m.page.empty()) {
+    for (const int way : {-1, 1}) {
+      const std::string& arrow = way < 0 ? m.prev : m.next;
+      if (as.Hit(arrow, x, y, true) || as.Hit(arrow, x, y, false)) {
+        as.Call(m.page, {way});
+        REXLOG_DEBUG("Menu taps: {} {} part", name, way < 0 ? "previous" : "next");
+        return Scripted::kTaken;
+      }
+    }
+  }
+  const int i = ItemAt(as, m.list, x, y);
+  if (i < 0) return Scripted::kTaken;  // between its items: nothing
+  MoveTo(ctx, base, root, as, m.list, i);
+  if (tap.press_a && !m.list.adjust.empty()) {
+    // A setting: a tap on its value sets it; on its title, nothing more.
+    if (SetValueAt(as, m.list, i, x, y)) REXLOG_DEBUG("Menu taps: {} value of {}", name, ItemClip(m.list, i));
+    return Scripted::kTaken;
+  }
+  if (tap.press_a) PressKeys(ctx, base, root, DecideKey(as), 1);
+  if (tap.press_a || i != m.list.cursor) {
+    REXLOG_DEBUG("Menu taps: {} {} {} of {} ({}, cursor was on {})", name, tap.press_a ? "decide" : "to",
+                 i, m.list.count, m.list.item, m.list.cursor);
+  }
+  return Scripted::kTaken;
+}
+
+// Back pressed (PostMenuBack), for a moment: a Yes/No with no cancel takes it
+// as No.
+Clock::time_point g_back;  // under g_mutex
+
+// The wheel's steps not yet given to a menu (PostMenuWheel; + down).
+int g_wheel = 0;  // under g_mutex
+Clock::time_point g_wheel_at;
+
+// The wheel: the pad's up / down, a row a step.
+void MenuWheel(PPCContext& ctx, uint8_t* base, uint32_t root) {
+  int steps;
+  {
+    std::lock_guard lock(g_mutex);
+    if (g_wheel != 0 && Clock::now() > g_wheel_at + std::chrono::milliseconds(500)) g_wheel = 0;  // stale
+    steps = std::exchange(g_wheel, 0);
+  }
+  if (steps == 0) return;
+  PressKeys(ctx, base, root, steps > 0 ? kKeyDown : kKeyUp, std::min(std::abs(steps), 8));
+  REXLOG_DEBUG("Menu taps: wheel {} rows {}", std::abs(steps), steps > 0 ? "down" : "up");
+}
+
+void ScriptBack(PPCContext& ctx, uint8_t* base, uint32_t root) {
+  {
+    std::lock_guard lock(g_mutex);
+    if (g_back == Clock::time_point{}) return;
+    if (Clock::now() > g_back + std::chrono::milliseconds(300)) {
+      g_back = {};
+      return;
+    }
+  }
+  GfxScript as(ctx, base, root);
+  ScriptMenu m;
+  if (!LookAt(as, ScaleformMovieName(base, root), &m) || !m.ready || m.list.no < 0) return;
+  {
+    std::lock_guard lock(g_mutex);
+    g_back = {};
+  }
+  MoveTo(ctx, base, root, as, m.list, m.list.no);
+  PressKeys(ctx, base, root, DecideKey(as), 1);
+  REXLOG_DEBUG("Menu taps: {} back: no (item {})", ScaleformMovieName(base, root), m.list.no);
+}
+
 // How far x is from a list's rows: 0 over their parts (from its x to the
 // right of its rightmost part, the episode menu's banners), else to its x.
 float Away(const MenuList& l, float x) {
@@ -727,7 +1126,6 @@ void MenuTaps(PPCContext& ctx, uint8_t* base, uint32_t root, uint32_t within = 0
   // The tap in stage pixels, as Scaleform maps the mouse (HandleEvent).
   const float x = tap.x * width * LoadF(base, root + 120) + LoadF(base, root + 128);
   const float y = tap.y * height * LoadF(base, root + 124) + LoadF(base, root + 132);
-  if (count < 0) count = MenuLists(base, root, lists, int(std::size(lists)), within);
   if (tap.press_a) {
     const int prompt = PromptAt(base, root, x, y);
     if (prompt != -1) {
@@ -739,6 +1137,16 @@ void MenuTaps(PPCContext& ctx, uint8_t* base, uint32_t root, uint32_t within = 0
       return;
     }
   }
+  switch (ScriptTap(ctx, base, root, tap, x, y)) {
+    case Scripted::kNo: break;
+    case Scripted::kWait: return;
+    case Scripted::kTaken: {
+      std::lock_guard lock(g_mutex);
+      if (g_tap.at == tap.at) g_tap.pending = false;
+      return;
+    }
+  }
+  if (count < 0) count = MenuLists(base, root, lists, int(std::size(lists)), within);
   int row = 0, col = 0;
   const MenuList* hit = RowAt(lists, count, x, y, &row, &col);
   // A hover while no list is found (a cursor between rows isn't on one):
@@ -920,6 +1328,17 @@ void PostMenuHover(int x, int y, int width, int height) {
   g_tap = {true, float(px), float(py), Clock::now(), false};
 }
 
+void PostMenuWheel(int steps) {
+  std::lock_guard lock(g_mutex);
+  g_wheel += steps;
+  g_wheel_at = Clock::now();
+}
+
+void PostMenuBack() {
+  std::lock_guard lock(g_mutex);
+  g_back = Clock::now();
+}
+
 void PostPicturePointer(PointerAction action, double px, double py) {
   if (action == PointerAction::kDown && (px < 0.0 || px > 1.0 || py < 0.0 || py > 1.0)) return;
   std::lock_guard lock(g_mutex);
@@ -946,18 +1365,27 @@ extern "C" REX_FUNC(sub_82A86F50) {
   const uint32_t root = ctx.r3.u32;
   if (ScaleformReadable(root, 160)) {
     const std::string name = ScaleformMovieName(base, root);
-    if (name == "Common" && DialogOpen(base, root)) {
+    if (name == "Common" &&
+        (DialogOpen(base, root) || GfxScript(ctx, base, root).Truthy("_root.mcInst_CmnDialog.tl_opend"))) {
       g_dialog_seen = Now();
       g_menu_seen = Now();
+      ScriptBack(ctx, base, root);
+      MenuWheel(ctx, base, root);
       MenuTaps(ctx, base, root);  // its own choices (Yes / No)
     } else if (MenuMovie(name)) {
       g_menu_seen = Now();
-      if (!DialogRecent()) MenuTaps(ctx, base, root, OpenDialog(base, root));
+      if (!DialogRecent()) {
+        ScriptBack(ctx, base, root);
+        MenuWheel(ctx, base, root);
+        MenuTaps(ctx, base, root, OpenDialog(base, root));
+      }
     }
+    if (name == "Buttons") QtePromptStyle(ctx, base, root);
     UnclaimedTap();
     if (DumpMovie() && name == DumpMovie()) DumpMenu(base, root, name);
     Deliver(ctx, base, root);
   }
   __imp__sub_82A86F50(ctx, base);
 }
+
 

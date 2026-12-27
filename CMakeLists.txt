@@ -84,6 +84,11 @@ set(ASURAWRATH_SOURCES
     src/game/lzx_guard.cpp
     src/game/cutscene_bars.cpp
     src/game/scaleform_layout.cpp
+    src/game/gfx_script.cpp
+    # The keyboard and mouse PC controls' fight extras: desktop only (their
+    # headers stub them on Android).
+    $<$<NOT:$<PLATFORM_ID:Android>>:src/game/qte_prompt_style.cpp>
+    $<$<NOT:$<PLATFORM_ID:Android>>:src/game/aim_shot.cpp>
     src/game/scaleform_pointer.cpp
     src/game/camera.cpp
     src/game/matinee_curves.cpp

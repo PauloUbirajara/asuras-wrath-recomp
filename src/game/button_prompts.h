@@ -50,5 +50,8 @@ void RefreshKeyboardPrompts();
 // help bar shows the mouse's buttons there (left A, it accepts; right B, it
 // goes back), not the play's binds. Any thread.
 void KeyboardPromptsOnMenu(bool menu);
+// A fight's prompt is shown (a counter..., and no QTE's:
+// game/qte_prompt_style.h): the QTE prompts show the fights' keys.
+void KeyboardPromptsOnCounter(bool counter);
 
 }  // namespace asura::game

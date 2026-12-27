@@ -29,6 +29,7 @@
 #include "active_device.h"
 #include "control_scheme.h"
 #include "../game/button_prompts.h"
+#include "../game/aim_shot.h"
 #include "../game/game_state.h"
 #include "../game/scaleform_pointer.h"
 #include "pad_remap.h"
@@ -173,11 +174,16 @@ class KeyboardMouseDriver final : public InputDriver,
       }
       set_ = set;
       std::memcpy(stale_, down, sizeof(stale_));
+      if (shoot_mode_) REXLOG_DEBUG("Keyboard: shooting mode off");
+      shoot_mode_ = shot_down_ = shot_held_ = false;
     }
     for (int vk = 0; vk < 256; ++vk) stale_[vk] = stale_[vk] && down[vk];
     bool held[kTargetCount] = {};
     Evaluate(held, down, set);
     std::memcpy(held_last_, held, sizeof(held_last_));
+#ifndef __ANDROID__  // the PC controls' extra
+    if (section == Section::kFight && scheme_ == &PcScheme()) ShootingMode(held);
+#endif
     if (menu_back_) held[kB] = true;
     // During a QTE the right stick's keys (IJKL) are the face buttons too,
     // by place: up Y, left X, down A, right B. A key already held (turning
@@ -217,11 +223,34 @@ class KeyboardMouseDriver final : public InputDriver,
     if (rx && ry) rx *= 0.7071f, ry *= 0.7071f;
     float mx = 0, my = 0;
     MouseLook(&mx, &my);
-    switch (scheme_->Mouse(set)) {
-      case MouseStick::kLeft:
+    // The fights' over-the-shoulder aim: the left stick moves its sight (and
+    // the camera's is ignored).
+    const bool aim = section == Section::kFight && game::AimShotActive();
+    if (aim && rex::cvar::GetFlagByName("mnk_mouse") == "true") {
+      // As the mouse moves: each poll's movement, no lift, the game's sight
+      // made faster for it (game/aim_shot.h), so it follows the mouse.
+      constexpr float kAimGain = 1.6f;
+      game::AimShotMouse();
+      lx = std::clamp(lx + mx * kAimGain / game::kAimShotMouseSpeed, -1.0f, 1.0f);
+      ly = std::clamp(ly - my * kAimGain / game::kAimShotMouseSpeed, -1.0f, 1.0f);
+      mx = my = 0;
+    }
+    switch (aim ? MouseStick::kNone : scheme_->Mouse(set)) {
+      case MouseStick::kLeft: {
+        // The rail shooters' sight: faster than the camera, and lifted past
+        // the stick's dead zone so small moves move it.
+        constexpr float kRailGain = 1.6f, kRailLift = 0.2f;
+        mx *= kRailGain;
+        my *= kRailGain;
+        if (const float push = std::hypot(mx, my); push > 0.002f) {
+          const float lifted = std::min(1.0f, kRailLift + (1.0f - kRailLift) * push);
+          mx *= lifted / push;
+          my *= lifted / push;
+        }
         lx = std::clamp(lx + mx, -1.0f, 1.0f);
         ly = std::clamp(ly - my, -1.0f, 1.0f);
         break;
+      }
       case MouseStick::kRight:
         rx = std::clamp(rx + mx, -1.0f, 1.0f);
         ry = std::clamp(ry - my, -1.0f, 1.0f);
@@ -259,6 +288,9 @@ class KeyboardMouseDriver final : public InputDriver,
   // the same through the menu gestures; the app's MenuPointer also hands
   // the click to the movie.)
   void OnMouseDown(rex::ui::MouseEvent& e) override {
+    // The launcher over the game has the mouse (its own window's events):
+    // its clicks are not the game's.
+    if (LauncherOver()) return;
     if (menu_mouse_ && window_) {
       NoteKeyboard();
       if (e.button() == rex::ui::MouseEvent::Button::kLeft) {
@@ -267,6 +299,7 @@ class KeyboardMouseDriver final : public InputDriver,
       }
       if (e.button() == rex::ui::MouseEvent::Button::kRight) {
         menu_back_ = true;
+        game::PostMenuBack();
         return;
       }
     }
@@ -274,6 +307,12 @@ class KeyboardMouseDriver final : public InputDriver,
   }
   void OnMouseUp(rex::ui::MouseEvent& e) override {
     if (e.button() == rex::ui::MouseEvent::Button::kRight) menu_back_ = false;
+    if (LauncherOver()) {
+      // (A click begun before the launcher opened: let go, no tap.)
+      menu_click_ = false;
+      Key(MouseKey(e), false);
+      return;
+    }
     if (e.button() == rex::ui::MouseEvent::Button::kLeft && menu_click_.exchange(false)) {
       if (menu_mouse_ && window_) {
         game::PostMenuTap(e.x(), e.y(), int(window_->GetActualPhysicalWidth()),
@@ -283,7 +322,18 @@ class KeyboardMouseDriver final : public InputDriver,
     }
     Key(MouseKey(e), false);
   }
+  // On a menu the wheel moves its cursor a row a notch (the pad's Up / Down).
+  void OnMouseWheel(rex::ui::MouseEvent& e) override {
+    if (LauncherOver() || !menu_mouse_ || !window_) return;
+    wheel_ += e.scroll_y();
+    const int steps = wheel_ / int(rex::ui::MouseEvent::kScrollPerDetent);
+    if (steps == 0) return;
+    wheel_ -= steps * int(rex::ui::MouseEvent::kScrollPerDetent);
+    NoteKeyboard();
+    game::PostMenuWheel(-steps);  // (up is +)
+  }
   void OnMouseMove(rex::ui::MouseEvent& e) override {
+    if (LauncherOver()) return;
     if (menu_mouse_ && window_) {
       if ((e.x() != hover_x_ || e.y() != hover_y_) && HoverArmed(e.x(), e.y())) {
         game::PostMenuHover(e.x(), e.y(), int(window_->GetActualPhysicalWidth()),
@@ -394,6 +444,7 @@ class KeyboardMouseDriver final : public InputDriver,
     }
     down_[vk] = down;
   }
+  static bool LauncherOver() { return g_launcher_over_game.load(std::memory_order_relaxed); }
   static void NoteKeyboard() {
     if (rex::cvar::GetFlagByName("mnk_mode") == "true") NoteInputDevice(InputDevice::kKeyboard);
   }
@@ -433,6 +484,35 @@ class KeyboardMouseDriver final : public InputDriver,
       }
     }
   }
+
+#ifndef __ANDROID__
+  // The pc scheme's fights: the shot's key (X, E) tapped turns the shooting
+  // mode on or off; held, it is the shot (a hold aims over the shoulder,
+  // letting go fires). In the shooting mode the light attack's (B, the left
+  // button) is the shot instead.
+  void ShootingMode(bool (&held)[kTargetCount]) {
+    using Clock = std::chrono::steady_clock;
+    constexpr auto kTap = std::chrono::milliseconds(250);
+    const Clock::time_point now = Clock::now();
+    if (held[kX] && !shot_down_) {
+      shot_down_ = true;
+      shot_since_ = now;
+    }
+    if (shot_down_ && !shot_held_ && now - shot_since_ >= kTap) shot_held_ = true;
+    if (!held[kX] && shot_down_) {
+      if (!shot_held_) {
+        shoot_mode_ = !shoot_mode_;
+        REXLOG_DEBUG("Keyboard: shooting mode {}", shoot_mode_ ? "on" : "off");
+      }
+      shot_down_ = shot_held_ = false;
+    }
+    held[kX] = shot_held_;
+    if (shoot_mode_) {
+      held[kX] |= held[kB];
+      held[kB] = false;
+    }
+  }
+#endif
 
   void Evaluate(bool (&held)[kTargetCount], const bool (&down)[256], int set) const {
     const auto& binds = binds_[set];
@@ -592,6 +672,7 @@ class KeyboardMouseDriver final : public InputDriver,
   X_INPUT_GAMEPAD last_{};  // the pad last made (DebugPad)
   std::atomic<bool> menu_mouse_{false};  // the mouse points at a menu (MenuMouse)
   std::atomic<bool> menu_back_{false};
+  int wheel_ = 0;  // the wheel's part of a notch (UI thread)
   std::atomic<bool> menu_click_{false};  // ...its left button pressed there   // ...its right button held: B
   int hover_x_ = -1, hover_y_ = -1;      // UI thread
   // HoverArmed (UI thread): the mouse's travel since the controller or a
@@ -611,6 +692,9 @@ class KeyboardMouseDriver final : public InputDriver,
   float look_x_ = 0, look_y_ = 0;
   float travel_ = 0;  // recent mouse movement (MouseLook)
   bool qte_ = false;  // a QTE prompt at the last poll
+  // ShootingMode: on; the shot's key down (since), held past a tap.
+  bool shoot_mode_ = false, shot_down_ = false, shot_held_ = false;
+  std::chrono::steady_clock::time_point shot_since_{};
   bool qte_blocked_[4] = {};  // IJKL held since before it (no face button)
   std::chrono::steady_clock::time_point last_poll_{};
   // The scheme in play, its sets' binds (Refresh), the set last played.
@@ -678,6 +762,7 @@ void SetLauncherOverGame(bool open) { g_launcher_over_game.store(open, std::memo
 void DebugKeys(const std::string& keys, bool down) {
   KeyboardMouseDriver* driver = KeyboardMouseDriver::instance;
   if (!driver) return;
+  driver->DebugKey(0, false);  // the run is scripted: it plays unfocused (no key)
   std::string_view rest(keys);
   while (!rest.empty()) {
     const size_t plus = rest.find('+');

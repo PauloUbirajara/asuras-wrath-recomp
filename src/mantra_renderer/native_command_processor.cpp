@@ -1395,6 +1395,20 @@ void NativeCommandProcessor::WriteRegistersFromMem(uint32_t start_index, uint32_
     }
     TracePsConstantWrite(start_index, values.data(), num_registers, base);
   }
+  // Shader constants (float, fetch, bool/loop) are most of the register
+  // stream, and CommandProcessor::WriteRegister does nothing for them but
+  // store the value: copy a range wholly inside one block in one go instead
+  // of a virtual call and register lookup per dword (as the SDK's own Vulkan
+  // and D3D12 backends do). Draws read them from the register file.
+  const uint32_t end_index = start_index + num_registers;  // exclusive
+  if (num_registers &&
+      ((start_index >= XE_GPU_REG_SHADER_CONSTANT_000_X &&
+        end_index <= XE_GPU_REG_SHADER_CONSTANT_FETCH_31_5 + 1) ||
+       (start_index >= XE_GPU_REG_SHADER_CONSTANT_BOOL_000_031 &&
+        end_index <= XE_GPU_REG_SHADER_CONSTANT_LOOP_31 + 1))) {
+    rex::memory::copy_and_swap(register_file_->values + start_index, base, num_registers);
+    return;
+  }
   in_register_range_write_ = true;
   CommandProcessor::WriteRegistersFromMem(start_index, base, num_registers);
   in_register_range_write_ = false;

@@ -22,8 +22,9 @@
   },
   "start": {
     "program": ["asura_wrath.exe", "asuras-wrath-recomp.AppImage", "asura_wrath"],
+    "opens": "game",
     "args": ["--game={input:game}"],
-    "env": { "ASURA_DATA_DIR": "{data}" }
+    "env": { "ASURA_DATA_DIR": "{data}", "RECOMPLAUNCHER": "1" }
   },
   "config": [
     {
@@ -43,17 +44,6 @@
     "cache": [{ "path": "{data}/cache" }]
   },
   "settings": [
-    {
-      "id": "launcher",
-      "label": "Game's own launcher",
-      "group": "Game",
-      "help": "Skip goes straight into the game; Esc in game still opens the game's launcher with every setting.",
-      "choices": [
-        { "label": "Show it", "set": { "skip_launcher": "0" } },
-        { "label": "Skip it", "set": { "skip_launcher": "1" } }
-      ],
-      "defaults": { "skip_launcher": "0" }
-    },
     {
       "id": "language",
       "label": "Language",

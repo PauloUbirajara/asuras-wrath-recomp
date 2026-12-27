@@ -629,7 +629,11 @@ class AsuraWrathApp : public rex::ReXApp {
     // Settings > System > Start the game directly: this process is the game
     // at once (as Play would start it), unless --launcher was given. When it
     // can't start yet (no folder, no shader cache) the launcher presses Play.
-    if (REXCVAR_GET(launcher) && launcher_settings_.skip_launcher &&
+    // RecompLauncher's Play (RECOMPLAUNCHER=1, its manifest says "opens":
+    // "game") always goes this way, without changing launcher.cfg.
+    const char* recomplauncher = std::getenv("RECOMPLAUNCHER");
+    const bool from_recomplauncher = recomplauncher && std::string_view(recomplauncher) == "1";
+    if (REXCVAR_GET(launcher) && (launcher_settings_.skip_launcher || from_recomplauncher) &&
         asura::platform::CanStartSelf() &&
         rex::cvar::GetFlagSource("launcher") == rex::cvar::Source::kDefault) {
       if (asura::ui::CanStartDirectly(launcher_settings_)) {

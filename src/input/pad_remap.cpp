@@ -283,13 +283,16 @@ class TouchPadDriver final : public InputDriver {
     const PadMap map = GetPadMap();
     if (map != IdentityPadMap()) RemapPad(pad, map);
     if (const uint32_t turbo = g_turbo.load(std::memory_order_relaxed)) ApplyTurbo(pad, turbo);
+    // The touch controls in use: the prompts follow. Not the presses (a menu
+    // gesture's, or the mouse's hover and clicks: those would turn the
+    // prompts back to the pad's as the mouse moves the menu's cursor).
+    if (Active(pad)) NoteInputDevice(InputDevice::kController);
     for (int c = 0; c < kPadControlCount; ++c) {
       if (!(pulses & (1u << c))) continue;
       pad.buttons = uint16_t(pad.buttons | kBits[c]);
       if (c == kPadLT) pad.left_trigger = 255;
       if (c == kPadRT) pad.right_trigger = 255;
     }
-    if (Active(pad)) NoteInputDevice(InputDevice::kController);  // the prompts follow
     return X_ERROR_SUCCESS;
   }
   X_RESULT GetDeviceCapabilities(DeviceId id, uint32_t, X_INPUT_CAPABILITIES* caps) override {
@@ -331,6 +334,18 @@ void PressTouchControl(int control) {
   if (control < 0 || control >= kPadControlCount) return;
   const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(120);
   g_touch_pulse[control].store(until.time_since_epoch().count(), std::memory_order_relaxed);
+}
+uint16_t TouchPulseButtons(uint8_t* left_trigger, uint8_t* right_trigger) {
+  const int64_t now = std::chrono::steady_clock::now().time_since_epoch().count();
+  uint16_t buttons = 0;
+  *left_trigger = *right_trigger = 0;
+  for (int c = 0; c < kPadControlCount; ++c) {
+    if (g_touch_pulse[c].load(std::memory_order_relaxed) <= now) continue;
+    buttons = uint16_t(buttons | kBits[c]);
+    if (c == kPadLT) *left_trigger = 255;
+    if (c == kPadRT) *right_trigger = 255;
+  }
+  return buttons;
 }
 bool TouchPadWanted() {
 #ifdef __ANDROID__

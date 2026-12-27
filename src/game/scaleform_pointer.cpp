@@ -565,7 +565,7 @@ int PromptAt(uint8_t* base, uint32_t root, float x, float y) {
   return -1;
 }
 
-// The row being gone to: Up/Down a step at a time until the cursor is on it.
+// The row being gone to: Up/Down (all the rows at once) until the cursor is on it.
 struct Goal {
   uint32_t root = 0;
   uint32_t sprite = 0;
@@ -580,6 +580,33 @@ struct Goal {
   int unmoved = 0;      // presses that didn't move the cursor
   Clock::time_point missing;  // when its list was last not found (else 0)
 } g_goal;  // the game thread only
+
+// Arrow keys as the movie gets the pad's d-pad from the game (GFxKeyEvent:
+// KeyDown 5 / KeyUp 6, the key code at +4).
+constexpr uint32_t kKeyLeft = 37, kKeyUp = 38, kKeyRight = 39, kKeyDown = 40;
+
+// `key` pressed and let go `times` times into the movie at once, through
+// GFxMovieRoot::HandleEvent: its menu's input handler takes each as a press
+// of the pad (moving its cursor a row each), all before this advance, so the
+// cursor lands on the row with no steps between.
+void PressKeys(PPCContext& ctx, uint8_t* base, uint32_t root, uint32_t key, int times) {
+  const uint32_t vtable = Load32(base, root);
+  if (!ScaleformReadable(vtable + 180, 4)) return;
+  PPCFunc* handle = rex::runtime::ResolveIndirectFunction(Load32(base, vtable + 180));
+  if (!handle) return;
+  for (int i = 0; i < times * 2; ++i) {
+    const PPCContext saved = ctx;
+    const uint32_t event = (ctx.r1.u32 - 64) & ~15u;
+    ctx.r1.u64 = event - 512;
+    for (uint32_t off = 0; off < 32; off += 4) Store32(base, event + off, 0);
+    Store32(base, event + 0, i % 2 ? 6 : 5);
+    Store32(base, event + 4, key);
+    ctx.r3.u64 = root;
+    ctx.r4.u64 = event;
+    handle(ctx, base);
+    ctx = saved;
+  }
+}
 
 // How far x is from a list's rows: 0 over their parts (from its x to the
 // right of its rightmost part, the episode menu's banners), else to its x.
@@ -653,25 +680,38 @@ void MenuTaps(PPCContext& ctx, uint8_t* base, uint32_t root, uint32_t within = 0
       g_goal.next = now + std::chrono::milliseconds(60);
     } else if (std::fabs(at - goal) < 1.0f) {
       if (g_goal.press_a) input::PressTouchControl(input::kPadA);
-      REXLOG_DEBUG("Menu taps: on the row at {:.0f} after {} presses{}", g_goal.y, g_goal.presses,
-                   g_goal.press_a ? ": A" : "");
+      const auto took = std::chrono::duration_cast<std::chrono::milliseconds>(
+          std::chrono::seconds(4) - (g_goal.until - now));
+      REXLOG_DEBUG("Menu taps: on the row at {:.0f} after {} presses, {} ms{}", g_goal.y, g_goal.presses,
+                   took.count(), g_goal.press_a ? ": A" : "");
       g_goal = {};
-    } else if (++g_goal.presses > 16) {
+    } else if (++g_goal.presses > 32) {
       g_goal = {};
     } else if (l->col != g_goal.col) {
-      input::PressTouchControl(l->col < g_goal.col ? input::kPadRight : input::kPadLeft);
+      const int steps = std::abs(g_goal.col - l->col);
+      PressKeys(ctx, base, root, l->col < g_goal.col ? kKeyRight : kKeyLeft, steps);
+      g_goal.presses += steps - 1;
       REXLOG_DEBUG("Menu taps: {} from column {} to {}", l->col < g_goal.col ? "right" : "left", l->col,
                    g_goal.col);
       g_goal.pressed_from = at;
       g_goal.pressed_at = now;
-      g_goal.next = now + std::chrono::milliseconds(220);
+      g_goal.next = now + std::chrono::milliseconds(60);
     } else {
+      // All the rows to go at once, then a look: any the menu missed are
+      // pressed again.
       const float row_y = l->rows[l->cursor];
-      input::PressTouchControl(row_y < g_goal.y ? input::kPadDown : input::kPadUp);
-      REXLOG_DEBUG("Menu taps: {} from {:.0f} to {:.0f}", row_y < g_goal.y ? "down" : "up", row_y, g_goal.y);
+      int target = l->cursor;
+      for (int r = 0; r < l->count; ++r) {
+        if (std::fabs(l->rows[r] - g_goal.y) < std::fabs(l->rows[target] - g_goal.y)) target = r;
+      }
+      const int steps = std::max(1, std::abs(target - l->cursor));
+      PressKeys(ctx, base, root, row_y < g_goal.y ? kKeyDown : kKeyUp, steps);
+      g_goal.presses += steps - 1;
+      REXLOG_DEBUG("Menu taps: {} from {:.0f} to {:.0f} ({} rows)", row_y < g_goal.y ? "down" : "up", row_y,
+                   g_goal.y, steps);
       g_goal.pressed_from = at;
       g_goal.pressed_at = now;
-      g_goal.next = now + std::chrono::milliseconds(220);
+      g_goal.next = now + std::chrono::milliseconds(60);
     }
   }
   Tap tap;
@@ -722,7 +762,9 @@ void MenuTaps(PPCContext& ctx, uint8_t* base, uint32_t root, uint32_t within = 0
     }
     if (!g_goal.root && hit->cursor == row && hit->col == col) return;
     const Goal old = g_goal;
-    g_goal = {root, hit->sprite, hit->rows[row], col, 0, old.root ? old.last_cursor : -1.0f, now,
+    // (The cursor's row as just found: settled, so the presses start now.)
+    const float cursor = hit->cursor >= 0 ? hit->rows[hit->cursor] + 10000.0f * hit->col : -1.0f;
+    g_goal = {root, hit->sprite, hit->rows[row], col, 0, old.root ? old.last_cursor : cursor, now,
               now + std::chrono::seconds(4)};
     g_goal.press_a = false;
     if (old.root == root) {
@@ -738,7 +780,8 @@ void MenuTaps(PPCContext& ctx, uint8_t* base, uint32_t root, uint32_t within = 0
                ScaleformMovieName(base, root), row, hit->count, hit->cols[col], hit->rows[row], hit->cursor,
                hit->gap,
                hit->ncols > 1 ? fmt::format(", column {} of {} (cursor in {})", col, hit->ncols, hit->col) : "");
-  g_goal = {root, hit->sprite, hit->rows[row], col, 0, -1.0f, now, now + std::chrono::seconds(4)};
+  const float cursor = hit->cursor >= 0 ? hit->rows[hit->cursor] + 10000.0f * hit->col : -1.0f;
+  g_goal = {root, hit->sprite, hit->rows[row], col, 0, cursor, now, now + std::chrono::seconds(4)};
 }
 
 // A tap no menu's list took: A, as before.
@@ -917,3 +960,4 @@ extern "C" REX_FUNC(sub_82A86F50) {
   }
   __imp__sub_82A86F50(ctx, base);
 }
+

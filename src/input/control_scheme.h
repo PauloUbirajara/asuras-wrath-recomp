@@ -5,7 +5,7 @@
 //   - pc: a set of binds for each kind of play (pc_<section>_<control>), with
 //     the mouse where that play wants it:
 //       fights: WASD the left stick, the mouse the camera (the right stick),
-//         its buttons the attacks;
+//         its buttons the attacks (left B, right the heavy one, Y);
 //       rail shooters: the mouse moves the aim (the left stick, as WASD do),
 //         left button the light shot (X), right the heavy one (Y), Shift the
 //         overheat (LT), Tab the burst (RT), Space the dodge (A);

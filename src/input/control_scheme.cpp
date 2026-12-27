@@ -43,8 +43,8 @@ struct PcDefault {
 constexpr PcDefault kPcDefaults[] = {
     {kA, {"Space", "Space", "S,Space"}},
     {kB, {"LMB", "E", "D"}},
-    {kX, {"RMB", "LMB", "A"}},
-    {kY, {"E", "RMB", "W,E"}},
+    {kX, {"E", "LMB", "A"}},
+    {kY, {"RMB", "RMB", "W,E"}},
     {kLB, {"Q", "Q", "Q"}},
     {kRB, {"Control", "Control", "Control"}},
     {kLT, {"Shift", "Shift", "Shift"}},

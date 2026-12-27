@@ -31,6 +31,7 @@
 #include "../game/button_prompts.h"
 #include "../game/game_state.h"
 #include "../game/scaleform_pointer.h"
+#include "pad_remap.h"
 
 REXCVAR_DEFINE_BOOL(mnk_mouse_smoothing, false, "Input",
                     "Smooth the mouse's camera turns over ~40 ms (keyboard and mouse)");
@@ -200,6 +201,14 @@ class KeyboardMouseDriver final : public InputDriver,
     pad.buttons = buttons;
     pad.left_trigger = held[kLT] ? 255 : 0;
     pad.right_trigger = held[kRT] ? 255 : 0;
+    if (!TouchPadWanted()) {
+      // The menu's own presses (the mouse's hover and clicks: Up/Down to a
+      // row, then A), which the touch pad plays where it is.
+      uint8_t lt = 0, rt = 0;
+      pad.buttons = uint16_t(pad.buttons | TouchPulseButtons(&lt, &rt));
+      pad.left_trigger = std::max(pad.left_trigger, lt);
+      pad.right_trigger = std::max(pad.right_trigger, rt);
+    }
     auto axis = [&](Target neg, Target pos) { return float(held[pos]) - float(held[neg]); };
     float lx = axis(kLLeft, kLRight), ly = axis(kLDown, kLUp);
     float rx = axis(kRLeft, kRRight), ry = axis(kRDown, kRUp);
@@ -245,12 +254,17 @@ class KeyboardMouseDriver final : public InputDriver,
   void OnKeyDown(rex::ui::KeyEvent& e) override { Key(uint32_t(e.virtual_key()), true); }
   void OnKeyUp(rex::ui::KeyEvent& e) override { Key(uint32_t(e.virtual_key()), false); }
   // On a menu (keyboard and mouse) the mouse is a pointer: hovering a row
-  // picks it, the left button takes it (A elsewhere: the app's MenuPointer
-  // posts that click, in any mode), the right is B.
+  // picks it, the left button takes it (a row: there, then A; a help-bar
+  // prompt: its button; elsewhere A), the right is B. (Android's touches do
+  // the same through the menu gestures; the app's MenuPointer also hands
+  // the click to the movie.)
   void OnMouseDown(rex::ui::MouseEvent& e) override {
     if (menu_mouse_ && window_) {
       NoteKeyboard();
-      if (e.button() == rex::ui::MouseEvent::Button::kLeft) return;  // not B too
+      if (e.button() == rex::ui::MouseEvent::Button::kLeft) {
+        menu_click_ = !TouchPadWanted();  // (the gestures have it there)
+        return;  // not B too
+      }
       if (e.button() == rex::ui::MouseEvent::Button::kRight) {
         menu_back_ = true;
         return;
@@ -260,6 +274,13 @@ class KeyboardMouseDriver final : public InputDriver,
   }
   void OnMouseUp(rex::ui::MouseEvent& e) override {
     if (e.button() == rex::ui::MouseEvent::Button::kRight) menu_back_ = false;
+    if (e.button() == rex::ui::MouseEvent::Button::kLeft && menu_click_.exchange(false)) {
+      if (menu_mouse_ && window_) {
+        game::PostMenuTap(e.x(), e.y(), int(window_->GetActualPhysicalWidth()),
+                          int(window_->GetActualPhysicalHeight()));
+      }
+      return;
+    }
     Key(MouseKey(e), false);
   }
   void OnMouseMove(rex::ui::MouseEvent& e) override {
@@ -503,7 +524,7 @@ class KeyboardMouseDriver final : public InputDriver,
     if (menu == menu_mouse_) return;
     menu_mouse_ = menu;
     game::KeyboardPromptsOnMenu(menu);  // the help bar: left accepts, right goes back
-    if (!menu) menu_back_ = false;
+    if (!menu) menu_back_ = menu_click_ = false;
     hover_x_ = hover_y_ = -1;
     mnk::SetMouseLookActive(!menu);
     mouse_dx_ = mouse_dy_ = 0;
@@ -570,7 +591,8 @@ class KeyboardMouseDriver final : public InputDriver,
   std::mutex last_mutex_;
   X_INPUT_GAMEPAD last_{};  // the pad last made (DebugPad)
   std::atomic<bool> menu_mouse_{false};  // the mouse points at a menu (MenuMouse)
-  std::atomic<bool> menu_back_{false};   // ...its right button held: B
+  std::atomic<bool> menu_back_{false};
+  std::atomic<bool> menu_click_{false};  // ...its left button pressed there   // ...its right button held: B
   int hover_x_ = -1, hover_y_ = -1;      // UI thread
   // HoverArmed (UI thread): the mouse's travel since the controller or a
   // key was last used, and whether it has been far enough.

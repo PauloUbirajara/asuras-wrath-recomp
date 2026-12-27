@@ -79,6 +79,10 @@ void SetTouchPad(uint32_t controls, float lx, float ly, float rx, float ry);
 // A press of `control` on the touch pad for about 0.12 s, as the game sees it
 // (not remapped): the menu gestures (menu_gestures.h).
 void PressTouchControl(int control);
+// Those presses going on, as pad buttons (and the triggers, 255 or 0): for
+// the keyboard's pad to play them where the touch pad isn't (the desktop:
+// the mouse's menu hover and clicks press Up/Down and A through them).
+uint16_t TouchPulseButtons(uint8_t* left_trigger, uint8_t* right_trigger);
 // The touch pad is in use: on Android, and on the desktop with
 // ASURA_MENU_GESTURES=1 (for testing).
 bool TouchPadWanted();

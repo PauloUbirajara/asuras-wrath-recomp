@@ -722,6 +722,7 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   std::string message_;             // shown above Play (validation errors)
   std::string capture_flag_;        // keybind being rebound
   int capture_slot_ = 0;            // 0 = primary key, 1 = alternate
+  int keyboard_section_ = 0;        // the pc controls' section shown (input::Section)
   int controls_tab_ = 0;            // 0 test, 1 controller, 2 keyboard, 3 setup, 4 extras
   int controls_tab_request_ = -1;   // a tab to switch to (controller navigation)
   bool pad_test_dialog_ = false;    // Controls > Test's dialog is open

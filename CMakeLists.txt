@@ -94,6 +94,7 @@ set(ASURAWRATH_SOURCES
     src/input/pad_remap.cpp
     src/input/menu_gestures.cpp
     src/input/active_device.cpp
+    src/input/control_scheme.cpp
     src/input/keyboard_mouse.cpp
     ${ASURA_PLATFORM_SOURCES}
     src/ui/about_info.cpp

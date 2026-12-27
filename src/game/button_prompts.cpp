@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cstring>
 #include <fstream>
@@ -17,6 +18,7 @@
 #include <rex/runtime.h>
 
 #include "../input/active_device.h"
+#include "../input/control_scheme.h"
 #include "../platform/platform.h"
 #include "../ui/game_assets.h"
 #include "game_files.h"
@@ -799,13 +801,23 @@ std::string KeyOf(const std::string& bind) {
 
 // What the keys are drawn from: one name per glyph ("" none), or four for the
 // directions; "Mouse" for the mouse as the right stick.
+// The keys come from the control scheme in play (input/control_scheme.h):
+// the pc one's QTE binds on the QTE prompts, its fights' on the others.
 std::string BindsSignature() {
   std::string s = rex::cvar::GetFlagByName("mnk_mouse") + ";";
-  for (const char* f : kGlyphFlags) s += KeyOf(rex::cvar::GetFlagByName(f)) + ";";
-  for (const auto& dirs : kMoveFlags) {
-    for (const char* f : dirs) s += KeyOf(rex::cvar::GetFlagByName(f)) + ";";
+  for (const bool qte : {false, true}) {
+    for (const char* f : kGlyphFlags) s += KeyOf(asura::input::PromptKeys(f, qte)) + ";";
+    for (const auto& dirs : kMoveFlags) {
+      for (const char* f : dirs) s += KeyOf(asura::input::PromptKeys(f, qte)) + ";";
+    }
   }
   return s;
+}
+
+// A QTE's prompt (the Buttons movie's, Synchronic's), not the HUD's or the
+// help bar's.
+bool QteTexture(const PromptTexture& spec) {
+  return spec.path.rfind("ButtonsXenon.", 0) == 0 && spec.path != "ButtonsXenon.Gauge.UnlimitedButton";
 }
 
 class KeyArt {
@@ -839,14 +851,17 @@ void DrawKey(Rgba& img, const Rgba& key, int x0, int y0, int x1, int y1, bool sh
 }
 
 // Draws the glyph in the rect; false when a key has no art (left as it is).
-bool DrawGlyph(Rgba& img, const Region& r, KeyArt& art, bool mouse) {
+// `menu`: the help bar on a menu with the mouse (A the left button, B the right).
+bool DrawGlyph(Rgba& img, const Region& r, KeyArt& art, bool mouse, bool qte, bool menu = false) {
   // The help bar's keys as drawn (their own transparency); QTE ones keep an
   // edge on the bright, glowing buttons.
   const bool shadow = r.style == kErase;
   const int x0 = r.x0, y0 = r.y0, x1 = r.x1, y1 = r.y1;
   const int inset = r.style == kCell ? 1 : 0;
   if (r.glyph <= kGBack) {
-    const Rgba* key = art.Get(KeyOf(rex::cvar::GetFlagByName(kGlyphFlags[r.glyph])));
+    const Rgba* key = menu && r.glyph == kGA   ? art.Get("LMB")
+                      : menu && r.glyph == kGB ? art.Get("RMB")
+                                               : art.Get(KeyOf(asura::input::PromptKeys(kGlyphFlags[r.glyph], qte)));
     if (!key) return false;
     if (r.style == kErase) EraseLetters(img, x0, y0, x1, y1);
     if (r.style == kCell) {
@@ -860,7 +875,7 @@ bool DrawGlyph(Rgba& img, const Region& r, KeyArt& art, bool mouse) {
   const Rgba* whole = set == 1 && mouse ? art.Get("Mouse") : nullptr;
   if (!whole) {
     for (int i = 0; i < 4; ++i) {
-      keys[i] = art.Get(KeyOf(rex::cvar::GetFlagByName(kMoveFlags[set][i])));
+      keys[i] = art.Get(KeyOf(asura::input::PromptKeys(kMoveFlags[set][i], qte)));
       if (!keys[i]) return false;
     }
   }
@@ -900,10 +915,18 @@ struct Original {
 };
 
 struct KeyboardPrompts {
-  std::mutex mutex;  // one build at a time
+  std::mutex mutex;  // one build at a time (and the sets below)
   std::vector<PromptTexture> specs;
   std::vector<Original> originals;
   std::string built_for;  // BindsSignature of the set given
+  // The set built: each texture drawn and its keys; the help bar's for a
+  // menu with the mouse (KeyboardPromptsOnMenu), when there is one.
+  std::vector<const Original*> which;
+  std::vector<std::vector<uint8_t>> replacements;
+  int help_bar = -1;
+  std::vector<uint8_t> help_bar_menu;
+  std::atomic<bool> on_menu{false};
+  bool sent_menu = false;
   fs::path game_data, ps3_folder, art_folder;
   bool loaded = false;
   SetSwaps set = nullptr;
@@ -951,6 +974,24 @@ bool LoadOriginals(KeyboardPrompts& k) {
   return !k.originals.empty();
 }
 
+// The help bar's atlas (in menus, and in the HUD's dialogs).
+bool HelpBarTexture(const PromptTexture& spec) { return spec.path == "Common.Common_I61"; }
+
+// Gives the set built to the renderer, the help bar's as the menu wants.
+// With g_keys.mutex held.
+void SendKeyboardPrompts() {
+  const bool menu = g_keys.on_menu.load() && !g_keys.help_bar_menu.empty();
+  std::vector<MantraTextureSwap> swaps;
+  for (size_t i = 0; i < g_keys.which.size(); ++i) {
+    const uint8_t* keys = menu && int(i) == g_keys.help_bar ? g_keys.help_bar_menu.data()
+                                                            : g_keys.replacements[i].data();
+    swaps.push_back({g_keys.which[i]->mip.data(), keys, uint32_t(g_keys.which[i]->mip.size()),
+                     uint32_t(g_keys.which[i]->spec->width), uint32_t(g_keys.which[i]->spec->height)});
+  }
+  g_keys.set(swaps.data(), int(swaps.size()));
+  g_keys.sent_menu = menu;
+}
+
 // Draws the keys for the binds now and gives the set to the renderer.
 void BuildKeyboardPrompts() {
   std::lock_guard lock(g_keys.mutex);
@@ -969,27 +1010,33 @@ void BuildKeyboardPrompts() {
   KeyArt art(g_keys.art_folder);
   std::vector<std::vector<uint8_t>> replacements;
   std::vector<const Original*> which;
-  for (const Original& o : g_keys.originals) {
+  int help_bar = -1;
+  std::vector<uint8_t> help_bar_menu;
+  const auto draw = [&](const Original& o, bool menu, std::vector<uint8_t>* out) {
     const PromptTexture& spec = *o.spec;
     Rgba img = DecodeDxt5(o.mip.data(), spec.width, spec.height);
     bool drawn = false;
-    for (const Region& r : spec.regions) drawn |= DrawGlyph(img, r, art, mouse);
-    if (!drawn) continue;
-    std::vector<uint8_t> mip = o.mip;
-    if (!WriteDxt5(img.px.data(), img.w, img.h, spec.width, spec.height, mip.data(), mip.size())) {
-      continue;
+    for (const Region& r : spec.regions) drawn |= DrawGlyph(img, r, art, mouse, QteTexture(spec), menu);
+    if (!drawn) return false;
+    *out = o.mip;
+    return WriteDxt5(img.px.data(), img.w, img.h, spec.width, spec.height, out->data(), out->size());
+  };
+  for (const Original& o : g_keys.originals) {
+    std::vector<uint8_t> mip;
+    if (!draw(o, false, &mip)) continue;
+    if (mouse && HelpBarTexture(*o.spec) && draw(o, true, &help_bar_menu)) {
+      help_bar = int(which.size());
     }
     replacements.push_back(std::move(mip));
     which.push_back(&o);
   }
-  std::vector<MantraTextureSwap> swaps;
-  for (size_t i = 0; i < which.size(); ++i) {
-    swaps.push_back({which[i]->mip.data(), replacements[i].data(), uint32_t(which[i]->mip.size()),
-                     uint32_t(which[i]->spec->width), uint32_t(which[i]->spec->height)});
-  }
-  g_keys.set(swaps.data(), int(swaps.size()));
+  g_keys.which = std::move(which);
+  g_keys.replacements = std::move(replacements);
+  g_keys.help_bar = help_bar;
+  g_keys.help_bar_menu = help_bar < 0 ? std::vector<uint8_t>() : std::move(help_bar_menu);
+  SendKeyboardPrompts();
   g_keys.built_for = signature;
-  REXLOG_INFO("Keyboard prompts: {} of {} textures drawn ({} ms)", swaps.size(),
+  REXLOG_INFO("Keyboard prompts: {} of {} textures drawn ({} ms)", g_keys.which.size(),
               g_keys.originals.size(),
               std::chrono::duration_cast<std::chrono::milliseconds>(
                   std::chrono::steady_clock::now() - start)
@@ -1026,6 +1073,15 @@ void StartKeyboardPrompts(rex::Runtime* runtime, uint32_t prompts) {
 void RefreshKeyboardPrompts() {
   if (!g_keys.set) return;
   std::thread(BuildKeyboardPrompts).detach();
+}
+
+void KeyboardPromptsOnMenu(bool menu) {
+  if (g_keys.on_menu.exchange(menu) == menu || !g_keys.set) return;
+  std::thread([] {
+    std::lock_guard lock(g_keys.mutex);
+    if (g_keys.which.empty() || g_keys.help_bar_menu.empty()) return;
+    if (g_keys.sent_menu != g_keys.on_menu.load()) SendKeyboardPrompts();
+  }).detach();
 }
 
 }  // namespace asura::game

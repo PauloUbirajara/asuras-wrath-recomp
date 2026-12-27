@@ -18,6 +18,9 @@
 // Keyboard only: WASD the left stick, IJKL the right; while a QTE prompt is
 // on screen, the right stick's keys press the face buttons too (I Y, J X,
 // K A, L B).
+// Which binds play, and where the mouse's movement goes, is the control
+// scheme's (control_scheme.h): the console's (keybind_*), or the pc one's
+// (keyboard and mouse: its own keys for fights, rail shooters and QTEs).
 #include <cstdint>
 #include <functional>
 #include <memory>

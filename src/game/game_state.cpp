@@ -194,6 +194,11 @@ void NoteMovieDrawn(const std::string& name) {
 
 namespace {
 std::atomic<int64_t> g_qte_seen{0};  // Clock ticks, 0 = never
+
+bool SeenWithin(const std::atomic<int64_t>& seen, std::chrono::milliseconds ms) {
+  const int64_t at = seen.load();
+  return at && Now() - at < std::chrono::duration_cast<Clock::duration>(ms).count();
+}
 }  // namespace
 
 void NoteQtePrompts(int count) {
@@ -202,11 +207,8 @@ void NoteQtePrompts(int count) {
   if (count > 0) g_qte_seen = Now();
 }
 
-bool QtePromptShown() {
-  const int64_t at = g_qte_seen.load();
-  return at &&
-         Now() - at < std::chrono::duration_cast<Clock::duration>(std::chrono::milliseconds(250)).count();
-}
+bool QtePromptShown() { return SeenWithin(g_qte_seen, std::chrono::milliseconds(250)); }
+
 
 GameState CurrentGameState() {
   GameState state;

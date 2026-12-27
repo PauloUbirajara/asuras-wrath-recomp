@@ -46,5 +46,9 @@ void ApplyButtonPrompts(rex::Runtime* runtime, uint32_t prompts);
 void StartKeyboardPrompts(rex::Runtime* runtime, uint32_t prompts);
 // The binds changed: redraws the keys (in the background).
 void RefreshKeyboardPrompts();
+// A menu is up with the mouse pointing at it (input/keyboard_mouse.cpp): the
+// help bar shows the mouse's buttons there (left A, it accepts; right B, it
+// goes back), not the play's binds. Any thread.
+void KeyboardPromptsOnMenu(bool menu);
 
 }  // namespace asura::game

@@ -54,6 +54,7 @@
 #include "../game/game_check.h"
 #include "../game/frame_rate.h"
 #include "fps_counter.h"
+#include "../input/control_scheme.h"
 #include "../input/keyboard_mouse.h"
 #include "../input/pad_remap.h"
 #include "../mantra_renderer/render_scale.h"
@@ -136,6 +137,24 @@ constexpr BindRow kBindRows[] = {
     {"Start", "keybind_start", input::kPadStart},
     {"Back", "keybind_back", input::kPadBack},
 };
+
+// The pc controls' rows of a section (input/control_scheme.h): kBindRows'
+// controls, each with the section's flag.
+const std::vector<BindRow>& PcBindRows(int section) {
+  static const auto rows = [] {
+    static std::array<std::vector<std::string>, input::kSectionCount> names;
+    std::array<std::vector<BindRow>, input::kSectionCount> out;
+    for (int s = 0; s < input::kSectionCount; ++s) {
+      names[s].reserve(std::size(kBindRows));
+      for (const BindRow& row : kBindRows) {
+        names[s].push_back(input::PcFlag(input::Section(s), row.flag));
+        out[s].push_back({row.label, names[s].back().c_str(), row.control});
+      }
+    }
+    return out;
+  }();
+  return rows[std::clamp(section, 0, input::kSectionCount - 1)];
+}
 
 // The SDK's overlay keys (rex_app.cpp RegisterBind): one key each, no
 // modifiers, active whether or not the keyboard plays.
@@ -4836,7 +4855,37 @@ void LauncherDialog::DrawKeyboard(float scale) {
     }
     ImGui::EndDisabled();
     LockedNote("mnk_mouse");
+    {
+      // The controls (keyboard and mouse): PC ones, with keys of their own
+      // for fights, the rail shooters and QTEs, or the pad's buttons
+      // (input/control_scheme.h).
+      int scheme = FlagValue("mnk_scheme") == "pc" ? 1 : 0;
+      ImGui::BeginDisabled(!mouse || SetElsewhere("mnk_scheme"));
+      bool picked = ImGui::RadioButton(T("PC controls"), &scheme, 1);
+      ImGui::SameLine();
+      picked |= ImGui::RadioButton(T("Console buttons"), &scheme, 0);
+      if (picked && (scheme == 1) != (FlagValue("mnk_scheme") == "pc")) {
+        SetBind("mnk_scheme", scheme == 1 ? "pc" : "console");
+        capture_flag_.clear();
+      }
+      ImGui::EndDisabled();
+      LockedNote("mnk_scheme");
+    }
     ImGui::EndDisabled();
+    const bool pc = settings_.keyboard && mouse && FlagValue("mnk_scheme") == "pc";
+    if (pc) {
+      ImGui::Spacing();
+      const char* const names[input::kSectionCount] = {T("Fights"), T("Rail shooters"), T("QTEs")};
+      for (int s = 0; s < input::kSectionCount; ++s) {
+        if (s) ImGui::SameLine();
+        if (ImGui::RadioButton(names[s], &keyboard_section_, s)) capture_flag_.clear();
+      }
+      static const char* const kHints[input::kSectionCount] = {
+          "The mouse turns the camera; its buttons attack.",
+          "The mouse moves the aim, as the left stick (WASD) does.",
+          "WASD press the face buttons by place and move the left stick; the mouse turns the camera."};
+      HintText("%s", T(kHints[std::clamp(keyboard_section_, 0, input::kSectionCount - 1)]));
+    }
 
     ImGui::Spacing();
     HintText("%s", capture_flag_.empty()
@@ -4926,7 +4975,11 @@ void LauncherDialog::DrawKeyboard(float scale) {
         ImGui::EndDisabled();
         ImGui::PopID();
       };
-      for (const BindRow& row : kBindRows) bind_row(row, settings_.keyboard, 2);
+      if (pc) {
+        for (const BindRow& row : PcBindRows(keyboard_section_)) bind_row(row, settings_.keyboard, 2);
+      } else {
+        for (const BindRow& row : kBindRows) bind_row(row, settings_.keyboard, 2);
+      }
       // The overlays' keys work with a controller too.
       ImGui::Spacing();
       ImGui::PushFont(HeadingFont(), 18.0f * scale);
@@ -4941,7 +4994,11 @@ void LauncherDialog::DrawKeyboard(float scale) {
     SetBind("mnk_mouse", BindDefault("mnk_mouse"));
     SetBind("mnk_sensitivity", BindDefault("mnk_sensitivity"));
     SetBind("mnk_mouse_smoothing", BindDefault("mnk_mouse_smoothing"));
+    SetBind("mnk_scheme", BindDefault("mnk_scheme"));
     for (const BindRow& row : kBindRows) SetBind(row.flag, BindDefault(row.flag));
+    for (int s = 0; s < input::kSectionCount; ++s) {
+      for (const BindRow& row : PcBindRows(s)) SetBind(row.flag, BindDefault(row.flag));
+    }
     for (const BindRow& row : kOverlayRows) SetBind(row.flag, BindDefault(row.flag));
     settings_.keyboard = false;
     capture_flag_.clear();

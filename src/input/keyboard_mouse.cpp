@@ -27,6 +27,8 @@
 #include <rex/ui/window_listener.h>
 
 #include "active_device.h"
+#include "control_scheme.h"
+#include "../game/button_prompts.h"
 #include "../game/game_state.h"
 #include "../game/scaleform_pointer.h"
 
@@ -91,24 +93,8 @@ std::vector<Token> ParseBind(std::string_view text) {
   return out;
 }
 
-// The pad controls with their keybind_* flags (SDK names).
-enum Target {
-  kA, kB, kX, kY, kLB, kRB, kLT, kRT, kLS, kRS, kBack, kStart, kGuide,
-  kUp, kDown, kLeft, kRight,
-  kLUp, kLDown, kLLeft, kLRight, kRUp, kRDown, kRLeft, kRRight,
-  kTargetCount
-};
-constexpr const char* kFlags[kTargetCount] = {
-    "keybind_a",           "keybind_b",            "keybind_x",
-    "keybind_y",           "keybind_left_shoulder", "keybind_right_shoulder",
-    "keybind_left_trigger", "keybind_right_trigger", "keybind_lstick_press",
-    "keybind_rstick_press", "keybind_back",          "keybind_start",
-    "keybind_guide",       "keybind_dpad_up",       "keybind_dpad_down",
-    "keybind_dpad_left",   "keybind_dpad_right",    "keybind_lstick_up",
-    "keybind_lstick_down", "keybind_lstick_left",   "keybind_lstick_right",
-    "keybind_rstick_up",   "keybind_rstick_down",   "keybind_rstick_left",
-    "keybind_rstick_right",
-};
+// The pad state's button bits, by Target (control_scheme.h; the triggers
+// and the sticks are axes).
 constexpr uint16_t kButtonBits[] = {
     X_INPUT_GAMEPAD_A,          X_INPUT_GAMEPAD_B,          X_INPUT_GAMEPAD_X,
     X_INPUT_GAMEPAD_Y,          X_INPUT_GAMEPAD_LEFT_SHOULDER, X_INPUT_GAMEPAD_RIGHT_SHOULDER,
@@ -174,8 +160,23 @@ class KeyboardMouseDriver final : public InputDriver,
       if (launcher && (holding_ || latched_)) down[launcher] = false;
       if (pulse_vk_ && std::chrono::steady_clock::now() < pulse_until_) down[pulse_vk_] = true;
     }
+    // The binds of the section on screen (the pc scheme's: one set each).
+    const Section section = CurrentSection();
+    const int set = scheme_->SetOf(section);
+    if (set != set_) {
+      // Keys held from the last set's play press no button of this one
+      // until let go (W walking when a QTE's prompt shows is not its Y);
+      // the sticks follow them at once.
+      if (set_ >= 0) {
+        REXLOG_DEBUG("Keyboard: {} controls, {}", scheme_->Name(), SectionName(section));
+      }
+      set_ = set;
+      std::memcpy(stale_, down, sizeof(stale_));
+    }
+    for (int vk = 0; vk < 256; ++vk) stale_[vk] = stale_[vk] && down[vk];
     bool held[kTargetCount] = {};
-    Evaluate(held, down);
+    Evaluate(held, down, set);
+    std::memcpy(held_last_, held, sizeof(held_last_));
     if (menu_back_) held[kB] = true;
     // During a QTE the right stick's keys (IJKL) are the face buttons too,
     // by place: up Y, left X, down A, right B. A key already held (turning
@@ -183,7 +184,7 @@ class KeyboardMouseDriver final : public InputDriver,
     {
       constexpr Target kStick[4] = {kRUp, kRLeft, kRDown, kRRight};
       constexpr Target kFace[4] = {kY, kX, kA, kB};
-      const bool qte = game::QtePromptShown();
+      const bool qte = scheme_->QteStickFaces() && game::QtePromptShown();
       for (int i = 0; i < 4; ++i) {
         if (qte && !qte_) qte_blocked_[i] = held[kStick[i]];
         if (!held[kStick[i]]) qte_blocked_[i] = false;
@@ -205,7 +206,20 @@ class KeyboardMouseDriver final : public InputDriver,
     // Diagonals at full length (keys give a square).
     if (lx && ly) lx *= 0.7071f, ly *= 0.7071f;
     if (rx && ry) rx *= 0.7071f, ry *= 0.7071f;
-    MouseLook(&rx, &ry);
+    float mx = 0, my = 0;
+    MouseLook(&mx, &my);
+    switch (scheme_->Mouse(set)) {
+      case MouseStick::kLeft:
+        lx = std::clamp(lx + mx, -1.0f, 1.0f);
+        ly = std::clamp(ly - my, -1.0f, 1.0f);
+        break;
+      case MouseStick::kRight:
+        rx = std::clamp(rx + mx, -1.0f, 1.0f);
+        ry = std::clamp(ry - my, -1.0f, 1.0f);
+        break;
+      case MouseStick::kNone:
+        break;
+    }
     auto s16 = [](float v) { return int16_t(std::clamp(v, -1.0f, 1.0f) * 32767.0f); };
     pad.thumb_lx = s16(lx);
     pad.thumb_ly = s16(ly);
@@ -366,39 +380,57 @@ class KeyboardMouseDriver final : public InputDriver,
   bool UsedByBind(uint32_t vk) const {
     if (vk == LauncherVk()) return true;
     const uint8_t mod = ModifierBit(VirtualKey(vk));
-    for (const auto& bind : binds_) {
-      for (const Token& t : bind) {
-        if (t.key == vk || (mod && (t.mods & mod))) return true;
+    for (int set = 0; set < set_count_; ++set) {
+      for (const auto& bind : binds_[set]) {
+        for (const Token& t : bind) {
+          if (t.key == vk || (mod && (t.mods & mod))) return true;
+        }
       }
     }
     return false;
   }
 
-  // Re-reads the binds when a flag changed.
+  // The scheme in play (control_scheme.h), its binds re-read when a flag
+  // changed.
   void Refresh() {
-    for (int t = 0; t < kTargetCount; ++t) {
-      std::string text = rex::cvar::GetFlagByName(kFlags[t]);
-      if (text == bind_text_[t]) continue;
-      bind_text_[t] = std::move(text);
-      binds_[t] = ParseBind(bind_text_[t]);
+    const ControlScheme* scheme = &ActiveScheme();
+    if (scheme != scheme_) {
+      if (scheme_) REXLOG_DEBUG("Keyboard: {} controls", scheme->Name());
+      scheme_ = scheme;
+      set_ = -1;
+      for (auto& set : bind_text_) set.fill({});
+      for (auto& set : binds_) set.fill({});
+    }
+    set_count_ = std::min(scheme->SetCount(), kSectionCount);
+    for (int set = 0; set < set_count_; ++set) {
+      for (int t = 0; t < kTargetCount; ++t) {
+        const std::string flag = scheme->Flag(set, Target(t));
+        std::string text = flag.empty() ? std::string() : rex::cvar::GetFlagByName(flag);
+        if (text == bind_text_[set][t]) continue;
+        bind_text_[set][t] = std::move(text);
+        binds_[set][t] = ParseBind(bind_text_[set][t]);
+      }
     }
   }
 
-  void Evaluate(bool (&held)[kTargetCount], const bool (&down)[256]) const {
+  void Evaluate(bool (&held)[kTargetCount], const bool (&down)[256], int set) const {
+    const auto& binds = binds_[set];
     uint8_t live = 0;
     if (down[uint32_t(VirtualKey::kShift)]) live |= kModShift;
     if (down[uint32_t(VirtualKey::kControl)]) live |= kModCtrl;
     if (down[uint32_t(VirtualKey::kMenu)]) live |= kModAlt;
     // Keys taken by a held combo ("Shift+Up"): their plain binds stay off.
     bool taken[256] = {};
-    for (const auto& bind : binds_) {
+    for (const auto& bind : binds) {
       for (const Token& t : bind) {
         if (t.mods && (live & t.mods) == t.mods && down[t.key]) taken[t.key] = true;
       }
     }
     for (int i = 0; i < kTargetCount; ++i) {
-      for (const Token& t : binds_[i]) {
+      for (const Token& t : binds[i]) {
         if (!down[t.key]) continue;
+        // (A button already held goes on.)
+        if (IsButton(i) && stale_[t.key] && !held_last_[i]) continue;
         if (t.mods ? (live & t.mods) == t.mods : !taken[t.key]) {
           held[i] = true;
           break;
@@ -414,9 +446,11 @@ class KeyboardMouseDriver final : public InputDriver,
   }
   // A game bind uses the key alone.
   bool SharedWithGame(uint32_t vk) const {
-    for (const auto& bind : binds_) {
-      for (const Token& t : bind) {
-        if (t.key == vk && !t.mods) return true;
+    for (int set = 0; set < set_count_; ++set) {
+      for (const auto& bind : binds_[set]) {
+        for (const Token& t : bind) {
+          if (t.key == vk && !t.mods) return true;
+        }
       }
     }
     return false;
@@ -468,6 +502,7 @@ class KeyboardMouseDriver final : public InputDriver,
                       (game::MenuOnScreen() || g_launcher_over_game.load(std::memory_order_relaxed));
     if (menu == menu_mouse_) return;
     menu_mouse_ = menu;
+    game::KeyboardPromptsOnMenu(menu);  // the help bar: left accepts, right goes back
     if (!menu) menu_back_ = false;
     hover_x_ = hover_y_ = -1;
     mnk::SetMouseLookActive(!menu);
@@ -475,8 +510,9 @@ class KeyboardMouseDriver final : public InputDriver,
     look_x_ = look_y_ = 0;
   }
 
-  // Keyboard and mouse: the mouse's speed as the right stick.
-  void MouseLook(float* rx, float* ry) {
+  // Keyboard and mouse: the mouse's speed as a stick's push (x right, y
+  // down), added to the stick the scheme gives it.
+  void MouseLook(float* mx, float* my) {
     using Clock = std::chrono::steady_clock;
     const auto now = Clock::now();
     const float dt = std::chrono::duration<float>(now - last_poll_).count();
@@ -511,8 +547,8 @@ class KeyboardMouseDriver final : public InputDriver,
     }
     // 1200 pixels a second (counts, in relative mode) is a full push at 1x.
     const float scale = float(sensitivity) / 1200.0f;
-    *rx = std::clamp(*rx + look_x_ * scale, -1.0f, 1.0f);
-    *ry = std::clamp(*ry - look_y_ * scale, -1.0f, 1.0f);
+    *mx = look_x_ * scale;
+    *my = look_y_ * scale;
   }
 
   void Detach() {
@@ -555,8 +591,14 @@ class KeyboardMouseDriver final : public InputDriver,
   bool qte_ = false;  // a QTE prompt at the last poll
   bool qte_blocked_[4] = {};  // IJKL held since before it (no face button)
   std::chrono::steady_clock::time_point last_poll_{};
-  std::array<std::string, kTargetCount> bind_text_{};
-  std::array<std::vector<Token>, kTargetCount> binds_{};
+  // The scheme in play, its sets' binds (Refresh), the set last played.
+  const ControlScheme* scheme_ = nullptr;
+  int set_count_ = 0;
+  int set_ = -1;
+  bool stale_[256] = {};  // held since before set_ came (Evaluate)
+  bool held_last_[kTargetCount] = {};
+  std::array<std::array<std::string, kTargetCount>, kSectionCount> bind_text_{};
+  std::array<std::array<std::vector<Token>, kTargetCount>, kSectionCount> binds_{};
 };
 
 KeyboardMouseDriver* KeyboardMouseDriver::instance = nullptr;
@@ -635,6 +677,7 @@ DebugPadState DebugPad() {
 }
 
 const char* DefaultKeys(const char* flag, bool mouse) {
+  if (const char* keys = PcDefaultKeys(flag)) return keys;
   for (const Defaults& d : kDefaults) {
     if (std::string_view(d.flag) == flag) return mouse ? d.mouse : d.keys;
   }

@@ -4,11 +4,11 @@
 // prompt named "SnatchButton_<n>"; the finishing attack on a fallen enemy:
 // "BCTargetComponent_<n>", the enemy's target; the stand-up attack, the burst), their button the player's action button
 // (the heavy attack's...): with the pc scheme they are the fights' keys'
-// (input/control_scheme.h), not the QTEs' WASD. A four-button one (the
-// Buttons movie's diamond on a plate, the asked button lit) is shown, while
-// the keyboard plays, as only its lit button, centred: one key, with the
-// game's time ring around it when it has a time. The QTEs' prompts stay as
-// made.
+// (input/control_scheme.h); the QTEs' are the same keys. A four-button
+// prompt, a fight's or a QTE's (the Buttons movie's diamond on a plate, the
+// asked button lit), is shown, while the keyboard plays, as only its lit
+// button, centred: one key, with the game's time ring around it when it has
+// a time.
 #pragma once
 
 #include <cstdint>

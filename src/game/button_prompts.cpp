@@ -747,12 +747,15 @@ struct PromptTexture {
   std::vector<Region> regions;
 };
 
-std::vector<PromptTexture> PromptTextures() {
+std::vector<PromptTexture> PromptTextures(bool ps3) {
   // QTE buttons by shape: the face (3D ellipse, 3D circle, flat circle), the
-  // sticks, the tall and short triggers, the bumpers.
+  // sticks, the tall and short triggers, the bumpers. The PS3 art's tall
+  // triggers have their letters higher (R2 at the middle, not RT low).
   constexpr uint8_t e3d[4] = {42, 46, 86, 90}, c3d[4] = {42, 43, 86, 87};
   constexpr uint8_t flat[4] = {40, 40, 88, 88}, stick[4] = {40, 40, 90, 90};
-  constexpr uint8_t tall[4] = {41, 64, 89, 112}, trig[4] = {45, 58, 85, 98};
+  constexpr uint8_t tall_xenon[4] = {41, 64, 89, 112}, tall_ps3[4] = {38, 44, 91, 88};
+  const uint8_t* tall = ps3 ? tall_ps3 : tall_xenon;
+  constexpr uint8_t trig[4] = {45, 58, 85, 98};
   constexpr uint8_t bump[4] = {40, 44, 88, 80};
   struct Qte {
     const char* id;
@@ -802,13 +805,15 @@ std::string KeyOf(const std::string& bind) {
 // What the keys are drawn from: one name per glyph ("" none), or four for the
 // directions; "Mouse" for the mouse as the right stick.
 // The keys come from the control scheme in play (input/control_scheme.h):
-// the pc one's QTE binds on the QTE prompts, its fights' on the others.
+// the pc one's QTE binds on the QTE prompts, its fights' on the others (its
+// rail shooters' there).
 std::string BindsSignature() {
+  using asura::input::Section;
   std::string s = rex::cvar::GetFlagByName("mnk_mouse") + ";";
-  for (const bool qte : {false, true}) {
-    for (const char* f : kGlyphFlags) s += KeyOf(asura::input::PromptKeys(f, qte)) + ";";
+  for (const Section section : {Section::kFight, Section::kRail, Section::kQte}) {
+    for (const char* f : kGlyphFlags) s += KeyOf(asura::input::PromptKeys(f, section)) + ";";
     for (const auto& dirs : kMoveFlags) {
-      for (const char* f : dirs) s += KeyOf(asura::input::PromptKeys(f, qte)) + ";";
+      for (const char* f : dirs) s += KeyOf(asura::input::PromptKeys(f, section)) + ";";
     }
   }
   return s;
@@ -852,7 +857,8 @@ void DrawKey(Rgba& img, const Rgba& key, int x0, int y0, int x1, int y1, bool sh
 
 // Draws the glyph in the rect; false when a key has no art (left as it is).
 // `menu`: the help bar on a menu with the mouse (A the left button, B the right).
-bool DrawGlyph(Rgba& img, const Region& r, KeyArt& art, bool mouse, bool qte, bool menu = false) {
+bool DrawGlyph(Rgba& img, const Region& r, KeyArt& art, bool mouse, asura::input::Section section,
+               bool menu = false) {
   // The help bar's keys as drawn (their own transparency); QTE ones keep an
   // edge on the bright, glowing buttons.
   const bool shadow = r.style == kErase;
@@ -861,7 +867,7 @@ bool DrawGlyph(Rgba& img, const Region& r, KeyArt& art, bool mouse, bool qte, bo
   if (r.glyph <= kGBack) {
     const Rgba* key = menu && r.glyph == kGA   ? art.Get("LMB")
                       : menu && r.glyph == kGB ? art.Get("RMB")
-                                               : art.Get(KeyOf(asura::input::PromptKeys(kGlyphFlags[r.glyph], qte)));
+                                               : art.Get(KeyOf(asura::input::PromptKeys(kGlyphFlags[r.glyph], section)));
     if (!key) return false;
     if (r.style == kErase) EraseLetters(img, x0, y0, x1, y1);
     if (r.style == kCell) {
@@ -875,7 +881,7 @@ bool DrawGlyph(Rgba& img, const Region& r, KeyArt& art, bool mouse, bool qte, bo
   const Rgba* whole = set == 1 && mouse ? art.Get("Mouse") : nullptr;
   if (!whole) {
     for (int i = 0; i < 4; ++i) {
-      keys[i] = art.Get(KeyOf(asura::input::PromptKeys(kMoveFlags[set][i], qte)));
+      keys[i] = art.Get(KeyOf(asura::input::PromptKeys(kMoveFlags[set][i], section)));
       if (!keys[i]) return false;
     }
   }
@@ -932,6 +938,11 @@ struct KeyboardPrompts {
   std::vector<std::vector<uint8_t>> counter;
   std::atomic<bool> on_counter{false};
   bool sent_counter = false;
+  // The HUD and help bar drawn with the rail shooters' keys
+  // (KeyboardPromptsOnRail); by `which`, empty where they are the same.
+  std::vector<std::vector<uint8_t>> rail;
+  std::atomic<bool> on_rail{false};
+  bool sent_rail = false;
   fs::path game_data, ps3_folder, art_folder;
   bool loaded = false;
   SetSwaps set = nullptr;
@@ -940,17 +951,23 @@ struct KeyboardPrompts {
 KeyboardPrompts g_keys;
 
 bool LoadOriginals(KeyboardPrompts& k) {
-  k.specs = PromptTextures();
+  k.specs = PromptTextures(!k.ps3_folder.empty());
   std::map<std::string, std::vector<uint8_t>> bodies;
   for (const PromptTexture& spec : k.specs) {
     auto [it, inserted] = bodies.try_emplace(spec.package);
     if (!inserted) continue;
-    // The PS3 copy when the game reads it (button_prompts_ps3).
+    // The PS3 copy when the game reads it (button_prompts_ps3: written
+    // uncompressed, as it is).
     std::error_code ec;
     const fs::path ps3 = k.ps3_folder.empty() ? fs::path() : k.ps3_folder / spec.package;
     std::string error;
-    if (!(!ps3.empty() && fs::is_regular_file(ps3, ec) && UnpackPackage(ps3, it->second, &error)) &&
-        !UnpackPackage(k.game_data / kCooked / spec.package, it->second, &error)) {
+    if (!ps3.empty() && fs::is_regular_file(ps3, ec)) {
+      std::ifstream in(ps3, std::ios::binary);
+      it->second.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+      if (!it->second.empty()) continue;
+      REXLOG_WARN("Keyboard prompts: can't read {}", ps3.string());
+    }
+    if (!UnpackPackage(k.game_data / kCooked / spec.package, it->second, &error)) {
       REXLOG_WARN("Keyboard prompts: can't read {} ({})", spec.package, error);
       it->second.clear();
     }
@@ -987,11 +1004,14 @@ bool HelpBarTexture(const PromptTexture& spec) { return spec.path == "Common.Com
 void SendKeyboardPrompts() {
   const bool menu = g_keys.on_menu.load() && !g_keys.help_bar_menu.empty();
   const bool counter = g_keys.on_counter.load();
+  const bool rail = g_keys.on_rail.load();
   std::vector<MantraTextureSwap> swaps;
   for (size_t i = 0; i < g_keys.which.size(); ++i) {
     const uint8_t* keys = menu && int(i) == g_keys.help_bar ? g_keys.help_bar_menu.data()
                           : counter && i < g_keys.counter.size() && !g_keys.counter[i].empty()
                               ? g_keys.counter[i].data()
+                          : rail && i < g_keys.rail.size() && !g_keys.rail[i].empty()
+                              ? g_keys.rail[i].data()
                               : g_keys.replacements[i].data();
     swaps.push_back({g_keys.which[i]->mip.data(), keys, uint32_t(g_keys.which[i]->mip.size()),
                      uint32_t(g_keys.which[i]->spec->width), uint32_t(g_keys.which[i]->spec->height)});
@@ -999,6 +1019,7 @@ void SendKeyboardPrompts() {
   g_keys.set(swaps.data(), int(swaps.size()));
   g_keys.sent_menu = menu;
   g_keys.sent_counter = counter;
+  g_keys.sent_rail = rail;
 }
 
 // Draws the keys for the binds now and gives the set to the renderer.
@@ -1021,13 +1042,17 @@ void BuildKeyboardPrompts() {
   std::vector<const Original*> which;
   int help_bar = -1;
   std::vector<uint8_t> help_bar_menu;
-  std::vector<std::vector<uint8_t>> counter;
-  const auto draw = [&](const Original& o, bool menu, std::vector<uint8_t>* out, bool qte_keys = true) {
+  std::vector<std::vector<uint8_t>> counter, rail;
+  using asura::input::Section;
+  // `keys`: the play whose keys are drawn (a QTE prompt's, by default the QTEs').
+  const auto draw = [&](const Original& o, bool menu, std::vector<uint8_t>* out,
+                        Section keys = Section::kQte) {
     const PromptTexture& spec = *o.spec;
     Rgba img = DecodeDxt5(o.mip.data(), spec.width, spec.height);
     bool drawn = false;
+    const Section section = QteTexture(spec) ? keys : keys == Section::kQte ? Section::kFight : keys;
     for (const Region& r : spec.regions) {
-      drawn |= DrawGlyph(img, r, art, mouse, qte_keys && QteTexture(spec), menu);
+      drawn |= DrawGlyph(img, r, art, mouse, section, menu);
     }
     if (!drawn) return false;
     *out = o.mip;
@@ -1039,17 +1064,22 @@ void BuildKeyboardPrompts() {
     if (mouse && HelpBarTexture(*o.spec) && draw(o, true, &help_bar_menu)) {
       help_bar = int(which.size());
     }
-    std::vector<uint8_t> fight;
-#ifndef __ANDROID__  // fights' prompts (game/qte_prompt_style.h): desktop only
-    if (QteTexture(*o.spec) && (!draw(o, false, &fight, false) || fight == mip)) fight.clear();
+    std::vector<uint8_t> fight, shooter;
+#ifndef __ANDROID__  // fights' prompts (game/qte_prompt_style.h), rail shooters': desktop only
+    if (QteTexture(*o.spec) && (!draw(o, false, &fight, Section::kFight) || fight == mip)) fight.clear();
+    if (!QteTexture(*o.spec) && (!draw(o, false, &shooter, Section::kRail) || shooter == mip)) {
+      shooter.clear();
+    }
 #endif
     counter.push_back(std::move(fight));
+    rail.push_back(std::move(shooter));
     replacements.push_back(std::move(mip));
     which.push_back(&o);
   }
   g_keys.which = std::move(which);
   g_keys.replacements = std::move(replacements);
   g_keys.counter = std::move(counter);
+  g_keys.rail = std::move(rail);
   g_keys.help_bar = help_bar;
   g_keys.help_bar_menu = help_bar < 0 ? std::vector<uint8_t>() : std::move(help_bar_menu);
   SendKeyboardPrompts();
@@ -1099,6 +1129,15 @@ void KeyboardPromptsOnCounter(bool counter) {
     std::lock_guard lock(g_keys.mutex);
     if (g_keys.which.empty()) return;
     if (g_keys.sent_counter != g_keys.on_counter.load()) SendKeyboardPrompts();
+  }).detach();
+}
+
+void KeyboardPromptsOnRail(bool rail) {
+  if (g_keys.on_rail.exchange(rail) == rail || !g_keys.set) return;
+  std::thread([] {
+    std::lock_guard lock(g_keys.mutex);
+    if (g_keys.which.empty()) return;
+    if (g_keys.sent_rail != g_keys.on_rail.load()) SendKeyboardPrompts();
   }).detach();
 }
 

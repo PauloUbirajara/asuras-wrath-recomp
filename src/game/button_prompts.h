@@ -53,5 +53,8 @@ void KeyboardPromptsOnMenu(bool menu);
 // A fight's prompt is shown (a counter..., and no QTE's:
 // game/qte_prompt_style.h): the QTE prompts show the fights' keys.
 void KeyboardPromptsOnCounter(bool counter);
+// A rail shooter plays (input/control_scheme.h's rail section): the HUD and
+// help bar show its keys. Any thread.
+void KeyboardPromptsOnRail(bool rail);
 
 }  // namespace asura::game

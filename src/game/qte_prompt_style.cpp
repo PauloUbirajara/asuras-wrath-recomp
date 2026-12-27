@@ -1,4 +1,4 @@
-// The fights' prompts with the keyboard and mouse (qte_prompt_style.h).
+// The fights' and QTEs' prompts with the keyboard and mouse (qte_prompt_style.h).
 #include "qte_prompt_style.h"
 
 #include <atomic>
@@ -120,7 +120,7 @@ void QtePromptStyle(PPCContext& ctx, uint8_t* base, uint32_t root) {
     const bool fight = FightName(name);
     (fight ? shown.fight : shown.other) = true;
     int lit = 0;
-    if (fight && want && !single.count(name) && MakeSingle(as, entry + ".Inst", lit)) {
+    if (want && !single.count(name) && MakeSingle(as, entry + ".Inst", lit)) {
       single.insert(name);
       REXLOG_DEBUG("QTE prompts: {} as one key ({})", name, "?ABXY"[lit]);
     }

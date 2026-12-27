@@ -9,9 +9,8 @@
 //       rail shooters: the mouse moves the aim (the left stick, as WASD do),
 //         left button the light shot (X), right the heavy one (Y), Shift the
 //         overheat (LT), Tab the burst (RT), Space the dodge (A);
-//       QTEs: WASD the face buttons by place (W Y, A X, S A, D B) and the
-//         left stick, the mouse the camera, its buttons nothing, Tab the
-//         burst (RT).
+//       QTEs: the fights' buttons (Space A, left B, E X, right Y), WASD
+//         the left stick, the mouse the camera, Tab the burst (RT).
 //     Those are the defaults; every key can be changed (launcher Controls).
 // mnk_scheme picks one ("pc" by default); keyboard only plays the console's.
 // The section: a QTE while its prompts show (the Buttons movie), a rail
@@ -66,8 +65,8 @@ const ControlScheme& ActiveScheme();
 // kRail: "pc_rail_a"); "" for none (the guide button).
 std::string PcFlag(Section section, const char* keybind_flag);
 // The keys a prompt shows for a keybind_* flag's control: the active
-// scheme's, in fights or (qte) during QTEs.
-std::string PromptKeys(const char* keybind_flag, bool qte);
+// scheme's, in that kind of play.
+std::string PromptKeys(const char* keybind_flag, Section section);
 // The pc flags' default keys; nullptr: not a pc flag.
 const char* PcDefaultKeys(const std::string& flag);
 

@@ -165,6 +165,7 @@ class KeyboardMouseDriver final : public InputDriver,
     // The binds of the section on screen (the pc scheme's: one set each).
     const Section section = CurrentSection();
     const int set = scheme_->SetOf(section);
+    game::KeyboardPromptsOnRail(section == Section::kRail);
     if (set != set_) {
       // Keys held from the last set's play press no button of this one
       // until let go (W walking when a QTE's prompt shows is not its Y);
@@ -174,16 +175,11 @@ class KeyboardMouseDriver final : public InputDriver,
       }
       set_ = set;
       std::memcpy(stale_, down, sizeof(stale_));
-      if (shoot_mode_) REXLOG_DEBUG("Keyboard: shooting mode off");
-      shoot_mode_ = shot_down_ = shot_held_ = false;
     }
     for (int vk = 0; vk < 256; ++vk) stale_[vk] = stale_[vk] && down[vk];
     bool held[kTargetCount] = {};
     Evaluate(held, down, set);
     std::memcpy(held_last_, held, sizeof(held_last_));
-#ifndef __ANDROID__  // the PC controls' extra
-    if (section == Section::kFight && scheme_ == &PcScheme()) ShootingMode(held);
-#endif
     if (menu_back_) held[kB] = true;
     // During a QTE the right stick's keys (IJKL) are the face buttons too,
     // by place: up Y, left X, down A, right B. A key already held (turning
@@ -223,9 +219,10 @@ class KeyboardMouseDriver final : public InputDriver,
     if (rx && ry) rx *= 0.7071f, ry *= 0.7071f;
     float mx = 0, my = 0;
     MouseLook(&mx, &my);
-    // The fights' over-the-shoulder aim: the left stick moves its sight (and
-    // the camera's is ignored).
-    const bool aim = section == Section::kFight && game::AimShotActive();
+    // The fights' over-the-shoulder aim and the rail shooters: the left stick
+    // moves their sight (one game function: AimShotAimingCtrl), the camera's
+    // is ignored.
+    const bool aim = (section == Section::kFight && game::AimShotActive()) || section == Section::kRail;
     if (aim && rex::cvar::GetFlagByName("mnk_mouse") == "true") {
       // As the mouse moves: each poll's movement, no lift, the game's sight
       // made faster for it (game/aim_shot.h), so it follows the mouse.
@@ -485,35 +482,6 @@ class KeyboardMouseDriver final : public InputDriver,
     }
   }
 
-#ifndef __ANDROID__
-  // The pc scheme's fights: the shot's key (X, E) tapped turns the shooting
-  // mode on or off; held, it is the shot (a hold aims over the shoulder,
-  // letting go fires). In the shooting mode the light attack's (B, the left
-  // button) is the shot instead.
-  void ShootingMode(bool (&held)[kTargetCount]) {
-    using Clock = std::chrono::steady_clock;
-    constexpr auto kTap = std::chrono::milliseconds(250);
-    const Clock::time_point now = Clock::now();
-    if (held[kX] && !shot_down_) {
-      shot_down_ = true;
-      shot_since_ = now;
-    }
-    if (shot_down_ && !shot_held_ && now - shot_since_ >= kTap) shot_held_ = true;
-    if (!held[kX] && shot_down_) {
-      if (!shot_held_) {
-        shoot_mode_ = !shoot_mode_;
-        REXLOG_DEBUG("Keyboard: shooting mode {}", shoot_mode_ ? "on" : "off");
-      }
-      shot_down_ = shot_held_ = false;
-    }
-    held[kX] = shot_held_;
-    if (shoot_mode_) {
-      held[kX] |= held[kB];
-      held[kB] = false;
-    }
-  }
-#endif
-
   void Evaluate(bool (&held)[kTargetCount], const bool (&down)[256], int set) const {
     const auto& binds = binds_[set];
     uint8_t live = 0;
@@ -574,7 +542,13 @@ class KeyboardMouseDriver final : public InputDriver,
   void PollLauncherKeyLocked() {
     const uint32_t vk = LauncherVk();
     const bool held = vk && LauncherKeyHeld(vk);
-    if (latched_ && !held) latched_ = false;
+    if (latched_ && !held) {
+      // The launcher over the game takes the window's key events: its
+      // release may never come here, and the key, Start's too, would stay
+      // down (a press of Start once the latch ends).
+      latched_ = false;
+      if (vk) down_[vk] = false;
+    }
     if (!holding_) return;
     const auto now = std::chrono::steady_clock::now();
     if (!held) {
@@ -692,9 +666,6 @@ class KeyboardMouseDriver final : public InputDriver,
   float look_x_ = 0, look_y_ = 0;
   float travel_ = 0;  // recent mouse movement (MouseLook)
   bool qte_ = false;  // a QTE prompt at the last poll
-  // ShootingMode: on; the shot's key down (since), held past a tap.
-  bool shoot_mode_ = false, shot_down_ = false, shot_held_ = false;
-  std::chrono::steady_clock::time_point shot_since_{};
   bool qte_blocked_[4] = {};  // IJKL held since before it (no face button)
   std::chrono::steady_clock::time_point last_poll_{};
   // The scheme in play, its sets' binds (Refresh), the set last played.

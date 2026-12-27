@@ -765,6 +765,31 @@ bool LookAtPause(GfxScript& as, ScriptMenu* m) {
   return true;
 }
 
+// The game over menu (GameOverMenu): a SceneMenu whose mcInst_Select is a
+// Menu.GameOverSelector (m_proc CCD_PROC_DEFAULT the list; others deciding,
+// its dialogs, the last message; m_input; mcInst_Sel1.., m_items, m_cursor,
+// AddCursor(n)). Where the SceneMenu sits is looked for once.
+bool LookAtGameOver(GfxScript& as, ScriptMenu* m) {
+  static std::string found;
+  if (found.empty()) {
+    for (const char* at : {"_root.mcInst_Main.mcInst_Select", "_root.mcInst_Select",
+                           "_root.mcInst_Main.mcInst_Select.mcInst_Select", "_root.mcInst_Menu.mcInst_Select"}) {
+      if (as.Get(std::string(at) + ".m_items").defined()) {
+        found = at;
+        REXLOG_DEBUG("Menus: the game over list at {}", found);
+        break;
+      }
+    }
+    if (found.empty()) return false;
+  }
+  const GfxValue proc = as.Get(found + ".m_proc");
+  if (!proc.defined()) return false;
+  const GfxValue idle = as.Get(found + ".CCD_PROC_DEFAULT");
+  m->ready = proc.Number() == (idle.defined() ? idle.Number() : 0) && as.Truthy(found + ".m_input");
+  if (m->ready) m->list = ListOf(as, found, "m_items", "AddCursor");
+  return true;
+}
+
 // Whether the movie's menu is one the hooks know; what has the pad if so.
 bool LookAt(GfxScript& as, const std::string& name, ScriptMenu* m) {
   if (as.Truthy(kDialog + ".tl_opend")) {
@@ -780,6 +805,7 @@ bool LookAt(GfxScript& as, const std::string& name, ScriptMenu* m) {
   if (name == "TitleMenu") return LookAtTitle(as, m);
   if (name == "OptionMenu") return LookAtOptions(as, m);
   if (name == "PauseMenu") return LookAtPause(as, m);
+  if (name == "GameOverMenu") return LookAtGameOver(as, m);
   if (name != "ChapterMenu" || !as.Get(kChapter + ".m_state").defined()) return false;
   m->ready = as.Truthy(kChapter + ".m_input");
   if (!m->ready) return true;

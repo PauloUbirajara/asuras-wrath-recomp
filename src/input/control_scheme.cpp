@@ -42,10 +42,10 @@ struct PcDefault {
   const char* keys[kSectionCount];
 };
 constexpr PcDefault kPcDefaults[] = {
-    {kA, {"Space", "Space", "S,Space"}},
-    {kB, {"LMB", "E", "D"}},
-    {kX, {"E", "LMB", "A"}},
-    {kY, {"RMB", "RMB", "W,E"}},
+    {kA, {"Space", "Space", "Space"}},
+    {kB, {"LMB", "E", "LMB"}},
+    {kX, {"E", "LMB", "E"}},
+    {kY, {"RMB", "RMB", "RMB"}},
     {kLB, {"Q", "Q", "Q"}},
     {kRB, {"Control", "Control", "Control"}},
     {kLT, {"Shift", "Shift", "Shift"}},
@@ -183,12 +183,12 @@ std::string PcFlag(Section section, const char* keybind_flag) {
   return {};
 }
 
-std::string PromptKeys(const char* keybind_flag, bool qte) {
+std::string PromptKeys(const char* keybind_flag, Section section) {
   const ControlScheme& scheme = ActiveScheme();
   for (int t = 0; t < kTargetCount; ++t) {
     if (std::string_view(kTargetFlags[t]) != keybind_flag) continue;
     const std::string flag =
-        scheme.Flag(scheme.SetOf(qte ? Section::kQte : Section::kFight), Target(t));
+        scheme.Flag(scheme.SetOf(section), Target(t));
     return flag.empty() ? std::string() : rex::cvar::GetFlagByName(flag);
   }
   return rex::cvar::GetFlagByName(keybind_flag);

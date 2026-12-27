@@ -1303,9 +1303,9 @@ void NativeCommandProcessor::SnapshotScene() {
                     float(mantra::kScaleOne);
   }
   sides.band_scale = band_scale;
-  rect.height = std::min<uint32_t>(
-      rect.height,
-      uint32_t(std::ceil((band[3] + band[1]) * float(rt->image.rscale.y) / float(mantra::kScaleOne))));
+  // CopyRect is in guest pixels, as band (Record scales it): not the host's,
+  // or below 100% only the top of the sides was blurred (the rest black).
+  rect.height = std::min<uint32_t>(rect.height, uint32_t(std::ceil(band[3] + band[1])));
   if (hud_layout_.BarsKept()) {
     // A movie's own bars, across the window: only its picture rows blurred
     // (CopyRect: guest pixels, as band).

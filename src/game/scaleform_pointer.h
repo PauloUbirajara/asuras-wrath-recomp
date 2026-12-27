@@ -37,5 +37,9 @@ void PostMenuWheel(int steps);
 // A menu movie (pause, options, title, episode select, ...) was drawn in the
 // last half second: taps belong to it, not to the touch controls.
 bool MenuOnScreen();
+// The controls' page (the pause menu's controls, the options' control
+// type) was drawn in the last quarter second: it lists the play's keys with
+// the help bar's glyphs. Thread-safe.
+bool ControlsPageShown();
 
 }  // namespace asura::game

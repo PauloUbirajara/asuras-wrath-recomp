@@ -745,6 +745,7 @@ struct PromptTexture {
   std::string path;
   int width, height;
   std::vector<Region> regions;
+  bool mash = false;  // a mash prompt's: the pc scheme mashes it with WASD
 };
 
 std::vector<PromptTexture> PromptTextures(bool ps3) {
@@ -777,6 +778,8 @@ std::vector<PromptTexture> PromptTextures(bool ps3) {
   for (const Qte& q : qte) {
     out.push_back({"Startup.xxx", std::string("ButtonsXenon.Buttons_") + q.id, 128, 128,
                    {{q.glyph, kErase, q.r[0], q.r[1], q.r[2], q.r[3]}}});
+    // The mash prompts' own art (mc_Button_Barrage: the 3D buttons).
+    out.back().mash = q.r == e3d || q.r == c3d;
   }
   out.push_back({"Startup.xxx", "ButtonsXenon.Synchronic.Button", 128, 128, {{kGY, kErase, 36, 36, 92, 92}}});
   out.push_back({"Startup.xxx", "ButtonsXenon.Gauge.UnlimitedButton", 64, 32, {{kGLT, kErase, 17, 4, 47, 30}}});
@@ -809,7 +812,7 @@ std::string KeyOf(const std::string& bind) {
 // rail shooters' there).
 std::string BindsSignature() {
   using asura::input::Section;
-  std::string s = rex::cvar::GetFlagByName("mnk_mouse") + ";";
+  std::string s = rex::cvar::GetFlagByName("mnk_mouse") + ";" + rex::cvar::GetFlagByName("mnk_scheme") + ";";
   for (const Section section : {Section::kFight, Section::kRail, Section::kQte}) {
     for (const char* f : kGlyphFlags) s += KeyOf(asura::input::PromptKeys(f, section)) + ";";
     for (const auto& dirs : kMoveFlags) {
@@ -823,6 +826,12 @@ std::string BindsSignature() {
 // help bar's.
 bool QteTexture(const PromptTexture& spec) {
   return spec.path.rfind("ButtonsXenon.", 0) == 0 && spec.path != "ButtonsXenon.Gauge.UnlimitedButton";
+}
+
+// The stick that a rotation prompt shows (mc_Stick_Rotate: the left and
+// right sticks' first art; the direction prompts' too).
+bool RotateTexture(const PromptTexture& spec) {
+  return spec.path == "ButtonsXenon.Buttons_I34" || spec.path == "ButtonsXenon.Buttons_I36";
 }
 
 class KeyArt {
@@ -857,8 +866,9 @@ void DrawKey(Rgba& img, const Rgba& key, int x0, int y0, int x1, int y1, bool sh
 
 // Draws the glyph in the rect; false when a key has no art (left as it is).
 // `menu`: the help bar on a menu with the mouse (A the left button, B the right).
+// `spin`: a stick's rotation turned by the mouse (the mouse drawn for either stick).
 bool DrawGlyph(Rgba& img, const Region& r, KeyArt& art, bool mouse, asura::input::Section section,
-               bool menu = false) {
+               bool menu = false, bool spin = false) {
   // The help bar's keys as drawn (their own transparency); QTE ones keep an
   // edge on the bright, glowing buttons.
   const bool shadow = r.style == kErase;
@@ -878,7 +888,7 @@ bool DrawGlyph(Rgba& img, const Region& r, KeyArt& art, bool mouse, asura::input
   }
   const int set = r.glyph == kGLMove ? 0 : r.glyph == kGRMove ? 1 : 2;
   const Rgba* keys[4] = {};
-  const Rgba* whole = set == 1 && mouse ? art.Get("Mouse") : nullptr;
+  const Rgba* whole = (set == 1 || (spin && set == 0)) && mouse ? art.Get("Mouse") : nullptr;
   if (!whole) {
     for (int i = 0; i < 4; ++i) {
       keys[i] = art.Get(KeyOf(asura::input::PromptKeys(kMoveFlags[set][i], section)));
@@ -943,6 +953,11 @@ struct KeyboardPrompts {
   std::vector<std::vector<uint8_t>> rail;
   std::atomic<bool> on_rail{false};
   bool sent_rail = false;
+  // The sticks' QTE prompts drawn with the mouse, for a rotation the mouse
+  // turns (KeyboardPromptsOnRotate); by `which`, empty for the others.
+  std::vector<std::vector<uint8_t>> rotate;
+  std::atomic<bool> on_rotate{false};
+  bool sent_rotate = false;
   fs::path game_data, ps3_folder, art_folder;
   bool loaded = false;
   SetSwaps set = nullptr;
@@ -1005,9 +1020,12 @@ void SendKeyboardPrompts() {
   const bool menu = g_keys.on_menu.load() && !g_keys.help_bar_menu.empty();
   const bool counter = g_keys.on_counter.load();
   const bool rail = g_keys.on_rail.load();
+  const bool rotate = g_keys.on_rotate.load();
   std::vector<MantraTextureSwap> swaps;
   for (size_t i = 0; i < g_keys.which.size(); ++i) {
     const uint8_t* keys = menu && int(i) == g_keys.help_bar ? g_keys.help_bar_menu.data()
+                          : rotate && i < g_keys.rotate.size() && !g_keys.rotate[i].empty()
+                              ? g_keys.rotate[i].data()
                           : counter && i < g_keys.counter.size() && !g_keys.counter[i].empty()
                               ? g_keys.counter[i].data()
                           : rail && i < g_keys.rail.size() && !g_keys.rail[i].empty()
@@ -1020,6 +1038,7 @@ void SendKeyboardPrompts() {
   g_keys.sent_menu = menu;
   g_keys.sent_counter = counter;
   g_keys.sent_rail = rail;
+  g_keys.sent_rotate = rotate;
 }
 
 // Draws the keys for the binds now and gives the set to the renderer.
@@ -1042,17 +1061,24 @@ void BuildKeyboardPrompts() {
   std::vector<const Original*> which;
   int help_bar = -1;
   std::vector<uint8_t> help_bar_menu;
-  std::vector<std::vector<uint8_t>> counter, rail;
+  std::vector<std::vector<uint8_t>> counter, rail, rotate;
   using asura::input::Section;
-  // `keys`: the play whose keys are drawn (a QTE prompt's, by default the QTEs').
+#ifndef __ANDROID__
+  const bool pc = &asura::input::ActiveScheme() == &asura::input::PcScheme();
+#else
+  const bool pc = false;
+#endif
+  // `keys`: the play whose keys are drawn (a QTE prompt's, by default the
+  // QTEs'); `spin`: a stick's rotation by the mouse.
   const auto draw = [&](const Original& o, bool menu, std::vector<uint8_t>* out,
-                        Section keys = Section::kQte) {
+                        Section keys = Section::kQte, bool spin = false) {
     const PromptTexture& spec = *o.spec;
     Rgba img = DecodeDxt5(o.mip.data(), spec.width, spec.height);
     bool drawn = false;
     const Section section = QteTexture(spec) ? keys : keys == Section::kQte ? Section::kFight : keys;
-    for (const Region& r : spec.regions) {
-      drawn |= DrawGlyph(img, r, art, mouse, section, menu);
+    for (Region r : spec.regions) {
+      if (spec.mash && pc) r.glyph = kGLMove;  // mashed with WASD (input/keyboard_mouse.cpp)
+      drawn |= DrawGlyph(img, r, art, mouse, section, menu, spin);
     }
     if (!drawn) return false;
     *out = o.mip;
@@ -1064,8 +1090,11 @@ void BuildKeyboardPrompts() {
     if (mouse && HelpBarTexture(*o.spec) && draw(o, true, &help_bar_menu)) {
       help_bar = int(which.size());
     }
-    std::vector<uint8_t> fight, shooter;
+    std::vector<uint8_t> fight, shooter, spin;
 #ifndef __ANDROID__  // fights' prompts (game/qte_prompt_style.h), rail shooters': desktop only
+    if (pc && RotateTexture(*o.spec) && (!draw(o, false, &spin, Section::kQte, true) || spin == mip)) {
+      spin.clear();
+    }
     if (QteTexture(*o.spec) && (!draw(o, false, &fight, Section::kFight) || fight == mip)) fight.clear();
     if (!QteTexture(*o.spec) && (!draw(o, false, &shooter, Section::kRail) || shooter == mip)) {
       shooter.clear();
@@ -1073,6 +1102,7 @@ void BuildKeyboardPrompts() {
 #endif
     counter.push_back(std::move(fight));
     rail.push_back(std::move(shooter));
+    rotate.push_back(std::move(spin));
     replacements.push_back(std::move(mip));
     which.push_back(&o);
   }
@@ -1080,6 +1110,7 @@ void BuildKeyboardPrompts() {
   g_keys.replacements = std::move(replacements);
   g_keys.counter = std::move(counter);
   g_keys.rail = std::move(rail);
+  g_keys.rotate = std::move(rotate);
   g_keys.help_bar = help_bar;
   g_keys.help_bar_menu = help_bar < 0 ? std::vector<uint8_t>() : std::move(help_bar_menu);
   SendKeyboardPrompts();
@@ -1129,6 +1160,15 @@ void KeyboardPromptsOnCounter(bool counter) {
     std::lock_guard lock(g_keys.mutex);
     if (g_keys.which.empty()) return;
     if (g_keys.sent_counter != g_keys.on_counter.load()) SendKeyboardPrompts();
+  }).detach();
+}
+
+void KeyboardPromptsOnRotate(bool rotate) {
+  if (g_keys.on_rotate.exchange(rotate) == rotate || !g_keys.set) return;
+  std::thread([] {
+    std::lock_guard lock(g_keys.mutex);
+    if (g_keys.which.empty()) return;
+    if (g_keys.sent_rotate != g_keys.on_rotate.load()) SendKeyboardPrompts();
   }).detach();
 }
 

@@ -55,6 +55,7 @@ struct Root {
 };
 Root g_roots[64];
 std::atomic<int64_t> g_menu_seen{0};  // Clock ticks; 0 = never
+std::atomic<int64_t> g_controls_seen{0};  // the control type page: Clock ticks; 0 = never
 
 int64_t Now() { return Clock::now().time_since_epoch().count(); }
 
@@ -712,6 +713,9 @@ bool LookAtOptions(GfxScript& as, ScriptMenu* m) {
   const std::string main = "_root.mcInst_Main";
   const GfxValue state = as.Get(main + ".m_state");
   if (!state.defined()) return false;
+  if (as.Number(main + ".mcInst_Ling_R.mcInst_Details.mcInst_Details.m_clauseId", -1) == 3) {
+    g_controls_seen = Now();
+  }
   if (state.Number() == 1) {
     const std::string sel = main + ".mcInst_Ling_L.mcInst_Select.mcInst_Select";
     m->ready = as.Truthy(sel + ".m_input");
@@ -739,6 +743,11 @@ bool LookAtPause(GfxScript& as, ScriptMenu* m) {
   const std::string main = "_root.mcInst_Main";
   const GfxValue proc = as.Get(main + ".m_proc");
   if (!proc.defined()) return false;
+  // The controls' list (its part shown with the cursor), or the control type.
+  if ((proc.Number() == 0 && as.Number(main + ".mcInst_Select.mcInst_Select.mcInst_Select.m_proc") == 10) ||
+      (proc.Number() == 1 && as.Number(main + ".mcInst_Option.m_menuType") == 3)) {
+    g_controls_seen = Now();
+  }
   m->ready = as.Truthy(main + ".m_input");
   if (!m->ready) return true;
   if (proc.Number() == 0) {
@@ -1380,6 +1389,12 @@ bool MenuOnScreen() {
   const int64_t at = g_menu_seen.load(std::memory_order_relaxed);
   return at && Now() - at <
                    std::chrono::duration_cast<Clock::duration>(std::chrono::milliseconds(500)).count();
+}
+
+bool ControlsPageShown() {
+  const int64_t at = g_controls_seen.load(std::memory_order_relaxed);
+  return at && Now() - at <
+                   std::chrono::duration_cast<Clock::duration>(std::chrono::milliseconds(250)).count();
 }
 
 }  // namespace asura::game

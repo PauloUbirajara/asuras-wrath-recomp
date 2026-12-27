@@ -29,6 +29,8 @@ struct Shown {
 std::map<uint32_t, Shown> g_shown;  // by Buttons movie (the game keeps more than one)
 std::map<uint32_t, std::set<std::string>> g_single;  // the prompts made one key, by movie
 std::atomic<int64_t> g_fight_at{0};  // a fight's prompt alone was last shown
+std::atomic<int64_t> g_mash_at{0}, g_rotate_at{0};  // a mash, a rotation prompt last shown
+std::atomic<int> g_mash_button{-1};  // the mash prompt's button: 0 A, 1 B, 2 X, 3 Y
 
 int64_t Now() { return std::chrono::steady_clock::now().time_since_epoch().count(); }
 int64_t Ms(int ms) {
@@ -104,6 +106,26 @@ bool MakeSingle(GfxScript& as, const std::string& inst, int& lit_out) {
   return true;
 }
 
+// What the prompt's items are (ButtonsBase.m_button): a mash (ButtonItemBarrage:
+// its PlayEffect; m_labelName its button, "A" "B" "X" "Y"), a stick's rotation
+// (ButtonItemRotate: m_dir, -1 or 1).
+void LookAtItems(GfxScript& as, const std::string& inst, int& mash, bool& rotate) {
+  const std::string items = inst + ".m_button";
+  const int n = int(as.Number(items + ".length", 0));
+  for (int j = 0; j < n && j < 8; ++j) {
+    const std::string item = items + "." + std::to_string(j);
+    if (as.Get(item + ".m_dir").defined()) {
+      rotate = true;
+    } else if (as.Get(item + ".PlayEffect").defined()) {
+      const std::string label = as.Get(item + ".m_labelName").text;
+      static constexpr const char* kLabels[4] = {"A", "B", "X", "Y"};
+      for (int b = 0; b < 4; ++b) {
+        if (label == kLabels[b]) mash = b;
+      }
+    }
+  }
+}
+
 }  // namespace
 
 void QtePromptStyle(PPCContext& ctx, uint8_t* base, uint32_t root) {
@@ -113,12 +135,15 @@ void QtePromptStyle(PPCContext& ctx, uint8_t* base, uint32_t root) {
   std::set<std::string>& single = g_single[root];
   shown = Shown{Now()};
   const bool want = Wanted();
+  int mash = -1;
+  bool rotate = false;
   const int count = int(as.Number(std::string(kButtons) + ".length", 0));
   for (int i = 0; i < count && i < 16; ++i) {
     const std::string entry = std::string(kButtons) + "." + std::to_string(i);
     const std::string name = as.Get(entry + ".Tag").text;
     const bool fight = FightName(name);
     (fight ? shown.fight : shown.other) = true;
+    if (!fight) LookAtItems(as, entry + ".Inst", mash, rotate);
     int lit = 0;
     if (want && !single.count(name) && MakeSingle(as, entry + ".Inst", lit)) {
       single.insert(name);
@@ -137,7 +162,26 @@ void QtePromptStyle(PPCContext& ctx, uint8_t* base, uint32_t root) {
     ++it;
   }
   if (fight && !other) g_fight_at.store(Now(), std::memory_order_relaxed);
+  if (mash >= 0) {
+    if (g_mash_button.exchange(mash) != mash) REXLOG_DEBUG("QTE prompts: a mash of {}", "ABXY"[mash]);
+    g_mash_at.store(Now(), std::memory_order_relaxed);
+  }
+  if (rotate) {
+    if (!RotatePromptShown()) REXLOG_DEBUG("QTE prompts: a stick's rotation");
+    g_rotate_at.store(Now(), std::memory_order_relaxed);
+  }
   KeyboardPromptsOnCounter(FightPromptShown());
+  KeyboardPromptsOnRotate(RotatePromptShown());
+}
+
+int MashPromptButton() {
+  const int64_t at = g_mash_at.load(std::memory_order_relaxed);
+  return at && Now() - at < Ms(250) ? g_mash_button.load(std::memory_order_relaxed) : -1;
+}
+
+bool RotatePromptShown() {
+  const int64_t at = g_rotate_at.load(std::memory_order_relaxed);
+  return at && Now() - at < Ms(250);
 }
 
 bool FightPromptShown() {

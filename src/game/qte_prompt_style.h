@@ -21,11 +21,18 @@ namespace asura::game {
 // The keyboard and mouse's: not on Android.
 inline void QtePromptStyle(PPCContext&, uint8_t*, uint32_t) {}
 inline bool FightPromptShown() { return false; }
+inline int MashPromptButton() { return -1; }
+inline bool RotatePromptShown() { return false; }
 #else
 // From the Buttons movie's Advance (game thread): the prompts it shows.
 void QtePromptStyle(PPCContext& ctx, uint8_t* base, uint32_t root);
 // A fight's prompt is shown, and no QTE's (any thread).
 bool FightPromptShown();
+// A QTE's mash prompt is shown: its button (0 A, 1 B, 2 X, 3 Y), else -1
+// (any thread).
+int MashPromptButton();
+// A QTE's prompt to rotate a stick is shown (any thread).
+bool RotatePromptShown();
 #endif
 
 }  // namespace asura::game

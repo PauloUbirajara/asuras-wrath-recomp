@@ -28,6 +28,7 @@
 
 #include "active_device.h"
 #include "control_scheme.h"
+#include "../game/qte_prompt_style.h"
 #include "../game/button_prompts.h"
 #include "../game/aim_shot.h"
 #include "../game/game_state.h"
@@ -195,6 +196,10 @@ class KeyboardMouseDriver final : public InputDriver,
       }
       qte_ = qte;
     }
+    // The pc scheme's QTEs: a mash prompt is mashed with WASD (each press
+    // of one, the asked button's press), not the stick.
+    const bool pc_qte = section == Section::kQte && scheme_ == &PcScheme();
+    Mash(held, pc_qte ? game::MashPromptButton() : -1);
     X_INPUT_GAMEPAD& pad = out->gamepad;
     uint16_t buttons = 0;
     for (int t = 0; t < int(std::size(kButtonBits)); ++t) {
@@ -219,6 +224,20 @@ class KeyboardMouseDriver final : public InputDriver,
     if (rx && ry) rx *= 0.7071f, ry *= 0.7071f;
     float mx = 0, my = 0;
     MouseLook(&mx, &my);
+    // A QTE's stick rotation: the mouse's circles turn the sticks (where it
+    // goes, full push), as a stick's are drawn.
+    if (pc_qte && game::RotatePromptShown() && rex::cvar::GetFlagByName("mnk_mouse") == "true") {
+      constexpr float kKeep = 0.6f, kMoving = 0.05f;
+      spin_x_ = spin_x_ * kKeep + mx * (1.0f - kKeep);
+      spin_y_ = spin_y_ * kKeep + my * (1.0f - kKeep);
+      if (const float push = std::hypot(spin_x_, spin_y_); push > kMoving) {
+        lx = rx = spin_x_ / push;
+        ly = ry = -spin_y_ / push;
+      }
+      mx = my = 0;
+    } else {
+      spin_x_ = spin_y_ = 0;
+    }
     // The fights' over-the-shoulder aim and the rail shooters: the left stick
     // moves their sight (one game function: AimShotAimingCtrl), the camera's
     // is ignored.
@@ -575,14 +594,44 @@ class KeyboardMouseDriver final : public InputDriver,
     // The launcher over the game too (Esc held: the game's menu isn't up).
     const bool menu = rex::cvar::GetFlagByName("mnk_mouse") == "true" &&
                       (game::MenuOnScreen() || g_launcher_over_game.load(std::memory_order_relaxed));
+    // The help bar: left accepts, right goes back; but the controls' page
+    // lists the play's keys with the same glyphs.
+    game::KeyboardPromptsOnMenu(menu && !game::ControlsPageShown());
     if (menu == menu_mouse_) return;
     menu_mouse_ = menu;
-    game::KeyboardPromptsOnMenu(menu);  // the help bar: left accepts, right goes back
     if (!menu) menu_back_ = menu_click_ = false;
     hover_x_ = hover_y_ = -1;
     mnk::SetMouseLookActive(!menu);
     mouse_dx_ = mouse_dy_ = 0;
     look_x_ = look_y_ = 0;
+  }
+
+  // A mash prompt's button (`button` 0 A .. 3 Y; -1 none): each new press of
+  // WASD presses it once (down 50 ms, up 35 ms before the next), and WASD
+  // don't move the stick.
+  void Mash(bool* held, int button) {
+    constexpr Target kKeys[4] = {kLUp, kLLeft, kLDown, kLRight};
+    constexpr Target kButtons[4] = {kA, kB, kX, kY};
+    const auto now = std::chrono::steady_clock::now();
+    for (int i = 0; i < 4; ++i) {
+      if (button >= 0 && held[kKeys[i]] && !mash_keys_[i]) mash_queued_ = std::min(mash_queued_ + 1, 3);
+      mash_keys_[i] = held[kKeys[i]];
+      if (button >= 0) held[kKeys[i]] = false;
+    }
+    if (button < 0) {
+      mash_queued_ = 0;
+      mash_down_ = false;
+      return;
+    }
+    if (mash_down_ && now >= mash_until_) {
+      mash_down_ = false;
+      mash_until_ = now + std::chrono::milliseconds(35);
+    } else if (!mash_down_ && now >= mash_until_ && mash_queued_ > 0) {
+      --mash_queued_;
+      mash_down_ = true;
+      mash_until_ = now + std::chrono::milliseconds(50);
+    }
+    if (mash_down_) held[kButtons[button]] = true;
   }
 
   // Keyboard and mouse: the mouse's speed as a stick's push (x right, y
@@ -666,6 +715,13 @@ class KeyboardMouseDriver final : public InputDriver,
   float look_x_ = 0, look_y_ = 0;
   float travel_ = 0;  // recent mouse movement (MouseLook)
   bool qte_ = false;  // a QTE prompt at the last poll
+  float spin_x_ = 0, spin_y_ = 0;  // the mouse's way, smoothed, in a rotation
+  // A mash: WASD's presses queued (each one the button's), the button's
+  // press or let-go until when.
+  bool mash_keys_[4] = {};
+  int mash_queued_ = 0;
+  bool mash_down_ = false;
+  std::chrono::steady_clock::time_point mash_until_{};
   bool qte_blocked_[4] = {};  // IJKL held since before it (no face button)
   std::chrono::steady_clock::time_point last_poll_{};
   // The scheme in play, its sets' binds (Refresh), the set last played.

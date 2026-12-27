@@ -56,5 +56,8 @@ void KeyboardPromptsOnCounter(bool counter);
 // A rail shooter plays (input/control_scheme.h's rail section): the HUD and
 // help bar show its keys. Any thread.
 void KeyboardPromptsOnRail(bool rail);
+// A QTE's stick rotation is shown, turned by the mouse with the pc scheme
+// (input/keyboard_mouse.cpp): its stick shows the mouse. Any thread.
+void KeyboardPromptsOnRotate(bool rotate);
 
 }  // namespace asura::game

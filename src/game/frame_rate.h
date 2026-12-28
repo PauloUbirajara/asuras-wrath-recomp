@@ -16,6 +16,11 @@ namespace asura::game {
 // 30 = the game's own limit, 0 = unlimited. Takes effect on the next frame.
 void SetFrameRateCap(int fps);
 
+// The launcher's menu over the game (the ImGui one; on Android the app's
+// InGameMenuActivity): the engine loop waits at the start of its next frame,
+// and the audio pauses, until this is false again (or the app shuts down).
+void SetGamePaused(bool paused);
+
 // Waits (on a thread of its own) for the engine, then installs the wrapper.
 void StartFrameRateHook(rex::Runtime* runtime);
 void StopFrameRateHook();

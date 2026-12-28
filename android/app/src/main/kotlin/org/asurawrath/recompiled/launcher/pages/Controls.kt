@@ -451,6 +451,7 @@ internal fun LauncherActivity.padSteps() {
     val now = pad.buttons
     val pressed = now and stepButtons.inv()
     stepButtons = now
+    if (android.os.SystemClock.uptimeMillis() < stepsFrom) return
     if (pressed == 0 || openDropdown() != null || chooser != null) return
     fun hit(c: Int) = if (pressed and (1 shl c) != 0) 1 else 0
     val tab = hit(PadState.RB) - hit(PadState.LB)

@@ -14,7 +14,7 @@
 // the wheel turned n notches there (+ up, - down). These go
 // through SDL's event queue, as a real mouse's do. SET<flag>=<value>: a cvar
 // set (mnk_sensitivity=2). PAD: logs the keyboard pad and the mouse capture.
-// SWIPEUP/DOWN/LEFT/RIGHT, HOLD: menu gestures (ASURA_MENU_GESTURES=1). LSUP<n>: left stick pushed up n% for 3 s. TRACE touches $MANTRA_TRACE_TRIGGER (the renderer traces the next
+// SWIPEUP/DOWN/LEFT/RIGHT, HOLD: menu gestures (ASURA_MENU_GESTURES=1). LSUP<n>: left stick pushed up n% for 3 s. MENU: the launcher over the game opened or closed (as Esc). TRACE touches $MANTRA_TRACE_TRIGGER (the renderer traces the next
 // frame). The device is synthetic, so it drives player 1 alongside any real pad.
 
 #include <chrono>
@@ -22,6 +22,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <functional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -89,7 +90,7 @@ class ScriptInputDriver : public rex::input::InputDriver {
                            event.action == "HOLD" || event.action.rfind("KEY", 0) == 0 ||
                            IsMouseAction(event.action);
       if (!event.buttons && !event.trigger && !event.stick && !event.left_y && !event.left_x &&
-          event.action != "TRACE" && !gesture) {
+          event.action != "TRACE" && event.action != "MENU" && !gesture) {
         REXLOG_WARN("ASURA_INPUT_SCRIPT: unknown action '{}'", event.action);
         continue;
       }
@@ -299,6 +300,14 @@ class ScriptInputDriver : public rex::input::InputDriver {
         }
         continue;
       }
+      if (e.action == "MENU") {
+        if (!e.done) {
+          e.done = true;
+          if (toggle_menu) toggle_menu();
+          REXLOG_INFO("ASURA_INPUT_SCRIPT: menu at {:.1f} s", now);
+        }
+        continue;
+      }
       if (e.action == "TRACE") {
         if (!e.done) {
           e.done = true;
@@ -427,6 +436,12 @@ class ScriptInputDriver : public rex::input::InputDriver {
 
   std::vector<Event> events_;
   std::chrono::steady_clock::time_point start_;
+
+ public:
+  // MENU's: the app's bind_launcher (set by the app).
+  static inline std::function<void()> toggle_menu;
+
+ private:
   uint64_t last_state_ = 0;
   uint32_t packet_ = 0;
 };

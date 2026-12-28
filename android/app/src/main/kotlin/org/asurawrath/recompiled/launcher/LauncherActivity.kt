@@ -563,6 +563,7 @@ open class LauncherActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        stepsFrom = android.os.SystemClock.uptimeMillis() + STEPS_SETTLE_MS
         checkDebugRun()
         ShaderBuildService.listener = { status ->
             showShaderBuild(status)
@@ -1202,6 +1203,15 @@ open class LauncherActivity : AppCompatActivity() {
     internal var stepButtons = 0
 
     /**
+     * Until then (uptime ms), padSteps only takes the buttons in as seen:
+     * those held as the launcher comes up (the in-game menu's button
+     * combination, a trigger resting past its threshold) aren't presses, and
+     * the first event would otherwise read them as one (RT from the Game page
+     * opened Controls › Test).
+     */
+    internal var stepsFrom = 0L
+
+    /**
      * An event the controller's setup or remap took: the buttons it leaves
      * held count as seen by padSteps, so the LT / RT just assigned (still
      * down when listening ends) doesn't then change the page or section.
@@ -1361,6 +1371,7 @@ open class LauncherActivity : AppCompatActivity() {
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT,
             KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_BUTTON_A,
         )
+        private const val STEPS_SETTLE_MS = 400L
         internal const val KEY_PAGE = "page"
         internal const val KEY_SECTION = "section"
         internal const val KEY_DRAWER = "drawer"

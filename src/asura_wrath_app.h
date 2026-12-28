@@ -264,6 +264,9 @@ class AsuraWrathApp : public rex::ReXApp {
       if (auto* input = static_cast<rex::input::InputSystem*>(runtime()->input_system())) {
         driver->Setup();
         input->AddDriver(std::move(driver));
+        asura::debug::ScriptInputDriver::toggle_menu = [this] {
+          app_context().CallInUIThreadDeferred([this] { ToggleLauncherInGame(); });
+        };
       }
     }
   }
@@ -766,6 +769,10 @@ class AsuraWrathApp : public rex::ReXApp {
     asura::input::SetTouchControlsSuspended(launcher_ != nullptr);
     asura::input::SetPadsToMenu(launcher_ != nullptr && game_running_);
     asura::input::SetLauncherOverGame(launcher_ != nullptr && game_running_);
+#ifndef __ANDROID__
+    // The game waits under the launcher (Android: the menu's own, platform_app).
+    asura::game::SetGamePaused(launcher_ != nullptr && game_running_);
+#endif
     if (!window() || !game_running_) return;
     if (!menu_pointer_) {
       menu_pointer_ = std::make_unique<MenuPointer>(window(), [this] { return launcher_ == nullptr; });
@@ -866,7 +873,7 @@ class AsuraWrathApp : public rex::ReXApp {
   }
 
   // bind_launcher (Esc): opens the launcher over the game, or resumes from it.
-  // The game keeps running underneath.
+  // The game waits underneath (frame_rate.h SetGamePaused).
   // On Android every way in (Back, Esc, a pad's bind) opens the app's own
   // menu (InGameMenuActivity) instead: this one isn't used there.
   void ToggleLauncherInGame() {
@@ -878,6 +885,7 @@ class AsuraWrathApp : public rex::ReXApp {
       return;
     }
     if (platform_app_->OpenInGameMenu()) return;
+    asura::game::SetGamePaused(true);
     if (window()) window()->SetCursorVisibility(rex::ui::Window::CursorVisibility::kVisible);
     asura::input::SetTouchControlsSuspended(true);
     asura::input::SetPadsToMenu(true);

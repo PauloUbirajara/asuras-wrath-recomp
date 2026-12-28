@@ -79,6 +79,8 @@ class AndroidApp final : public PlatformApp {
     env->DeleteLocalRef(cls);
     env->DeleteLocalRef(activity);
     if (!open) REXLOG_WARN("GameActivity.openMenu failed");
+    // The game waits under the menu until it closes (OnMenuClosed).
+    if (open && app_.game_running_) asura::game::SetGamePaused(true);
     return true;  // never the ImGui launcher here
   }
 
@@ -107,6 +109,7 @@ class AndroidApp final : public PlatformApp {
     // The note is for this close only: one left over (the game wasn't
     // running) must not show on a later one.
     const bool toast_example = std::filesystem::remove(dir / ".toast_example", ec);
+    asura::game::SetGamePaused(false);
     if (!app_.game_running_) return;
     asura::ui::LauncherSettings s;
     if (s.Load(app_.launcher_settings_path_)) {

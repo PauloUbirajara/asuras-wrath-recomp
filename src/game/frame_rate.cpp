@@ -8,10 +8,13 @@
 
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <cstdint>
 #include <cstring>
+#include <mutex>
 #include <thread>
 
+#include <rex/audio/audio_system.h>
 #include <rex/logging.h>
 #include <rex/ppc/context.h>
 #include <rex/ppc/func.h>
@@ -30,6 +33,34 @@ std::atomic<int> g_cap{30};
 std::atomic<PPCFunc*> g_original{nullptr};
 std::thread g_installer;
 std::atomic<bool> g_stop{false};
+rex::Runtime* g_runtime = nullptr;
+
+// SetGamePaused: set under g_pause_mutex (read without it on each frame).
+std::mutex g_pause_mutex;
+std::condition_variable g_pause_changed;
+std::atomic<bool> g_paused{false};
+
+// On the engine's thread, at the start of a frame (no lock of the game's is
+// held there): while the menu is open the loop waits here, so the game, its
+// rendering thread (no new frames to draw) and the GPU stop, and the audio
+// pauses with it. True if it waited.
+bool WaitWhilePaused() {
+  if (!g_paused.load(std::memory_order_relaxed)) return false;
+  using Clock = std::chrono::steady_clock;
+  auto* audio = g_runtime ? dynamic_cast<rex::audio::AudioSystem*>(g_runtime->audio_system()) : nullptr;
+  const bool pause_audio = audio && !audio->is_paused();
+  if (pause_audio) audio->Pause();
+  REXLOG_INFO("Game paused while the menu is open");
+  const Clock::time_point start = Clock::now();
+  {
+    std::unique_lock lock(g_pause_mutex);
+    g_pause_changed.wait(lock, [] { return !g_paused.load() || g_stop.load(); });
+  }
+  if (pause_audio) audio->Resume();
+  REXLOG_INFO("Game resumed after {:.1f} s",
+              std::chrono::duration<double>(Clock::now() - start).count());
+  return true;
+}
 
 // FLOAT GetMaxTickRate(FLOAT DeltaTime, ...): the rate the loop waits for, 0
 // = don't wait. The original smooths the frame rate between the config's
@@ -37,11 +68,14 @@ std::atomic<bool> g_stop{false};
 // whenever the original asks for a wait at all.
 void GetMaxTickRateHook(PPCContext& ctx, uint8_t* base) {
   using Clock = std::chrono::steady_clock;
+  // The engine counts the pause into its next frame's time; the script
+  // steps skip that frame.
+  static Clock::time_point last_frame;
+  if (WaitWhilePaused()) last_frame = {};
   const int cap = g_cap.load(std::memory_order_relaxed);
   // The frame's length, for the script steps made for 30 fps: the time since
   // the last call (once per frame). Not DeltaTime: the loop passes the time
   // the frame took before its wait, a fraction of the frame on a fast PC.
-  static Clock::time_point last_frame;
   const Clock::time_point frame = Clock::now();
   if (last_frame != Clock::time_point{}) {
     SetScriptFrameTime(std::chrono::duration<double>(frame - last_frame).count(), cap != 30);
@@ -79,8 +113,17 @@ void SetFrameRateCap(int fps) {
   }
 }
 
+void SetGamePaused(bool paused) {
+  {
+    std::lock_guard lock(g_pause_mutex);
+    if (g_paused.exchange(paused) == paused) return;
+  }
+  g_pause_changed.notify_all();
+}
+
 void StartFrameRateHook(rex::Runtime* runtime) {
   if (!runtime || g_installer.joinable()) return;
+  g_runtime = runtime;
   auto* memory = runtime->memory();
   auto* dispatcher = runtime->function_dispatcher();
   if (!memory || !dispatcher) return;
@@ -113,7 +156,12 @@ void StartFrameRateHook(rex::Runtime* runtime) {
 }
 
 void StopFrameRateHook() {
-  g_stop = true;
+  {
+    std::lock_guard lock(g_pause_mutex);
+    g_stop = true;
+    g_paused = false;
+  }
+  g_pause_changed.notify_all();
   if (g_installer.joinable()) g_installer.join();
 }
 

@@ -231,11 +231,6 @@ std::string BuildShaders(const fs::path& game, double from) {
 
 }  // namespace
 
-bool FromRecompLauncher() {
-  const char* value = std::getenv("RECOMPLAUNCHER");
-  return value && std::string(value) == "1";
-}
-
 fs::path GameArgumentFolder() {
   const fs::path game = GameArgument();
   if (game.empty()) return {};

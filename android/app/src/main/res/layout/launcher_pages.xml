@@ -462,6 +462,12 @@
                 style="@style/Widget.Paper.Switch" android:text="@string/touch_hide_with_pad" />
             <TextView android:id="@+id/touch_status" style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content" />
+            <!-- launcher.cfg touch_menus (src/input/pad_remap.h TouchMenus). -->
+            <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/touch_menus"
+                style="@style/Widget.Paper.Switch" android:text="@string/touch_menus" />
+            <TextView style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/touch_menus_hint" />
         </LinearLayout>
         <LinearLayout android:id="@+id/touch_options"
             android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -1343,6 +1349,15 @@
             <TextView style="@style/Text.Paper.Hint"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:text="@string/skip_intro_hint" />
+        </LinearLayout>
+        <!-- pause_background= (game/frame_rate.h SetGamePaused), live. -->
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/pause_background"
+                style="@style/Widget.Paper.Switch" android:text="@string/pause_background" />
+            <TextView style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/pause_background_hint" />
         </LinearLayout>
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="vertical">

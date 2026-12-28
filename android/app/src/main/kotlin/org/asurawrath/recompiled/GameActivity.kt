@@ -11,6 +11,10 @@ import java.io.File
 import android.view.SurfaceHolder
 import org.libsdl.app.SDLActivity
 import org.libsdl.app.SDLSurface
+import org.asurawrath.recompiled.launcher.LauncherActivity
+import org.asurawrath.recompiled.launcher.LauncherConfig
+import org.asurawrath.recompiled.storage.AppFolders
+import org.asurawrath.recompiled.touch.TouchControlsView
 
 /**
  * The game: SDL's activity running libasura_wrath.so (the same code as the

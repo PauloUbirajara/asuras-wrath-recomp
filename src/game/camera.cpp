@@ -1,4 +1,5 @@
 #include "camera.h"
+#include "scaleform_layout.h"
 
 #include <algorithm>
 #include <atomic>
@@ -8,6 +9,7 @@
 #include <functional>
 #include <cstring>
 #include <mutex>
+#include <string>
 
 #include <rex/logging.h>
 #include <rex/ppc/context.h>
@@ -17,6 +19,9 @@
 #include <rex/types.h>
 
 namespace asura::game {
+// The player's controller seen by the view setup (ShootingMode).
+void NotePlayerController(uint8_t* base, uint32_t controller);
+
 namespace {
 
 constexpr double kGameAspect = 16.0 / 9.0;
@@ -130,6 +135,7 @@ extern "C" REX_FUNC(sub_825B36B0) {
   // The player's controller (LocalPlayer->Actor), for WithWideFov.
   asura::game::g_controller.store(asura::game::Load32(base, ctx.r3.u32 + 64),
                                   std::memory_order_relaxed);
+  asura::game::NotePlayerController(base, asura::game::g_controller.load(std::memory_order_relaxed));
   ++asura::game::t_in_view;
   __imp__sub_825B36B0(ctx, base);
   --asura::game::t_in_view;
@@ -285,17 +291,21 @@ constexpr uint32_t kRemoveLockGreater = 0x2E3;  // after `if !(` (EX_JumpIfNot +
 PPCFunc* g_greater_original = nullptr;
 std::atomic<uint32_t> g_lock_node{0}, g_lock_data{0}, g_lock_other{0};
 
+// CheckRemoveLockOnTarget's bytecode: its size, `if !(Target == None)` at
+// the start and `if !(... > ...)` at 0x2E0.
+bool IsRemoveLockScript(uint8_t* base, uint32_t data) {
+  return data && base[data] == 0x07 && base[data + 3] == 114 &&
+         base[data + kRemoveLockGreater - 3] == 0x07 && base[data + kRemoveLockGreater] == kGreaterFloat;
+}
+
 bool IsRemoveLockSite(uint8_t* base, uint32_t frame) {
   const uint32_t node = Load32(base, frame + kFrameNode);
   if (!node || node == g_lock_other.load(std::memory_order_relaxed)) return false;
   const uint32_t data = Load32(base, node + kStructScriptData);
   if (node != g_lock_node.load(std::memory_order_relaxed) ||
       data != g_lock_data.load(std::memory_order_relaxed)) {
-    // Size, `if !(Target == None)` at the start and `if !(... > ...)` at 0x2E0.
-    const bool same = data && Load32(base, node + kStructScriptNum) == kRemoveLockSize &&
-                      base[data] == 0x07 && base[data + 3] == 114 &&
-                      base[data + kRemoveLockGreater - 3] == 0x07 &&
-                      base[data + kRemoveLockGreater] == kGreaterFloat;
+    const bool same = Load32(base, node + kStructScriptNum) == kRemoveLockSize &&
+                      IsRemoveLockScript(base, data);
     if (!same) {
       g_lock_other.store(node, std::memory_order_relaxed);
       return false;
@@ -306,6 +316,65 @@ bool IsRemoveLockSite(uint8_t* base, uint32_t frame) {
   }
   return Load32(base, frame + kFrameCode) - 1 == data + kRemoveLockGreater;
 }
+
+// --- Shooting mode -------------------------------------------------------------
+//
+// The rail shooters: the player's controller is a
+// BCPlayerController_ShootingBase (Shooting, VehicleShooting: carried along
+// a spline path, aiming and shooting). Told by its class (or a parent)
+// having that class's ForwardOnSpline, once per class.
+// UObject (0x3C bytes): +0x28 Outer, +0x2C Name, +0x34 Class, +0x38
+// ObjectArchetype; UField +0x3C Next; UStruct +0x40 SuperField, +0x44
+// Children, +0x48 PropertiesSize, +0x4C Script.
+constexpr uint32_t kObjectClass = 0x34, kFieldNext = 0x3C, kStructSuper = 0x40,
+                   kStructChildren = 0x44, kStructSize = 0x48;
+std::atomic<uint32_t> g_controller_class{0};
+// ShootingBase.ForwardOnSpline: 2586 bytes, `PresentDistance += ...` (+=,
+// GNatives 184) first, `if !(...)` (EX_JumpIfNot) at 0x1F.
+constexpr uint32_t kForwardOnSplineSize = 2586;
+bool IsForwardOnSplineScript(uint8_t* base, uint32_t data) {
+  return base[data] == 184 && base[data + 0x1F] == 0x07;
+}
+std::atomic<bool> g_shooting{false};
+
+bool ShootingClass(uint8_t* base, uint32_t cls, std::string* chain) {
+  bool found = false;
+  for (int depth = 0; cls && depth < 24; ++depth, cls = Load32(base, cls + kStructSuper)) {
+    if (!ScaleformReadable(cls, kStructScriptNum + 4)) break;
+    int fields = 0, functions = 0;
+    uint32_t field = Load32(base, cls + kStructChildren);
+    for (; field && fields < 8192 && ScaleformReadable(field, kStructScriptNum + 4);
+         field = Load32(base, field + kFieldNext), ++fields) {
+      const uint32_t num = Load32(base, field + kStructScriptNum);
+      const uint32_t data = Load32(base, field + kStructScriptData);
+      if (!num || num > 0x100000 || !ScaleformReadable(data, num)) continue;
+      ++functions;
+      if (num == kForwardOnSplineSize && IsForwardOnSplineScript(base, data)) found = true;
+    }
+    if (chain) {
+      *chain += fmt::format(" {:08X}({} B, {} fields, {} scripts)", cls, Load32(base, cls + kStructSize),
+                            fields, functions);
+    }
+  }
+  return found;
+}
+
+}  // namespace
+
+void NotePlayerController(uint8_t* base, uint32_t controller) {
+  const uint32_t cls = ScaleformReadable(controller, kObjectClass + 4) ? Load32(base, controller + kObjectClass) : 0;
+  if (cls == g_controller_class.load(std::memory_order_relaxed)) return;
+  g_controller_class.store(cls, std::memory_order_relaxed);
+  std::string chain;
+  const bool shooting = cls && ShootingClass(base, cls, &chain);
+  g_shooting.store(shooting, std::memory_order_relaxed);
+  REXLOG_DEBUG("Game state: player controller {:08X}, class{}; shooting mode {}", controller, chain,
+               shooting ? "on" : "off");
+}
+
+bool ShootingMode() { return g_shooting.load(std::memory_order_relaxed); }
+
+namespace {
 
 // The half angle (radians) from the camera's axis to the window's corner, for
 // a camera of horizontal FOV `degrees` (16:9) as the projection shows it.

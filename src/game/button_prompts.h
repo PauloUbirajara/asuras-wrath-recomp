@@ -46,5 +46,18 @@ void ApplyButtonPrompts(rex::Runtime* runtime, uint32_t prompts);
 void StartKeyboardPrompts(rex::Runtime* runtime, uint32_t prompts);
 // The binds changed: redraws the keys (in the background).
 void RefreshKeyboardPrompts();
+// A menu is up with the mouse pointing at it (input/keyboard_mouse.cpp): the
+// help bar shows the mouse's buttons there (left A, it accepts; right B, it
+// goes back), not the play's binds. Any thread.
+void KeyboardPromptsOnMenu(bool menu);
+// A fight's prompt is shown (a counter..., and no QTE's:
+// game/qte_prompt_style.h): the QTE prompts show the fights' keys.
+void KeyboardPromptsOnCounter(bool counter);
+// A rail shooter plays (input/control_scheme.h's rail section): the HUD and
+// help bar show its keys. Any thread.
+void KeyboardPromptsOnRail(bool rail);
+// A QTE's stick rotation is shown, turned by the mouse with the pc scheme
+// (input/keyboard_mouse.cpp): its stick shows the mouse. Any thread.
+void KeyboardPromptsOnRotate(bool rotate);
 
 }  // namespace asura::game

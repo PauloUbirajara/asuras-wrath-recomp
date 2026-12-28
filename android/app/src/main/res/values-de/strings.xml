@@ -204,6 +204,8 @@
     <string name="show_fps">Bildrate anzeigen</string>
     <string name="skip_intro">Logos beim Start überspringen</string>
     <string name="skip_intro_hint">Geht direkt zum Titelbildschirm, ohne den Autospeicher-Hinweis.</string>
+    <string name="pause_background">Spiel im Hintergrund pausieren</string>
+    <string name="pause_background_hint">Wenn du die App verlässt (Home, Letzte Apps, eine andere App), halten Spiel, Bild und Ton an, bis du zurückkehrst: weniger Akkuverbrauch und Wärme.</string>
     <string name="no_letterbox">Schwarze Balken in Zwischensequenzen entfernen</string>
     <string name="no_letterbox_hint">Zwischensequenzen in Spielgrafik füllen den ganzen Bildschirm und zeigen, was die Balken verdeckt haben. Die vorgerenderten Videos behalten ihre. Wirkt beim nächsten Spielstart.</string>
     <string name="smooth_cutscenes">Kamera in Zwischensequenzen über 30 fps glätten</string>
@@ -409,6 +411,8 @@
     <string name="touch_zone_y">Zone oben/unten</string>
     <string name="touch_layout_move">Dieses Feld verschieben</string>
     <string name="touch_hide_with_pad">Ausblenden, solange ein Controller verbunden ist</string>
+    <string name="touch_menus">Menüs per Touch bedienen</string>
+    <string name="touch_menus_hint">An: Tippen und Wischen bedienen die Menüs des Spiels, die Touch-Steuerung blendet sich dort aus. Aus: die Touch-Steuerung bleibt in den Menüs und bedient sie. Ein benutzter Controller hat Vorrang.</string>
     <string name="section_setup">Controller einrichten</string>
     <string name="setup_none">Nicht eingerichtet: SDL-Standardbelegung</string>
     <plurals name="setup_some">

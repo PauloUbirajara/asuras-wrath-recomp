@@ -204,6 +204,8 @@
     <string name="show_fps">Mostra il frame rate</string>
     <string name="skip_intro">Salta i loghi all\'avvio</string>
     <string name="skip_intro_hint">Va direttamente alla schermata del titolo, senza l\'avviso di salvataggio automatico.</string>
+    <string name="pause_background">Metti in pausa il gioco in background</string>
+    <string name="pause_background_hint">Uscendo dall\'app (Home, Recenti, un\'altra app) il gioco, l\'immagine e l\'audio si fermano finché non torni: meno batteria e calore.</string>
     <string name="no_letterbox">Rimuovi le bande nere dai filmati</string>
     <string name="no_letterbox_hint">I filmati in tempo reale riempiono tutto lo schermo e mostrano ciò che le bande coprivano. I video pre-renderizzati mantengono le loro. Ha effetto al prossimo avvio del gioco.</string>
     <string name="smooth_cutscenes">Telecamera dei filmati fluida oltre i 30 fps</string>
@@ -409,6 +411,8 @@
     <string name="touch_zone_y">Zona su/giù</string>
     <string name="touch_layout_move">Sposta questo pannello</string>
     <string name="touch_hide_with_pad">Nascondili quando è collegato un controller</string>
+    <string name="touch_menus">Navigare nei menu col tocco</string>
+    <string name="touch_menus_hint">Attivo: tocchi e scorrimenti guidano i menu del gioco, e i comandi touch lì si nascondono. Disattivo: i comandi touch restano nei menu e li guidano. Un controller in uso ha la precedenza.</string>
     <string name="section_setup">Configura il controller</string>
     <string name="setup_none">Non configurato: mappatura di SDL</string>
     <plurals name="setup_some">

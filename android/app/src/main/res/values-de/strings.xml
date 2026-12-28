@@ -204,6 +204,8 @@
     <string name="show_fps">Bildrate anzeigen</string>
     <string name="skip_intro">Logos beim Start überspringen</string>
     <string name="skip_intro_hint">Geht direkt zum Titelbildschirm, ohne den Autospeicher-Hinweis.</string>
+    <string name="pause_background">Spiel im Hintergrund pausieren</string>
+    <string name="pause_background_hint">Wenn du die App verlässt (Home, Letzte Apps, eine andere App), halten Spiel, Bild und Ton an, bis du zurückkehrst: weniger Akkuverbrauch und Wärme.</string>
     <string name="no_letterbox">Schwarze Balken in Zwischensequenzen entfernen</string>
     <string name="no_letterbox_hint">Zwischensequenzen in Spielgrafik füllen den ganzen Bildschirm und zeigen, was die Balken verdeckt haben. Die vorgerenderten Videos behalten ihre. Wirkt beim nächsten Spielstart.</string>
     <string name="smooth_cutscenes">Kamera in Zwischensequenzen über 30 fps glätten</string>

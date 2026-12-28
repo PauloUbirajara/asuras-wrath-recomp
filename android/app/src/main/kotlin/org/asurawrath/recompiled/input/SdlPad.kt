@@ -268,6 +268,10 @@ object SdlPad {
                     val v = axes.getOrElse(input.substring(2).toIntOrNull() ?: -1) { 0f }
                     max(0f, if (input[0] == '+') v else -v)
                 }
+                // An axis not read yet is at rest: a full-range trigger's
+                // placeholder 0 would read half pressed (LT / RT held
+                // after a first key, Guide opening the in-game menu).
+                input[0] == 'a' && !axesKnown -> 0f
                 input[0] == 'a' -> {
                     val inverted = input.endsWith("~")
                     val v = axes.getOrElse(input.substring(1, input.length - if (inverted) 1 else 0).toIntOrNull() ?: -1) { -1f }

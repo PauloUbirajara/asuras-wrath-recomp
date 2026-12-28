@@ -447,11 +447,13 @@ internal fun LauncherActivity.navigateWithPad(event: KeyEvent): Boolean {
  * down: the triggers as keys or as axes (most controllers), after the
  * controller's setup.
  */
-internal fun LauncherActivity.padSteps() {
+internal fun LauncherActivity.padSteps(event: android.view.InputEvent? = null) {
     val now = pad.buttons
-    val pressed = now and stepButtons.inv()
+    val pressed = if (stepsSeen) now and stepButtons.inv() else 0
     stepButtons = now
-    if (android.os.SystemClock.uptimeMillis() < stepsFrom) return
+    stepsSeen = true
+    val steps = pressed and ((1 shl PadState.LB) or (1 shl PadState.RB) or (1 shl PadState.LT) or (1 shl PadState.RT))
+    if (steps != 0) logStep(event, steps)
     if (pressed == 0 || openDropdown() != null || chooser != null) return
     fun hit(c: Int) = if (pressed and (1 shl c) != 0) 1 else 0
     val tab = hit(PadState.RB) - hit(PadState.LB)
@@ -471,6 +473,34 @@ internal fun LauncherActivity.padSteps() {
         val at = pages.indexOf(page)
         val nextPage = pages.getOrNull((at + pageStep).coerceIn(0, pages.size - 1))
         if (nextPage != null && nextPage != page) showPage(nextPage, padSections(nextPage).firstOrNull())
+    }
+}
+
+/**
+ * Debug: each LB / RB / LT / RT press padSteps takes, with the event and the
+ * controller's state, in logs/menu_input.log (the last 200 lines; Report ›
+ * Logs › All sends it). For the in-game menu jumping to Controls › Test.
+ */
+internal fun LauncherActivity.logStep(event: android.view.InputEvent?, steps: Int) {
+    try {
+        fun names(mask: Int) = PadState.NAMES.indices.filter { mask and (1 shl it) != 0 }.joinToString("+") { PadState.NAMES[it] }
+        val d = event?.device
+        val what = when (event) {
+            is KeyEvent -> "key ${KeyEvent.keyCodeToString(event.keyCode)} ${if (event.action == KeyEvent.ACTION_DOWN) "down" else "up"} scan=${event.scanCode}"
+            is android.view.MotionEvent -> "motion " + (d?.motionRanges ?: emptyList()).map { it.axis }.distinct()
+                .joinToString(" ") { "%s=%.2f".format(android.view.MotionEvent.axisToString(it).removePrefix("AXIS_"), event.getAxisValue(it)) }
+            else -> "no event"
+        }
+        val line = "%tT %s in %s/%s: %s; held %s lt=%.2f rt=%.2f; \"%s\" %04x:%04x id=%d setup=%s\n".format(
+            java.util.Date(), names(steps), if (inGame) "menu" else "launcher", "$page${section?.let { " › $it" } ?: ""}",
+            what, names(pad.buttons), pad.lt, pad.rt, d?.name ?: "?", d?.vendorId ?: 0, d?.productId ?: 0, d?.id ?: -1,
+            if (d?.let { pad.setups?.fields(it) } != null) "yes" else "no")
+        val log = File(logDir(), "menu_input.log")
+        logDir().mkdirs()
+        val lines = (if (log.isFile) log.readLines().takeLast(199) else emptyList()) + line.trimEnd()
+        log.writeText(lines.joinToString("\n", postfix = "\n"))
+    } catch (e: Exception) {
+        android.util.Log.w("AsurasWrath", "menu_input.log", e)
     }
 }
 

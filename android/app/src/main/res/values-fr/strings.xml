@@ -204,6 +204,8 @@
     <string name="show_fps">Afficher les images par seconde</string>
     <string name="skip_intro">Passer les logos au démarrage</string>
     <string name="skip_intro_hint">Va directement à l\'écran titre, sans l\'avis de sauvegarde automatique.</string>
+    <string name="pause_background">Mettre le jeu en pause en arrière-plan</string>
+    <string name="pause_background_hint">Quitter l\'appli (Accueil, Récents, une autre appli) arrête le jeu, son image et son son jusqu\'à votre retour : moins de batterie et de chaleur.</string>
     <string name="no_letterbox">Retirer les bandes noires des cinématiques</string>
     <string name="no_letterbox_hint">Les cinématiques en temps réel remplissent tout l\'écran et montrent ce que les bandes cachaient. Les vidéos précalculées gardent les leurs. Prend effet au prochain lancement du jeu.</string>
     <string name="smooth_cutscenes">Caméra des cinématiques fluide au-delà de 30 i/s</string>

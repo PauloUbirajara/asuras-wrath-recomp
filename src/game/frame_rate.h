@@ -7,6 +7,8 @@
 // replaced in the function table by a wrapper that returns the chosen cap.
 #pragma once
 
+#include <cstdint>
+
 namespace rex {
 class Runtime;
 }
@@ -16,10 +18,14 @@ namespace asura::game {
 // 30 = the game's own limit, 0 = unlimited. Takes effect on the next frame.
 void SetFrameRateCap(int fps);
 
-// The launcher's menu over the game (the ImGui one; on Android the app's
-// InGameMenuActivity): the engine loop waits at the start of its next frame,
-// and the audio pauses, until this is false again (or the app shuts down).
-void SetGamePaused(bool paused);
+// Why the game waits: the launcher's menu over it (the ImGui one; on Android
+// the app's InGameMenuActivity), or the window / app in the background
+// (Enhancements > Pause in the background).
+enum class PauseReason : uint32_t { kMenu = 1, kBackground = 2 };
+
+// While any reason holds, the engine loop waits at the start of its next
+// frame and the audio pauses (until none is left, or the app shuts down).
+void SetGamePaused(PauseReason reason, bool paused);
 
 // Waits (on a thread of its own) for the engine, then installs the wrapper.
 void StartFrameRateHook(rex::Runtime* runtime);

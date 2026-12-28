@@ -1350,6 +1350,15 @@
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:text="@string/skip_intro_hint" />
         </LinearLayout>
+        <!-- pause_background= (game/frame_rate.h SetGamePaused), live. -->
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/pause_background"
+                style="@style/Widget.Paper.Switch" android:text="@string/pause_background" />
+            <TextView style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/pause_background_hint" />
+        </LinearLayout>
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="vertical">
             <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/no_letterbox"

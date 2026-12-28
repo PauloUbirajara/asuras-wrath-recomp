@@ -35,22 +35,26 @@ std::thread g_installer;
 std::atomic<bool> g_stop{false};
 rex::Runtime* g_runtime = nullptr;
 
-// SetGamePaused: set under g_pause_mutex (read without it on each frame).
+// SetGamePaused: the reasons (bit = PauseReason), set under g_pause_mutex
+// (read without it on each frame).
 std::mutex g_pause_mutex;
 std::condition_variable g_pause_changed;
-std::atomic<bool> g_paused{false};
+std::atomic<uint32_t> g_paused{0};
 
 // On the engine's thread, at the start of a frame (no lock of the game's is
-// held there): while the menu is open the loop waits here, so the game, its
+// held there): while the menu is open, or the game is in the background
+// (Enhancements' pause_background), the loop waits here, so the game, its
 // rendering thread (no new frames to draw) and the GPU stop, and the audio
 // pauses with it. True if it waited.
 bool WaitWhilePaused() {
-  if (!g_paused.load(std::memory_order_relaxed)) return false;
+  const uint32_t reasons = g_paused.load(std::memory_order_relaxed);
+  if (!reasons) return false;
   using Clock = std::chrono::steady_clock;
   auto* audio = g_runtime ? dynamic_cast<rex::audio::AudioSystem*>(g_runtime->audio_system()) : nullptr;
   const bool pause_audio = audio && !audio->is_paused();
   if (pause_audio) audio->Pause();
-  REXLOG_INFO("Game paused while the menu is open");
+  REXLOG_INFO("Game paused ({})",
+              reasons & uint32_t(PauseReason::kMenu) ? "the menu is open" : "in the background");
   const Clock::time_point start = Clock::now();
   {
     std::unique_lock lock(g_pause_mutex);
@@ -113,10 +117,13 @@ void SetFrameRateCap(int fps) {
   }
 }
 
-void SetGamePaused(bool paused) {
+void SetGamePaused(PauseReason reason, bool paused) {
   {
     std::lock_guard lock(g_pause_mutex);
-    if (g_paused.exchange(paused) == paused) return;
+    const uint32_t was = g_paused.load();
+    const uint32_t now = paused ? was | uint32_t(reason) : was & ~uint32_t(reason);
+    if (now == was) return;
+    g_paused = now;
   }
   g_pause_changed.notify_all();
 }
@@ -159,7 +166,7 @@ void StopFrameRateHook() {
   {
     std::lock_guard lock(g_pause_mutex);
     g_stop = true;
-    g_paused = false;
+    g_paused = 0;
   }
   g_pause_changed.notify_all();
   if (g_installer.joinable()) g_installer.join();

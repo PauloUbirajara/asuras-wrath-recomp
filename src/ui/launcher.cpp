@@ -479,6 +479,7 @@ bool LauncherSettings::Load(const std::filesystem::path& path) {
     else if (key == "pad_cursor_speed") pad_cursor_speed = std::clamp(std::atoi(value.c_str()), 25, 300);
     else if (key == "pad_cursor_size") pad_cursor_size = std::clamp(std::atoi(value.c_str()), 50, 250);
     else if (key == "mute_background") mute_background = on;
+    else if (key == "pause_background") pause_background = on;
     else if (key == "live_apply") live_apply = on;
     else if (key == "skip_intro") skip_intro = on;
     else if (key == "skip_launcher") skip_launcher = on;
@@ -673,7 +674,8 @@ std::string LauncherSettings::Serialize() const {
       << "\nui_zoom=" << ui_zoom << "\ntheme=" << theme
       << "\nhide_cursor=" << hide_cursor << "\ntouch_menus=" << touch_menus << "\npad_cursor=" << pad_cursor
       << "\npad_cursor_speed=" << pad_cursor_speed << "\npad_cursor_size=" << pad_cursor_size
-      << "\nmute_background=" << mute_background << "\nlive_apply=" << live_apply
+      << "\nmute_background=" << mute_background << "\npause_background=" << pause_background
+      << "\nlive_apply=" << live_apply
       << "\nskip_intro=" << skip_intro << "\nskip_launcher=" << skip_launcher
       << "\ndiscord_status=" << discord_status
       << "\nno_letterbox=" << no_letterbox << "\nsmooth_cutscenes=" << smooth_cutscenes
@@ -7063,6 +7065,11 @@ void LauncherDialog::DrawSettings(float scale) {
                              &settings_.mute_background);
   ImGui::EndDisabled();
   LockedNote("audio_mute");
+  label(T("Background"));
+  changed |= ImGui::Checkbox(T("Pause while the game window isn't focused"),
+                             &settings_.pause_background);
+  hint(T("Saves power: the game, its picture and its sound stop until you come back to the "
+         "window."));
   restart_legend();
   if (ResetButton("enhancements")) {
     const LauncherSettings defaults;
@@ -7078,6 +7085,7 @@ void LauncherDialog::DrawSettings(float scale) {
     settings_.render_path = defaults.render_path;
     settings_.hide_cursor = defaults.hide_cursor;
     settings_.mute_background = defaults.mute_background;
+    settings_.pause_background = defaults.pause_background;
     settings_.fov = defaults.fov;
     settings_.camera_shake = defaults.camera_shake;
     changed = true;

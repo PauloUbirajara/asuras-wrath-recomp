@@ -563,7 +563,7 @@ open class LauncherActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        stepsFrom = android.os.SystemClock.uptimeMillis() + STEPS_SETTLE_MS
+        stepsSeen = false
         checkDebugRun()
         ShaderBuildService.listener = { status ->
             showShaderBuild(status)
@@ -1116,7 +1116,7 @@ open class LauncherActivity : AppCompatActivity() {
             return true
         }
         if (event.source and android.view.InputDevice.SOURCE_JOYSTICK == android.view.InputDevice.SOURCE_JOYSTICK &&
-            !setup.isListening && !remap.onPad()) padSteps()
+            !setup.isListening && !remap.onPad()) padSteps(event)
         if (openDropdown() == null && nav?.onMotion(event, pad) == true) return true
         return super.dispatchGenericMotionEvent(event)
     }
@@ -1159,7 +1159,7 @@ open class LauncherActivity : AppCompatActivity() {
         // its fallback key (Home on some phones). In the in-game menu, when
         // Guide alone opens the menu, it closes it too.
         if (event.keyCode == KeyEvent.KEYCODE_BUTTON_MODE) {
-            pad.onKey(event)
+            heldForSteps { pad.onKey(event) }
             if (remap.onPad()) return true
             if (testing()) {
                 findViewById<PadTestView>(R.id.pad_test).invalidate()
@@ -1194,7 +1194,7 @@ open class LauncherActivity : AppCompatActivity() {
         }
         // Up too, for the next press to be a new one; whichever key the
         // controller's setup reads as LB / RB / LT / RT.
-        if (padKey && !setup.isListening) padSteps()
+        if (padKey && !setup.isListening) padSteps(event)
         if (padKey && navigateWithPad(event)) return true
         return super.dispatchKeyEvent(event)
     }
@@ -1203,13 +1203,13 @@ open class LauncherActivity : AppCompatActivity() {
     internal var stepButtons = 0
 
     /**
-     * Until then (uptime ms), padSteps only takes the buttons in as seen:
-     * those held as the launcher comes up (the in-game menu's button
-     * combination, a trigger resting past its threshold) aren't presses, and
-     * the first event would otherwise read them as one (RT from the Game page
-     * opened Controls › Test).
+     * padSteps has seen the controller since this launcher came up. Its first
+     * look only takes the buttons in: a state from before (a trigger read
+     * as pulled from the controller's first event here, after Guide opened
+     * the in-game menu) isn't a press (RT from the Game page opened
+     * Controls › Test).
      */
-    internal var stepsFrom = 0L
+    internal var stepsSeen = false
 
     /**
      * An event the controller's setup or remap took: the buttons it leaves
@@ -1237,7 +1237,7 @@ open class LauncherActivity : AppCompatActivity() {
         // Touch controls (TouchControlsView).
         R.id.touch_show to "touch_show", R.id.touch_hide_with_pad to "touch_hide_with_pad",
         R.id.touch_menus to "touch_menus",
-        R.id.skip_launcher to "skip_launcher",
+        R.id.skip_launcher to "skip_launcher", R.id.pause_background to "pause_background",
     )
     // Turbo chips -> PadState.NAMES (launcher.cfg turbo=a,b,...).
     internal val turboChips = listOf(
@@ -1249,7 +1249,7 @@ open class LauncherActivity : AppCompatActivity() {
         "fx_bloom" to true, "fx_depth_of_field" to true, "fx_motion_blur" to true, "fx_radial_blur" to true,
         "fx_ambient_occlusion" to true, "fx_light_shafts" to true, "fx_lens_flares" to true,
         "fx_distortion" to true, "touch_show" to true, "touch_hide_with_pad" to true,
-        "touch_menus" to false, "skip_launcher" to false,
+        "touch_menus" to false, "skip_launcher" to false, "pause_background" to true,
     )
 
     // Settings › Graphics quality levels (src/game/graphics_effects.h
@@ -1371,7 +1371,6 @@ open class LauncherActivity : AppCompatActivity() {
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT,
             KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_BUTTON_A,
         )
-        private const val STEPS_SETTLE_MS = 400L
         internal const val KEY_PAGE = "page"
         internal const val KEY_SECTION = "section"
         internal const val KEY_DRAWER = "drawer"

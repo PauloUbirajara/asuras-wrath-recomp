@@ -57,8 +57,17 @@ class AndroidApp final : public PlatformApp {
   }
 
   void OnSdlEvent(const SDL_Event& event) override {
+    // Enhancements' pause_background: the game waits while the app is in
+    // the background (Home, Recents, another app; the menu has its own).
+    // An event watch: on SDL's UI thread, before it parks.
+    if (event.type == SDL_EVENT_WILL_ENTER_BACKGROUND) {
+      asura::game::SetGamePaused(asura::game::PauseReason::kBackground, app_.BackgroundPauseWanted());
+    }
     // Back from the Android menu (GameActivity.openMenu): its changes.
-    if (event.type == SDL_EVENT_DID_ENTER_FOREGROUND) MenuClosedSoon();
+    if (event.type == SDL_EVENT_DID_ENTER_FOREGROUND) {
+      asura::game::SetGamePaused(asura::game::PauseReason::kBackground, false);
+      MenuClosedSoon();
+    }
   }
 
   // GameActivity.openMenu() (InGameMenuActivity, the launcher's pages with
@@ -80,7 +89,7 @@ class AndroidApp final : public PlatformApp {
     env->DeleteLocalRef(activity);
     if (!open) REXLOG_WARN("GameActivity.openMenu failed");
     // The game waits under the menu until it closes (OnMenuClosed).
-    if (open && app_.game_running_) asura::game::SetGamePaused(true);
+    if (open && app_.game_running_) asura::game::SetGamePaused(asura::game::PauseReason::kMenu, true);
     return true;  // never the ImGui launcher here
   }
 
@@ -109,7 +118,7 @@ class AndroidApp final : public PlatformApp {
     // The note is for this close only: one left over (the game wasn't
     // running) must not show on a later one.
     const bool toast_example = std::filesystem::remove(dir / ".toast_example", ec);
-    asura::game::SetGamePaused(false);
+    asura::game::SetGamePaused(asura::game::PauseReason::kMenu, false);
     if (!app_.game_running_) return;
     asura::ui::LauncherSettings s;
     if (s.Load(app_.launcher_settings_path_)) {

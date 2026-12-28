@@ -122,6 +122,7 @@ struct LauncherSettings {
   int pad_cursor_speed = 100;                // its cursor's speed, % (100: across the window in ~2 s)
   int pad_cursor_size = 100;                 // its cursor's size, % (50..250)
   bool mute_background = false;              // no sound while the window isn't focused
+  bool pause_background = true;              // the game waits while the window isn't focused (Android: the app in the background)
   bool live_apply = false;                   // in game: changes apply as they're made, not on Resume
   // Internal resolution, % of the game's 1280x720 (5..400, steps of 5): the
   // width's, and the height's too unless render_scale_y is set (> 0: Separate

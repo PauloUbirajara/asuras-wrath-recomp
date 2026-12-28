@@ -204,6 +204,8 @@
     <string name="show_fps">フレームレートを表示する</string>
     <string name="skip_intro">起動時のロゴをスキップする</string>
     <string name="skip_intro_hint">オートセーブの案内を出さずに、タイトル画面へ直接進みます。</string>
+    <string name="pause_background">バックグラウンドではゲームを一時停止する</string>
+    <string name="pause_background_hint">アプリを離れると（ホーム、履歴、別のアプリ）、戻るまでゲームと画面と音が止まります。バッテリーと発熱を抑えます。</string>
     <string name="no_letterbox">イベントシーンの黒いバーを消す</string>
     <string name="no_letterbox_hint">ゲーム中のイベントシーンが画面いっぱいに表示され、バーで隠れていた部分も見えます。プリレンダームービーのバーはそのままです。 次にゲームを起動したときに反映されます。</string>
     <string name="smooth_cutscenes">30fps超でイベントシーンのカメラを滑らかにする</string>

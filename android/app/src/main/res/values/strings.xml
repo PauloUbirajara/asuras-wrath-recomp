@@ -240,6 +240,8 @@
     <string name="show_fps">Show the frame rate</string>
     <string name="skip_intro">Skip the logos at start</string>
     <string name="skip_intro_hint">Goes straight to the title screen, without the autosave notice.</string>
+    <string name="pause_background">Pause the game in the background</string>
+    <string name="pause_background_hint">Leaving the app (Home, Recents, another app) stops the game, its picture and its sound until you come back: less battery and heat.</string>
     <string name="no_letterbox">Remove the black bars in cutscenes</string>
     <string name="no_letterbox_hint">In-game cutscenes fill the whole screen, showing what the bars covered. The pre-rendered movies keep theirs. Takes effect the next time the game starts.</string>
     <string name="smooth_cutscenes">Smooth the cutscene camera above 30 fps</string>

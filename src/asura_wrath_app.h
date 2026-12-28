@@ -771,7 +771,8 @@ class AsuraWrathApp : public rex::ReXApp {
     asura::input::SetLauncherOverGame(launcher_ != nullptr && game_running_);
 #ifndef __ANDROID__
     // The game waits under the launcher (Android: the menu's own, platform_app).
-    asura::game::SetGamePaused(launcher_ != nullptr && game_running_);
+    asura::game::SetGamePaused(asura::game::PauseReason::kMenu, launcher_ != nullptr && game_running_);
+    UpdateBackgroundPause();
 #endif
     if (!window() || !game_running_) return;
     if (!menu_pointer_) {
@@ -832,6 +833,8 @@ class AsuraWrathApp : public rex::ReXApp {
   // Enhancements > Sound: mute while the window isn't focused (audio_mute is
   // read per audio buffer), unless the config file or command line set it.
   void OnWindowFocusChanged(bool focused) override {
+    window_focused_ = focused;
+    UpdateBackgroundPause();
     const auto source = rex::cvar::GetFlagSource("audio_mute");
     const bool ours = source == rex::cvar::Source::kDefault || source == rex::cvar::Source::kRuntime;
     if (!ours) return;
@@ -841,6 +844,18 @@ class AsuraWrathApp : public rex::ReXApp {
       rex::cvar::SetFlagByName("audio_mute", mute ? "true" : "false");
     }
   }
+
+  // Enhancements > "Pause while the game window isn't focused" (Android:
+  // the app in the background, platform_app_android.cpp). Not in scripted
+  // test runs: their window plays unfocused.
+  bool BackgroundPauseWanted() const {
+    return launcher_settings_.pause_background && game_running_ && !std::getenv("ASURA_INPUT_SCRIPT");
+  }
+  void UpdateBackgroundPause() {
+    asura::game::SetGamePaused(asura::game::PauseReason::kBackground,
+                               !window_focused_ && BackgroundPauseWanted());
+  }
+  bool window_focused_ = true;
 
   // Graphics > "Show the frame rate".
   void UpdateFpsCounter() {
@@ -885,7 +900,7 @@ class AsuraWrathApp : public rex::ReXApp {
       return;
     }
     if (platform_app_->OpenInGameMenu()) return;
-    asura::game::SetGamePaused(true);
+    asura::game::SetGamePaused(asura::game::PauseReason::kMenu, true);
     if (window()) window()->SetCursorVisibility(rex::ui::Window::CursorVisibility::kVisible);
     asura::input::SetTouchControlsSuspended(true);
     asura::input::SetPadsToMenu(true);
@@ -932,6 +947,7 @@ class AsuraWrathApp : public rex::ReXApp {
           FitWindowsLater();
           asura::ui::ApplyLiveSettings(s);
           UpdateFpsCounter();
+          UpdateBackgroundPause();
         });
   }
 

@@ -210,8 +210,8 @@ Start asura_wrath.exe. In the launcher:
   Game data > Shaders  Build, once (about 10 minutes)
   Play
 
-Needs Windows 10 or 11 (@LABEL@) and a Vulkan 1.3 driver (current AMD, NVIDIA,
-Intel or Qualcomm drivers).
+Needs Windows 10 or 11 (@LABEL@) and a GPU with Vulkan 1.1 or newer (keep the
+AMD, NVIDIA, Intel or Qualcomm driver up to date).
 If it says MSVCP140.dll or VCRUNTIME140.dll is missing, install the Microsoft
 Visual C++ Redistributable (@LABEL@): https://aka.ms/vs/17/release/vc_redist.@REDIST@.exe
 Files: everything the game makes (saves, shader and pipeline caches in cache\,
@@ -280,8 +280,8 @@ Start ./asura_wrath (or the .AppImage). In the launcher:
   Game data > Shaders  Build, once (about 10 minutes)
   Play
 
-Needs glibc 2.38+ (Ubuntu 24.04, Fedora 39, Arch or newer) and a Vulkan 1.3
-driver (Mesa 23+ or NVIDIA 535+).
+Needs glibc 2.38+ (Ubuntu 24.04, Fedora 39, Arch or newer) and a GPU with
+Vulkan 1.1 or newer (Mesa 23+ or NVIDIA 535+ recommended).
 Files: everything the game makes (saves, shader and pipeline caches in
 cache/, logs in logs/) goes in ~/.local/share/asura_wrath_recomp, or the folder
 chosen in Game data > Folders > Files folder.

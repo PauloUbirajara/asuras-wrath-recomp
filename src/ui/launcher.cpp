@@ -54,6 +54,7 @@
 #include "../game/game_check.h"
 #include "../game/frame_rate.h"
 #include "fps_counter.h"
+#include "../input/control_scheme.h"
 #include "../input/keyboard_mouse.h"
 #include "../input/pad_remap.h"
 #include "../mantra_renderer/render_scale.h"
@@ -136,6 +137,24 @@ constexpr BindRow kBindRows[] = {
     {"Start", "keybind_start", input::kPadStart},
     {"Back", "keybind_back", input::kPadBack},
 };
+
+// The pc controls' rows of a section (input/control_scheme.h): kBindRows'
+// controls, each with the section's flag.
+const std::vector<BindRow>& PcBindRows(int section) {
+  static const auto rows = [] {
+    static std::array<std::vector<std::string>, input::kSectionCount> names;
+    std::array<std::vector<BindRow>, input::kSectionCount> out;
+    for (int s = 0; s < input::kSectionCount; ++s) {
+      names[s].reserve(std::size(kBindRows));
+      for (const BindRow& row : kBindRows) {
+        names[s].push_back(input::PcFlag(input::Section(s), row.flag));
+        out[s].push_back({row.label, names[s].back().c_str(), row.control});
+      }
+    }
+    return out;
+  }();
+  return rows[std::clamp(section, 0, input::kSectionCount - 1)];
+}
 
 // The SDK's overlay keys (rex_app.cpp RegisterBind): one key each, no
 // modifiers, active whether or not the keyboard plays.
@@ -455,10 +474,12 @@ bool LauncherSettings::Load(const std::filesystem::path& path) {
     else if (key == "show_fps") show_fps = on;
     else if (key == "fps_corner") fps_corner = std::clamp(std::atoi(value.c_str()), 0, 3);
     else if (key == "hide_cursor") hide_cursor = on;
+    else if (key == "touch_menus") touch_menus = on;
     else if (key == "pad_cursor") pad_cursor = value;
     else if (key == "pad_cursor_speed") pad_cursor_speed = std::clamp(std::atoi(value.c_str()), 25, 300);
     else if (key == "pad_cursor_size") pad_cursor_size = std::clamp(std::atoi(value.c_str()), 50, 250);
     else if (key == "mute_background") mute_background = on;
+    else if (key == "pause_background") pause_background = on;
     else if (key == "live_apply") live_apply = on;
     else if (key == "skip_intro") skip_intro = on;
     else if (key == "skip_launcher") skip_launcher = on;
@@ -651,9 +672,10 @@ std::string LauncherSettings::Serialize() const {
       << "\ntoast_seconds=" << toast_seconds << "\ntrace_picture=" << trace_picture
       << "\ntrace_notice=" << trace_notice << "\ntrace_notice_position=" << trace_notice_position
       << "\nui_zoom=" << ui_zoom << "\ntheme=" << theme
-      << "\nhide_cursor=" << hide_cursor << "\npad_cursor=" << pad_cursor
+      << "\nhide_cursor=" << hide_cursor << "\ntouch_menus=" << touch_menus << "\npad_cursor=" << pad_cursor
       << "\npad_cursor_speed=" << pad_cursor_speed << "\npad_cursor_size=" << pad_cursor_size
-      << "\nmute_background=" << mute_background << "\nlive_apply=" << live_apply
+      << "\nmute_background=" << mute_background << "\npause_background=" << pause_background
+      << "\nlive_apply=" << live_apply
       << "\nskip_intro=" << skip_intro << "\nskip_launcher=" << skip_launcher
       << "\ndiscord_status=" << discord_status
       << "\nno_letterbox=" << no_letterbox << "\nsmooth_cutscenes=" << smooth_cutscenes
@@ -967,6 +989,7 @@ void ApplyLauncherDefaults(const LauncherSettings& s) {
   input::SetPadMap(PadMapFrom(s));
   input::SetVibrationStrength(s.vibration);
   input::SetTurboControls(s.turbo);
+  input::SetTouchMenus(s.touch_menus);
   input::SetMenuButtons(s.menu_button);
   input::SetTraceButtons(s.trace_button);
   game::SetFrameRateCap(s.fps_cap);
@@ -1179,6 +1202,7 @@ void ApplyLiveSettings(const LauncherSettings& s) {
   input::SetPadMap(PadMapFrom(s));
   input::SetVibrationStrength(s.vibration);
   input::SetTurboControls(s.turbo);
+  input::SetTouchMenus(s.touch_menus);
   input::SetMenuButtons(s.menu_button);
   input::SetTraceButtons(s.trace_button);
   game::SetFrameRateCap(s.fps_cap);
@@ -4836,7 +4860,57 @@ void LauncherDialog::DrawKeyboard(float scale) {
     }
     ImGui::EndDisabled();
     LockedNote("mnk_mouse");
+    {
+      // The controls (keyboard and mouse): PC ones, with keys of their own
+      // for fights, the rail shooters and QTEs, or the pad's buttons
+      // (input/control_scheme.h).
+      int scheme = FlagValue("mnk_scheme") == "pc" ? 1 : 0;
+      ImGui::BeginDisabled(!mouse || SetElsewhere("mnk_scheme"));
+      bool picked = ImGui::RadioButton(T("PC controls"), &scheme, 1);
+      ImGui::SameLine();
+      picked |= ImGui::RadioButton(T("Console buttons"), &scheme, 0);
+      if (picked && (scheme == 1) != (FlagValue("mnk_scheme") == "pc")) {
+        SetBind("mnk_scheme", scheme == 1 ? "pc" : "console");
+        capture_flag_.clear();
+      }
+      ImGui::EndDisabled();
+      LockedNote("mnk_scheme");
+    }
     ImGui::EndDisabled();
+    const bool pc = settings_.keyboard && mouse && FlagValue("mnk_scheme") == "pc";
+    if (pc) {
+      ImGui::Spacing();
+      const char* const names[input::kSectionCount] = {T("Fights"), T("Rail shooters"), T("QTEs")};
+      for (int s = 0; s < input::kSectionCount; ++s) {
+        if (s) ImGui::SameLine();
+        if (ImGui::RadioButton(names[s], &keyboard_section_, s)) capture_flag_.clear();
+      }
+      static const char* const kHints[input::kSectionCount] = {
+          "The mouse turns the camera; its buttons attack.",
+          "The mouse moves the aim, as the left stick (WASD) does.",
+          "The fights' buttons; WASD move the left stick; the mouse turns the camera."};
+      HintText("%s", T(kHints[std::clamp(keyboard_section_, 0, input::kSectionCount - 1)]));
+      if (keyboard_section_ == int(input::Section::kQte)) {
+        // How mash prompts and stick rotations are played (input/keyboard_mouse.cpp).
+        auto choice = [&](const char* label, const char* flag, const char* first, const char* first_name,
+                          const char* second, const char* second_name) {
+          ImGui::PushID(flag);
+          ImGui::BeginDisabled(SetElsewhere(flag));
+          ImGui::AlignTextToFramePadding();
+          ImGui::TextUnformatted(T(label));
+          ImGui::SameLine(200 * scale);
+          int at = FlagValue(flag) == second ? 1 : 0;
+          bool picked = ImGui::RadioButton(T(first_name), &at, 0);
+          ImGui::SameLine();
+          picked |= ImGui::RadioButton(T(second_name), &at, 1);
+          if (picked) SetBind(flag, at ? second : first);
+          ImGui::EndDisabled();
+          ImGui::PopID();
+        };
+        choice("Mash prompts", "mnk_qte_mash", "wasd", "WASD", "button", "Their key");
+        choice("Stick rotations", "mnk_qte_rotate", "wasd", "WASD", "mouse", "The mouse");
+      }
+    }
 
     ImGui::Spacing();
     HintText("%s", capture_flag_.empty()
@@ -4926,7 +5000,11 @@ void LauncherDialog::DrawKeyboard(float scale) {
         ImGui::EndDisabled();
         ImGui::PopID();
       };
-      for (const BindRow& row : kBindRows) bind_row(row, settings_.keyboard, 2);
+      if (pc) {
+        for (const BindRow& row : PcBindRows(keyboard_section_)) bind_row(row, settings_.keyboard, 2);
+      } else {
+        for (const BindRow& row : kBindRows) bind_row(row, settings_.keyboard, 2);
+      }
       // The overlays' keys work with a controller too.
       ImGui::Spacing();
       ImGui::PushFont(HeadingFont(), 18.0f * scale);
@@ -4941,7 +5019,13 @@ void LauncherDialog::DrawKeyboard(float scale) {
     SetBind("mnk_mouse", BindDefault("mnk_mouse"));
     SetBind("mnk_sensitivity", BindDefault("mnk_sensitivity"));
     SetBind("mnk_mouse_smoothing", BindDefault("mnk_mouse_smoothing"));
+    SetBind("mnk_scheme", BindDefault("mnk_scheme"));
+    SetBind("mnk_qte_mash", BindDefault("mnk_qte_mash"));
+    SetBind("mnk_qte_rotate", BindDefault("mnk_qte_rotate"));
     for (const BindRow& row : kBindRows) SetBind(row.flag, BindDefault(row.flag));
+    for (int s = 0; s < input::kSectionCount; ++s) {
+      for (const BindRow& row : PcBindRows(s)) SetBind(row.flag, BindDefault(row.flag));
+    }
     for (const BindRow& row : kOverlayRows) SetBind(row.flag, BindDefault(row.flag));
     settings_.keyboard = false;
     capture_flag_.clear();
@@ -6981,6 +7065,11 @@ void LauncherDialog::DrawSettings(float scale) {
                              &settings_.mute_background);
   ImGui::EndDisabled();
   LockedNote("audio_mute");
+  label(T("Background"));
+  changed |= ImGui::Checkbox(T("Pause while the game window isn't focused"),
+                             &settings_.pause_background);
+  hint(T("Saves power: the game, its picture and its sound stop until you come back to the "
+         "window."));
   restart_legend();
   if (ResetButton("enhancements")) {
     const LauncherSettings defaults;
@@ -6996,6 +7085,7 @@ void LauncherDialog::DrawSettings(float scale) {
     settings_.render_path = defaults.render_path;
     settings_.hide_cursor = defaults.hide_cursor;
     settings_.mute_background = defaults.mute_background;
+    settings_.pause_background = defaults.pause_background;
     settings_.fov = defaults.fov;
     settings_.camera_shake = defaults.camera_shake;
     changed = true;

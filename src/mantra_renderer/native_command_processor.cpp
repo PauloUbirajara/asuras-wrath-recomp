@@ -1303,9 +1303,9 @@ void NativeCommandProcessor::SnapshotScene() {
                     float(mantra::kScaleOne);
   }
   sides.band_scale = band_scale;
-  rect.height = std::min<uint32_t>(
-      rect.height,
-      uint32_t(std::ceil((band[3] + band[1]) * float(rt->image.rscale.y) / float(mantra::kScaleOne))));
+  // CopyRect is in guest pixels, as band (Record scales it): not the host's,
+  // or below 100% only the top of the sides was blurred (the rest black).
+  rect.height = std::min<uint32_t>(rect.height, uint32_t(std::ceil(band[3] + band[1])));
   if (hud_layout_.BarsKept()) {
     // A movie's own bars, across the window: only its picture rows blurred
     // (CopyRect: guest pixels, as band).
@@ -1394,6 +1394,20 @@ void NativeCommandProcessor::WriteRegistersFromMem(uint32_t start_index, uint32_
       values[i] = rex::memory::load_and_swap<uint32_t>(base + i);
     }
     TracePsConstantWrite(start_index, values.data(), num_registers, base);
+  }
+  // Shader constants (float, fetch, bool/loop) are most of the register
+  // stream, and CommandProcessor::WriteRegister does nothing for them but
+  // store the value: copy a range wholly inside one block in one go instead
+  // of a virtual call and register lookup per dword (as the SDK's own Vulkan
+  // and D3D12 backends do). Draws read them from the register file.
+  const uint32_t end_index = start_index + num_registers;  // exclusive
+  if (num_registers &&
+      ((start_index >= XE_GPU_REG_SHADER_CONSTANT_000_X &&
+        end_index <= XE_GPU_REG_SHADER_CONSTANT_FETCH_31_5 + 1) ||
+       (start_index >= XE_GPU_REG_SHADER_CONSTANT_BOOL_000_031 &&
+        end_index <= XE_GPU_REG_SHADER_CONSTANT_LOOP_31 + 1))) {
+    rex::memory::copy_and_swap(register_file_->values + start_index, base, num_registers);
+    return;
   }
   in_register_range_write_ = true;
   CommandProcessor::WriteRegistersFromMem(start_index, base, num_registers);

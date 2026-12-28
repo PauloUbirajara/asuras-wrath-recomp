@@ -35,19 +35,36 @@
         <item name="materialAlertDialogTheme">@style/ThemeOverlay.AsurasWrath.Dialog</item>
     </style>
 
-    <!-- The launcher's dialogs: the page's colour (Dark: dark brown), its text, the mark's buttons. -->
+    <!-- The launcher's dialogs: dark in every theme (the parchment's light
+         page made them hard to read): Palette.Dark's colours, so views built
+         in a dialog's context (?attr/lc_*) read dark too, and its mark's buttons. -->
     <style name="ThemeOverlay.AsurasWrath.Dialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
-        <item name="colorSurface">?attr/lc_panel</item>
-        <item name="colorSurfaceContainerHigh">?attr/lc_panel</item>
-        <item name="colorSurfaceContainer">?attr/lc_panel</item>
-        <item name="colorOnSurface">?attr/lc_panel_text</item>
-        <item name="colorOnSurfaceVariant">?attr/lc_panel_text_dim</item>
-        <item name="colorPrimary">?attr/lc_mark</item>
-        <item name="colorSecondary">?attr/lc_mark</item>
-        <item name="colorOutline">?attr/lc_panel_text_dim</item>
-        <item name="android:textColorPrimary">?attr/lc_panel_text</item>
-        <item name="android:textColorSecondary">?attr/lc_panel_text_dim</item>
-        <item name="android:textColorAlertDialogListItem">?attr/lc_panel_text</item>
+        <item name="lc_background">@color/dark_background</item>
+        <item name="lc_sidebar">@color/dark_sidebar</item>
+        <item name="lc_sidebar_text">@color/dark_sidebar_text</item>
+        <item name="lc_sidebar_text_selected">@color/dark_sidebar_text_selected</item>
+        <item name="lc_sidebar_text_dim">@color/dark_sidebar_text_dim</item>
+        <item name="lc_panel">@color/dark_panel</item>
+        <item name="lc_panel_text">@color/dark_panel_text</item>
+        <item name="lc_panel_text_dim">@color/dark_panel_text_dim</item>
+        <item name="lc_field">@color/dark_field</item>
+        <item name="lc_field_pressed">@color/dark_field_pressed</item>
+        <item name="lc_panel_shade">@color/dark_panel_shade</item>
+        <item name="lc_row_stroke">@color/dark_row_stroke</item>
+        <item name="lc_mark">@color/dark_mark</item>
+        <item name="lc_good">@color/dark_good</item>
+        <item name="lc_bad">@color/dark_bad</item>
+        <item name="colorSurface">@color/dark_panel</item>
+        <item name="colorSurfaceContainerHigh">@color/dark_panel</item>
+        <item name="colorSurfaceContainer">@color/dark_panel</item>
+        <item name="colorOnSurface">@color/dark_panel_text</item>
+        <item name="colorOnSurfaceVariant">@color/dark_panel_text_dim</item>
+        <item name="colorPrimary">@color/dark_mark</item>
+        <item name="colorSecondary">@color/dark_mark</item>
+        <item name="colorOutline">@color/dark_panel_text_dim</item>
+        <item name="android:textColorPrimary">@color/dark_panel_text</item>
+        <item name="android:textColorSecondary">@color/dark_panel_text_dim</item>
+        <item name="android:textColorAlertDialogListItem">@color/dark_panel_text</item>
     </style>
 
     <!-- The pages, on the parchment: dark ink, beige fields, a dark red mark. -->

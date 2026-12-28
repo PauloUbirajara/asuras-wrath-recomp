@@ -40,4 +40,8 @@ void SetCameraFov(int percent);
 // Percent of the game's camera shake (100 = unchanged, 0 = none).
 void SetCameraShake(int percent);
 
+// A rail shooter in play (the player's controller a
+// BCPlayerController_ShootingBase). Any thread.
+bool ShootingMode();
+
 }  // namespace asura::game

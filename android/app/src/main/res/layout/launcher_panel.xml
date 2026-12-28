@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The parchment (launcher_background.png, nine-sliced by PanelLayout): the
      page title in its top band, the page inside its inner panel. -->
-<org.asurawrath.recompiled.PanelLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<org.asurawrath.recompiled.launcher.PanelLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/panel"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -147,4 +147,4 @@
                 android:text="@string/in_game_resume" />
         </LinearLayout>
     </LinearLayout>
-</org.asurawrath.recompiled.PanelLayout>
+</org.asurawrath.recompiled.launcher.PanelLayout>

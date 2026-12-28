@@ -5,9 +5,12 @@
 // filter chosen (mantra_set_upscaler, render_scale.h), the picture is first
 // enlarged to the game's resolution by that filter, and the draw samples the
 // result instead (guest_draw.cpp PrepareTextures). Cached per source picture
-// and resolve, so a picture sampled by several draws is enlarged once.
+// and resolve, so a picture sampled by several draws is enlarged once. The
+// filters themselves are in upscalers/ (upscale_filter.h).
 #include <cstdint>
+#include <map>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include <rex/ui/vulkan/api.h>
@@ -20,6 +23,8 @@ class VulkanDevice;
 }
 
 namespace mantra {
+
+class UpscaleFilter;  // upscalers/upscale_filter.h: one file per filter
 
 // mantra_set_upscaler's modes (launcher.cfg upscaler= names in launcher.cpp).
 enum class Upscaler : uint32_t {
@@ -117,9 +122,6 @@ class UpscalePass {
   void Trim(uint64_t completed_submission, uint64_t current_submission);
 
  private:
-  enum Variant : uint32_t {
-    kClassic = 0, kEasu, kSgsrVariant, kRcas, kFxaa, kNisVariant, kVariantCount
-  };
   struct Entry {
     TrackedImage out, mid;  // mid: the filter's output before RCAS
     VkImageView out_view = VK_NULL_HANDLE, mid_view = VK_NULL_HANDLE;
@@ -136,20 +138,21 @@ class UpscalePass {
   };
 
   bool FormatUsable(VkFormat format);
-  VkPipeline GetPipeline(VkFormat format, Variant variant);
-  bool Draw(VkCommandBuffer cmd, VkDescriptorPool pool, Variant variant, VkImageView src,
-            uint32_t src_width, uint32_t src_height, TrackedImage& dst, VkImageView dst_view,
-            Upscaler mode, float sharpness);
+  VkShaderModule GetModule(const UpscaleFilter& filter);
+  VkPipeline GetPipeline(VkFormat format, const UpscaleFilter& filter);
+  bool Draw(VkCommandBuffer cmd, VkDescriptorPool pool, const UpscaleFilter& filter,
+            VkImageView src, uint32_t src_width, uint32_t src_height, TrackedImage& dst,
+            VkImageView dst_view, float sharpness);
   void Retire(Entry& entry, uint64_t submission);
 
   const rex::ui::vulkan::VulkanDevice* device_ = nullptr;
   RenderingBackend* rendering_ = nullptr;
   VkShaderModule vs_ = VK_NULL_HANDLE;
-  VkShaderModule fs_[kVariantCount] = {};
+  std::unordered_map<const UpscaleFilter*, VkShaderModule> modules_;
   VkSampler sampler_ = VK_NULL_HANDLE;
   VkDescriptorSetLayout set_layout_ = VK_NULL_HANDLE;
   VkPipelineLayout pipeline_layout_ = VK_NULL_HANDLE;
-  std::unordered_map<uint64_t, VkPipeline> pipelines_;
+  std::map<std::pair<VkFormat, const UpscaleFilter*>, VkPipeline> pipelines_;
   std::unordered_map<VkFormat, bool> formats_;
   std::unordered_map<VkImageView, Entry> entries_;
   std::vector<Retired> retired_;

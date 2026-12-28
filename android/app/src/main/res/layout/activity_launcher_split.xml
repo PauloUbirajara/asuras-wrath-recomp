@@ -96,17 +96,17 @@
                         android:orientation="vertical"
                         android:showDividers="middle"
                         android:divider="@drawable/menu_gap">
-                        <org.asurawrath.recompiled.MenuButton android:id="@+id/menu_game"
+                        <org.asurawrath.recompiled.launcher.MenuButton android:id="@+id/menu_game"
                             style="@style/Widget.MenuButton.Split" android:text="@string/page_game" />
-                        <org.asurawrath.recompiled.MenuButton android:id="@+id/menu_controls"
+                        <org.asurawrath.recompiled.launcher.MenuButton android:id="@+id/menu_controls"
                             style="@style/Widget.MenuButton.Split" android:text="@string/page_controls" />
-                        <org.asurawrath.recompiled.MenuButton android:id="@+id/menu_achievements"
+                        <org.asurawrath.recompiled.launcher.MenuButton android:id="@+id/menu_achievements"
                             style="@style/Widget.MenuButton.Split" android:text="@string/page_achievements" />
-                        <org.asurawrath.recompiled.MenuButton android:id="@+id/menu_settings"
+                        <org.asurawrath.recompiled.launcher.MenuButton android:id="@+id/menu_settings"
                             style="@style/Widget.MenuButton.Split" android:text="@string/page_settings" />
-                        <org.asurawrath.recompiled.MenuButton android:id="@+id/menu_report"
+                        <org.asurawrath.recompiled.launcher.MenuButton android:id="@+id/menu_report"
                             style="@style/Widget.MenuButton.Split" android:text="@string/page_report" />
-                        <org.asurawrath.recompiled.MenuButton android:id="@+id/menu_about"
+                        <org.asurawrath.recompiled.launcher.MenuButton android:id="@+id/menu_about"
                             style="@style/Widget.MenuButton.Split" android:text="@string/page_about" />
                     </LinearLayout>
                 </ScrollView>

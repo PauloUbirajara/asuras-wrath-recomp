@@ -30,25 +30,26 @@ set(MANTRA_SHADER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/shaders")
 set(MANTRA_SHADER_OUT "${CMAKE_CURRENT_BINARY_DIR}/shaders")
 file(MAKE_DIRECTORY "${MANTRA_SHADER_OUT}")
 set(MANTRA_SHADER_INCS)
-# Included by upscale.frag: FidelityFX FSR 1 (MIT), Snapdragon GSR 1 (BSD-3),
-# NVIDIA Image Scaling (MIT).
+# Included by the upscaler shaders (shaders/upscalers/): FidelityFX FSR 1
+# (MIT), Snapdragon GSR 1 (BSD-3), NVIDIA Image Scaling (MIT).
 set(MANTRA_SHADER_HEADERS
-    "${MANTRA_SHADER_DIR}/fsr1/ffx_a.h"
-    "${MANTRA_SHADER_DIR}/fsr1/ffx_fsr1.h"
-    "${MANTRA_SHADER_DIR}/sgsr/sgsr1.glsl"
-    "${MANTRA_SHADER_DIR}/nis/nis_coef.glsl"
-    "${MANTRA_SHADER_DIR}/nis/nis_scaler.glsl")
+    "${MANTRA_SHADER_DIR}/upscalers/common.glsl"
+    "${MANTRA_SHADER_DIR}/upscalers/fsr1/ffx_a.h"
+    "${MANTRA_SHADER_DIR}/upscalers/fsr1/ffx_fsr1.h"
+    "${MANTRA_SHADER_DIR}/upscalers/sgsr/sgsr1.glsl"
+    "${MANTRA_SHADER_DIR}/upscalers/nis/nis_coef.glsl"
+    "${MANTRA_SHADER_DIR}/upscalers/nis/nis_scaler.glsl")
 # <output name>|<source>|<extra glslc args>
 foreach(_spec
     "fullscreen.vert|fullscreen.vert|"
     "copy.frag|copy.frag|"
     "copy_ms.frag|copy.frag|-DMULTISAMPLE"
-    "upscale.frag|upscale.frag|"
-    "upscale_easu.frag|upscale.frag|-DEASU"
-    "upscale_sgsr.frag|upscale.frag|-DSGSR"
-    "upscale_nis.frag|upscale.frag|-DNIS"
-    "upscale_rcas.frag|upscale.frag|-DRCAS"
-    "upscale_fxaa.frag|upscale.frag|-DFXAA"
+    "upscale_classic.frag|upscalers/classic.frag|"
+    "upscale_fsr1_easu.frag|upscalers/fsr1_easu.frag|"
+    "upscale_fsr1_rcas.frag|upscalers/fsr1_rcas.frag|"
+    "upscale_sgsr.frag|upscalers/sgsr.frag|"
+    "upscale_nis.frag|upscalers/nis.frag|"
+    "upscale_fxaa.frag|upscalers/fxaa.frag|"
     "rect_list.geom|rect_list.geom|")
   string(REPLACE "|" ";" _parts "${_spec}")
   list(GET _parts 0 _name)
@@ -73,6 +74,11 @@ add_library(rexgpu-mantra SHARED
     vk_image.cpp
     copy_pipelines.cpp
     upscale_pass.cpp
+    upscalers/classic.cpp
+    upscalers/fsr1.cpp
+    upscalers/sgsr.cpp
+    upscalers/nis.cpp
+    upscalers/fxaa.cpp
     rendering_backend_dynamic.cpp
     rendering_backend_render_pass.cpp
     render_targets.cpp

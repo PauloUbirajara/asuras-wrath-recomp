@@ -261,6 +261,8 @@ class CursorNav(private val activity: Activity, private var speed: Int, look: Cu
         view.bringToFront()
         view.isVisible(true)
         view.at(x, y)
+        // The focus off the buttons; not off a text field the cursor tapped (typing there).
+        if (!view.isFocused && activity.currentFocus?.onCheckIsTextEditor() != true) view.requestFocus()
     }
 
     private fun moveTo(nx: Float, ny: Float) {
@@ -388,7 +390,12 @@ private class PointerView(context: Context, look: CursorLook) : View(context) {
 
     init {
         isClickable = false
-        isFocusable = false
+        // It holds the focus while the cursor is in use (show), drawing none:
+        // else Android's focus sat on the first button (the menu's ☰), lit,
+        // and a page's change moved it into the page, scrolling to it.
+        isFocusable = true
+        isFocusableInTouchMode = true
+        defaultFocusHighlightEnabled = false
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 

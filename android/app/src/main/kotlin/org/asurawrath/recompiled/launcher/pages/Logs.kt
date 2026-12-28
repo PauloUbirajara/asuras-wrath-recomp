@@ -70,25 +70,28 @@ internal fun LauncherActivity.showLog(log: File, fromStart: Boolean = false, sha
             if (isFinishing || isDestroyed) return@runOnUiThread
             val dp = resources.displayMetrics.density
             val pad = (16 * dp).toInt()
-            val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            // Its views in the dialog's (dark) colours, not the page's.
+            val builder = dialog()
+            val ui = builder.context
+            val content = LinearLayout(ui).apply { orientation = LinearLayout.VERTICAL }
             if (length > limit) {
                 val part = Formatter.formatShortFileSize(this, limit)
                 val whole = Formatter.formatShortFileSize(this, length)
-                content.addView(TextView(this).apply {
+                content.addView(TextView(ui).apply {
                     setTextAppearance(R.style.Text_Paper_Hint)
                     this.text = getString(if (fromStart) R.string.log_part_start else R.string.log_part_end, part, whole)
                     setPadding(pad, (8 * dp).toInt(), pad, 0)
                 })
             }
-            content.addView(TextView(this).apply {
+            content.addView(TextView(ui).apply {
                 this.text = text
                 typeface = Typeface.MONOSPACE
                 textSize = 11f
                 setTextIsSelectable(true)
                 setPadding(pad, (8 * dp).toInt(), pad, (8 * dp).toInt())
             })
-            val scroll = ScrollView(this).apply { addView(content) }
-            dialog()
+            val scroll = ScrollView(ui).apply { addView(content) }
+            builder
                 .setTitle(log.name)
                 .setView(scroll)
                 .setPositiveButton(R.string.log_share) { _, _ -> share() }

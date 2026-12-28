@@ -747,12 +747,18 @@ open class LauncherActivity : AppCompatActivity() {
         // The drawer is the home screen (Play one tap away): it fills the
         // screen. DrawerLayout's MATCH_PARENT keeps a 64dp margin, so the width
         // is set. Again on each rotation.
+        // The width as the drawer has it when the post runs, not when it was
+        // posted: switching through Recents lays it out at a passing size
+        // first, and that post came after the full size's (which then saw
+        // nothing to change), leaving the sidebar narrow.
         drawer?.addOnLayoutChangeListener { d, left, _, right, _, oldLeft, _, oldRight, _ ->
             if (right - left == oldRight - oldLeft) return@addOnLayoutChangeListener
-            val width = d.width
-            val sidebar = findViewById<View>(R.id.sidebar)
-            if (sidebar.layoutParams.width != width) {
-                d.post { sidebar.layoutParams = sidebar.layoutParams.apply { this.width = width } }
+            d.post {
+                val sidebar = findViewById<View>(R.id.sidebar)
+                val width = d.width
+                if (width > 0 && sidebar.layoutParams.width != width) {
+                    sidebar.layoutParams = sidebar.layoutParams.apply { this.width = width }
+                }
             }
         }
         findViewById<View>(R.id.menu_button).apply {
@@ -1099,8 +1105,12 @@ open class LauncherActivity : AppCompatActivity() {
     // The controller goes to the test view (and is kept from moving the
     // focus or going Back while it shows).
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
-        if (section == Section.SETUP && setup.onMotion(event)) return true
+        if (section == Section.SETUP && setup.onMotion(event)) {
+            heldForSteps { pad.onMotion(event) }
+            return true
+        }
         if (pad.onMotion(event) && (testing() || remap.onPad())) {
+            stepButtons = pad.buttons
             findViewById<PadTestView>(R.id.pad_test).invalidate()
             return true
         }
@@ -1140,7 +1150,10 @@ open class LauncherActivity : AppCompatActivity() {
             }
         }
         // Controller setup listening: every key of the controller is its.
-        if (section == Section.SETUP && setup.onKey(event)) return true
+        if (section == Section.SETUP && setup.onKey(event)) {
+            heldForSteps { pad.onKey(event) }
+            return true
+        }
         // Guide is always handled here: left unhandled, Android turns it into
         // its fallback key (Home on some phones). In the in-game menu, when
         // Guide alone opens the menu, it closes it too.
@@ -1169,7 +1182,10 @@ open class LauncherActivity : AppCompatActivity() {
         }
         val wasNamed = pad.device != null
         val padKey = pad.onKey(event)
-        if (padKey && remap.onPad()) return true
+        if (padKey && remap.onPad()) {
+            stepButtons = pad.buttons
+            return true
+        }
         if (padKey && testing()) {
             if (!wasNamed) refreshPad()
             findViewById<PadTestView>(R.id.pad_test).invalidate()
@@ -1184,6 +1200,16 @@ open class LauncherActivity : AppCompatActivity() {
 
     /** The controller's buttons padSteps last saw. */
     internal var stepButtons = 0
+
+    /**
+     * An event the controller's setup or remap took: the buttons it leaves
+     * held count as seen by padSteps, so the LT / RT just assigned (still
+     * down when listening ends) doesn't then change the page or section.
+     */
+    private inline fun heldForSteps(feed: () -> Unit) {
+        feed()
+        stepButtons = pad.buttons
+    }
 
     // --- Settings --------------------------------------------------------------
 

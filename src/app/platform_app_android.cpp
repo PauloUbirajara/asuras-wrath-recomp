@@ -151,7 +151,7 @@ Java_org_asurawrath_recompiled_GameActivity_nativeMenuClosed(JNIEnv*, jclass) {
 // (`out_dir`), so Progress has them before the game ever starts. Null: up
 // to date; "": written; else why none could be.
 extern "C" JNIEXPORT jstring JNICALL
-Java_org_asurawrath_recompiled_GameProgress_nativeExtractPictures(JNIEnv* env, jclass,
+Java_org_asurawrath_recompiled_game_GameProgress_nativeExtractPictures(JNIEnv* env, jclass,
                                                                     jstring game_dir,
                                                                     jstring files_dir,
                                                                     jstring out_dir) {

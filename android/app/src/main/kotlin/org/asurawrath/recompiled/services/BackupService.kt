@@ -1,4 +1,4 @@
-package org.asurawrath.recompiled
+package org.asurawrath.recompiled.services
 
 import android.content.Context
 import android.content.Intent
@@ -14,6 +14,8 @@ import java.util.zip.Deflater
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+import org.asurawrath.recompiled.R
+import org.asurawrath.recompiled.storage.AppFolders
 
 /**
  * Settings › Backup, as the desktop launcher's (src/ui/backup.h): the

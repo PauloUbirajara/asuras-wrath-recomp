@@ -406,6 +406,8 @@
     <string name="touch_zone_y">判定位置 上下</string>
     <string name="touch_layout_move">このパネルを移動</string>
     <string name="touch_hide_with_pad">コントローラー接続中は隠す</string>
+    <string name="touch_menus">タッチでメニューを操作</string>
+    <string name="touch_menus_hint">オン: タップとスワイプでゲームのメニューを操作し、メニューではタッチ操作が隠れます。オフ: メニューでもタッチ操作が表示され、それで操作します。使用中のコントローラーが優先されます。</string>
     <string name="section_setup">コントローラー設定</string>
     <string name="setup_none">未設定: SDL の標準割り当て</string>
     <plurals name="setup_some">

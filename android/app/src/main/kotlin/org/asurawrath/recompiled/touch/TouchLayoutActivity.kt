@@ -1,4 +1,4 @@
-package org.asurawrath.recompiled
+package org.asurawrath.recompiled.touch
 
 import android.os.Bundle
 import android.view.Gravity
@@ -12,6 +12,13 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.slider.Slider
+import org.asurawrath.recompiled.R
+import org.asurawrath.recompiled.input.PadStyle
+import org.asurawrath.recompiled.launcher.LauncherArt
+import org.asurawrath.recompiled.launcher.LauncherConfig
+import org.asurawrath.recompiled.launcher.LauncherThemes
+import org.asurawrath.recompiled.launcher.themeColor
+import org.asurawrath.recompiled.storage.AppFolders
 
 /**
  * Controls › Touch controls › Edit layout: the touch controls full screen,

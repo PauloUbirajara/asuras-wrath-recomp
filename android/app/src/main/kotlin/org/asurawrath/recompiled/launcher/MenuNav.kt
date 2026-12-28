@@ -1,4 +1,4 @@
-package org.asurawrath.recompiled
+package org.asurawrath.recompiled.launcher
 
 import android.app.Activity
 import android.content.Context
@@ -22,6 +22,9 @@ import java.nio.ByteOrder
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import org.asurawrath.recompiled.R
+import org.asurawrath.recompiled.game.GameProgress
+import org.asurawrath.recompiled.input.PadState
 
 /**
  * How a controller moves through the launcher, as the desktop's

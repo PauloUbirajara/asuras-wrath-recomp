@@ -1,8 +1,9 @@
-package org.asurawrath.recompiled
+package org.asurawrath.recompiled.storage
 
 import android.os.Environment
 import java.io.File
 import java.io.RandomAccessFile
+import org.asurawrath.recompiled.game.Dlc
 
 /**
  * What a player keeps in the Files folder they pick, as the desktop's

@@ -1,4 +1,4 @@
-package org.asurawrath.recompiled
+package org.asurawrath.recompiled.input
 
 import android.content.Context
 import android.graphics.Canvas
@@ -16,6 +16,10 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
+import org.asurawrath.recompiled.R
+import org.asurawrath.recompiled.launcher.LauncherArt
+import org.asurawrath.recompiled.launcher.LauncherConfig
+import org.asurawrath.recompiled.launcher.themeColor
 
 /**
  * Controls › Test: the controller as the launcher sees it through Android's

@@ -1,4 +1,4 @@
-package org.asurawrath.recompiled
+package org.asurawrath.recompiled.services
 
 import android.content.Context
 import android.content.Intent
@@ -11,6 +11,9 @@ import java.io.FileInputStream
 import java.io.IOException
 import java.io.RandomAccessFile
 import java.util.zip.ZipInputStream
+import org.asurawrath.recompiled.R
+import org.asurawrath.recompiled.game.Dlc
+import org.asurawrath.recompiled.storage.AppFolders
 
 /**
  * Adds downloadable content on the phone, as the desktop launcher's Game data

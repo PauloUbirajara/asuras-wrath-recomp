@@ -1,9 +1,12 @@
-package org.asurawrath.recompiled
+package org.asurawrath.recompiled.storage
 
 import android.content.Context
 import android.system.Os
 import android.util.Log
 import java.io.File
+import org.asurawrath.recompiled.launcher.LauncherConfig
+import org.asurawrath.recompiled.launcher.Translation
+import org.asurawrath.recompiled.system.GpuDrivers
 
 /**
  * Where everything lives: the app's external files folder

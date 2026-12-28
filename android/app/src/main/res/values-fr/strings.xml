@@ -409,6 +409,8 @@
     <string name="touch_zone_y">Zone haut/bas</string>
     <string name="touch_layout_move">Déplacer ce panneau</string>
     <string name="touch_hide_with_pad">Les masquer quand une manette est connectée</string>
+    <string name="touch_menus">Naviguer dans les menus au toucher</string>
+    <string name="touch_menus_hint">Activé : les touchers et glissements pilotent les menus du jeu, et les commandes tactiles s\'y masquent. Désactivé : les commandes tactiles restent sur les menus et les pilotent. Une manette utilisée passe en premier.</string>
     <string name="section_setup">Configurer la manette</string>
     <string name="setup_none">Non configurée : correspondance de SDL</string>
     <plurals name="setup_some">

@@ -528,7 +528,6 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   void DrawController(float scale, bool test);
   void DrawKeyboard(float scale);
   void DrawControlExtras(float scale);  // Controls > Extras: button prompts, Turbo
-  void DrawTouch(float scale);          // Controls > Touch (Android): touch on the menus
   // The first connected controller's raw state (SDL), false if none.
   bool ReadPad(rex::input::X_INPUT_GAMEPAD* out);
   void ClosePad();

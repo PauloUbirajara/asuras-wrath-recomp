@@ -1,4 +1,4 @@
-package org.asurawrath.recompiled
+package org.asurawrath.recompiled.input
 
 import android.view.InputDevice
 import android.view.KeyEvent

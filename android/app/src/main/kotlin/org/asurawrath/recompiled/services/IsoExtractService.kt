@@ -1,4 +1,4 @@
-package org.asurawrath.recompiled
+package org.asurawrath.recompiled.services
 
 import android.content.Context
 import android.content.Intent
@@ -13,6 +13,9 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.channels.FileChannel
 import java.security.MessageDigest
+import org.asurawrath.recompiled.R
+import org.asurawrath.recompiled.game.GameHashes
+import org.asurawrath.recompiled.storage.AppFolders
 
 /**
  * The game disc image (.iso) extracted on the phone, as the desktop

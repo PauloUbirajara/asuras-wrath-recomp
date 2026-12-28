@@ -1,4 +1,4 @@
-package org.asurawrath.recompiled
+package org.asurawrath.recompiled.input
 
 import android.app.Activity
 import android.graphics.drawable.GradientDrawable
@@ -11,6 +11,9 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import com.google.android.material.progressindicator.LinearProgressIndicator
+import org.asurawrath.recompiled.R
+import org.asurawrath.recompiled.launcher.LauncherArt
+import org.asurawrath.recompiled.launcher.themeColor
 
 /**
  * The dialog shown while Controls › Controller setup or Button remap listens

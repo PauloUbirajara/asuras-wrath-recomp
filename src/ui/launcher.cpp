@@ -4063,23 +4063,6 @@ void LauncherDialog::DrawControls(float scale) {
       ImGui::EndChild();
       ImGui::EndTabItem();
     }
-#ifdef __ANDROID__
-    // Touch: the touch screen's own settings.
-    page_tabs_.push_back(5);
-    if (ImGui::BeginTabItem(T("Touch"), nullptr,
-                            controls_tab_request_ == 5 ? ImGuiTabItemFlags_SetSelected : 0)) {
-      if (controls_tab_ != 5) {
-        pad_capture_ = -1;
-        capture_flag_.clear();
-      }
-      controls_tab_ = 5;
-      if (controls_tab_request_ < 0 || controls_tab_request_ == 5) FocusPanelHere();
-      ImGui::Spacing();
-      if (ImGui::BeginChild("##tab_body", ImVec2(0, 0), ImGuiChildFlags_NavFlattened)) DrawTouch(scale);
-      ImGui::EndChild();
-      ImGui::EndTabItem();
-    }
-#endif
     // Setup: maps a controller SDL reads wrongly (controller_setup.h). It
     // takes the controller only while asking for a button, so LB / RB reach
     // it like the other tabs.
@@ -4819,17 +4802,6 @@ void LauncherDialog::DrawController(float scale, bool test) {
     SetIfUnset("right_stick_deadzone_percentage", "0");
     SaveSettings();
   }
-}
-
-void LauncherDialog::DrawTouch(float scale) {
-  (void)scale;
-  if (ImGui::Checkbox(T("Navigate menus by touch"), &settings_.touch_menus)) {
-    input::SetTouchMenus(settings_.touch_menus);
-    SaveSettings();
-  }
-  HintText("%s", T(settings_.touch_menus
-                       ? "Taps and swipes drive the game's menus; the touch controls hide there."
-                       : "The touch controls stay on the game's menus and drive them."));
 }
 
 void LauncherDialog::DrawKeyboard(float scale) {

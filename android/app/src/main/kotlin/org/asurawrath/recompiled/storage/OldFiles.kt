@@ -1,7 +1,9 @@
-package org.asurawrath.recompiled
+package org.asurawrath.recompiled.storage
 
 import java.io.File
 import java.io.IOException
+import org.asurawrath.recompiled.game.Dlc
+import org.asurawrath.recompiled.game.GameProgress
 
 /**
  * An older Files folder that Scan nearby folders found (FilesScan): what it

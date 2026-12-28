@@ -1,4 +1,4 @@
-package org.asurawrath.recompiled
+package org.asurawrath.recompiled.launcher
 
 import android.content.Context
 import android.util.TypedValue
@@ -7,6 +7,8 @@ import androidx.annotation.ColorInt
 import androidx.annotation.StringRes
 import androidx.annotation.StyleRes
 import androidx.core.content.ContextCompat
+import org.asurawrath.recompiled.R
+import org.asurawrath.recompiled.storage.AppFolders
 
 /**
  * How the launcher looks (Settings › System › Theme, launcher.cfg theme=,

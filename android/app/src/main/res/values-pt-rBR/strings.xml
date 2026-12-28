@@ -447,6 +447,8 @@
     <string name="touch_zone_y">Zona cima/baixo</string>
     <string name="touch_layout_move">Mover este painel</string>
     <string name="touch_hide_with_pad">Escondê-los enquanto um controle estiver conectado</string>
+    <string name="touch_menus">Navegar nos menus por toque</string>
+    <string name="touch_menus_hint">Ligado: toques e deslizes controlam os menus do jogo, e os controles de toque somem neles. Desligado: os controles de toque ficam nos menus e os controlam. Um controle em uso tem prioridade.</string>
     <string name="section_setup">Configuração do controle</string>
     <string name="setup_none">Não configurado: mapeamento do próprio SDL</string>
     <plurals name="setup_some">

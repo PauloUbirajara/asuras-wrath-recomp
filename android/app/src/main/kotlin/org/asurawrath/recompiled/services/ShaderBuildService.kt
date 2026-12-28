@@ -1,10 +1,14 @@
-package org.asurawrath.recompiled
+package org.asurawrath.recompiled.services
 
 import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.util.Log
 import java.io.File
+import org.asurawrath.recompiled.BuildConfig
+import org.asurawrath.recompiled.R
+import org.asurawrath.recompiled.game.Dlc
+import org.asurawrath.recompiled.storage.AppFolders
 
 /**
  * The shader cache build on the phone: mantra_shadergen (the same tool as

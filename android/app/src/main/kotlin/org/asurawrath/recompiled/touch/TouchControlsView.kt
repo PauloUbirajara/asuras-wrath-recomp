@@ -1,4 +1,4 @@
-package org.asurawrath.recompiled
+package org.asurawrath.recompiled.touch
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -15,6 +15,11 @@ import androidx.core.content.ContextCompat
 import java.util.Locale
 import kotlin.math.hypot
 import kotlin.math.min
+import org.asurawrath.recompiled.GameActivity
+import org.asurawrath.recompiled.R
+import org.asurawrath.recompiled.input.PadState
+import org.asurawrath.recompiled.input.PadStyle
+import org.asurawrath.recompiled.launcher.LauncherConfig
 
 /**
  * On-screen controls over the game (GameActivity): a [TouchScheme]'s (by

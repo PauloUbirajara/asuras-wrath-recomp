@@ -1,4 +1,4 @@
-package org.asurawrath.recompiled
+package org.asurawrath.recompiled.services
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -15,6 +15,9 @@ import android.os.Looper
 import android.os.PowerManager
 import android.util.Log
 import java.util.concurrent.TimeUnit
+import org.asurawrath.recompiled.R
+import org.asurawrath.recompiled.launcher.LauncherActivity
+import org.asurawrath.recompiled.storage.AppFolders
 
 /** Where a background job is (the shader build, ISO extract, DLC install, backup). */
 enum class JobState { IDLE, RUNNING, DONE, STOPPED, FAILED }

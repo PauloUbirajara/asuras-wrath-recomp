@@ -1,8 +1,9 @@
-package org.asurawrath.recompiled
+package org.asurawrath.recompiled.touch
 
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.RectF
+import org.asurawrath.recompiled.launcher.LauncherConfig
 
 /**
  * How touches on the screen become the game's input: one implementation per

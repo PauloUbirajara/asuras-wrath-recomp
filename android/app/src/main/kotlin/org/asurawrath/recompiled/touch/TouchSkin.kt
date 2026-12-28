@@ -1,4 +1,4 @@
-package org.asurawrath.recompiled
+package org.asurawrath.recompiled.touch
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -6,6 +6,10 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import java.io.File
 import java.util.zip.ZipInputStream
+import org.asurawrath.recompiled.R
+import org.asurawrath.recompiled.input.PadStyle
+import org.asurawrath.recompiled.launcher.LauncherConfig
+import org.asurawrath.recompiled.storage.AppFolders
 
 /**
  * What the touch controls look like: each control's art, by its

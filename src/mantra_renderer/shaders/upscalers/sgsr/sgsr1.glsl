@@ -1,5 +1,5 @@
 // Snapdragon Game Super Resolution 1 (SGSR), adapted for mantra's upscaler
-// (upscale.frag): from Qualcomm's snapdragon-gsr repository,
+// (upscalers/sgsr.frag): from Qualcomm's snapdragon-gsr repository,
 // sgsr/v1/include/glsl/sgsr1_shader_mobile_edge_direction.frag, as a
 // function. Changes: Vulkan GLSL 450 (no precision qualifiers), the
 // uniforms passed as arguments, alpha kept instead of set to 1.

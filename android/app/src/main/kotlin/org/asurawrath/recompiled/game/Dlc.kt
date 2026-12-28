@@ -1,4 +1,4 @@
-package org.asurawrath.recompiled
+package org.asurawrath.recompiled.game
 
 import java.io.File
 import java.io.FileOutputStream
@@ -6,6 +6,7 @@ import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.channels.FileChannel
+import org.asurawrath.recompiled.R
 
 /**
  * Downloadable content (the Xbox 360 add-on packages), installed where the

@@ -1,4 +1,4 @@
-package org.asurawrath.recompiled
+package org.asurawrath.recompiled.input
 
 import android.content.Context
 import android.os.Handler
@@ -15,6 +15,10 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import kotlin.math.abs
+import org.asurawrath.recompiled.R
+import org.asurawrath.recompiled.launcher.LauncherArt
+import org.asurawrath.recompiled.launcher.LauncherConfig
+import org.asurawrath.recompiled.launcher.themeColor
 
 /**
  * A list of controls, each a row (the control's art, its name, its input)

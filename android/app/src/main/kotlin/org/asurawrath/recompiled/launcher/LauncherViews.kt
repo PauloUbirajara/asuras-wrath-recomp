@@ -1,4 +1,4 @@
-package org.asurawrath.recompiled
+package org.asurawrath.recompiled.launcher
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -21,6 +21,7 @@ import android.widget.TextView
 import androidx.appcompat.widget.AppCompatTextView
 import androidx.core.content.ContextCompat
 import kotlin.math.min
+import org.asurawrath.recompiled.R
 
 /**
  * The launcher's content at a zoom picked since it opened: laid out at the

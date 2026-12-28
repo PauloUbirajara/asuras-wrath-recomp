@@ -1,4 +1,4 @@
-package org.asurawrath.recompiled
+package org.asurawrath.recompiled.system
 
 import android.app.ActivityManager
 import android.content.Context
@@ -9,6 +9,9 @@ import android.os.Build
 import android.util.Log
 import android.view.WindowManager
 import java.util.Locale
+import org.asurawrath.recompiled.BuildConfig
+import org.asurawrath.recompiled.R
+import org.asurawrath.recompiled.storage.AppFolders
 
 /**
  * About › This device (as src/ui/about_info.cpp SystemInfo for a computer):

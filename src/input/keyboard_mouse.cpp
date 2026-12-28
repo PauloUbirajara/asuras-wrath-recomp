@@ -205,7 +205,8 @@ class KeyboardMouseDriver final : public InputDriver,
     // The pc scheme's QTEs: a mash prompt is mashed with WASD (each press
     // of one, the asked button's press), not the stick (mnk_qte_mash).
     const bool pc_qte = section == Section::kQte && scheme_ == &PcScheme();
-    Mash(held, pc_qte && rex::cvar::GetFlagByName("mnk_qte_mash") != "button" ? game::MashPromptButton() : -1);
+    const bool mash_wasd = pc_qte && rex::cvar::GetFlagByName("mnk_qte_mash") != "button";
+    Mash(held, mash_wasd ? game::MashPromptButton() : -1);
     X_INPUT_GAMEPAD& pad = out->gamepad;
     uint16_t buttons = 0;
     for (int t = 0; t < int(std::size(kButtonBits)); ++t) {

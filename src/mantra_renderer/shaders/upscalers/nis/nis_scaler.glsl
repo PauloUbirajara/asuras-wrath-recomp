@@ -24,7 +24,7 @@
 // own 6x6 luma neighbourhood and 2x2 edge map instead of a shared-memory
 // tile; the filtering is NIS_Scaler.h's (SDR, no viewport, no NV12).
 // Needs, before #include: sampler2D src, Texel(ivec2) (clamped texelFetch),
-// and the config below (NVScalerUpdateConfig, upscale_pass.cpp).
+// and the config below (NVScalerUpdateConfig, upscalers/nis.cpp).
 
 #include "nis_coef.glsl"
 

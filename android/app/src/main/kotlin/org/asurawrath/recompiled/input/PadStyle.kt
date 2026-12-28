@@ -1,6 +1,8 @@
-package org.asurawrath.recompiled
+package org.asurawrath.recompiled.input
 
 import android.content.Context
+import org.asurawrath.recompiled.R
+import org.asurawrath.recompiled.launcher.LauncherConfig
 
 /**
  * How the launcher and touch controls name and draw the controller's buttons:

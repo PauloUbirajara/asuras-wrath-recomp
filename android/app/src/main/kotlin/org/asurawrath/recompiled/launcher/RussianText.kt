@@ -1,4 +1,4 @@
-package org.asurawrath.recompiled
+package org.asurawrath.recompiled.launcher
 
 /**
  * The Russian translation (assets/translations/ru, tools/make_ru_pack.py)

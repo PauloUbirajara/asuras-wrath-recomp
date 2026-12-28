@@ -1,4 +1,7 @@
-package org.asurawrath.recompiled
+package org.asurawrath.recompiled.launcher
+
+import org.asurawrath.recompiled.R
+import org.asurawrath.recompiled.storage.AppFolders
 
 /**
  * A fan translation shipped with the app (src/ui/translation.h): its

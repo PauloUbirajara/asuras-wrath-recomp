@@ -409,6 +409,8 @@
     <string name="touch_zone_y">Zona arriba/abajo</string>
     <string name="touch_layout_move">Mover este panel</string>
     <string name="touch_hide_with_pad">Ocultarlos si hay un mando conectado</string>
+    <string name="touch_menus">Navegar por los menús con toques</string>
+    <string name="touch_menus_hint">Activado: los toques y deslizamientos manejan los menús del juego, y los controles táctiles se ocultan allí. Desactivado: los controles táctiles siguen en los menús y los manejan. Un mando en uso tiene prioridad.</string>
     <string name="section_setup">Configurar el mando</string>
     <string name="setup_none">Sin configurar: asignación propia de SDL</string>
     <plurals name="setup_some">

@@ -453,6 +453,8 @@
     <string name="touch_zone_y">Zone up/down</string>
     <string name="touch_layout_move">Move this panel</string>
     <string name="touch_hide_with_pad">Hide them while a controller is connected</string>
+    <string name="touch_menus">Navigate menus by touch</string>
+    <string name="touch_menus_hint">On: taps and swipes drive the game\'s menus, and the touch controls hide there. Off: the touch controls stay on the menus and drive them. A controller in use goes first.</string>
     <string name="section_setup">Controller setup</string>
     <string name="setup_none">Not set up: SDL\'s own mapping</string>
     <plurals name="setup_some">

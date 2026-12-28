@@ -1,6 +1,7 @@
-package org.asurawrath.recompiled
+package org.asurawrath.recompiled.game
 
 import java.io.File
+import org.asurawrath.recompiled.launcher.Translation
 
 /**
  * Game data › Progress: the story progress in the game's save and the episode

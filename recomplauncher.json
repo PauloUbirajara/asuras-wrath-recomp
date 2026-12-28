@@ -37,6 +37,7 @@
       ]
     }
   ],
+  "handles_discord_presence": true,
   "saves": ["{data}/B13EBABEBABEBABE", "{data}/save_slots"],
   "folders": {
     "saves": [{ "path": "{data}/B13EBABEBABEBABE" }],
@@ -259,7 +260,7 @@
       "label": "Discord status",
       "group": "Other",
       "advanced": true,
-      "help": "Shows on Discord where you are in the game.",
+      "help": "Shows on Discord where you are in the game (the menu or the episode). While it's off, Discord shows nothing for this game.",
       "choices": [
         { "label": "Off", "set": { "discord_status": "0" } },
         { "label": "On", "set": { "discord_status": "1" } }

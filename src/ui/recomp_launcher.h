@@ -17,9 +17,6 @@
 
 namespace asura::ui {
 
-// Started by RecompLauncher (RECOMPLAUNCHER=1).
-bool FromRecompLauncher();
-
 // --game, as a game folder: the folder itself, or an image's extracted copy
 // when it is complete. Empty without --game, or when it isn't usable (yet).
 std::filesystem::path GameArgumentFolder();

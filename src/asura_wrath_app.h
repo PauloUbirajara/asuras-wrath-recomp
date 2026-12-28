@@ -805,6 +805,12 @@ class AsuraWrathApp : public rex::ReXApp {
    private:
     void Post(asura::game::PointerAction action, asura::input::GestureAction gesture,
               const rex::ui::MouseEvent& e) {
+#ifdef __ANDROID__
+      // Touches (Android's come as the mouse) on the menus only with
+      // Controls > Touch's menus by touch, and not while a controller plays
+      // (it goes first: the touch's taps would move its cursor).
+      if (!asura::input::TouchMenus() || asura::input::ControllerInUse()) return;
+#endif
       const int width = int(window_->GetActualPhysicalWidth());
       const int height = int(window_->GetActualPhysicalHeight());
       asura::game::PostMenuPointer(action, e.x(), e.y(), width, height);

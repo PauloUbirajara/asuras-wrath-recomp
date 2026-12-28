@@ -89,6 +89,13 @@ bool TouchPadWanted();
 // While the game's own menu is open the controls hide (it takes touches).
 void SetTouchControlsSuspended(bool suspended);
 bool TouchControlsSuspended();
+// Controls > Touch: taps and swipes drive the game's menus, the touch
+// controls hiding there (off by default: they stay and drive them).
+void SetTouchMenus(bool on);
+bool TouchMenus();
+// A real controller was used in the last moments (not the touch controls):
+// it goes before touches on the menus.
+bool ControllerInUse();
 
 // The in-game menu is open: the controllers drive it (the launcher reads
 // them itself), so the game sees them idle. When it closes, buttons still

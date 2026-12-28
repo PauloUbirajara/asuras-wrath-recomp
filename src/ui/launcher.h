@@ -117,6 +117,7 @@ struct LauncherSettings {
   bool log_files = true;                     // Report an issue > Logs: off = no log files (memory/console only)
   uint32_t turbo = 0;                        // Turbo: held controls repeat (bit = PadControl)
   bool hide_cursor = true;                   // mouse cursor hides while it isn't moving, in game
+  bool touch_menus = false;                  // Android: taps and swipes drive the game's menus (off: the touch controls do)
   std::string pad_cursor = "game";           // the launcher's controller cursor: game, ring, arrow (launcher_nav.h)
   int pad_cursor_speed = 100;                // its cursor's speed, % (100: across the window in ~2 s)
   int pad_cursor_size = 100;                 // its cursor's size, % (50..250)
@@ -527,6 +528,7 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   void DrawController(float scale, bool test);
   void DrawKeyboard(float scale);
   void DrawControlExtras(float scale);  // Controls > Extras: button prompts, Turbo
+  void DrawTouch(float scale);          // Controls > Touch (Android): touch on the menus
   // The first connected controller's raw state (SDL), false if none.
   bool ReadPad(rex::input::X_INPUT_GAMEPAD* out);
   void ClosePad();

@@ -474,6 +474,7 @@ bool LauncherSettings::Load(const std::filesystem::path& path) {
     else if (key == "show_fps") show_fps = on;
     else if (key == "fps_corner") fps_corner = std::clamp(std::atoi(value.c_str()), 0, 3);
     else if (key == "hide_cursor") hide_cursor = on;
+    else if (key == "touch_menus") touch_menus = on;
     else if (key == "pad_cursor") pad_cursor = value;
     else if (key == "pad_cursor_speed") pad_cursor_speed = std::clamp(std::atoi(value.c_str()), 25, 300);
     else if (key == "pad_cursor_size") pad_cursor_size = std::clamp(std::atoi(value.c_str()), 50, 250);
@@ -670,7 +671,7 @@ std::string LauncherSettings::Serialize() const {
       << "\ntoast_seconds=" << toast_seconds << "\ntrace_picture=" << trace_picture
       << "\ntrace_notice=" << trace_notice << "\ntrace_notice_position=" << trace_notice_position
       << "\nui_zoom=" << ui_zoom << "\ntheme=" << theme
-      << "\nhide_cursor=" << hide_cursor << "\npad_cursor=" << pad_cursor
+      << "\nhide_cursor=" << hide_cursor << "\ntouch_menus=" << touch_menus << "\npad_cursor=" << pad_cursor
       << "\npad_cursor_speed=" << pad_cursor_speed << "\npad_cursor_size=" << pad_cursor_size
       << "\nmute_background=" << mute_background << "\nlive_apply=" << live_apply
       << "\nskip_intro=" << skip_intro << "\nskip_launcher=" << skip_launcher
@@ -986,6 +987,7 @@ void ApplyLauncherDefaults(const LauncherSettings& s) {
   input::SetPadMap(PadMapFrom(s));
   input::SetVibrationStrength(s.vibration);
   input::SetTurboControls(s.turbo);
+  input::SetTouchMenus(s.touch_menus);
   input::SetMenuButtons(s.menu_button);
   input::SetTraceButtons(s.trace_button);
   game::SetFrameRateCap(s.fps_cap);
@@ -1198,6 +1200,7 @@ void ApplyLiveSettings(const LauncherSettings& s) {
   input::SetPadMap(PadMapFrom(s));
   input::SetVibrationStrength(s.vibration);
   input::SetTurboControls(s.turbo);
+  input::SetTouchMenus(s.touch_menus);
   input::SetMenuButtons(s.menu_button);
   input::SetTraceButtons(s.trace_button);
   game::SetFrameRateCap(s.fps_cap);
@@ -4060,6 +4063,23 @@ void LauncherDialog::DrawControls(float scale) {
       ImGui::EndChild();
       ImGui::EndTabItem();
     }
+#ifdef __ANDROID__
+    // Touch: the touch screen's own settings.
+    page_tabs_.push_back(5);
+    if (ImGui::BeginTabItem(T("Touch"), nullptr,
+                            controls_tab_request_ == 5 ? ImGuiTabItemFlags_SetSelected : 0)) {
+      if (controls_tab_ != 5) {
+        pad_capture_ = -1;
+        capture_flag_.clear();
+      }
+      controls_tab_ = 5;
+      if (controls_tab_request_ < 0 || controls_tab_request_ == 5) FocusPanelHere();
+      ImGui::Spacing();
+      if (ImGui::BeginChild("##tab_body", ImVec2(0, 0), ImGuiChildFlags_NavFlattened)) DrawTouch(scale);
+      ImGui::EndChild();
+      ImGui::EndTabItem();
+    }
+#endif
     // Setup: maps a controller SDL reads wrongly (controller_setup.h). It
     // takes the controller only while asking for a button, so LB / RB reach
     // it like the other tabs.
@@ -4801,6 +4821,17 @@ void LauncherDialog::DrawController(float scale, bool test) {
   }
 }
 
+void LauncherDialog::DrawTouch(float scale) {
+  (void)scale;
+  if (ImGui::Checkbox(T("Navigate menus by touch"), &settings_.touch_menus)) {
+    input::SetTouchMenus(settings_.touch_menus);
+    SaveSettings();
+  }
+  HintText("%s", T(settings_.touch_menus
+                       ? "Taps and swipes drive the game's menus; the touch controls hide there."
+                       : "The touch controls stay on the game's menus and drive them."));
+}
+
 void LauncherDialog::DrawKeyboard(float scale) {
   g_pad_style = &PadStyleFor(settings_.button_prompts == game::kButtonsPs3);
   ImGui::BeginDisabled(SetElsewhere("mnk_mode"));
@@ -4883,8 +4914,28 @@ void LauncherDialog::DrawKeyboard(float scale) {
       static const char* const kHints[input::kSectionCount] = {
           "The mouse turns the camera; its buttons attack.",
           "The mouse moves the aim, as the left stick (WASD) does.",
-          "WASD press the face buttons by place and move the left stick; the mouse turns the camera."};
+          "The fights' buttons; WASD move the left stick; the mouse turns the camera."};
       HintText("%s", T(kHints[std::clamp(keyboard_section_, 0, input::kSectionCount - 1)]));
+      if (keyboard_section_ == int(input::Section::kQte)) {
+        // How mash prompts and stick rotations are played (input/keyboard_mouse.cpp).
+        auto choice = [&](const char* label, const char* flag, const char* first, const char* first_name,
+                          const char* second, const char* second_name) {
+          ImGui::PushID(flag);
+          ImGui::BeginDisabled(SetElsewhere(flag));
+          ImGui::AlignTextToFramePadding();
+          ImGui::TextUnformatted(T(label));
+          ImGui::SameLine(200 * scale);
+          int at = FlagValue(flag) == second ? 1 : 0;
+          bool picked = ImGui::RadioButton(T(first_name), &at, 0);
+          ImGui::SameLine();
+          picked |= ImGui::RadioButton(T(second_name), &at, 1);
+          if (picked) SetBind(flag, at ? second : first);
+          ImGui::EndDisabled();
+          ImGui::PopID();
+        };
+        choice("Mash prompts", "mnk_qte_mash", "wasd", "WASD", "button", "Their key");
+        choice("Stick rotations", "mnk_qte_rotate", "wasd", "WASD", "mouse", "The mouse");
+      }
     }
 
     ImGui::Spacing();
@@ -4995,6 +5046,8 @@ void LauncherDialog::DrawKeyboard(float scale) {
     SetBind("mnk_sensitivity", BindDefault("mnk_sensitivity"));
     SetBind("mnk_mouse_smoothing", BindDefault("mnk_mouse_smoothing"));
     SetBind("mnk_scheme", BindDefault("mnk_scheme"));
+    SetBind("mnk_qte_mash", BindDefault("mnk_qte_mash"));
+    SetBind("mnk_qte_rotate", BindDefault("mnk_qte_rotate"));
     for (const BindRow& row : kBindRows) SetBind(row.flag, BindDefault(row.flag));
     for (int s = 0; s < input::kSectionCount; ++s) {
       for (const BindRow& row : PcBindRows(s)) SetBind(row.flag, BindDefault(row.flag));

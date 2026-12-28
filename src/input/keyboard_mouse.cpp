@@ -37,6 +37,12 @@
 
 REXCVAR_DEFINE_BOOL(mnk_mouse_smoothing, false, "Input",
                     "Smooth the mouse's camera turns over ~40 ms (keyboard and mouse)");
+REXCVAR_DEFINE_STRING(mnk_qte_mash, "wasd", "Input",
+                      "PC controls, QTEs: mash prompts mashed with wasd (each press of W, A, S "
+                      "or D) or button (the prompt's own key)");
+REXCVAR_DEFINE_STRING(mnk_qte_rotate, "wasd", "Input",
+                      "PC controls, QTEs: stick rotations turned with wasd (the stick's keys) "
+                      "or mouse (circles)");
 
 namespace asura::input {
 namespace {
@@ -197,9 +203,9 @@ class KeyboardMouseDriver final : public InputDriver,
       qte_ = qte;
     }
     // The pc scheme's QTEs: a mash prompt is mashed with WASD (each press
-    // of one, the asked button's press), not the stick.
+    // of one, the asked button's press), not the stick (mnk_qte_mash).
     const bool pc_qte = section == Section::kQte && scheme_ == &PcScheme();
-    Mash(held, pc_qte ? game::MashPromptButton() : -1);
+    Mash(held, pc_qte && rex::cvar::GetFlagByName("mnk_qte_mash") != "button" ? game::MashPromptButton() : -1);
     X_INPUT_GAMEPAD& pad = out->gamepad;
     uint16_t buttons = 0;
     for (int t = 0; t < int(std::size(kButtonBits)); ++t) {
@@ -224,9 +230,10 @@ class KeyboardMouseDriver final : public InputDriver,
     if (rx && ry) rx *= 0.7071f, ry *= 0.7071f;
     float mx = 0, my = 0;
     MouseLook(&mx, &my);
-    // A QTE's stick rotation: the mouse's circles turn the sticks (where it
-    // goes, full push), as a stick's are drawn.
-    if (pc_qte && game::RotatePromptShown() && rex::cvar::GetFlagByName("mnk_mouse") == "true") {
+    // A QTE's stick rotation (mnk_qte_rotate mouse): the mouse's circles
+    // turn the sticks (where it goes, full push).
+    if (pc_qte && game::RotatePromptShown() && rex::cvar::GetFlagByName("mnk_mouse") == "true" &&
+        rex::cvar::GetFlagByName("mnk_qte_rotate") == "mouse") {
       constexpr float kKeep = 0.6f, kMoving = 0.05f;
       spin_x_ = spin_x_ * kKeep + mx * (1.0f - kKeep);
       spin_y_ = spin_y_ * kKeep + my * (1.0f - kKeep);

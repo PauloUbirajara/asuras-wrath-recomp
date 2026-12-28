@@ -812,7 +812,8 @@ std::string KeyOf(const std::string& bind) {
 // rail shooters' there).
 std::string BindsSignature() {
   using asura::input::Section;
-  std::string s = rex::cvar::GetFlagByName("mnk_mouse") + ";" + rex::cvar::GetFlagByName("mnk_scheme") + ";";
+  std::string s = rex::cvar::GetFlagByName("mnk_mouse") + ";" + rex::cvar::GetFlagByName("mnk_scheme") + ";" +
+                  rex::cvar::GetFlagByName("mnk_qte_mash") + ";" + rex::cvar::GetFlagByName("mnk_qte_rotate") + ";";
   for (const Section section : {Section::kFight, Section::kRail, Section::kQte}) {
     for (const char* f : kGlyphFlags) s += KeyOf(asura::input::PromptKeys(f, section)) + ";";
     for (const auto& dirs : kMoveFlags) {
@@ -866,9 +867,11 @@ void DrawKey(Rgba& img, const Rgba& key, int x0, int y0, int x1, int y1, bool sh
 
 // Draws the glyph in the rect; false when a key has no art (left as it is).
 // `menu`: the help bar on a menu with the mouse (A the left button, B the right).
-// `spin`: a stick's rotation turned by the mouse (the mouse drawn for either stick).
+// `spin`: a stick's rotation turned by the mouse (the mouse drawn for either
+// stick). `bare`: the key alone, the pad's button art cleared (not the letters
+// erased from it).
 bool DrawGlyph(Rgba& img, const Region& r, KeyArt& art, bool mouse, asura::input::Section section,
-               bool menu = false, bool spin = false) {
+               bool menu = false, bool spin = false, bool bare = false) {
   // The help bar's keys as drawn (their own transparency); QTE ones keep an
   // edge on the bright, glowing buttons.
   const bool shadow = r.style == kErase;
@@ -879,7 +882,11 @@ bool DrawGlyph(Rgba& img, const Region& r, KeyArt& art, bool mouse, asura::input
                       : menu && r.glyph == kGB ? art.Get("RMB")
                                                : art.Get(KeyOf(asura::input::PromptKeys(kGlyphFlags[r.glyph], section)));
     if (!key) return false;
-    if (r.style == kErase) EraseLetters(img, x0, y0, x1, y1);
+    if (bare) {
+      std::fill(img.px.begin(), img.px.end(), uint8_t(0));
+    } else if (r.style == kErase) {
+      EraseLetters(img, x0, y0, x1, y1);
+    }
     if (r.style == kCell) {
       for (int y = y0; y < y1; ++y) std::memset(img.at(x0, y), 0, size_t(x1 - x0) * 4);
     }
@@ -895,7 +902,11 @@ bool DrawGlyph(Rgba& img, const Region& r, KeyArt& art, bool mouse, asura::input
       if (!keys[i]) return false;
     }
   }
-  if (r.style == kErase) EraseLetters(img, x0, y0, x1, y1);
+  if (bare) {
+    std::fill(img.px.begin(), img.px.end(), uint8_t(0));
+  } else if (r.style == kErase) {
+    EraseLetters(img, x0, y0, x1, y1);
+  }
   if (r.style == kCell) {
     for (int y = y0; y < y1; ++y) std::memset(img.at(x0, y), 0, size_t(x1 - x0) * 4);
   }
@@ -1068,6 +1079,9 @@ void BuildKeyboardPrompts() {
 #else
   const bool pc = false;
 #endif
+  // The pc scheme's QTE choices (input/keyboard_mouse.cpp).
+  const bool mash_wasd = pc && rex::cvar::GetFlagByName("mnk_qte_mash") != "button";
+  const bool spin_mouse = pc && rex::cvar::GetFlagByName("mnk_qte_rotate") == "mouse";
   // `keys`: the play whose keys are drawn (a QTE prompt's, by default the
   // QTEs'); `spin`: a stick's rotation by the mouse.
   const auto draw = [&](const Original& o, bool menu, std::vector<uint8_t>* out,
@@ -1077,8 +1091,15 @@ void BuildKeyboardPrompts() {
     bool drawn = false;
     const Section section = QteTexture(spec) ? keys : keys == Section::kQte ? Section::kFight : keys;
     for (Region r : spec.regions) {
-      if (spec.mash && pc) r.glyph = kGLMove;  // mashed with WASD (input/keyboard_mouse.cpp)
-      drawn |= DrawGlyph(img, r, art, mouse, section, menu, spin);
+      // A QTE's button: the key alone, without the pad's button behind it
+      // (the sticks' keep their art). Desktop only.
+#ifndef __ANDROID__
+      const bool bare = QteTexture(spec) && r.glyph <= kGBack;
+#else
+      const bool bare = false;
+#endif
+      if (spec.mash && mash_wasd) r.glyph = kGLMove;  // mashed with WASD (input/keyboard_mouse.cpp)
+      drawn |= DrawGlyph(img, r, art, mouse, section, menu, spin, bare);
     }
     if (!drawn) return false;
     *out = o.mip;
@@ -1092,7 +1113,7 @@ void BuildKeyboardPrompts() {
     }
     std::vector<uint8_t> fight, shooter, spin;
 #ifndef __ANDROID__  // fights' prompts (game/qte_prompt_style.h), rail shooters': desktop only
-    if (pc && RotateTexture(*o.spec) && (!draw(o, false, &spin, Section::kQte, true) || spin == mip)) {
+    if (spin_mouse && RotateTexture(*o.spec) && (!draw(o, false, &spin, Section::kQte, true) || spin == mip)) {
       spin.clear();
     }
     if (QteTexture(*o.spec) && (!draw(o, false, &fight, Section::kFight) || fight == mip)) fight.clear();

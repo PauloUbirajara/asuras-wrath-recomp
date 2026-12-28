@@ -279,7 +279,7 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
                  std::function<void()> on_relaunch);
   ~LauncherDialog() override;
 
-  // Opened over the running game (Esc, in the game's process): Play becomes
+  // Opened over the game (Esc, in the game's process; it waits meanwhile): Play becomes
   // Resume, or Restart when `needs_restart` says a change needs one.
   // `on_resume` (restart = the player chose Restart) runs on the UI thread
   // after the frame with the click; the launcher is detached by then and may

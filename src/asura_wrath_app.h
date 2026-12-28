@@ -661,7 +661,7 @@ class AsuraWrathApp : public rex::ReXApp {
     // On the screen whole: at 150% scaling a 1280x720 window is taller than
     // a 1080-line screen (title bar and Play out of reach).
     asura::ui::FitWindowsOnScreen();
-    // Esc in game: the launcher over the running game. Registered before the
+    // Esc in game: the launcher over the game (paused under it). Registered before the
     // saved keys are applied, so a rebound key sticks.
     // While the keyboard plays and a game bind shares its key (Esc is also
     // Start, the pause menu), a tap is that bind and a hold of 2 s opens it

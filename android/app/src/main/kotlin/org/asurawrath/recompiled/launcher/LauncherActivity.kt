@@ -167,7 +167,7 @@ import org.asurawrath.recompiled.launcher.pages.turboSet
  * no other on Android.
  */
 open class LauncherActivity : AppCompatActivity() {
-    /** InGameMenuActivity: over the running game (Resume, Restart, Quit; no shader build). */
+    /** InGameMenuActivity: over the paused game (Resume, Restart, Quit; no shader build). */
     internal open val inGame = false
 
     internal lateinit var folders: AppFolders
@@ -1116,7 +1116,7 @@ open class LauncherActivity : AppCompatActivity() {
             return true
         }
         if (event.source and android.view.InputDevice.SOURCE_JOYSTICK == android.view.InputDevice.SOURCE_JOYSTICK &&
-            !setup.isListening && !remap.onPad()) padSteps(event)
+            !setup.isListening && !remap.onPad()) padSteps()
         if (openDropdown() == null && nav?.onMotion(event, pad) == true) return true
         return super.dispatchGenericMotionEvent(event)
     }
@@ -1194,7 +1194,7 @@ open class LauncherActivity : AppCompatActivity() {
         }
         // Up too, for the next press to be a new one; whichever key the
         // controller's setup reads as LB / RB / LT / RT.
-        if (padKey && !setup.isListening) padSteps(event)
+        if (padKey && !setup.isListening) padSteps()
         if (padKey && navigateWithPad(event)) return true
         return super.dispatchKeyEvent(event)
     }
@@ -1282,7 +1282,7 @@ open class LauncherActivity : AppCompatActivity() {
     // --- In game (InGameMenuActivity) -------------------------------------------
 
     /**
-     * In game, as the desktop launcher over the running game: the paused game
+     * In game, as the desktop launcher over the game: the paused game
      * dimmed behind, the page on a plain panel (no parchment image) with the
      * game showing around it, the drawer see-through.
      */

@@ -231,7 +231,7 @@ The launcher opens first:
 | **Report an issue** | Logs, frame traces, and one `.zip` for a bug report |
 | **About** | Version and system details |
 
-*Settings > System > Start the game directly* skips the launcher on later starts (when the game folder and shader cache are ready; otherwise it opens and presses **Play** by itself). **Esc** in game still opens it, and starting with `--launcher` shows it once. A window larger than the screen (e.g. 1280x720 at 150% Windows scaling on a 1080-line screen) is shrunk to fit, so its title bar and **Play** stay on screen.
+*Settings > System > Start the game directly* skips the launcher on later starts (when the game folder and shader cache are ready; otherwise it opens and presses **Play** by itself). **Esc** in game still opens it, and starting with `--launcher` shows it once. The game pauses (picture and sound too) while the launcher is open over it, and while its window isn't focused (*Settings > Enhancements > Background*, on by default). A window larger than the screen (e.g. 1280x720 at 150% Windows scaling on a 1080-line screen) is shrunk to fit, so its title bar and **Play** stay on screen.
 
 ### Android (experimental)
 
@@ -240,7 +240,7 @@ Android 9+, arm64 (or x86_64), Vulkan 1.1.
 1. Install the APK (`…-arm64-v8a.apk`, or the universal one).
 2. Pick the extracted game (**Game › Choose folder**), or extract the `.iso` on the phone (**Game › Extract an .iso…**).
 3. Build the shader cache on the phone (slow; keep it charging), or **Import** one built on a computer (the `.mshc` works on every platform).
-4. **Play**. Back opens the in-game menu.
+4. **Play**. Back opens the in-game menu; the game pauses under it, and while the app is in the background (*Settings › Enhancements*, on by default).
 
 *Settings > System > Start the game directly* opens the game as soon as the app starts (once the game and shader cache are ready); quitting the game comes back to the launcher.
 

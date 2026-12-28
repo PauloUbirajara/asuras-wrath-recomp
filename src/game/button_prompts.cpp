@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cmath>
 #include <chrono>
 #include <cstring>
 #include <fstream>
@@ -746,6 +747,9 @@ struct PromptTexture {
   int width, height;
   std::vector<Region> regions;
   bool mash = false;  // a mash prompt's: the pc scheme mashes it with WASD
+  // The timed press's (Synchronic): its white ring is what the shrinking
+  // circle closes onto, so a bare key keeps it (only inside it is cleared).
+  bool ring = false;
 };
 
 std::vector<PromptTexture> PromptTextures(bool ps3) {
@@ -782,6 +786,7 @@ std::vector<PromptTexture> PromptTextures(bool ps3) {
     out.back().mash = q.r == e3d || q.r == c3d;
   }
   out.push_back({"Startup.xxx", "ButtonsXenon.Synchronic.Button", 128, 128, {{kGY, kErase, 36, 36, 92, 92}}});
+  out.back().ring = true;
   out.push_back({"Startup.xxx", "ButtonsXenon.Gauge.UnlimitedButton", 64, 32, {{kGLT, kErase, 17, 4, 47, 30}}});
   // The help bar: A B X Y LB RB LT RT / LS RS pad START BACK.
   PromptTexture common{"BCGame.xxx", "Common.Common_I61", 256, 128, {}};
@@ -865,13 +870,58 @@ void DrawKey(Rgba& img, const Rgba& key, int x0, int y0, int x1, int y1, bool sh
   Over(img, k, ox, oy);
 }
 
+// Clears the button inside a round prompt's ring, keeping the ring: around
+// the art's centre, the radius where it's brightest (the white ring), the
+// inside up to a little before it faded out.
+void ClearInsideRing(Rgba& img) {
+  double sx = 0, sy = 0, n = 0;
+  for (int y = 0; y < img.h; ++y) {
+    for (int x = 0; x < img.w; ++x) {
+      if (img.at(x, y)[3] > 128) sx += x, sy += y, n += 1;
+    }
+  }
+  if (!n) return;
+  const double cx = sx / n, cy = sy / n;
+  const int max_r = std::min(img.w, img.h) / 2;
+  std::vector<double> bright(size_t(max_r) + 1, 0.0), count(size_t(max_r) + 1, 0.0);
+  for (int y = 0; y < img.h; ++y) {
+    for (int x = 0; x < img.w; ++x) {
+      const int d = int(std::hypot(x - cx, y - cy) + 0.5);
+      if (d > max_r) continue;
+      const uint8_t* p = img.at(x, y);
+      bright[size_t(d)] += (p[0] + p[1] + p[2]) / 3.0 * p[3] / 255.0;
+      count[size_t(d)] += 1;
+    }
+  }
+  int ring = 0;
+  for (int d = max_r / 4; d <= max_r; ++d) {
+    if (count[size_t(d)] && bright[size_t(d)] / count[size_t(d)] >
+                                (ring ? bright[size_t(ring)] / count[size_t(ring)] : 0.0)) {
+      ring = d;
+    }
+  }
+  if (!ring) return;
+  const double edge = ring - 2.5;  // the ring's inner half, faded over a pixel
+  for (int y = 0; y < img.h; ++y) {
+    for (int x = 0; x < img.w; ++x) {
+      const double keep = std::clamp(std::hypot(x - cx, y - cy) - edge, 0.0, 1.0);
+      uint8_t* p = img.at(x, y);
+      if (keep <= 0.0) {
+        std::memset(p, 0, 4);
+      } else if (keep < 1.0) {
+        p[3] = uint8_t(p[3] * keep + 0.5);
+      }
+    }
+  }
+}
+
 // Draws the glyph in the rect; false when a key has no art (left as it is).
 // `menu`: the help bar on a menu with the mouse (A the left button, B the right).
 // `spin`: a stick's rotation turned by the mouse (the mouse drawn for either
 // stick). `bare`: the key alone, the pad's button art cleared (not the letters
-// erased from it).
+// erased from it); `ring`: but the ring around it kept (ClearInsideRing).
 bool DrawGlyph(Rgba& img, const Region& r, KeyArt& art, bool mouse, asura::input::Section section,
-               bool menu = false, bool spin = false, bool bare = false) {
+               bool menu = false, bool spin = false, bool bare = false, bool ring = false) {
   // The help bar's keys as drawn (their own transparency); QTE ones keep an
   // edge on the bright, glowing buttons.
   const bool shadow = r.style == kErase;
@@ -882,7 +932,9 @@ bool DrawGlyph(Rgba& img, const Region& r, KeyArt& art, bool mouse, asura::input
                       : menu && r.glyph == kGB ? art.Get("RMB")
                                                : art.Get(KeyOf(asura::input::PromptKeys(kGlyphFlags[r.glyph], section)));
     if (!key) return false;
-    if (bare) {
+    if (bare && ring) {
+      ClearInsideRing(img);
+    } else if (bare) {
       std::fill(img.px.begin(), img.px.end(), uint8_t(0));
     } else if (r.style == kErase) {
       EraseLetters(img, x0, y0, x1, y1);
@@ -1099,7 +1151,7 @@ void BuildKeyboardPrompts() {
       const bool bare = false;
 #endif
       if (spec.mash && mash_wasd) r.glyph = kGLMove;  // mashed with WASD (input/keyboard_mouse.cpp)
-      drawn |= DrawGlyph(img, r, art, mouse, section, menu, spin, bare);
+      drawn |= DrawGlyph(img, r, art, mouse, section, menu, spin, bare, spec.ring);
     }
     if (!drawn) return false;
     *out = o.mip;

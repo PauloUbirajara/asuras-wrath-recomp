@@ -17,24 +17,20 @@
     "program": ["asura_wrath.exe", "asuras-wrath-recomp.AppImage", "asura_wrath"],
     "args": ["--prepare", "--game={input:game}"],
     "label": "Unpacking the game and building the shaders (about 10 minutes, once)",
-    "env": { "ASURA_DATA_DIR": "{data}" },
+    "env": { "ASURA_DATA_DIR": "{data}", "ASURA_LAUNCHER_CONFIG": "{data}/launcher.cfg" },
     "done": ["{data}/cache/mantra_shaders.mshc"]
   },
   "start": {
     "program": ["asura_wrath.exe", "asuras-wrath-recomp.AppImage", "asura_wrath"],
     "opens": "game",
     "args": ["--game={input:game}"],
-    "env": { "ASURA_DATA_DIR": "{data}", "RECOMPLAUNCHER": "1" }
+    "env": { "ASURA_DATA_DIR": "{data}", "ASURA_LAUNCHER_CONFIG": "{data}/launcher.cfg", "RECOMPLAUNCHER": "1" }
   },
   "config": [
     {
       "id": "main",
       "format": "ini",
-      "file": [
-        { "path": "{install}/launcher.cfg", "if": "{install}/launcher.cfg" },
-        { "path": "{data}/launcher.cfg", "if": "{data}/launcher.cfg" },
-        { "path": "{install}/launcher.cfg" }
-      ]
+      "file": [{ "path": "{data}/launcher.cfg" }]
     }
   ],
   "handles_discord_presence": true,
@@ -277,5 +273,18 @@
       "help": "Shaders built for your copy. Clearing only helps if graphics look wrong after an update; they're built again on the next start.",
       "clear": "cache"
     }
-  ]
+  ],
+  "system": {
+    "windows": {
+      "version": "10",
+      "graphics": { "vulkan": "1.1" },
+      "minimum": { "os": "Windows 10+ (x64 or ARM64)" }
+    },
+    "linux": {
+      "glibc": "2.38",
+      "graphics": { "vulkan": "1.1" },
+      "minimum": { "os": "64-bit Linux" }
+    },
+    "minimum": { "gpu": "A GPU with Vulkan 1.1+ and up-to-date drivers" }
+  }
 }

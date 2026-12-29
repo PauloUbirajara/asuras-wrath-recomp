@@ -204,6 +204,8 @@
     <string name="show_fps">Afficher les images par seconde</string>
     <string name="skip_intro">Passer les logos au démarrage</string>
     <string name="skip_intro_hint">Va directement à l\'écran titre, sans l\'avis de sauvegarde automatique.</string>
+    <string name="pause_background">Mettre le jeu en pause en arrière-plan</string>
+    <string name="pause_background_hint">Quitter l\'appli (Accueil, Récents, une autre appli) arrête le jeu, son image et son son jusqu\'à votre retour : moins de batterie et de chaleur.</string>
     <string name="no_letterbox">Retirer les bandes noires des cinématiques</string>
     <string name="no_letterbox_hint">Les cinématiques en temps réel remplissent tout l\'écran et montrent ce que les bandes cachaient. Les vidéos précalculées gardent les leurs. Prend effet au prochain lancement du jeu.</string>
     <string name="smooth_cutscenes">Caméra des cinématiques fluide au-delà de 30 i/s</string>
@@ -409,6 +411,8 @@
     <string name="touch_zone_y">Zone haut/bas</string>
     <string name="touch_layout_move">Déplacer ce panneau</string>
     <string name="touch_hide_with_pad">Les masquer quand une manette est connectée</string>
+    <string name="touch_menus">Naviguer dans les menus au toucher</string>
+    <string name="touch_menus_hint">Activé : les touchers et glissements pilotent les menus du jeu, et les commandes tactiles s\'y masquent. Désactivé : les commandes tactiles restent sur les menus et les pilotent. Une manette utilisée passe en premier.</string>
     <string name="section_setup">Configurer la manette</string>
     <string name="setup_none">Non configurée : correspondance de SDL</string>
     <plurals name="setup_some">

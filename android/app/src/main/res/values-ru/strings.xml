@@ -210,6 +210,8 @@
     <string name="show_fps">Показывать частоту кадров</string>
     <string name="skip_intro">Пропускать логотипы при запуске</string>
     <string name="skip_intro_hint">Сразу открывает титульный экран, без предупреждения об автосохранении.</string>
+    <string name="pause_background">Ставить игру на паузу в фоне</string>
+    <string name="pause_background_hint">Когда вы выходите из приложения (домой, недавние, другое приложение), игра, изображение и звук останавливаются до вашего возвращения: меньше расход батареи и нагрев.</string>
     <string name="no_letterbox">Убрать чёрные полосы в роликах</string>
     <string name="no_letterbox_hint">Ролики на движке игры заполняют весь экран и показывают то, что закрывали полосы. У заранее записанных видео полосы остаются. Вступит в силу при следующем запуске игры.</string>
     <string name="smooth_cutscenes">Плавная камера в роликах выше 30 fps</string>
@@ -415,6 +417,8 @@
     <string name="touch_zone_y">Зона вверх/вниз</string>
     <string name="touch_layout_move">Переместить панель</string>
     <string name="touch_hide_with_pad">Скрывать, пока подключён контроллер</string>
+    <string name="touch_menus">Управлять меню касаниями</string>
+    <string name="touch_menus_hint">Вкл.: касания и свайпы управляют меню игры, сенсорное управление там скрывается. Выкл.: сенсорное управление остаётся в меню и управляет ими. Используемый контроллер имеет приоритет.</string>
     <string name="section_setup">Настройка контроллера</string>
     <string name="setup_none">Не настроен: раскладка SDL</string>
     <plurals name="setup_some">

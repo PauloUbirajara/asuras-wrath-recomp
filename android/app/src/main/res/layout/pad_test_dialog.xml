@@ -40,7 +40,7 @@
                 android:showDividers="middle" android:divider="@drawable/section_gap">
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:orientation="vertical">
-                    <org.asurawrath.recompiled.PadTestView android:id="@+id/pad_test"
+                    <org.asurawrath.recompiled.input.PadTestView android:id="@+id/pad_test"
                         android:layout_width="match_parent" android:layout_height="wrap_content" />
                     <TextView style="@style/Text.Paper.Hint"
                         android:layout_width="match_parent" android:layout_height="wrap_content"

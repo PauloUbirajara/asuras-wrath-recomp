@@ -22,9 +22,9 @@
   },
   "start": {
     "program": ["asura_wrath.exe", "asuras-wrath-recomp.AppImage", "asura_wrath"],
+    "opens": "game",
     "args": ["--game={input:game}"],
-    "env": { "ASURA_DATA_DIR": "{data}", "ASURA_LAUNCHER_CONFIG": "{data}/launcher.cfg" },
-    "opens": "launcher"
+    "env": { "ASURA_DATA_DIR": "{data}", "ASURA_LAUNCHER_CONFIG": "{data}/launcher.cfg", "RECOMPLAUNCHER": "1" }
   },
   "config": [
     {
@@ -33,6 +33,7 @@
       "file": [{ "path": "{data}/launcher.cfg" }]
     }
   ],
+  "handles_discord_presence": true,
   "saves": ["{data}/B13EBABEBABEBABE", "{data}/save_slots"],
   "folders": {
     "saves": [{ "path": "{data}/B13EBABEBABEBABE" }],
@@ -40,17 +41,6 @@
     "cache": [{ "path": "{data}/cache" }]
   },
   "settings": [
-    {
-      "id": "launcher",
-      "label": "Game's own launcher",
-      "group": "Game",
-      "help": "Skip goes straight into the game; Esc in game still opens the game's launcher with every setting.",
-      "choices": [
-        { "label": "Show it", "set": { "skip_launcher": "0" } },
-        { "label": "Skip it", "set": { "skip_launcher": "1" } }
-      ],
-      "defaults": { "skip_launcher": "0" }
-    },
     {
       "id": "language",
       "label": "Language",
@@ -260,6 +250,18 @@
       "help": "Controller vibration strength, percent.",
       "slider": { "key": "vibration", "min": 0, "max": 200, "step": 10, "format": "%.0f%%" },
       "defaults": { "vibration": "100" }
+    },
+    {
+      "id": "discord",
+      "label": "Discord status",
+      "group": "Other",
+      "advanced": true,
+      "help": "Shows on Discord where you are in the game (the menu or the episode). While it's off, Discord shows nothing for this game.",
+      "choices": [
+        { "label": "Off", "set": { "discord_status": "0" } },
+        { "label": "On", "set": { "discord_status": "1" } }
+      ],
+      "defaults": { "discord_status": "0" }
     }
   ],
   "actions": [

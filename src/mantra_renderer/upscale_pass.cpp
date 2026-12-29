@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <span>
 
 #include <rex/ui/vulkan/device.h>
 #include <rex/ui/vulkan/util.h>
@@ -13,6 +14,7 @@
 #include "mantra_log.h"
 #include "movie_frame.h"
 #include "render_scale.h"
+#include "upscalers/upscale_filter.h"
 
 namespace mantra {
 
@@ -21,46 +23,11 @@ namespace {
 const uint32_t kFullscreenVs[] = {
 #include "fullscreen.vert.inc"
 };
-const uint32_t kUpscaleFs[] = {
-#include "upscale.frag.inc"
-};
-const uint32_t kEasuFs[] = {
-#include "upscale_easu.frag.inc"
-};
-const uint32_t kSgsrFs[] = {
-#include "upscale_sgsr.frag.inc"
-};
-const uint32_t kRcasFs[] = {
-#include "upscale_rcas.frag.inc"
-};
-const uint32_t kNisFs[] = {
-#include "upscale_nis.frag.inc"
-};
-const uint32_t kFxaaFs[] = {
-#include "upscale_fxaa.frag.inc"
-};
-
-// Matches upscale.frag's push constants.
-struct UpscaleConstants {
-  uint32_t con[4][4] = {};
-  float src_size[2] = {};
-  float dst_size[2] = {};
-  uint32_t mode = 0;
-  float sharpness = 0.0f;
-  uint32_t pad[2] = {};
-};
-static_assert(sizeof(UpscaleConstants) == 96);
 
 constexpr VkPipelineStageFlags kSampleStages =
     VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
 // Pictures not sampled for this many submissions are freed.
 constexpr uint64_t kUnusedSubmissions = 240;
-
-uint32_t Bits(float f) {
-  uint32_t u;
-  std::memcpy(&u, &f, 4);
-  return u;
-}
 
 // MANTRA_UPSCALER: a mode number (Upscaler); MANTRA_SHARPNESS: 0-100.
 std::atomic<uint32_t> g_mode{[] {
@@ -182,6 +149,18 @@ bool IntegerTarget(uint32_t width, uint32_t height, uint32_t host_width, uint32_
   return true;
 }
 
+const UpscaleFilter* FilterFor(Upscaler mode) {
+  switch (mode) {
+    case Upscaler::kNearest: return &NearestFilter();
+    case Upscaler::kSharpBilinear: return &SharpBilinearFilter();
+    case Upscaler::kBicubic: return &BicubicFilter();
+    case Upscaler::kFsr1: return &Fsr1Filter();
+    case Upscaler::kSgsr: return &SgsrFilter();
+    case Upscaler::kNis: return &NisFilter();
+    default: return nullptr;  // bilinear: the game's own sampling
+  }
+}
+
 Upscaler CurrentUpscaler() { return Upscaler(g_mode.load(std::memory_order_relaxed)); }
 float CurrentSharpness() { return g_sharpness.load(std::memory_order_relaxed); }
 
@@ -193,15 +172,8 @@ bool UpscalePass::Initialize(const rex::ui::vulkan::VulkanDevice* device,
   const VkDevice vk_device = device->device();
   using rex::ui::vulkan::util::CreateShaderModule;
   vs_ = CreateShaderModule(device, kFullscreenVs, sizeof(kFullscreenVs));
-  fs_[kClassic] = CreateShaderModule(device, kUpscaleFs, sizeof(kUpscaleFs));
-  fs_[kEasu] = CreateShaderModule(device, kEasuFs, sizeof(kEasuFs));
-  fs_[kSgsrVariant] = CreateShaderModule(device, kSgsrFs, sizeof(kSgsrFs));
-  fs_[kRcas] = CreateShaderModule(device, kRcasFs, sizeof(kRcasFs));
-  fs_[kFxaa] = CreateShaderModule(device, kFxaaFs, sizeof(kFxaaFs));
-  fs_[kNisVariant] = CreateShaderModule(device, kNisFs, sizeof(kNisFs));
-  if (!vs_ || !fs_[kClassic] || !fs_[kEasu] || !fs_[kSgsrVariant] || !fs_[kRcas] ||
-      !fs_[kFxaa] || !fs_[kNisVariant]) {
-    MANTRA_ERROR("failed to create the upscaler shader modules");
+  if (!vs_) {
+    MANTRA_ERROR("failed to create the upscaler vertex shader");
     return false;
   }
 
@@ -261,10 +233,10 @@ void UpscalePass::Shutdown() {
   if (set_layout_) dfn.vkDestroyDescriptorSetLayout(vk_device, set_layout_, nullptr);
   if (sampler_) dfn.vkDestroySampler(vk_device, sampler_, nullptr);
   if (vs_) dfn.vkDestroyShaderModule(vk_device, vs_, nullptr);
-  for (VkShaderModule& fs : fs_) {
-    if (fs) dfn.vkDestroyShaderModule(vk_device, fs, nullptr);
-    fs = VK_NULL_HANDLE;
+  for (auto& [filter, module] : modules_) {
+    if (module) dfn.vkDestroyShaderModule(vk_device, module, nullptr);
   }
+  modules_.clear();
   pipeline_layout_ = VK_NULL_HANDLE;
   set_layout_ = VK_NULL_HANDLE;
   sampler_ = VK_NULL_HANDLE;
@@ -291,10 +263,29 @@ bool UpscalePass::FormatUsable(VkFormat format) {
   return usable;
 }
 
-VkPipeline UpscalePass::GetPipeline(VkFormat format, Variant variant) {
-  const uint64_t key = (uint64_t(format) << 4) | variant;
+VkShaderModule UpscalePass::GetModule(const UpscaleFilter& filter) {
+  if (auto it = modules_.find(&filter); it != modules_.end()) {
+    return it->second;
+  }
+  const std::span<const uint32_t> words = filter.Shader();
+  VkShaderModule module = rex::ui::vulkan::util::CreateShaderModule(device_, words.data(),
+                                                                    words.size_bytes());
+  if (!module) {
+    MANTRA_ERROR("failed to create the {} upscaler shader", filter.Name());
+  }
+  modules_.emplace(&filter, module);  // failures too: reported once
+  return module;
+}
+
+VkPipeline UpscalePass::GetPipeline(VkFormat format, const UpscaleFilter& filter) {
+  const auto key = std::make_pair(format, &filter);
   if (auto it = pipelines_.find(key); it != pipelines_.end()) {
     return it->second;
+  }
+  const VkShaderModule fs = GetModule(filter);
+  if (!fs) {
+    pipelines_.emplace(key, VK_NULL_HANDLE);
+    return VK_NULL_HANDLE;
   }
   VkPipelineShaderStageCreateInfo stages[2] = {};
   stages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
@@ -303,7 +294,7 @@ VkPipeline UpscalePass::GetPipeline(VkFormat format, Variant variant) {
   stages[0].pName = "main";
   stages[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
   stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
-  stages[1].module = fs_[variant];
+  stages[1].module = fs;
   stages[1].pName = "main";
   VkPipelineVertexInputStateCreateInfo vertex_input = {
       VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
@@ -359,8 +350,8 @@ VkPipeline UpscalePass::GetPipeline(VkFormat format, Variant variant) {
                                                               1, &info, nullptr, &pipeline);
     }
     if (result != VK_SUCCESS) {
-      MANTRA_ERROR("failed to create an upscaler pipeline (format {}, variant {})",
-                   int32_t(format), uint32_t(variant));
+      MANTRA_ERROR("failed to create the {} upscaler pipeline (format {})", filter.Name(),
+                   int32_t(format));
       pipeline = VK_NULL_HANDLE;
     }
   }
@@ -368,11 +359,10 @@ VkPipeline UpscalePass::GetPipeline(VkFormat format, Variant variant) {
   return pipeline;
 }
 
-bool UpscalePass::Draw(VkCommandBuffer cmd, VkDescriptorPool pool, Variant variant,
+bool UpscalePass::Draw(VkCommandBuffer cmd, VkDescriptorPool pool, const UpscaleFilter& filter,
                        VkImageView src, uint32_t src_width, uint32_t src_height,
-                       TrackedImage& dst, VkImageView dst_view, Upscaler mode,
-                       float sharpness) {
-  VkPipeline pipeline = GetPipeline(dst.format, variant);
+                       TrackedImage& dst, VkImageView dst_view, float sharpness) {
+  VkPipeline pipeline = GetPipeline(dst.format, filter);
   if (!pipeline) {
     return false;
   }
@@ -397,64 +387,13 @@ bool UpscalePass::Draw(VkCommandBuffer cmd, VkDescriptorPool pool, Variant varia
   dfn.vkUpdateDescriptorSets(device_->device(), 1, &write, 0, nullptr);
 
   UpscaleConstants c;
-  const float in_w = float(src_width), in_h = float(src_height);
   const float out_w = float(dst.host_width), out_h = float(dst.host_height);
-  c.src_size[0] = in_w;
-  c.src_size[1] = in_h;
+  c.src_size[0] = float(src_width);
+  c.src_size[1] = float(src_height);
   c.dst_size[0] = out_w;
   c.dst_size[1] = out_h;
-  c.mode = uint32_t(mode);
   c.sharpness = sharpness;
-  if (variant == kEasu) {
-    // FsrEasuCon (ffx_fsr1.h): the whole source image is the viewport.
-    c.con[0][0] = Bits(in_w / out_w);
-    c.con[0][1] = Bits(in_h / out_h);
-    c.con[0][2] = Bits(0.5f * in_w / out_w - 0.5f);
-    c.con[0][3] = Bits(0.5f * in_h / out_h - 0.5f);
-    c.con[1][0] = Bits(1.0f / in_w);
-    c.con[1][1] = Bits(1.0f / in_h);
-    c.con[1][2] = Bits(1.0f / in_w);
-    c.con[1][3] = Bits(-1.0f / in_h);
-    c.con[2][0] = Bits(-1.0f / in_w);
-    c.con[2][1] = Bits(2.0f / in_h);
-    c.con[2][2] = Bits(1.0f / in_w);
-    c.con[2][3] = Bits(2.0f / in_h);
-    c.con[3][0] = Bits(0.0f);
-    c.con[3][1] = Bits(4.0f / in_h);
-  } else if (variant == kRcas) {
-    // FsrRcasCon: sharpness in stops below the most (0); 1 -> 0, 0.5 -> 1.
-    c.con[0][0] = Bits(std::exp2(-2.0f * (1.0f - sharpness)));
-  } else if (variant == kNisVariant) {
-    // NVScalerUpdateConfig (NIS_Config.h), SDR: sharpness 0..1, the
-    // slider's middle (0.5) NIS's default.
-    const float slider = sharpness - 0.5f;
-    const float max_scale = slider >= 0.0f ? 1.25f : 1.75f;
-    const float min_scale = slider >= 0.0f ? 1.25f : 1.0f;
-    const float limit_scale = slider >= 0.0f ? 1.25f : 1.0f;
-    const float min_contrast = 2.0f, max_contrast = 10.0f;
-    const float sharp_start = 0.45f, sharp_end = 0.9f;
-    const float strength_min = std::max(0.0f, 0.4f + slider * min_scale * 1.2f);
-    const float strength_max = 1.6f + slider * max_scale * 1.8f;
-    const float limit_min = std::max(0.1f, 0.14f + slider * limit_scale * 0.32f);
-    const float limit_max = 0.5f + slider * limit_scale * 0.6f;
-    const float values[14] = {
-        2.0f * 1127.0f / 1024.0f,             // kDetectRatio
-        64.0f / 1024.0f,                      // kDetectThres
-        min_contrast,                         // kMinContrastRatio
-        1.0f / (max_contrast - min_contrast), // kRatioNorm
-        1.0f,                                 // kContrastBoost
-        1.0f / 255.0f,                        // kEps
-        sharp_start,                          // kSharpStartY
-        1.0f / (sharp_end - sharp_start),     // kSharpScaleY
-        strength_min,                         // kSharpStrengthMin
-        strength_max - strength_min,          // kSharpStrengthScale
-        limit_min,                            // kSharpLimitMin
-        limit_max - limit_min,                // kSharpLimitScale
-        in_w / out_w,                         // kScaleX
-        in_h / out_h,                         // kScaleY
-    };
-    for (int i = 0; i < 14; ++i) c.con[i / 4][i % 4] = Bits(values[i]);
-  }
+  filter.Constants(c);
 
   TransitionImage(device_, cmd, dst, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                   VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
@@ -488,12 +427,13 @@ VkImageView UpscalePass::Get(const Source& source, Host& host) {
       !FormatUsable(source.format)) {
     return VK_NULL_HANDLE;
   }
-  // NIS sharpens the finished frame only: in the game's scene its overshoot
-  // feeds the bloom (sparkles), so there it only scales.
-  const float sharpness = mode == Upscaler::kFsr1                      ? CurrentSharpness()
-                          : mode == Upscaler::kNis && !source.scene ? CurrentSharpness()
-                                                                       : 0.0f;
-  const bool sharpen = mode == Upscaler::kFsr1 && sharpness > 0.0f;  // RCAS
+  const UpscaleFilter* filter = FilterFor(mode);
+  if (!filter) {
+    return VK_NULL_HANDLE;
+  }
+  const float sharpness = filter->Sharpness(CurrentSharpness(), source.scene);
+  const UpscaleFilter* sharpener = sharpness > 0.0f ? filter->Sharpener() : nullptr;
+  const bool sharpen = sharpener != nullptr;
   const uint64_t submission = host.CurrentSubmission();
   Entry& entry = entries_[source.view];
   entry.last_used = submission;
@@ -532,16 +472,12 @@ VkImageView UpscalePass::Get(const Source& source, Host& host) {
   if (!cmd) {
     return VK_NULL_HANDLE;
   }
-  const Variant variant = mode == Upscaler::kFsr1   ? kEasu
-                          : mode == Upscaler::kSgsr ? kSgsrVariant
-                          : mode == Upscaler::kNis  ? kNisVariant
-                                                    : kClassic;
   TrackedImage& first = sharpen ? entry.mid : entry.out;
   const VkImageView first_view = sharpen ? entry.mid_view : entry.out_view;
-  if (!Draw(cmd, pool, variant, source.view, source.width, source.height, first, first_view, mode,
+  if (!Draw(cmd, pool, *filter, source.view, source.width, source.height, first, first_view,
             sharpness) ||
-      (sharpen && !Draw(cmd, pool, kRcas, entry.mid_view, entry.mid.width, entry.mid.height,
-                        entry.out, entry.out_view, mode, sharpness))) {
+      (sharpen && !Draw(cmd, pool, *sharpener, entry.mid_view, entry.mid.width,
+                        entry.mid.height, entry.out, entry.out_view, sharpness))) {
     entry.writes = 0;
     entry.source = VK_NULL_HANDLE;
     return VK_NULL_HANDLE;
@@ -592,10 +528,10 @@ void UpscalePass::ApplyFxaa(TrackedImage& frame, VkImageView view, uint64_t writ
   TransitionImage(device_, cmd, frame, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                   VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
   // Smoothed into the spare picture, then copied back (nearest at 1:1).
-  if (Draw(cmd, pool, kFxaa, view, frame.host_width, frame.host_height, fxaa_.out,
-           fxaa_.out_view, Upscaler::kBilinear, 0.0f) &&
-      Draw(cmd, pool, kClassic, fxaa_.out_view, frame.host_width, frame.host_height, frame, view,
-           Upscaler::kNearest, 0.0f)) {
+  if (Draw(cmd, pool, FxaaFilter(), view, frame.host_width, frame.host_height, fxaa_.out,
+           fxaa_.out_view, 0.0f) &&
+      Draw(cmd, pool, NearestFilter(), fxaa_.out_view, frame.host_width, frame.host_height, frame,
+           view, 0.0f)) {
     fxaa_.source = frame.image;
     fxaa_.writes = writes;
   }

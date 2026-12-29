@@ -153,22 +153,22 @@
                 android:orientation="vertical"
                 android:showDividers="middle"
                 android:divider="@drawable/menu_gap">
-                <org.asurawrath.recompiled.MenuButton android:id="@+id/menu_game"
+                <org.asurawrath.recompiled.launcher.MenuButton android:id="@+id/menu_game"
                     android:layout_width="match_parent" android:layout_height="48dp"
                     android:text="@string/page_game" />
-                <org.asurawrath.recompiled.MenuButton android:id="@+id/menu_controls"
+                <org.asurawrath.recompiled.launcher.MenuButton android:id="@+id/menu_controls"
                     android:layout_width="match_parent" android:layout_height="48dp"
                     android:text="@string/page_controls" />
-                <org.asurawrath.recompiled.MenuButton android:id="@+id/menu_achievements"
+                <org.asurawrath.recompiled.launcher.MenuButton android:id="@+id/menu_achievements"
                     android:layout_width="match_parent" android:layout_height="48dp"
                     android:text="@string/page_achievements" />
-                <org.asurawrath.recompiled.MenuButton android:id="@+id/menu_settings"
+                <org.asurawrath.recompiled.launcher.MenuButton android:id="@+id/menu_settings"
                     android:layout_width="match_parent" android:layout_height="48dp"
                     android:text="@string/page_settings" />
-                <org.asurawrath.recompiled.MenuButton android:id="@+id/menu_report"
+                <org.asurawrath.recompiled.launcher.MenuButton android:id="@+id/menu_report"
                     android:layout_width="match_parent" android:layout_height="48dp"
                     android:text="@string/page_report" />
-                <org.asurawrath.recompiled.MenuButton android:id="@+id/menu_about"
+                <org.asurawrath.recompiled.launcher.MenuButton android:id="@+id/menu_about"
                     android:layout_width="match_parent" android:layout_height="48dp"
                     android:text="@string/page_about" />
             </LinearLayout>

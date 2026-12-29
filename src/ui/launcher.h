@@ -117,10 +117,12 @@ struct LauncherSettings {
   bool log_files = true;                     // Report an issue > Logs: off = no log files (memory/console only)
   uint32_t turbo = 0;                        // Turbo: held controls repeat (bit = PadControl)
   bool hide_cursor = true;                   // mouse cursor hides while it isn't moving, in game
+  bool touch_menus = false;                  // Android: taps and swipes drive the game's menus (off: the touch controls do)
   std::string pad_cursor = "game";           // the launcher's controller cursor: game, ring, arrow (launcher_nav.h)
   int pad_cursor_speed = 100;                // its cursor's speed, % (100: across the window in ~2 s)
   int pad_cursor_size = 100;                 // its cursor's size, % (50..250)
   bool mute_background = false;              // no sound while the window isn't focused
+  bool pause_background = true;              // the game waits while the window isn't focused (Android: the app in the background)
   bool live_apply = false;                   // in game: changes apply as they're made, not on Resume
   // Internal resolution, % of the game's 1280x720 (5..400, steps of 5): the
   // width's, and the height's too unless render_scale_y is set (> 0: Separate
@@ -277,7 +279,7 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
                  std::function<void()> on_relaunch);
   ~LauncherDialog() override;
 
-  // Opened over the running game (Esc, in the game's process): Play becomes
+  // Opened over the game (Esc, in the game's process; it waits meanwhile): Play becomes
   // Resume, or Restart when `needs_restart` says a change needs one.
   // `on_resume` (restart = the player chose Restart) runs on the UI thread
   // after the frame with the click; the launcher is detached by then and may
@@ -722,6 +724,7 @@ class LauncherDialog : public rex::ui::ImGuiDialog,
   std::string message_;             // shown above Play (validation errors)
   std::string capture_flag_;        // keybind being rebound
   int capture_slot_ = 0;            // 0 = primary key, 1 = alternate
+  int keyboard_section_ = 0;        // the pc controls' section shown (input::Section)
   int controls_tab_ = 0;            // 0 test, 1 controller, 2 keyboard, 3 setup, 4 extras
   int controls_tab_request_ = -1;   // a tab to switch to (controller navigation)
   bool pad_test_dialog_ = false;    // Controls > Test's dialog is open

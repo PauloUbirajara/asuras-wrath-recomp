@@ -50,17 +50,24 @@
              it) when the app's icon is tapped while it runs, instead of
              bringing the task back as it was. -->
         <activity
-            android:name=".LauncherActivity"
+            android:name=".launcher.LauncherActivity"
             android:label="@string/app_name"
             android:exported="true"
             android:launchMode="singleTop"
             android:screenOrientation="sensorLandscape"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation">
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation" />
+        <!-- The icon, under the launcher's name before it moved to .launcher:
+             home-screen icons and shortcuts made before still open it. -->
+        <activity-alias
+            android:name=".LauncherActivity"
+            android:targetActivity=".launcher.LauncherActivity"
+            android:label="@string/app_name"
+            android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
 
         <!-- The game (SDL's activity, libasura_wrath.so), in a process of its
              own: each Play starts the native runtime fresh, and quitting
@@ -89,7 +96,7 @@
 
         <!-- Controls › Touch layout: the touch controls full screen, to move and resize. -->
         <activity
-            android:name=".TouchLayoutActivity"
+            android:name=".touch.TouchLayoutActivity"
             android:label="@string/section_touch_layout"
             android:exported="false"
             android:screenOrientation="sensorLandscape"
@@ -97,25 +104,25 @@
 
         <!-- The shader cache build (mantra_shadergen, lib/<abi>/libmantra_shadergen.so). -->
         <service
-            android:name=".ShaderBuildService"
+            android:name=".services.ShaderBuildService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
         <!-- The disc image extraction (IsoExtractService). -->
         <service
-            android:name=".IsoExtractService"
+            android:name=".services.IsoExtractService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
         <!-- Adding downloadable content (DlcInstallService). -->
         <service
-            android:name=".DlcInstallService"
+            android:name=".services.DlcInstallService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
         <!-- Settings › Backup (BackupService). -->
         <service
-            android:name=".BackupService"
+            android:name=".services.BackupService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 

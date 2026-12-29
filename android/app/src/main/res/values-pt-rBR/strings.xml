@@ -234,6 +234,8 @@
     <string name="show_fps">Mostrar a taxa de quadros</string>
     <string name="skip_intro">Pular os logos ao iniciar</string>
     <string name="skip_intro_hint">Vai direto para a tela de título, sem o aviso de salvamento automático.</string>
+    <string name="pause_background">Pausar o jogo em segundo plano</string>
+    <string name="pause_background_hint">Ao sair do app (Início, Recentes, outro app), o jogo, a imagem e o som param até você voltar: menos bateria e calor.</string>
     <string name="no_letterbox">Remover as barras pretas das cenas</string>
     <string name="no_letterbox_hint">As cenas em tempo real preenchem a tela inteira e mostram o que as barras cobriam. Os vídeos pré-renderizados mantêm as suas. Vale no próximo início do jogo.</string>
     <string name="smooth_cutscenes">Suavizar a câmera das cenas acima de 30 fps</string>
@@ -447,6 +449,8 @@
     <string name="touch_zone_y">Zona cima/baixo</string>
     <string name="touch_layout_move">Mover este painel</string>
     <string name="touch_hide_with_pad">Escondê-los enquanto um controle estiver conectado</string>
+    <string name="touch_menus">Navegar nos menus por toque</string>
+    <string name="touch_menus_hint">Ligado: toques e deslizes controlam os menus do jogo, e os controles de toque somem neles. Desligado: os controles de toque ficam nos menus e os controlam. Um controle em uso tem prioridade.</string>
     <string name="section_setup">Configuração do controle</string>
     <string name="setup_none">Não configurado: mapeamento do próprio SDL</string>
     <plurals name="setup_some">

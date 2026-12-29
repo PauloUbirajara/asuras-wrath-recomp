@@ -2,7 +2,7 @@
 <!-- The page in the landscape launcher (activity_launcher_split.xml): the
      panel without its parchment for now (PanelLayout.plain); the breadcrumb
      is above it. The in-game parts stay hidden (they're the drawer layout's). -->
-<org.asurawrath.recompiled.PanelLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<org.asurawrath.recompiled.launcher.PanelLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/panel"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -59,4 +59,4 @@
             <Button android:id="@+id/resume" android:layout_width="wrap_content" android:layout_height="wrap_content" />
         </LinearLayout>
     </LinearLayout>
-</org.asurawrath.recompiled.PanelLayout>
+</org.asurawrath.recompiled.launcher.PanelLayout>

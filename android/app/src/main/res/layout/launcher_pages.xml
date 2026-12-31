@@ -677,6 +677,28 @@
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:text="@string/menu_back_hint" />
         </LinearLayout>
+        <!-- Controller backend: Automatic also takes pads Android lists as
+             keyboards (pad_backend= in launcher.cfg, GameActivity, input/key_event_pad.h). -->
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <TextView style="@style/Text.Paper.Heading"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/pad_backend" />
+            <com.google.android.material.textfield.TextInputLayout
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                app:boxStrokeColor="@color/field_stroke"
+                app:boxCornerRadiusTopStart="0dp" app:boxCornerRadiusTopEnd="0dp"
+                app:boxCornerRadiusBottomStart="0dp" app:boxCornerRadiusBottomEnd="0dp">
+                <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                    android:id="@+id/pad_backend_select"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:inputType="none" android:textColor="?attr/lc_panel_text" />
+            </com.google.android.material.textfield.TextInputLayout>
+            <TextView style="@style/Text.Paper.Hint"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/pad_backend_hint" />
+        </LinearLayout>
         <!-- Trace button: controller buttons that trace the next frame in game
              (trace_button= in launcher.cfg, pad_remap.h SetTraceButtons). -->
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"

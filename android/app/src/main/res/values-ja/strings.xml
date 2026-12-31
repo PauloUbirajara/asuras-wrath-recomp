@@ -657,6 +657,9 @@
     <string name="menu_back_twice">2回押す</string>
     <string name="menu_back_hint">2回押す：最初の「戻る」では確認だけ行い、誤ったスワイプでゲームが止まらないようにします。</string>
     <string name="menu_back_again">もう一度「戻る」を押すとメニューを開きます</string>
+    <string name="pad_backend">コントローラーの読み取り方式</string>
+    <string name="pad_backend_auto">自動</string>
+    <string name="pad_backend_hint">自動：AndroidがコントローラーとしているものをSDLが読み取り、キーボードとしているもの（一部のBluetoothコントローラー）のボタンもゲームに届きます。SDL：前者のみ。後者ではBが「戻る」になります。次にゲームを起動したときに反映されます。</string>
     <string name="setup_prompt_ps_button">PSボタンを押してください</string>
     <!-- Controls: the dialog while listening for a control (ListenOverlay). -->
     <string name="listen_step">ステップ %1$d / %2$d</string>

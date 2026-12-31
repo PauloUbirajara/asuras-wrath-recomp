@@ -93,6 +93,7 @@ struct LauncherSettings {
   std::map<std::string, std::string> env;
   double deadzone_left = 0, deadzone_right = 0;  // stick deadzones, fraction of the range
   int vibration = 100;                       // controller vibration strength, percent
+  int pad_backend = 0;                       // controllers through: 0 automatic, 1 SDL, 2 XInput (Windows) (input_backend; input/key_event_pad.h)
   uint32_t button_prompts = 0;               // game/button_prompts.h: 0 Xbox 360, 1 PlayStation 3
   uint16_t menu_button = 0x0400;             // controller buttons for the in-game menu (input::SetMenuButtons): Guide
   uint16_t trace_button = 0x0020 | 0x0010;   // controller buttons that trace the next frame (input::SetTraceButtons): Back+Start

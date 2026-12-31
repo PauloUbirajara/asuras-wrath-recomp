@@ -665,6 +665,9 @@
     <string name="menu_back_twice">Pulsar dos veces</string>
     <string name="menu_back_hint">Pulsar dos veces: el primer Atrás solo pide un segundo, para que un gesto accidental no pause el juego.</string>
     <string name="menu_back_again">Pulsa Atrás otra vez para el menú</string>
+    <string name="pad_backend">Interfaz de mandos</string>
+    <string name="pad_backend_auto">Automática</string>
+    <string name="pad_backend_hint">Automática: SDL lee los mandos que Android muestra como mandos, y los botones de los que muestra como teclados (algunos mandos Bluetooth) también llegan al juego. SDL: solo los primeros; en los otros, B hace de Atrás. Se aplica la próxima vez que inicies el juego.</string>
     <string name="setup_prompt_ps_button">Pulsa el botón PS</string>
     <!-- Controls: the dialog while listening for a control (ListenOverlay). -->
     <string name="listen_step">Paso %1$d de %2$d</string>

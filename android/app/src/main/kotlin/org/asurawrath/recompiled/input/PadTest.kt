@@ -216,6 +216,9 @@ class PadState {
             KeyEvent.KEYCODE_BUTTON_MODE to GUIDE,
         )
 
+        /** The control (PadControl order, GUIDE for Guide) a gamepad key code is, or -1. */
+        fun controlForKey(keyCode: Int): Int = KEYS[keyCode] ?: -1
+
         fun hasAxis(d: InputDevice?, vararg axes: Int) =
             d != null && axes.any { d.getMotionRange(it, InputDevice.SOURCE_JOYSTICK) != null }
 

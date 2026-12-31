@@ -286,6 +286,9 @@ class TouchControlsView(context: Context, private val editing: Boolean = false) 
         super.onDetachedFromWindow()
     }
 
+    /** GameActivity: a controller listed as a keyboard was just used (keyboardPads). */
+    fun keyboardPadUsed() = updateVisibility()
+
     private fun updateVisibility() {
         val show = editing || (!suspended && shown && !(hideWithPad && controllerConnected()))
         if (show == (visibility == VISIBLE)) return
@@ -646,6 +649,10 @@ class TouchControlsView(context: Context, private val editing: Boolean = false) 
         val LAYOUT_KEYS = listOf("touch_layout", "touch_size", "touch_opacity")
 
         /** A controller (not the phone's own buttons) is connected. */
-        fun controllerConnected(): Boolean = PadState.connectedPad() != null
+        fun controllerConnected(): Boolean = PadState.connectedPad() != null ||
+            keyboardPads.any { InputDevice.getDevice(it) != null }
+
+        /** Controllers Android lists only as keyboards, seen sending gamepad buttons (GameActivity). */
+        val keyboardPads = HashSet<Int>()
     }
 }

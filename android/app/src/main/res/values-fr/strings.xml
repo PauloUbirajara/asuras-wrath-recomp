@@ -665,6 +665,9 @@
     <string name="menu_back_twice">Appuyer deux fois</string>
     <string name="menu_back_hint">Appuyer deux fois : le premier Retour en demande juste un second, pour qu\'un geste involontaire ne mette pas le jeu en pause.</string>
     <string name="menu_back_again">Appuyez à nouveau sur Retour pour le menu</string>
+    <string name="pad_backend">Interface des manettes</string>
+    <string name="pad_backend_auto">Automatique</string>
+    <string name="pad_backend_hint">Automatique : SDL lit les manettes qu\'Android présente comme manettes, et les boutons de celles qu\'il présente comme claviers (certaines manettes Bluetooth) atteignent aussi le jeu. SDL : seulement les premières ; sur les autres, B fait Retour. Prend effet au prochain lancement du jeu.</string>
     <string name="setup_prompt_ps_button">Appuyez sur le bouton PS</string>
     <!-- Controls: the dialog while listening for a control (ListenOverlay). -->
     <string name="listen_step">Étape %1$d sur %2$d</string>

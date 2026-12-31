@@ -55,6 +55,7 @@
 #include "../game/frame_rate.h"
 #include "fps_counter.h"
 #include "../input/control_scheme.h"
+#include "../input/key_event_pad.h"
 #include "../input/keyboard_mouse.h"
 #include "../input/pad_remap.h"
 #include "../mantra_renderer/render_scale.h"
@@ -467,6 +468,7 @@ bool LauncherSettings::Load(const std::filesystem::path& path) {
     else if (key == "deadzone_left") deadzone_left = std::strtod(value.c_str(), nullptr);
     else if (key == "deadzone_right") deadzone_right = std::strtod(value.c_str(), nullptr);
     else if (key == "vibration") vibration = std::clamp(std::atoi(value.c_str()), 0, 200);
+    else if (key == "pad_backend") pad_backend = value == "sdl" ? 1 : value == "xinput" ? 2 : 0;
     else if (key == "button_prompts") button_prompts = value == "ps3" ? 1u : 0u;
     else if (key == "menu_button") menu_button = input::MenuButtonsFromName(value);
     else if (key == "trace_button") trace_button = input::MenuButtonsFromName(value);
@@ -658,6 +660,7 @@ std::string LauncherSettings::Serialize() const {
       << window_width << "x" << window_height << "\nlanguage=" << language
       << "\ngame_data=" << game_data << "\ndata_folder=" << data_folder << "\ngpu_driver=" << gpu_driver << "\ndeadzone_left=" << deadzone_left
       << "\ndeadzone_right=" << deadzone_right << "\nvibration=" << vibration
+      << "\npad_backend=" << (pad_backend == 1 ? "sdl" : pad_backend == 2 ? "xinput" : "auto")
       << "\nbutton_prompts=" << (button_prompts == 1 ? "ps3" : "xbox360")
       << "\nmenu_button=" << input::MenuButtonsName(menu_button)
       << "\ntrace_button=" << input::MenuButtonsName(trace_button)
@@ -986,6 +989,15 @@ void ApplyLauncherDefaults(const LauncherSettings& s) {
   if (!s.binds.count("bind_console")) SetIfUnset("bind_console", "");
   SetIfUnset("left_stick_deadzone_percentage", std::to_string(s.deadzone_left));
   SetIfUnset("right_stick_deadzone_percentage", std::to_string(s.deadzone_right));
+  // Controllers through (Controls > Controller): XInput only on Windows,
+  // else SDL; Automatic also takes Android's keyboard-listed pads. At start
+  // (the input system is made once); the input_backend flag still wins.
+#if defined(_WIN32)
+  SetIfUnset("input_backend", s.pad_backend == 2 ? "xinput" : "sdl");
+#else
+  SetIfUnset("input_backend", "sdl");
+#endif
+  input::SetKeyEventPadsEnabled(s.pad_backend == 0);
   input::SetPadMap(PadMapFrom(s));
   input::SetVibrationStrength(s.vibration);
   input::SetTurboControls(s.turbo);
@@ -1228,7 +1240,7 @@ bool NeedsRestart(const LauncherSettings& before, const LauncherSettings& after)
          (before.fullscreen && before.exclusive) != (after.fullscreen && after.exclusive) ||
          (before.aspect == AspectMode::kFill) != (after.aspect == AspectMode::kFill) ||
          before.no_letterbox != after.no_letterbox ||
-         before.smooth_cutscenes != after.smooth_cutscenes ||
+         before.smooth_cutscenes != after.smooth_cutscenes || before.pad_backend != after.pad_backend ||
          before.discord_status != after.discord_status || before.native_video != after.native_video ||
          (before.native_hud && !before.integer_scaling) !=
              (after.native_hud && !after.integer_scaling) ||
@@ -4663,6 +4675,35 @@ void LauncherDialog::DrawController(float scale, bool test) {
   }
 
   const float label_w = StackedColumn(220 * scale, 400 * scale);
+
+#if defined(_WIN32)
+  // How the game reads controllers (pad_backend, input_backend): SDL reads
+  // them all, XInput Xbox ones only. Elsewhere there is only SDL.
+  ImGui::AlignTextToFramePadding();
+  ImGui::TextUnformatted(T("Controller backend"));
+  LabelGap(label_w);
+  ImGui::SetNextItemWidth(FieldWidth(label_w, 260 * scale));
+  {
+    const char* names[] = {T("Automatic"), "SDL", "XInput"};
+    ImGui::BeginDisabled(SetElsewhere("input_backend"));
+    if (ImGui::BeginCombo("##pad_backend", names[std::clamp(settings_.pad_backend, 0, 2)])) {
+      for (int i = 0; i < 3; ++i) {
+        if (ImGui::Selectable(names[i], settings_.pad_backend == i) && settings_.pad_backend != i) {
+          settings_.pad_backend = i;
+          SaveSettings();
+        }
+      }
+      ImGui::EndCombo();
+    }
+    ImGui::EndDisabled();
+    LockedNote("input_backend");
+  }
+  ColumnX(label_w);
+  ImGui::PushTextWrapPos(0);
+  HintText("%s", T("Automatic and SDL read every controller; XInput reads only Xbox controllers (and those "
+                   "that work as one), up to four. Takes effect the next time the game starts."));
+  ImGui::PopTextWrapPos();
+#endif
 
   // The in-game menu from the controller (pad_remap.h MenuButton); the
   // keyboard's key is Keyboard > Launcher (in game).

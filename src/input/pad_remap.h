@@ -2,9 +2,10 @@
 // Controller button remapping, set from the launcher (Controls > Controller).
 //
 // The game's input system is built by CreateInputSystem (passed to the SDK in
-// OnPreSetup): the SDK's own drivers, with the SDL gamepad driver wrapped so
-// its pads go through the remap. The keyboard has its own bindings
-// (keybind_* flags) and is not remapped. Stick deadzones are the SDK's
+// OnPreSetup): the SDK's own drivers, with each pad backend (SDL, or XInput
+// with input_backend=xinput on Windows; Android's key-event pads,
+// key_event_pad.h) wrapped so its pads go through the remap. The keyboard
+// has its own bindings (keybind_* flags) and is not remapped. Stick deadzones are the SDK's
 // left/right_stick_deadzone_percentage flags.
 
 #include <array>

@@ -97,6 +97,7 @@ set(ASURAWRATH_SOURCES
     src/platform/gpu_driver.cpp
     src/input/controller_mappings.cpp
     src/input/pad_remap.cpp
+    src/input/key_event_pad.cpp
     src/input/menu_gestures.cpp
     src/input/active_device.cpp
     src/input/control_scheme.cpp

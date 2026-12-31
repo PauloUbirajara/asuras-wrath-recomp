@@ -129,6 +129,7 @@ internal fun LauncherActivity.restartNeeded(): Boolean {
         (start["gpu_driver"] ?: "") != (config["gpu_driver"] ?: "") ||
         start.bool("no_letterbox", false) != config.bool("no_letterbox", false) ||
         start.bool("smooth_cutscenes", true) != config.bool("smooth_cutscenes", true) ||
+        (start["pad_backend"] == "sdl") != (config["pad_backend"] == "sdl") ||
         start.bool("native_video", true) != config.bool("native_video", true) ||
         sharpHud(start) != sharpHud(config) ||
         start.bool("msaa", true) != config.bool("msaa", true) ||

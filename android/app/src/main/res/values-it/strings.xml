@@ -665,6 +665,9 @@
     <string name="menu_back_twice">Premi due volte</string>
     <string name="menu_back_hint">Premi due volte: il primo Indietro ne chiede solo un secondo, così un gesto involontario non mette in pausa il gioco.</string>
     <string name="menu_back_again">Premi di nuovo Indietro per il menu</string>
+    <string name="pad_backend">Interfaccia controller</string>
+    <string name="pad_backend_auto">Automatica</string>
+    <string name="pad_backend_hint">Automatica: SDL legge i controller che Android elenca come controller, e anche i tasti di quelli che elenca come tastiere (alcuni controller Bluetooth) arrivano al gioco. SDL: solo i primi; negli altri B fa da Indietro. Ha effetto al prossimo avvio del gioco.</string>
     <string name="setup_prompt_ps_button">Premi il tasto PS</string>
     <!-- Controls: the dialog while listening for a control (ListenOverlay). -->
     <string name="listen_step">Passo %1$d di %2$d</string>

@@ -705,6 +705,9 @@
     <string name="menu_back_twice">Apertar duas vezes</string>
     <string name="menu_back_hint">Apertar duas vezes: o primeiro Voltar só pede um segundo, para um deslize acidental não pausar o jogo.</string>
     <string name="menu_back_again">Aperte Voltar de novo para o menu</string>
+    <string name="pad_backend">Interface dos controles</string>
+    <string name="pad_backend_auto">Automático</string>
+    <string name="pad_backend_hint">Automático: o SDL lê os controles que o Android lista como controles, e os botões dos que ele lista como teclados (alguns controles Bluetooth) também chegam ao jogo. SDL: só os primeiros; nos outros, o B funciona como Voltar. Vale a partir da próxima vez que o jogo iniciar.</string>
     <string name="setup_prompt_ps_button">Aperte o botão PS</string>
     <!-- Controls: the dialog while listening for a control (ListenOverlay). -->
     <string name="listen_step">Passo %1$d de %2$d</string>

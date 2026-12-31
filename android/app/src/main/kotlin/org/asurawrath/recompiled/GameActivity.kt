@@ -10,7 +10,9 @@ import android.widget.Toast
 import java.io.File
 import android.view.SurfaceHolder
 import org.libsdl.app.SDLActivity
+import org.libsdl.app.SDLControllerManager
 import org.libsdl.app.SDLSurface
+import org.asurawrath.recompiled.input.PadState
 import org.asurawrath.recompiled.launcher.LauncherActivity
 import org.asurawrath.recompiled.launcher.LauncherConfig
 import org.asurawrath.recompiled.storage.AppFolders
@@ -109,7 +111,48 @@ class GameActivity : SDLActivity() {
     private var lastBack = 0L
     private var backHeld = false
 
+    // A controller Android lists only as a keyboard ("E-5 Keyboard" and
+    // other cheap Bluetooth pads): SDL takes it as a keyboard, so its buttons
+    // never reach the game's pad, and B, left unhandled, comes back as Back
+    // (the menu). Its gamepad keys go to the game as pad buttons instead
+    // (pad_remap.cpp nativeKeyPad). The d-pad only from a device that has
+    // sent a gamepad button: a real keyboard's arrows are d-pad key codes too.
+    private var keyPad = 0
+    // Controls › Controller › Controller backend: SDL leaves them alone (at start, as the game).
+    private val keyPads by lazy { startConfig?.get("pad_backend") != "sdl" }
+
+    /** True when the event was a keyboard-listed controller's button, now the game's. */
+    private fun keyPadEvent(event: KeyEvent): Boolean {
+        val control = PadState.controlForKey(event.keyCode)
+        if (!keyPads || control < 0 || event.deviceId < 0) return false
+        if (SDLControllerManager.isDeviceSDLJoystick(event.deviceId)) return false
+        if (KeyEvent.isGamepadButton(event.keyCode)) {
+            if (TouchControlsView.keyboardPads.add(event.deviceId)) touch?.keyboardPadUsed()
+        } else if (event.deviceId !in TouchControlsView.keyboardPads) return false
+        val bit = 1 shl control
+        val held = when (event.action) {
+            KeyEvent.ACTION_DOWN -> keyPad or bit
+            KeyEvent.ACTION_UP -> keyPad and bit.inv()
+            else -> return true
+        }
+        if (held != keyPad) {
+            keyPad = held
+            try { nativeKeyPad(keyPad) } catch (e: UnsatisfiedLinkError) { }
+        }
+        return true
+    }
+
+    override fun onPause() {
+        // Nothing stays held while the menu (or another app) is in front.
+        if (keyPad != 0) {
+            keyPad = 0
+            try { nativeKeyPad(0) } catch (e: UnsatisfiedLinkError) { }
+        }
+        super.onPause()
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (keyPadEvent(event)) return true
         if (backTwice && event.keyCode == KeyEvent.KEYCODE_BACK &&
             !event.isFromSource(InputDevice.SOURCE_GAMEPAD) && !event.isFromSource(InputDevice.SOURCE_JOYSTICK)) {
             when (event.action) {
@@ -202,6 +245,9 @@ class GameActivity : SDLActivity() {
 
         /** pad_remap.cpp: the touch controls' state (bit = PadControl; sticks -1..1, up positive). */
         @JvmStatic external fun nativeTouchPad(controls: Int, lx: Float, ly: Float, rx: Float, ry: Float)
+
+        /** pad_remap.cpp: a keyboard-listed controller's buttons held (bit = PadControl, 16 = Guide). */
+        @JvmStatic external fun nativeKeyPad(controls: Int)
 
         /** pad_remap.cpp: the game's own menu is open (the touch controls hide). */
         @JvmStatic external fun nativeTouchSuspended(): Boolean

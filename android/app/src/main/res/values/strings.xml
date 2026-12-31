@@ -708,6 +708,9 @@
     <string name="menu_back_twice">Press twice</string>
     <string name="menu_back_hint">Press twice: the first Back only asks for a second one, so a stray swipe doesn\'t pause the game.</string>
     <string name="menu_back_again">Press Back again for the menu</string>
+    <string name="pad_backend">Controller backend</string>
+    <string name="pad_backend_auto">Automatic</string>
+    <string name="pad_backend_hint">Automatic: SDL reads the controllers Android lists as controllers, and the buttons of those it lists as keyboards (some Bluetooth controllers) reach the game too. SDL: only the first kind; the others\' B works as Back. Takes effect the next time the game starts.</string>
     <string name="setup_prompt_ps_button">Press the PS button</string>
     <!-- Controls: the dialog while listening for a control (ListenOverlay). -->
     <string name="listen_step">Step %1$d of %2$d</string>

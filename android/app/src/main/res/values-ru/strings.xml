@@ -682,6 +682,9 @@
     <string name="menu_back_twice">Нажать дважды</string>
     <string name="menu_back_hint">Нажать дважды: первое «Назад» лишь просит второе, чтобы случайный жест не ставил игру на паузу.</string>
     <string name="menu_back_again">Нажмите «Назад» ещё раз для меню</string>
+    <string name="pad_backend">Интерфейс контроллеров</string>
+    <string name="pad_backend_auto">Автоматически</string>
+    <string name="pad_backend_hint">Автоматически: SDL читает контроллеры, которые Android показывает как контроллеры, а кнопки тех, что он показывает как клавиатуры (некоторые Bluetooth-контроллеры), тоже доходят до игры. SDL: только первые; у других B работает как «Назад». Вступит в силу при следующем запуске игры.</string>
     <string name="setup_prompt_ps_button">Нажмите кнопку PS</string>
     <!-- Controls: the dialog while listening for a control (ListenOverlay). -->
     <string name="listen_step">Шаг %1$d из %2$d</string>

@@ -103,6 +103,12 @@ internal fun LauncherActivity.showBackAndPrompts() {
         once to { config["menu_back"] = "once"; save() },
         twice to { config["menu_back"] = "twice"; save() },
     ), if (config["menu_back"] == "twice") twice else once)
+    // Controller backend (as the desktop's, less XInput): at the next start.
+    val auto = getString(R.string.pad_backend_auto)
+    showDropdown(R.id.pad_backend_select, listOf(
+        auto to { config["pad_backend"] = "auto"; save() },
+        "SDL" to { config["pad_backend"] = "sdl"; save() },
+    ), if (config["pad_backend"] == "sdl") "SDL" else auto)
     fun prompts(value: String) {
         config["button_prompts"] = value
         save()

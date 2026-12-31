@@ -1,5 +1,6 @@
 #include "pad_remap.h"
 #include "active_device.h"
+#include "key_event_pad.h"
 #include "keyboard_mouse.h"
 #include "../game/scaleform_pointer.h"
 
@@ -24,6 +25,10 @@
 #include <rex/input/mnk/mnk_input_driver.h>
 #include <rex/input/nop/nop_input_driver.h>
 #include <rex/input/sdl/sdl_input_driver.h>
+#include <rex/platform.h>
+#if REX_PLATFORM_WIN32
+#include <rex/input/xinput/xinput_input_driver.h>
+#endif
 
 namespace asura::input {
 
@@ -167,7 +172,8 @@ uint8_t Value(const X_INPUT_GAMEPAD& pad, int control) {
   return (uint16_t(pad.buttons) & kBits[control]) ? 255 : 0;
 }
 
-// The SDK's SDL driver with its pads' buttons remapped.
+// A pad driver (SDL, XInput, Android key events) with its pads' buttons
+// remapped, Turbo, the menu and trace combos, and the prompts following it.
 // A press, or a stick pushed past a third: the controller is in use.
 bool Active(const X_INPUT_GAMEPAD& pad) {
   constexpr int kPush = 32767 / 3;
@@ -180,7 +186,8 @@ std::atomic<int64_t> g_pad_used_at{0};  // a real controller's last use: steady_
 
 class RemappedPadDriver final : public InputDriver {
  public:
-  RemappedPadDriver() : InputDriver(nullptr, 0), inner_(std::make_unique<sdl::SDLInputDriver>(nullptr, 0)) {
+  explicit RemappedPadDriver(std::unique_ptr<InputDriver> inner)
+      : InputDriver(nullptr, 0), inner_(std::move(inner)) {
     // The SDK sets the focus callback on the drivers it holds (this one).
     inner_->set_is_active_callback([this] { return is_active(); });
   }
@@ -229,7 +236,7 @@ class RemappedPadDriver final : public InputDriver {
   void OnWindowAvailable(rex::ui::Window* window) override { inner_->OnWindowAvailable(window); }
 
  private:
-  std::unique_ptr<sdl::SDLInputDriver> inner_;
+  std::unique_ptr<InputDriver> inner_;
   std::mutex watch_mutex_;
   std::map<DeviceId, MenuButtonWatch> menu_watch_;
 };
@@ -477,10 +484,23 @@ void RemapPad(X_INPUT_GAMEPAD& pad, const PadMap& map) {
 std::unique_ptr<rex::system::IInputSystem> CreateInputSystem(bool tool_mode) {
   auto input = std::make_unique<InputSystem>(nullptr);
   if (!tool_mode) {
-    if (REXCVAR_GET(input_backend) == "sdl") {
-      auto pads = std::make_unique<RemappedPadDriver>();
+    // The pad backends (input_backend, as the SDK's CreateDefaultInputSystem),
+    // each behind the remap.
+    auto add_pads = [&](std::unique_ptr<InputDriver> backend) {
+      if (!backend) return;
+      auto pads = std::make_unique<RemappedPadDriver>(std::move(backend));
       if (pads->Setup() == X_STATUS_SUCCESS) input->AddDriver(std::move(pads));
+    };
+#if REX_PLATFORM_WIN32
+    if (REXCVAR_GET(input_backend) == "xinput") {
+      add_pads(std::make_unique<xinput::XinputInputDriver>(nullptr, 0));
     }
+#endif
+    if (REXCVAR_GET(input_backend) == "sdl") {
+      add_pads(std::make_unique<sdl::SDLInputDriver>(nullptr, 0));
+    }
+    // Android: controllers it lists only as keyboards (key_event_pad.h).
+    add_pads(CreateKeyEventPadDriver());
     if (TouchPadWanted()) input->AddDriver(std::make_unique<TouchPadDriver>());
     auto mnk = CreateKeyboardMouseDriver();
     if (mnk->Setup() == X_STATUS_SUCCESS) input->AddDriver(std::move(mnk));

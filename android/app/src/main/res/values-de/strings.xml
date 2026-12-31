@@ -664,6 +664,9 @@
     <string name="menu_back_twice">Zweimal drücken</string>
     <string name="menu_back_hint">Zweimal drücken: das erste Zurück fragt nur nach einem zweiten, damit eine versehentliche Wischgeste das Spiel nicht pausiert.</string>
     <string name="menu_back_again">Noch einmal Zurück für das Menü</string>
+    <string name="pad_backend">Controller-Schnittstelle</string>
+    <string name="pad_backend_auto">Automatisch</string>
+    <string name="pad_backend_hint">Automatisch: SDL liest die Controller, die Android als Controller führt, und auch die Tasten derer, die es als Tastaturen führt (manche Bluetooth-Controller), erreichen das Spiel. SDL: nur die ersten; bei den anderen wirkt B als Zurück. Wirkt beim nächsten Spielstart.</string>
     <string name="setup_prompt_ps_button">Drücke die PS-Taste</string>
     <!-- Controls: the dialog while listening for a control (ListenOverlay). -->
     <string name="listen_step">Schritt %1$d von %2$d</string>
